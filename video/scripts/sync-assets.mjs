@@ -25,6 +25,10 @@ const COPIES = [
   ["web/public/images/card", "cards"],
   ["docs/images", "shots"],
   ["assets/logo.png", "logo.png"],
+  /* Satu-satunya aset milik film ini sendiri: musik latar. Ia tinggal di
+     video/assets/ (ikut di-commit) karena tidak ada sumber lain di repo yang
+     bisa jadi asalnya, dan hasil generate ulang tidak akan sama. */
+  ["video/assets/soundtrack.m4a", "soundtrack.m4a"],
 ];
 
 await rm(PUBLIC, { recursive: true, force: true });

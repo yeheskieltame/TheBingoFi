@@ -1,6 +1,7 @@
 import React from "react";
 import { interpolate, useCurrentFrame } from "remotion";
 
+import { ComicSurface } from "../components/Comic";
 import { LogoMark, Wordmark } from "../components/Logo";
 import { Reveal } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
@@ -77,20 +78,20 @@ export const Outro: React.FC = () => {
         </Reveal>
 
         <Reveal delay={48} style={{ marginTop: 10 }}>
-          <div
-            style={{
-              padding: "18px 46px",
-              borderRadius: 999,
-              background: C.frost,
-              color: C.glacierInk,
-              fontFamily: FONT.mono,
-              fontSize: 36,
-              fontWeight: 600,
-              letterSpacing: 0.5,
-            }}
-          >
-            thebingofi.vercel.app
-          </div>
+          <ComicSurface fill={C.frost} cut={16} border={4} shadow={11}>
+            <div
+              style={{
+                padding: "18px 46px",
+                color: C.ink,
+                fontFamily: FONT.mono,
+                fontSize: 36,
+                fontWeight: 600,
+                letterSpacing: 0.5,
+              }}
+            >
+              thebingofi.vercel.app
+            </div>
+          </ComicSurface>
         </Reveal>
 
         <Reveal delay={62} style={{ marginTop: 8 }}>

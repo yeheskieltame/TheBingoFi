@@ -2,7 +2,8 @@ import React from "react";
 import { interpolate, useCurrentFrame } from "remotion";
 
 import { CARD_W, SKILLS, SkillCard } from "../components/SkillCard";
-import { Kicker, Reveal, Title } from "../components/Type";
+import { ChapterTag, ComicSurface } from "../components/Comic";
+import { Reveal, Title } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 
 /*
@@ -38,7 +39,7 @@ export const SkillsScene: React.FC = () => {
   <div style={{ position: "absolute", inset: 0 }}>
     <div style={{ position: "absolute", left: ROW_LEFT + 40, top: 96, width: 1000, opacity: titleOut }}>
       <Reveal>
-        <Kicker>02 / Skills</Kicker>
+        <ChapterTag>02 / Skills</ChapterTag>
       </Reveal>
       <Reveal delay={8} style={{ marginTop: 18 }}>
         <Title size={78}>Your edge is an asset</Title>
@@ -68,31 +69,37 @@ export const SkillsScene: React.FC = () => {
       }}
     >
       <Reveal delay={244}>
-        <div
-          style={{
-            padding: "28px 32px",
-            borderRadius: 24,
-            background: alpha(C.amber, 0.1),
-            border: `2px solid ${alpha(C.amber, 0.45)}`,
-          }}
-        >
-          <div style={{ fontFamily: FONT.display, fontSize: 34, fontWeight: 800, color: C.amber }}>
-            Every skill has a counter
+        {/* Isi amber PADAT dengan teks tinta, bukan amber transparan 10% dengan
+            teks amber. Ini beat "interrupt" di seluruh film; ia harus menghantam
+            seperti stempel, bukan menghias seperti kotak info. */}
+        <ComicSurface fill={C.amber} cut={24} border={4} shadow={12} halftone>
+          <div style={{ padding: "26px 30px" }}>
+            <div
+              style={{
+                fontFamily: FONT.stamp,
+                fontSize: 28,
+                lineHeight: 1.15,
+                textTransform: "uppercase",
+                color: C.ink,
+              }}
+            >
+              Every skill has a counter
+            </div>
+            <div
+              style={{
+                marginTop: 14,
+                fontFamily: FONT.body,
+                fontSize: 24,
+                fontWeight: 700,
+                lineHeight: 1.45,
+                color: alpha(C.ink, 0.82),
+              }}
+            >
+              Nullify cancels any skill as it resolves. Buying power never buys
+              the win, it buys the read.
+            </div>
           </div>
-          <div
-            style={{
-              marginTop: 12,
-              fontFamily: FONT.body,
-              fontSize: 24,
-              fontWeight: 600,
-              lineHeight: 1.45,
-              color: alpha(C.frost, 0.85),
-            }}
-          >
-            Nullify cancels any skill as it resolves. Buying power never buys
-            the win, it buys the read.
-          </div>
-        </div>
+        </ComicSurface>
       </Reveal>
     </div>
   </div>

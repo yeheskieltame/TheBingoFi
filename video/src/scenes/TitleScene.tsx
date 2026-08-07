@@ -1,7 +1,8 @@
 import React from "react";
 
+import { Stamp } from "../components/Comic";
 import { LogoMark, Wordmark } from "../components/Logo";
-import { Chip, Reveal } from "../components/Type";
+import { Reveal } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 
 /*
@@ -42,12 +43,21 @@ export const TitleScene: React.FC = () => (
       </div>
     </Reveal>
 
-    <Reveal delay={26} style={{ display: "flex", gap: 16, marginTop: 12 }}>
-      <Chip>Free to play</Chip>
-      <Chip>2 to 5 players</Chip>
+    {/* Sudut miring tiap stempel sengaja berbeda-beda. Tiga stempel dengan
+        kemiringan identik kembali terbaca sebagai deretan tab; yang berbeda
+        terbaca sebagai stiker yang ditempel satu per satu. */}
+    <Reveal delay={26} style={{ display: "flex", alignItems: "center", gap: 26, marginTop: 22 }}>
+      <Stamp tilt={-1.8} size={24}>
+        Free to play
+      </Stamp>
+      <Stamp tone={C.ice} tilt={1} size={24}>
+        2 to 5 players
+      </Stamp>
       {/* Ditulis besar-besar sejak awal, bukan disembunyikan di FAQ: game ini
           bukan judi, dan itu satu-satunya klaim yang harus mustahil salah baca. */}
-      <Chip tone={C.amber}>No betting, ever</Chip>
+      <Stamp tone={C.amber} tilt={-1.2} size={24}>
+        No betting, ever
+      </Stamp>
     </Reveal>
   </div>
 );

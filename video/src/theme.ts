@@ -21,6 +21,16 @@ export const C = {
 
   /** Aksen "interrupt", dipakai persis seperti banner Nullify di web. */
   amber: "#fbbf24",
+
+  /**
+   * Tinta. Lebih gelap dari `night` dan sengaja bukan hitam murni.
+   *
+   * Dipakai untuk garis tepi dan bayangan keras di elemen bergaya komik
+   * (components/Comic.tsx). Kalau memakai `night`, garisnya lebur dengan latar
+   * dan efek "dicetak di atas halaman" hilang - yang tersisa cuma kartu web
+   * berbayang lembut lagi.
+   */
+  ink: "#03070d",
 } as const;
 
 /** Alpha helper supaya tidak menyebar string rgba() ajaib di seluruh scene. */
@@ -40,6 +50,13 @@ export const alpha = (hex: string, a: number): string => {
 import { loadFont as loadDisplay } from "@remotion/google-fonts/Baloo2";
 import { loadFont as loadBody } from "@remotion/google-fonts/Nunito";
 import { loadFont as loadMono } from "@remotion/google-fonts/GeistMono";
+/*
+ * Bungee tidak ada di web, dan memang tidak seharusnya ada: ia huruf PAPAN
+ * NAMA, dibuat untuk dibaca sekilas dalam ukuran kecil dan huruf besar semua.
+ * Dipakai HANYA untuk stempel dan tag bergaya komik. Judul, teks, dan seluruh
+ * UI produk tetap Baloo 2 / Nunito supaya video dan aplikasi tetap satu merek.
+ */
+import { loadFont as loadStamp } from "@remotion/google-fonts/Bungee";
 
 /*
  * Berat dan subset dibatasi ke yang benar-benar dipakai. Tanpa ini, satu font
@@ -50,4 +67,5 @@ export const FONT = {
   display: loadDisplay("normal", { weights: ["700", "800"], subsets: ["latin"] }).fontFamily,
   body: loadBody("normal", { weights: ["600", "700"], subsets: ["latin"] }).fontFamily,
   mono: loadMono("normal", { weights: ["500", "600"], subsets: ["latin"] }).fontFamily,
+  stamp: loadStamp("normal", { weights: ["400"], subsets: ["latin"] }).fontFamily,
 } as const;

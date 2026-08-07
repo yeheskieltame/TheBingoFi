@@ -3,7 +3,8 @@ import { interpolate, useCurrentFrame } from "remotion";
 
 import { BOARD_SIZE, Board, BingoLetters, DEMO_BOARD, cellCenter } from "../components/Board";
 import { Cursor } from "../components/Cursor";
-import { Kicker, Reveal, Title } from "../components/Type";
+import { ChapterTag } from "../components/Comic";
+import { Reveal, Title } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 
 /*
@@ -61,7 +62,7 @@ export const TurnScene: React.FC = () => {
     <div style={{ position: "absolute", inset: 0 }}>
       <div style={{ position: "absolute", left: 78, top: 74 }}>
         <Reveal>
-          <Kicker>01 / The turn</Kicker>
+          <ChapterTag>01 / The turn</ChapterTag>
         </Reveal>
         <Reveal delay={8} style={{ marginTop: 18 }}>
           <Title size={78}>You call the numbers</Title>

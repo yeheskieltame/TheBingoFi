@@ -1,6 +1,7 @@
 import React from "react";
 import { interpolate, useCurrentFrame } from "remotion";
 
+import { ComicPanel } from "../components/Comic";
 import { LogoMark } from "../components/Logo";
 import { C, FONT, alpha } from "../theme";
 import { DURATION, S } from "../timeline";
@@ -88,22 +89,30 @@ const Caption: React.FC<{ readonly from: number; readonly to: number; readonly t
         position: "absolute",
         left: 64,
         bottom: 72,
-        maxWidth: 1180,
         opacity: t,
         transform: `translateY(${interpolate(t, [0, 1], [14, 0])}px)`,
-        padding: "22px 32px",
-        borderRadius: 20,
-        background: alpha(C.night, 0.72),
-        border: `1.5px solid ${alpha(C.frost, 0.12)}`,
-        backdropFilter: "blur(8px)",
-        fontFamily: FONT.body,
-        fontSize: 32,
-        fontWeight: 700,
-        lineHeight: 1.35,
-        color: C.frost,
       }}
     >
-      {text}
+      {/*
+        Panel padat bergaris tinta, bukan kaca buram. `backdrop-filter: blur`
+        adalah glassmorphism - penanda antarmuka web, dan justru itu yang bikin
+        versi sebelumnya terlihat seperti template. Isi padat juga lebih mudah
+        dibaca di atas board dan artwork yang ramai.
+      */}
+      <ComicPanel accent={C.glacier} style={{ maxWidth: 1180 }}>
+        <div
+          style={{
+            padding: "20px 30px",
+            fontFamily: FONT.body,
+            fontSize: 32,
+            fontWeight: 800,
+            lineHeight: 1.35,
+            color: C.ink,
+          }}
+        >
+          {text}
+        </div>
+      </ComicPanel>
     </div>
   );
 };

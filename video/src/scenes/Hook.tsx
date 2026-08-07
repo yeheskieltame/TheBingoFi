@@ -1,6 +1,7 @@
 import React from "react";
 import { interpolate, random, useCurrentFrame } from "remotion";
 
+import { SpeedLines } from "../components/Comic";
 import { LOGO_ON, LogoMark } from "../components/Logo";
 import { C, FONT, alpha } from "../theme";
 import { HEIGHT, S, WIDTH } from "../timeline";
@@ -127,6 +128,25 @@ export const Hook: React.FC = () => {
         );
       })}
 
+      {/*
+        Kilat tumbukan + garis kecepatan tepat di detik kekacauan berhenti.
+        Tanpa ini, "membeku" cuma perubahan kecepatan - sesuatu yang mudah
+        terlewat. Dengan tumbukan, penonton merasakan ADA YANG MENGHENTIKANNYA,
+        dan itu bacaan yang benar: seseorang mengambil alih undian.
+      */}
+      <SpeedLines progress={interpolate(frame, [FREEZE, FREEZE + 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: C.frost,
+          opacity: interpolate(frame, [FREEZE - 2, FREEZE, FREEZE + 9], [0, 0.5, 0], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+        }}
+      />
+
       {/* Logo asli mengambil alih tepat saat angka-angka padam di posisinya. */}
       <div
         style={{
@@ -175,7 +195,9 @@ const Line: React.FC<{
         fontSize: 78,
         letterSpacing: -1,
         color: accent ? C.frost : alpha(C.ice, 0.75),
-        textShadow: `0 10px 50px ${C.night}`,
+        /* Bayangan tinta padat yang meleset, bukan glow lembut: huruf jadi
+           terbaca seperti lettering komik yang dicetak di atas panel. */
+        textShadow: `5px 5px 0 ${C.ink}, 0 12px 60px ${C.night}`,
       }}
     >
       {text}

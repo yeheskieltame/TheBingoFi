@@ -1,7 +1,8 @@
 import React from "react";
 import { interpolate, useCurrentFrame } from "remotion";
 
-import { Kicker, Reveal, Title } from "../components/Type";
+import { ChapterTag, ComicSurface } from "../components/Comic";
+import { Reveal, Title } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 import deployments from "../../../contracts/deployments/91342.json";
 
@@ -56,7 +57,7 @@ export const ChainScene: React.FC = () => (
   <div style={{ position: "absolute", inset: 0 }}>
     <div style={{ position: "absolute", left: 78, top: 74 }}>
       <Reveal>
-        <Kicker>03 / Architecture</Kicker>
+        <ChapterTag>03 / Architecture</ChapterTag>
       </Reveal>
       <Reveal delay={8} style={{ marginTop: 18 }}>
         <Title size={78}>Zero transactions during a match</Title>
@@ -72,24 +73,23 @@ export const ChainScene: React.FC = () => (
         delay={30 + i * 14}
         style={{ position: "absolute", left: ROW_LEFT + i * (NODE_W + NODE_GAP), top: NODE_TOP }}
       >
-        <div
-          style={{
-            width: NODE_W,
-            height: NODE_H,
-            padding: 32,
-            boxSizing: "border-box",
-            borderRadius: 26,
-            background: alpha(C.glacierInk, 0.72),
-            border: `2px solid ${alpha(n.tone, 0.4)}`,
-            boxShadow: `0 30px 70px ${alpha(C.night, 0.7)}`,
-          }}
+        <ComicSurface
+          fill="#0b1826"
+          cut={26}
+          border={4}
+          shadow={11}
+          style={{ width: NODE_W, height: NODE_H }}
+          innerStyle={{ height: NODE_H - 8, boxSizing: "border-box", padding: 30 }}
         >
+          {/* Pita warna tipis di atas judul menggantikan garis tepi berwarna:
+              di dalam kotak bergaris tinta, tepi berwarna tidak akan terlihat. */}
+          <div style={{ width: 64, height: 7, background: n.tone, marginBottom: 16 }} />
           <div style={{ fontFamily: FONT.display, fontSize: 40, fontWeight: 800, color: n.tone }}>
             {n.title}
           </div>
           <div
             style={{
-              marginTop: 6,
+              marginTop: 4,
               fontFamily: FONT.mono,
               fontSize: 20,
               color: alpha(C.ice, 0.6),
@@ -100,7 +100,7 @@ export const ChainScene: React.FC = () => (
           </div>
           <div
             style={{
-              marginTop: 20,
+              marginTop: 16,
               fontFamily: FONT.body,
               fontSize: 24,
               fontWeight: 600,
@@ -110,7 +110,7 @@ export const ChainScene: React.FC = () => (
           >
             {n.note}
           </div>
-        </div>
+        </ComicSurface>
       </Reveal>
     ))}
 

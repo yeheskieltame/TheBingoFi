@@ -33,29 +33,6 @@ export const Reveal: React.FC<{
   );
 };
 
-/** Label bab kecil di atas judul. Meniru chip uppercase di UI web. */
-export const Kicker: React.FC<{ children: React.ReactNode; tone?: string }> = ({
-  children,
-  tone = C.glacier,
-}) => (
-  <div
-    style={{
-      display: "inline-flex",
-      alignItems: "center",
-      gap: 12,
-      fontFamily: FONT.display,
-      fontSize: 22,
-      fontWeight: 700,
-      letterSpacing: 4,
-      textTransform: "uppercase",
-      color: tone,
-    }}
-  >
-    <span style={{ width: 36, height: 3, borderRadius: 2, background: tone }} />
-    {children}
-  </div>
-);
-
 export const Title: React.FC<{
   children: React.ReactNode;
   size?: number;
@@ -98,29 +75,11 @@ export const Body: React.FC<{
   </p>
 );
 
-/** Chip kecil, dipakai untuk fakta pendek (charge, rarity, angka). */
-export const Chip: React.FC<{
-  children: React.ReactNode;
-  tone?: string;
-  solid?: boolean;
-}> = ({ children, tone = C.ice, solid = false }) => (
-  <span
-    style={{
-      display: "inline-flex",
-      alignItems: "center",
-      gap: 8,
-      padding: "9px 18px",
-      borderRadius: 999,
-      fontFamily: FONT.display,
-      fontSize: 20,
-      fontWeight: 700,
-      letterSpacing: 0.4,
-      color: solid ? C.glacierInk : tone,
-      background: solid ? tone : alpha(tone, 0.12),
-      border: `1.5px solid ${alpha(tone, solid ? 1 : 0.35)}`,
-      whiteSpace: "nowrap",
-    }}
-  >
-    {children}
-  </span>
-);
+/*
+ * `Kicker` dan `Chip` versi lama dihapus dari sini, bukan diperbaiki.
+ *
+ * Keduanya pil membulat dengan latar semi-transparan dan garis tepi tipis -
+ * bentuk komponen web. Di dalam video ia terbaca sebagai template generik,
+ * bukan sebagai game. Penggantinya `ChapterTag` dan `Stamp` di
+ * components/Comic.tsx, lengkap dengan alasannya.
+ */

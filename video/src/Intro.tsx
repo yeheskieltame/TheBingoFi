@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Sequence } from "remotion";
+import { AbsoluteFill, Audio, Sequence, interpolate, staticFile } from "remotion";
 
 import { Camera, Station } from "./camera/Camera";
 import { Backdrop } from "./components/Backdrop";
@@ -37,6 +37,26 @@ const WorldScene: React.FC<{
 
 export const Intro: React.FC = () => (
   <AbsoluteFill style={{ backgroundColor: C.night }}>
+    {/*
+      Musik latar. Traknya 65 detik, filmnya 63, jadi selalu ada sisa - yang
+      dipakai untuk memudarkannya, bukan memotongnya. Musik yang terpotong di
+      tengah nada adalah hal paling murah yang bisa merusak kesan akhir video
+      yang selebihnya rapi.
+    */}
+    <Audio
+      src={staticFile("soundtrack.m4a")}
+      volume={(f) =>
+        interpolate(
+          f,
+          [0, 20, DURATION - 60, DURATION - 6],
+          // Turun ke 0.42 di bagian akhir supaya kartu penutup terasa mereda,
+          // lalu benar-benar nol tepat sebelum frame terakhir.
+          [0, 0.62, 0.42, 0],
+          { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+        )
+      }
+    />
+
     <Camera>
       <Backdrop />
       <WorldScene from={S.title.from} at={AT.title} name="Title">

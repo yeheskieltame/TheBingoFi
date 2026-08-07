@@ -47,6 +47,7 @@ otomatis sebelum `dev` dan `render`) menyalinnya dari sumber aslinya:
 | `web/public/images/background/bg.webp` | `public/bg.webp` | art latar aplikasi |
 | `docs/images/` | `public/shots/` | screenshot produk |
 | `assets/logo.png` | `public/logo.png` | logo |
+| `video/assets/soundtrack.m4a` | `public/soundtrack.m4a` | musik latar (65 detik) |
 
 Jadi kalau artwork atau screenshot diperbarui, film ikut terbarui tanpa perlu
 menyunting apa pun di `src/`. `public/` dan `out/` ada di `.gitignore`.
@@ -87,15 +88,36 @@ kamera saling terikat.** Melebarkan konten sebuah stasiun bisa membuatnya
 terpotong tepi frame di titik kamera berhenti. Kalau mengubah salah satu, render
 satu frame di titik henti terkait dan lihat hasilnya.
 
-## Kalau mau menambah musik
+## Dua bahasa visual, dan kenapa dipisah
 
-Belum ada trek audio: repo ini tidak memuat musik berlisensi. Untuk
-menambahkannya, taruh file di `public/`, lalu di `Intro.tsx`:
+Film ini memakai DUA gaya yang sengaja tidak dicampur:
 
-```tsx
-import { Audio, staticFile } from "remotion";
-<Audio src={staticFile("music.mp3")} volume={0.35} />
-```
+- **Chrome naratif** (stempel, tag bab, kotak narasi, panel anotasi) bergaya
+  komik/game: sudut terpotong, garis tinta tebal, bayangan keras tanpa blur,
+  raster titik, huruf papan nama. Semuanya di `components/Comic.tsx`.
+- **Elemen produk** (board, pil giliran, kartu NFT, screenshot) TIDAK digayakan.
+  Semua itu menampilkan aplikasi yang sungguhan ada dan bisa dibuka penonton.
 
-Pastikan lisensinya mengizinkan pemakaian komersial sebelum video dipakai untuk
-pitch.
+Aturannya satu kalimat: kalau penonton bisa menemukannya di
+thebingofi.vercel.app, ia tampil apa adanya. Kalau ia narasi tentang produk, ia
+bergaya komik. Menggayakan yang pertama berarti menjanjikan tampilan yang tidak
+akan ditemukan penonton saat membuka situsnya.
+
+Versi pertama memakai pil membulat dengan bayangan lembut untuk chrome-nya, dan
+itu keliru: bentuk itu bahasa komponen web, dan di dalam video ia langsung
+terbaca sebagai template generik.
+
+## Musik
+
+`assets/soundtrack.m4a`, 65 detik, dibuat dengan Higgsfield (Sonilo Music) untuk
+proyek ini. Ia satu-satunya aset milik film ini sendiri, jadi ia ikut di-commit -
+tidak ada sumber lain di repo yang bisa jadi asalnya, dan generate ulang tidak
+akan menghasilkan trek yang sama.
+
+Volumenya dikurvakan di `Intro.tsx`, bukan dipasang rata: naik dari nol,
+mereda ke 0.42 saat kartu penutup, lalu nol tepat sebelum frame terakhir. Trek
+sengaja 2 detik lebih panjang dari filmnya supaya bisa DIMUDARKAN, bukan
+dipotong di tengah nada.
+
+Kalau mau menggantinya, timpa file itu (65 detik atau lebih) lalu
+`npm run assets && npm run render`.

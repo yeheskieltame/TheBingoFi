@@ -1,7 +1,8 @@
 import React from "react";
 import { Img, interpolate, staticFile, useCurrentFrame } from "remotion";
 
-import { Chip, Kicker, Reveal, Title } from "../components/Type";
+import { ChapterTag, ComicFrame, Stamp } from "../components/Comic";
+import { Reveal, Title } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 
 /*
@@ -34,7 +35,7 @@ export const SocialScene: React.FC = () => {
     <div style={{ position: "absolute", inset: 0 }}>
       <div style={{ position: "absolute", left: 78, top: 74 }}>
         <Reveal>
-          <Kicker>04 / Retention</Kicker>
+          <ChapterTag>04 / Retention</ChapterTag>
         </Reveal>
         <Reveal delay={8} style={{ marginTop: 18 }}>
           <Title size={78}>A reason to come back tomorrow</Title>
@@ -51,16 +52,23 @@ export const SocialScene: React.FC = () => {
           right: 0,
           top: 236,
           display: "flex",
+          alignItems: "center",
           justifyContent: "center",
-          gap: 16,
+          gap: 22,
         }}
       >
-        <Chip>Quests</Chip>
-        <Chip>Streaks</Chip>
-        <Chip>Referrals</Chip>
-        <Chip>Clubs</Chip>
-        <Chip>Leaderboards</Chip>
-        <Chip tone={C.glacier}>Season pass, cosmetics only</Chip>
+        {[
+          { label: "Quests", tone: C.frost },
+          { label: "Streaks", tone: C.frost },
+          { label: "Referrals", tone: C.ice },
+          { label: "Clubs", tone: C.ice },
+          { label: "Leaderboards", tone: C.frost },
+          { label: "Cosmetics only", tone: C.glacier },
+        ].map((s, i) => (
+          <Stamp key={s.label} tone={s.tone} size={18} tilt={i % 2 === 0 ? -1.4 : 1.2}>
+            {s.label}
+          </Stamp>
+        ))}
       </Reveal>
 
       <div style={{ position: "absolute", left: ROW_LEFT, top: 330, display: "flex", gap: GAP }}>
@@ -84,17 +92,9 @@ export const SocialScene: React.FC = () => {
                 transform: `translateY(${interpolate(t, [0, 1], [60, 0])}px)`,
               }}
             >
-              <div
-                style={{
-                  borderRadius: 20,
-                  overflow: "hidden",
-                  transform: `rotate(${tilt}deg)`,
-                  border: `2px solid ${alpha(C.frost, 0.16)}`,
-                  boxShadow: `0 40px 90px ${alpha(C.night, 0.9)}`,
-                }}
-              >
+              <ComicFrame style={{ transform: `rotate(${tilt}deg)` }}>
                 <Img src={staticFile(`shots/${shot.file}.png`)} style={{ width: SHOT_W, display: "block" }} />
-              </div>
+              </ComicFrame>
               <div style={{ marginTop: 22, fontFamily: FONT.display, fontSize: 36, fontWeight: 800, color: C.frost }}>
                 {shot.label}
               </div>
