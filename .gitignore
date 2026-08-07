@@ -38,3 +38,8 @@ docs/export/
 
 # skrip dev lokal (bot pemain) - jangan di-push
 .local/
+
+# video: aset hasil salinan (sumbernya di web/public & docs/images, lihat
+# video/scripts/sync-assets.mjs) dan hasil render. Keduanya bisa dibuat ulang.
+video/public/
+video/out/

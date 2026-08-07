@@ -83,7 +83,13 @@ unit @0.01 ETH (Nullify, super rare). Machine-readable: `contracts/deployments/9
 contracts/   Solidity (Foundry) — Registry, Factory, Collection (ERC-1155), Marketplace
 server/      Backend (Node.js + TS) — engine pure (+ 5 skill), bot AI 10 level, realtime Socket.IO (room/quick match/plaza), HTTP API, chain reader
 web/         Web client (Next.js + TS + Tailwind) — kerangka fungsional, styling oleh tim UI
+docs/        Whitepaper (Mintlify) — problem/solution, mekanisme, model bisnis
+video/       Film perkenalan 63 detik (Remotion) — aset & alamat kontrak diambil dari web/ dan contracts/
 ```
+
+`contracts`, `server`, dan `web` ada di pnpm workspace. `video/` sengaja berdiri
+sendiri dengan `node_modules/` sendiri (lihat `video/README.md`) supaya deploy
+Railway tidak ikut memasang toolchain render.
 
 ## Setup & Jalanin
 

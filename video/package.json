@@ -1,0 +1,30 @@
+{
+  "name": "@thebingofi/video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Remotion intro film for TheBingoFi",
+  "scripts": {
+    "assets": "node scripts/sync-assets.mjs",
+    "predev": "npm run assets",
+    "dev": "remotion studio",
+    "prerender": "npm run assets",
+    "render": "remotion render Intro out/thebingofi-intro.mp4 --concurrency=4",
+    "still": "remotion still Intro out/frame.png",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.506",
+    "@remotion/google-fonts": "^4.0.506",
+    "@remotion/paths": "^4.0.506",
+    "@remotion/shapes": "^4.0.506",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.506"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "typescript": "^5.9.3"
+  }
+}

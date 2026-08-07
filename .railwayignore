@@ -5,6 +5,7 @@
 web/
 docs/
 assets/
+video/
 contracts/abi/
 contracts/src/
 contracts/test/
