@@ -31,6 +31,7 @@ import type {
   LobbyAckData,
   MatchCallAckData,
   MatchCallPayload,
+  MatchEndReason,
   PlazaHistoryAckData,
   PlazaSendAckData,
   PlazaSendPayload,
@@ -455,7 +456,7 @@ function applyExitResult(
   io: RealtimeServer,
   roomCode: string,
   result: { room: Room | undefined; matchAborted: boolean },
-  reason: string,
+  reason: MatchEndReason,
 ): void {
   if (result.matchAborted) {
     io.to(roomChannel(roomCode)).emit("match:ended", { winnerId: null, reason });

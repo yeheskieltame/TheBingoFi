@@ -5,6 +5,7 @@ import { LuShare2 } from "react-icons/lu";
 
 import BingoLetters from "@/components/BingoLetters";
 import { useLocale } from "@thebingofi/i18n/react";
+import type { MatchEndReason } from "@thebingofi/protocol";
 import { strings } from "@/i18n";
 import { errorMessage, type UiError } from "@/i18n/errors";
 import { displayName } from "@/lib/playerName";
@@ -19,7 +20,7 @@ export interface MatchResultPlayer {
 
 export interface MatchResultProps {
   readonly winnerId: string | null;
-  readonly reason?: string;
+  readonly reason?: MatchEndReason;
   readonly players: readonly MatchResultPlayer[];
   readonly onBackToLanding: () => void;
   readonly onPlayAgain?: () => void;
@@ -37,7 +38,8 @@ export interface MatchResultProps {
   readonly shareError?: UiError | null;
 }
 
-const REASON_KEY: Record<string, "reasonPlayerLeft" | "reasonPlayerDisconnected"> = {
+/** Every MatchEndReason -> its dictionary key. Exhaustive by type, so `reason` always resolves to a localized sentence - there is no raw-identifier fallback to render. */
+const REASON_KEY: Record<MatchEndReason, "reasonPlayerLeft" | "reasonPlayerDisconnected"> = {
   player_left: "reasonPlayerLeft",
   player_disconnected: "reasonPlayerDisconnected",
 };
@@ -106,7 +108,7 @@ export default function MatchResult({
         ) : (
           <p className="text-sm text-ice/60">
             {t.noWinner}
-            {reasonKey ? ` · ${t[reasonKey]}` : reason ? ` · ${reason}` : ""}
+            {reasonKey ? ` · ${t[reasonKey]}` : ""}
           </p>
         )}
 

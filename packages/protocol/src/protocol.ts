@@ -26,6 +26,7 @@ import type { LocalizedText } from "@thebingofi/i18n/text";
 import type { ErrorCode } from "./errors.ts";
 import type { LobbyView, MatchView, RoomSummary } from "./views.ts";
 import type { PlazaAttachment, PlazaMessage } from "./plaza.ts";
+import type { MatchEndReason } from "./room.ts";
 
 /**
  * Every client->server event acks with this shape: a definite
@@ -281,7 +282,8 @@ export interface ClientToServerEvents {
 
 export interface MatchEndedPayload {
   readonly winnerId: string | null;
-  readonly reason?: string;
+  /** Present only when the match was aborted (`winnerId: null`) - see MatchEndReason. */
+  readonly reason?: MatchEndReason;
 }
 
 export interface QuestCompletedPayload {
