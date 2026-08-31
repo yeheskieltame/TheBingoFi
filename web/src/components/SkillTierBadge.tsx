@@ -1,4 +1,4 @@
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 import { TIER_BADGE_CLASS, type SkillTier } from "@/lib/skillTier";
 

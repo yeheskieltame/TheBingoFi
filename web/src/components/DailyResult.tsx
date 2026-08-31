@@ -3,7 +3,7 @@
 import { LuCheck, LuCopy, LuSend } from "react-icons/lu";
 import { FaXTwitter } from "react-icons/fa6";
 
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 
 export interface DailyResultProps {

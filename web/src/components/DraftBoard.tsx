@@ -4,7 +4,7 @@ import { useState, type DragEvent } from "react";
 import Image from "next/image";
 import { LuSparkle } from "react-icons/lu";
 
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 import type { BoardSkin } from "@/lib/boardSkins";
 

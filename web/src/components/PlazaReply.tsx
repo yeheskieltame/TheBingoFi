@@ -2,7 +2,7 @@ import type { PlazaMessage } from "@thebingofi/protocol";
 
 import PlazaAttachmentCard from "@/components/PlazaAttachmentCard";
 import PlazaAvatar from "@/components/PlazaAvatar";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 import { relativeTime } from "@/lib/relativeTime";
 import type { SkillTier } from "@/lib/skillTier";

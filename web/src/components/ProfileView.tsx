@@ -7,7 +7,7 @@ import { LuCopy, LuCheck, LuSend } from "react-icons/lu";
 import { FaXTwitter } from "react-icons/fa6";
 
 import ProfileSkillCard from "@/components/ProfileSkillCard";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";

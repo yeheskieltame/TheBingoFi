@@ -1,7 +1,7 @@
 "use client";
 
 import QuestList from "@/components/QuestList";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { useQuests } from "@/hooks/useQuests";
 import { strings } from "@/i18n/strings";
 

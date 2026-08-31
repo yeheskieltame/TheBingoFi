@@ -1,20 +1,18 @@
 /**
- * Tiny reactive locale store (id/en), backed by localStorage - same
- * SSR-safe-read pattern as lib/storage.ts, plus a minimal pub-sub so
- * hooks/useLocale.ts can re-render every subscriber the instant the
- * language switcher (Header) changes it, without needing a React Context
+ * Tiny reactive locale store (id/en), backed by localStorage - SSR-safe reads
+ * (falls back to DEFAULT_LOCALE off the main thread / before hydration), plus
+ * a minimal pub-sub so ./react.ts's useLocale can re-render every subscriber
+ * the instant a language switcher changes it, without needing a React Context
  * provider wrapping the whole tree.
  */
 
-import type { Locale } from "@/i18n/strings";
+import { DEFAULT_LOCALE, isLocale, type Locale } from "./locale.ts";
 
 const LOCALE_KEY = "thebingofi:locale";
 
 type Listener = () => void;
 
 const listeners = new Set<Listener>();
-/** Default "en"; "id" hanya dipakai kalau pemain memilihnya sendiri. */
-const DEFAULT_LOCALE: Locale = "en";
 
 let current: Locale = DEFAULT_LOCALE;
 let initialized = false;
@@ -22,7 +20,8 @@ let initialized = false;
 function readStored(): Locale {
   if (typeof window === "undefined") return DEFAULT_LOCALE;
   try {
-    return window.localStorage.getItem(LOCALE_KEY) === "id" ? "id" : DEFAULT_LOCALE;
+    const stored = window.localStorage.getItem(LOCALE_KEY);
+    return isLocale(stored) ? stored : DEFAULT_LOCALE;
   } catch {
     return DEFAULT_LOCALE;
   }
@@ -51,6 +50,7 @@ export function setLocale(locale: Locale): void {
       // Storage unavailable - locale still switches for this tab/session.
     }
   }
+  if (typeof document !== "undefined") document.documentElement.lang = locale;
   for (const listener of listeners) listener();
 }
 

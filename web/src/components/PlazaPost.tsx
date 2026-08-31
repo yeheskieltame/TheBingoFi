@@ -8,7 +8,7 @@ import PlazaAttachmentCard from "@/components/PlazaAttachmentCard";
 import PlazaAvatar from "@/components/PlazaAvatar";
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaReply from "@/components/PlazaReply";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 import { relativeTime } from "@/lib/relativeTime";
 import type { SkillTier } from "@/lib/skillTier";

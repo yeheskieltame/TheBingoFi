@@ -1,5 +1,5 @@
 import type { DailyLeaderboardEntry } from "@/lib/api";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 
 export interface DailyLeaderboardProps {

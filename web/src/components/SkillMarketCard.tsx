@@ -4,7 +4,7 @@ import type { SkillMetadataResponse } from "@thebingofi/protocol";
 import AmountStepper from "@/components/AmountStepper";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
 import type { SaleInfo } from "@/hooks/useMarketplaceSales";
 import { strings } from "@/i18n/strings";

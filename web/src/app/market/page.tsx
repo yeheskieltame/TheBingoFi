@@ -13,7 +13,7 @@ import SkillCardSkeleton from "@/components/SkillCardSkeleton";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
 import { useBuySkill } from "@/hooks/useBuySkill";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillMetadata } from "@/hooks/useSkillMetadata";

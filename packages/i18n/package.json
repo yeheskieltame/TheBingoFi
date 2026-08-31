@@ -1,0 +1,33 @@
+{
+  "name": "@thebingofi/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "Locale primitives for TheBingoFi: supported locales, Accept-Language negotiation, client locale store, React hook.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.ts"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true }
+  },
+  "devDependencies": {
+    "@thebingofi/config": "workspace:*",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19",
+    "eslint": "^9.39.5",
+    "react": "19.2.4",
+    "typescript": "^5.9.3"
+  }
+}

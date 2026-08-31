@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import Dialog from "@/components/Dialog";
 import NicknameField from "@/components/NicknameField";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n/strings";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";

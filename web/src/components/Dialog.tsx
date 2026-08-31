@@ -6,7 +6,7 @@ import Image from "next/image";
 import { createPortal } from "react-dom";
 import { LuX } from "react-icons/lu";
 
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 
 /** Mount-state tidak pernah berubah setelah hydrate, jadi tidak perlu subscribe apa pun. */

@@ -10,7 +10,7 @@ import Dialog from "@/components/Dialog";
 import DraftBoard from "@/components/DraftBoard";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n/strings";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 

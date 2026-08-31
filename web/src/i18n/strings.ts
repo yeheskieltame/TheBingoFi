@@ -1,4 +1,6 @@
-export type Locale = "id" | "en";
+import type { Locale } from "@thebingofi/i18n";
+
+export type { Locale };
 
 /**
  * Exported (rather than kept private) so components that look up a string

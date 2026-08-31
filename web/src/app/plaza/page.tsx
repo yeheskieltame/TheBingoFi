@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaFeed from "@/components/PlazaFeed";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { usePlaza } from "@/hooks/usePlaza";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";

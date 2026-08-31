@@ -14,7 +14,7 @@ import QuestNotifications from "@/components/QuestNotifications";
 import SkillPanel from "@/components/SkillPanel";
 import { useBoardSkins } from "@/hooks/useBoardSkins";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { usePlazaShare } from "@/hooks/usePlazaShare";
 import { useRoom } from "@/hooks/useRoom";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";

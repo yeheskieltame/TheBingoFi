@@ -1,4 +1,4 @@
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
 import { strings } from "@/i18n/strings";
 

@@ -6,10 +6,10 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuLogOut, LuUser } from "react-icons/lu";
 
-import { useLocale } from "@/hooks/useLocale";
+import { useLocale } from "@thebingofi/i18n/react";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n/strings";
-import { setLocale } from "@/lib/locale";
+import { setLocale } from "@thebingofi/i18n";
 import { truncateAddress } from "@/lib/chain";
 
 /**
