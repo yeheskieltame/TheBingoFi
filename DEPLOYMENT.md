@@ -14,7 +14,7 @@ Three deployables, one repository. Vercel projects use the Git integration with 
 | --- | --- | --- |
 | `NEXT_PUBLIC_SERVER_URL` | web | Railway server URL. Required in production. |
 | `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_*_ADDRESS` | web | Optional overrides; defaults come from `@thebingofi/chain`. |
-| `NEXT_PUBLIC_LANDING_URL` | web | Optional; header logo target. |
+| `NEXT_PUBLIC_LANDING_URL` | web | Optional; header logo target (Phase 3 — not read by any code yet). |
 | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SITE_URL` | landing | Required (Phase 3). |
 | `PORT`, `RPC_URL`, `REGISTRY_ADDRESS`, `COLLECTION_ADDRESS`, `MARKETPLACE_ADDRESS`, `DATABASE_URL`, `ASSET_BASE_URL` | server | All optional; see `apps/server/README.md`. |
 
@@ -40,6 +40,8 @@ Rollback: Vercel → Deployments → "Instant Rollback" to the last good deploym
   (cd /tmp/bingofi-railway && while read -r p; do case "$p" in \#*|"") ;; *) rm -rf "$p";; esac; done < .railwayignore && pnpm install --frozen-lockfile && pnpm --filter @thebingofi/server build && ls apps/server/dist)
   ```
   Expected: install succeeds and `dist/index.js` exists. If pnpm rejects the lockfile, change the Railway build command to `pnpm install --frozen-lockfile --filter @thebingofi/server... && pnpm --filter @thebingofi/server build`.
+
+  Verified green at `80b9e95` on 2026-08-31: `pnpm install --frozen-lockfile` and the server build succeed with the ignored workspaces removed; the fallback build command was not needed.
 - Rollback: Railway → Deployments → redeploy the previous successful deployment.
 
 ## Manual settings CI cannot enforce

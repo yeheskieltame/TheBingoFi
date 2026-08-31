@@ -1,7 +1,7 @@
 # TheBingoFi Server API
 
 Dokumen ini untuk developer frontend (Next.js + `socket.io-client` +
-`wagmi`/`viem`) yang mengonsumsi `server/`. Server ini **authoritative**:
+`wagmi`/`viem`) yang mengonsumsi `apps/server/`. Server ini **authoritative**:
 semua aturan main (giliran, validasi board, deteksi menang, skor daily
 challenge) divalidasi ulang di server — client tidak pernah dipercaya.
 
@@ -971,7 +971,7 @@ sungguhan.
     `maxPerLoadout` per skill.
   - `verifyLoadoutPure(...)` — logic murni tanpa network, dipakai
     `verifyLoadout` di baliknya, gampang ditest.
-- `defaultVerifier.ts` — SATU-SATUNYA tempat di `server/` yang membangun
+- `defaultVerifier.ts` — SATU-SATUNYA tempat di `apps/server/` yang membangun
   client viem sungguhan (`realtime/`/`api/` sendiri tidak pernah
   meng-importnya):
   - `resolveChainAddresses(env?, deployment?)` → `{ registryAddress,

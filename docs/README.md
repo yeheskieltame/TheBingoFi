@@ -26,7 +26,7 @@ npx mint@latest validate       # strict schema/build validation
 
 The simplest path is connecting this repo to Mintlify's hosting:
 
-1. In the [Mintlify dashboard](https://dashboard.mintlify.com), create/select the project and point it at this repository with **`docs/` as the root directory** (this repo is a monorepo, `contracts/`, `server/`, `web/` live alongside `docs/`, so the docs root must be set explicitly).
+1. In the [Mintlify dashboard](https://dashboard.mintlify.com), create/select the project and point it at this repository with **`docs/` as the root directory** (this repo is a monorepo, `apps/`, `packages/`, and `contracts/` live alongside `docs/`, so the docs root must be set explicitly).
 2. Every push to the connected branch redeploys automatically.
 
 Alternatively, deploy directly from the CLI (if available for the account/plan in use):

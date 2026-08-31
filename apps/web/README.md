@@ -26,8 +26,8 @@ src/
   hooks/          <- state machine, socket, fetch orchestration, wagmi
                      wrappers. JANGAN diubah tanpa paham konsekuensinya.
   lib/            <- logic murni: socket client, HTTP client, localStorage,
-                     chain/contract config, locale store. JANGAN diubah
-                     tanpa paham konsekuensinya.
+                     chain/contract config. JANGAN diubah tanpa paham
+                     konsekuensinya. (Locale store: @thebingofi/i18n.)
   i18n/strings.ts <- semua teks UI (id + en, en default). Nambah/ubah teks
                      di sini, JANGAN hardcode string di JSX.
 ```

@@ -27,7 +27,7 @@ flowchart LR
         Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, lines, turns, win detection, 5 skills + Nullify</i>"]
         Bot["@thebingofi/engine — bot (pure TS)<br/><i>10-level AI, epsilon-greedy</i>"]
         Quest["@thebingofi/engine — quest + daily<br/><i>event → quest, bot ladder, seeded challenge</i>"]
-        Chain["src/chain/ (viem, read-only)<br/><i>catalog, loadout verification</i>"]
+        Chain["chain/ (viem, read-only)<br/><i>catalog, loadout verification</i>"]
         RT --> Engine
         RT --> Bot
         RT --> Quest

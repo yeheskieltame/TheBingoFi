@@ -24,7 +24,7 @@ flowchart LR
         Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, garis, turn, menang, 5 skill + Nullify</i>"]
         Bot["@thebingofi/engine — bot (pure TS)<br/><i>AI 10 level, epsilon-greedy</i>"]
         Quest["@thebingofi/engine — quest + daily<br/><i>event → quest, bot ladder, seeded challenge</i>"]
-        Chain["src/chain/ (viem, read-only)<br/><i>katalog, verifikasi loadout</i>"]
+        Chain["chain/ (viem, read-only)<br/><i>katalog, verifikasi loadout</i>"]
         RT --> Engine
         RT --> Bot
         RT --> Quest
@@ -132,11 +132,11 @@ Test totals: server 157 (plus 2 opt-in suites — chain integration and Postgres
 | Docs / Whitepaper (Mintlify) | https://the-bingo-fi-a4951ed8.mintlify.site |
 | Server (Railway) | https://server-production-623e.up.railway.app |
 
-The Vercel project `thebingofi` builds from the repository root with *Root
-Directory* = `apps/web` and "Include source files outside of the Root
-Directory in the Build Step" enabled — required because `apps/web` imports the
-`@thebingofi/*` workspace packages and resolves them through the root
-`pnpm-lock.yaml`. Settings and the switch sequence: [DEPLOYMENT.md](DEPLOYMENT.md).
+The Vercel project `thebingofi` must be configured to build from the repository
+root with *Root Directory* = `apps/web` and "Include source files outside of the
+Root Directory in the Build Step" enabled — required because `apps/web` imports
+the `@thebingofi/*` workspace packages and resolves them through the root
+`pnpm-lock.yaml`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the switch sequence.
 
 ```bash
 vercel --prod          # dari root repo, .vercel/ ada di root
