@@ -92,9 +92,7 @@ export default function SkillDetail({
             )}
           </div>
           <p className="text-xs text-ice/45">#{entry.skillId}</p>
-          {metadata?.description && (
-            <p className="text-sm leading-relaxed text-frost/70">{metadata.description}</p>
-          )}
+          {metadata?.description && <p className="text-sm leading-relaxed text-frost/70">{metadata.description}</p>}
         </div>
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">

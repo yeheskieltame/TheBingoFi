@@ -158,31 +158,29 @@ test("exampleQuests contains the 5 quests described in CONCEPT.md §7.2 plus the
   assert.ok(dailyPlay);
   assert.equal(dailyPlay!.target, 3);
 
-  const dailyWin = [...exampleQuests].find(
-    (q) => q.eventType === "match_won" && q.window === "daily",
-  );
+  const dailyWin = [...exampleQuests].find((q) => q.eventType === "match_won" && q.window === "daily");
   assert.ok(dailyWin);
   assert.equal(dailyWin!.target, 1);
 
-  const dailyDiagonal = [...exampleQuests].find(
-    (q) => q.eventType === "line_completed" && q.window === "daily",
-  );
+  const dailyDiagonal = [...exampleQuests].find((q) => q.eventType === "line_completed" && q.window === "daily");
   assert.ok(dailyDiagonal);
   assert.deepEqual(dailyDiagonal!.filter?.anyLineIndexIn, [10, 11]);
 
-  const weeklyWin = [...exampleQuests].find(
-    (q) => q.eventType === "match_won" && q.window === "weekly",
-  );
+  const weeklyWin = [...exampleQuests].find((q) => q.eventType === "match_won" && q.window === "weekly");
   assert.ok(weeklyWin);
   assert.equal(weeklyWin!.target, 10);
 
-  const weeklyInvite = [...exampleQuests].find(
-    (q) => q.eventType === "friend_invited" && q.window === "weekly",
-  );
+  const weeklyInvite = [...exampleQuests].find((q) => q.eventType === "friend_invited" && q.window === "weekly");
   assert.ok(weeklyInvite);
   assert.equal(weeklyInvite!.target, 1);
 
-  const botLadderIds = ["season_beat_bot_lv1", "season_beat_bot_lv3", "season_beat_bot_lv5", "season_beat_bot_lv7", "season_beat_bot_lv10"];
+  const botLadderIds = [
+    "season_beat_bot_lv1",
+    "season_beat_bot_lv3",
+    "season_beat_bot_lv5",
+    "season_beat_bot_lv7",
+    "season_beat_bot_lv10",
+  ];
   const botLadderLevels = [1, 3, 5, 7, 10];
   for (let i = 0; i < botLadderIds.length; i++) {
     const quest = byId.get(botLadderIds[i]!);
@@ -192,7 +190,11 @@ test("exampleQuests contains the 5 quests described in CONCEPT.md §7.2 plus the
     assert.equal(quest!.target, 1);
     assert.equal(quest!.filter?.minBotLevel, botLadderLevels[i]);
   }
-  assert.equal(byId.get("season_beat_bot_lv10")!.reward.cosmeticId, "badge_bot_lv10_slayer", "the Lv10 milestone grants a profile badge");
+  assert.equal(
+    byId.get("season_beat_bot_lv10")!.reward.cosmeticId,
+    "badge_bot_lv10_slayer",
+    "the Lv10 milestone grants a profile badge",
+  );
 
   // Reward is never money/tokens (CLAUDE.md core rule) - just structural sanity.
   for (const quest of exampleQuests) {

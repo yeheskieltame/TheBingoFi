@@ -31,7 +31,13 @@
 import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
-import { applyEvent, exampleQuests, type ApplyEventResult, type GameEvent, type QuestProgress } from "@thebingofi/engine/quest";
+import {
+  applyEvent,
+  exampleQuests,
+  type ApplyEventResult,
+  type GameEvent,
+  type QuestProgress,
+} from "@thebingofi/engine/quest";
 
 export interface QuestStore {
   /** A player's current quest progress across every window (daily/weekly/season). */
@@ -72,7 +78,13 @@ interface QuestProgressRow {
 }
 
 function rowToProgress(row: QuestProgressRow): QuestProgress {
-  return { questId: row.quest_id, playerId: row.player_id, periodKey: row.period_key, count: row.count, completed: row.completed };
+  return {
+    questId: row.quest_id,
+    playerId: row.player_id,
+    periodKey: row.period_key,
+    count: row.count,
+    completed: row.completed,
+  };
 }
 
 function createPostgresQuestStore(pg: Pool): QuestStore {

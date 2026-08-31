@@ -26,9 +26,7 @@ import type { PlazaAttachment, PlazaMessage } from "./plaza.ts";
  * Every client->server event acks with this shape: a definite
  * success-with-data or failure-with-reason, never silence.
  */
-export type Ack<T> = (
-  response: ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string },
-) => void;
+export type Ack<T> = (response: ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string }) => void;
 
 /** Ack success payload carrying no extra fields (e.g. room:leave). */
 export type EmptyAckData = Record<never, never>;
@@ -321,18 +319,10 @@ import type { LeaderboardEntry } from "./leaderboard.ts";
 // exports it from ./leaderboard.ts, and re-exporting the same name twice
 // from the package entry is a lint error (import-x/export).
 export type { ChallengeResult };
-export type {
-  QuestDef,
-  QuestFilter,
-  QuestProgress,
-  QuestReward,
-  QuestWindow,
-} from "@thebingofi/engine/quest";
+export type { QuestDef, QuestFilter, QuestProgress, QuestReward, QuestWindow } from "@thebingofi/engine/quest";
 
 /** Amplop semua response HTTP: { ok: true, data } | { ok: false, error }. */
-export type ApiEnvelope<T> =
-  | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly error: string };
+export type ApiEnvelope<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string };
 
 /** GET /daily/today */
 export interface DailyTodayResponse {

@@ -46,9 +46,10 @@ test("db.test.ts setup", { skip }, async (t) => {
     const first = await identity.hello();
     assert.equal(typeof first.playerId, "string");
 
-    const row = await pool!.query<{ id: string; token_hash: string }>(`SELECT id, token_hash FROM players WHERE id = $1`, [
-      first.playerId,
-    ]);
+    const row = await pool!.query<{ id: string; token_hash: string }>(
+      `SELECT id, token_hash FROM players WHERE id = $1`,
+      [first.playerId],
+    );
     assert.equal(row.rows.length, 1);
     assert.notEqual(row.rows[0]!.token_hash, first.token, "only the HASH is stored, never the plaintext token");
 
@@ -57,41 +58,47 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.equal(second.token, first.token);
   });
 
-  await t.test("identity: linkWallet persists the wallet and rejects a wallet already linked elsewhere (real unique constraint)", async () => {
-    const identity = createIdentityStore(pool);
-    const a = await identity.hello();
-    const b = await identity.hello();
+  await t.test(
+    "identity: linkWallet persists the wallet and rejects a wallet already linked elsewhere (real unique constraint)",
+    async () => {
+      const identity = createIdentityStore(pool);
+      const a = await identity.hello();
+      const b = await identity.hello();
 
-    await identity.linkWallet(a.playerId, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-    const row = await pool!.query<{ wallet: string }>(`SELECT wallet FROM players WHERE id = $1`, [a.playerId]);
-    assert.equal(row.rows[0]!.wallet, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+      await identity.linkWallet(a.playerId, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+      const row = await pool!.query<{ wallet: string }>(`SELECT wallet FROM players WHERE id = $1`, [a.playerId]);
+      assert.equal(row.rows[0]!.wallet, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
 
-    await assert.rejects(
-      () => identity.linkWallet(b.playerId, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-      /already linked/i,
-    );
-  });
+      await assert.rejects(
+        () => identity.linkWallet(b.playerId, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        /already linked/i,
+      );
+    },
+  );
 
   // -- quest store -----------------------------------------------------------
 
-  await t.test("questStore: recordEvent persists progress that a FRESH store instance (same pool) can read back", async () => {
-    const identity = createIdentityStore(pool);
-    const { playerId } = await identity.hello(); // quest_progress.player_id FKs to players(id)
+  await t.test(
+    "questStore: recordEvent persists progress that a FRESH store instance (same pool) can read back",
+    async () => {
+      const identity = createIdentityStore(pool);
+      const { playerId } = await identity.hello(); // quest_progress.player_id FKs to players(id)
 
-    const store = createQuestStore(pool);
-    const event: GameEvent = { type: "match_played", playerId };
-    const result = await store.recordEvent(event, "2026-01-01");
-    assert.ok(result.progress.some((p) => p.questId === "daily_play_3_matches" && p.count === 1));
+      const store = createQuestStore(pool);
+      const event: GameEvent = { type: "match_played", playerId };
+      const result = await store.recordEvent(event, "2026-01-01");
+      assert.ok(result.progress.some((p) => p.questId === "daily_play_3_matches" && p.count === 1));
 
-    // A brand-new store instance sharing the same pool must see the same
-    // row - proves this went to Postgres, not some in-process cache.
-    const freshStore = createQuestStore(pool);
-    const progress = await freshStore.getProgress(playerId);
-    const entry = progress.find((p) => p.questId === "daily_play_3_matches" && p.periodKey === "2026-01-01");
-    assert.ok(entry, "expected persisted progress for daily_play_3_matches");
-    assert.equal(entry!.count, 1);
-    assert.equal(entry!.completed, false);
-  });
+      // A brand-new store instance sharing the same pool must see the same
+      // row - proves this went to Postgres, not some in-process cache.
+      const freshStore = createQuestStore(pool);
+      const progress = await freshStore.getProgress(playerId);
+      const entry = progress.find((p) => p.questId === "daily_play_3_matches" && p.periodKey === "2026-01-01");
+      assert.ok(entry, "expected persisted progress for daily_play_3_matches");
+      assert.equal(entry!.count, 1);
+      assert.equal(entry!.completed, false);
+    },
+  );
 
   await t.test("questStore: recordEvent accumulates count across calls for the same player/quest/period", async () => {
     const identity = createIdentityStore(pool);
@@ -110,92 +117,119 @@ test("db.test.ts setup", { skip }, async (t) => {
 
   // -- daily leaderboard -------------------------------------------------
 
-  await t.test("dailyLeaderboard: submitScore + getLeaderboard round-trip via Postgres, keyed by (date, player_id)", async () => {
-    const store = createLeaderboardStore(pool);
-    const accountId = (await createIdentityStore(pool).hello()).playerId;
+  await t.test(
+    "dailyLeaderboard: submitScore + getLeaderboard round-trip via Postgres, keyed by (date, player_id)",
+    async () => {
+      const store = createLeaderboardStore(pool);
+      const accountId = (await createIdentityStore(pool).hello()).playerId;
 
-    await store.submitScore("2026-02-01", { nickname: "Alice", score: 500, callsToBingo: 20, accountId });
-    const board = await store.getLeaderboard("2026-02-01");
-    assert.ok(board.some((e) => e.nickname === "Alice" && e.score === 500));
-  });
+      await store.submitScore("2026-02-01", { nickname: "Alice", score: 500, callsToBingo: 20, accountId });
+      const board = await store.getLeaderboard("2026-02-01");
+      assert.ok(board.some((e) => e.nickname === "Alice" && e.score === 500));
+    },
+  );
 
-  await t.test("dailyLeaderboard: a lower score for the same (date, accountId) does not overwrite the best one", async () => {
-    const store = createLeaderboardStore(pool);
-    const accountId = (await createIdentityStore(pool).hello()).playerId;
+  await t.test(
+    "dailyLeaderboard: a lower score for the same (date, accountId) does not overwrite the best one",
+    async () => {
+      const store = createLeaderboardStore(pool);
+      const accountId = (await createIdentityStore(pool).hello()).playerId;
 
-    await store.submitScore("2026-02-02", { nickname: "Bob", score: 800, callsToBingo: 10, accountId });
-    await store.submitScore("2026-02-02", { nickname: "Bob", score: 300, callsToBingo: 22, accountId });
+      await store.submitScore("2026-02-02", { nickname: "Bob", score: 800, callsToBingo: 10, accountId });
+      await store.submitScore("2026-02-02", { nickname: "Bob", score: 300, callsToBingo: 22, accountId });
 
-    const board = await store.getLeaderboard("2026-02-02");
-    const bobEntries = board.filter((e) => e.nickname === "Bob");
-    assert.equal(bobEntries.length, 1, "one row per (date, player_id) - not deduped by nickname in Postgres mode");
-    assert.equal(bobEntries[0]!.score, 800, "the higher score must survive");
-  });
+      const board = await store.getLeaderboard("2026-02-02");
+      const bobEntries = board.filter((e) => e.nickname === "Bob");
+      assert.equal(bobEntries.length, 1, "one row per (date, player_id) - not deduped by nickname in Postgres mode");
+      assert.equal(bobEntries[0]!.score, 800, "the higher score must survive");
+    },
+  );
 
-  await t.test("dailyLeaderboard: a submission with no accountId gets a fresh id each time (never deduped against itself)", async () => {
-    const store = createLeaderboardStore(pool);
-    await store.submitScore("2026-02-03", { nickname: "Guest", score: 100, callsToBingo: 25 });
-    await store.submitScore("2026-02-03", { nickname: "Guest", score: 150, callsToBingo: 24 });
+  await t.test(
+    "dailyLeaderboard: a submission with no accountId gets a fresh id each time (never deduped against itself)",
+    async () => {
+      const store = createLeaderboardStore(pool);
+      await store.submitScore("2026-02-03", { nickname: "Guest", score: 100, callsToBingo: 25 });
+      await store.submitScore("2026-02-03", { nickname: "Guest", score: 150, callsToBingo: 24 });
 
-    const board = await store.getLeaderboard("2026-02-03");
-    const guestEntries = board.filter((e) => e.nickname === "Guest");
-    assert.equal(guestEntries.length, 2, "anonymous submissions are never deduped against each other");
-  });
+      const board = await store.getLeaderboard("2026-02-03");
+      const guestEntries = board.filter((e) => e.nickname === "Guest");
+      assert.equal(guestEntries.length, 2, "anonymous submissions are never deduped against each other");
+    },
+  );
 
   // -- plaza ---------------------------------------------------------------
 
-  await t.test("plaza: addMessage persists to Postgres; a FRESH store instance sees the same history, oldest -> newest", async () => {
-    const store = createPlazaStore(pool);
-    const accountId = (await createIdentityStore(pool).hello()).playerId;
+  await t.test(
+    "plaza: addMessage persists to Postgres; a FRESH store instance sees the same history, oldest -> newest",
+    async () => {
+      const store = createPlazaStore(pool);
+      const accountId = (await createIdentityStore(pool).hello()).playerId;
 
-    await store.addMessage("socket-1", { nickname: "Alice", text: "first" }, 1_000, accountId);
-    await store.addMessage("socket-2", { nickname: "Bob", text: "second" }, 2_000);
+      await store.addMessage("socket-1", { nickname: "Alice", text: "first" }, 1_000, accountId);
+      await store.addMessage("socket-2", { nickname: "Bob", text: "second" }, 2_000);
 
-    const freshStore = createPlazaStore(pool);
-    const history = await freshStore.getHistory();
-    const texts = history.map((m) => m.text);
-    assert.ok(texts.indexOf("first") < texts.indexOf("second"), "oldest -> newest ordering");
+      const freshStore = createPlazaStore(pool);
+      const history = await freshStore.getHistory();
+      const texts = history.map((m) => m.text);
+      assert.ok(texts.indexOf("first") < texts.indexOf("second"), "oldest -> newest ordering");
 
-    const row = await pool!.query<{ player_id: string | null }>(`SELECT player_id FROM plaza_messages WHERE text = $1`, [
-      "first",
-    ]);
-    assert.equal(row.rows[0]!.player_id, accountId, "accountId is persisted when the socket had one");
+      const row = await pool!.query<{ player_id: string | null }>(
+        `SELECT player_id FROM plaza_messages WHERE text = $1`,
+        ["first"],
+      );
+      assert.equal(row.rows[0]!.player_id, accountId, "accountId is persisted when the socket had one");
 
-    const guestRow = await pool!.query<{ player_id: string | null }>(`SELECT player_id FROM plaza_messages WHERE text = $1`, [
-      "second",
-    ]);
-    assert.equal(guestRow.rows[0]!.player_id, null, "no accountId supplied -> player_id stays NULL (guest chat)");
-  });
+      const guestRow = await pool!.query<{ player_id: string | null }>(
+        `SELECT player_id FROM plaza_messages WHERE text = $1`,
+        ["second"],
+      );
+      assert.equal(guestRow.rows[0]!.player_id, null, "no accountId supplied -> player_id stays NULL (guest chat)");
+    },
+  );
 
-  await t.test("plaza: a reply's replyTo round-trips through Postgres (reply_to column, added via idempotent ALTER)", async () => {
-    const store = createPlazaStore(pool);
+  await t.test(
+    "plaza: a reply's replyTo round-trips through Postgres (reply_to column, added via idempotent ALTER)",
+    async () => {
+      const store = createPlazaStore(pool);
 
-    const parent = await store.addMessage("socket-parent", { nickname: "Alice", text: "parent post" }, 10_000);
-    const reply = await store.addMessage(
-      "socket-reply",
-      { nickname: "Bob", text: "a reply", replyTo: parent.id },
-      20_000,
-    );
-    assert.equal(reply.replyTo, parent.id);
+      const parent = await store.addMessage("socket-parent", { nickname: "Alice", text: "parent post" }, 10_000);
+      const reply = await store.addMessage(
+        "socket-reply",
+        { nickname: "Bob", text: "a reply", replyTo: parent.id },
+        20_000,
+      );
+      assert.equal(reply.replyTo, parent.id);
 
-    const row = await pool!.query<{ reply_to: string | null }>(`SELECT reply_to FROM plaza_messages WHERE id = $1`, [
-      reply.id,
-    ]);
-    assert.equal(row.rows[0]!.reply_to, parent.id);
+      const row = await pool!.query<{ reply_to: string | null }>(`SELECT reply_to FROM plaza_messages WHERE id = $1`, [
+        reply.id,
+      ]);
+      assert.equal(row.rows[0]!.reply_to, parent.id);
 
-    // A fresh store instance (same pool) must resolve the SAME parent by id
-    // - findById isn't limited to the PLAZA_HISTORY_LIMIT window like
-    // getHistory() is.
-    const freshStore = createPlazaStore(pool);
-    await assert.rejects(
-      () => freshStore.addMessage("socket-nested", { nickname: "Carol", text: "nested reply", replyTo: reply.id }, 30_000),
-      /max thread depth is 1/i,
-    );
-    await assert.rejects(
-      () => freshStore.addMessage("socket-orphan", { nickname: "Dave", text: "orphan reply", replyTo: "00000000-0000-0000-0000-000000000000" }, 40_000),
-      /Parent message not found/,
-    );
-  });
+      // A fresh store instance (same pool) must resolve the SAME parent by id
+      // - findById isn't limited to the PLAZA_HISTORY_LIMIT window like
+      // getHistory() is.
+      const freshStore = createPlazaStore(pool);
+      await assert.rejects(
+        () =>
+          freshStore.addMessage(
+            "socket-nested",
+            { nickname: "Carol", text: "nested reply", replyTo: reply.id },
+            30_000,
+          ),
+        /max thread depth is 1/i,
+      );
+      await assert.rejects(
+        () =>
+          freshStore.addMessage(
+            "socket-orphan",
+            { nickname: "Dave", text: "orphan reply", replyTo: "00000000-0000-0000-0000-000000000000" },
+            40_000,
+          ),
+        /Parent message not found/,
+      );
+    },
+  );
 
   await t.test("plaza: a structured attachment (jsonb) round-trips through Postgres for every kind", async () => {
     const store = createPlazaStore(pool);
@@ -207,7 +241,11 @@ test("db.test.ts setup", { skip }, async (t) => {
     );
     const resultMsg = await store.addMessage(
       "socket-result",
-      { nickname: "Bob", text: "gg", attachment: { kind: "result", won: true, lines: 5, calls: 18, opponent: "Alice" } },
+      {
+        nickname: "Bob",
+        text: "gg",
+        attachment: { kind: "result", won: true, lines: 5, calls: 18, opponent: "Alice" },
+      },
       51_000,
     );
     const boardMsg = await store.addMessage(
@@ -242,7 +280,13 @@ test("db.test.ts setup", { skip }, async (t) => {
     const history = await freshStore.getHistory();
     const historyById = new Map(history.map((m) => [m.id, m.attachment]));
     assert.deepEqual(historyById.get(skillMsg.id), { kind: "skill", skillId: 3 });
-    assert.deepEqual(historyById.get(resultMsg.id), { kind: "result", won: true, lines: 5, calls: 18, opponent: "Alice" });
+    assert.deepEqual(historyById.get(resultMsg.id), {
+      kind: "result",
+      won: true,
+      lines: 5,
+      calls: 18,
+      opponent: "Alice",
+    });
     assert.deepEqual(historyById.get(boardMsg.id), {
       kind: "board",
       numbers: Array.from({ length: 25 }, (_, i) => i + 1),
@@ -250,21 +294,28 @@ test("db.test.ts setup", { skip }, async (t) => {
     });
   });
 
-  await t.test("plaza: a pre-existing row with skill_id but no attachment (legacy data) is normalized on read", async () => {
-    // Simulates a row written by the OLD code, before the `attachment`
-    // column existed - inserted directly via SQL, bypassing addMessage
-    // entirely, so it genuinely has attachment NULL.
-    const id = "11111111-1111-1111-1111-111111111111";
-    await pool!.query(
-      `INSERT INTO plaza_messages (id, nickname, text, skill_id, created_at) VALUES ($1, $2, $3, $4, now())`,
-      [id, "LegacyAlice", "legacy skill flex", 9],
-    );
+  await t.test(
+    "plaza: a pre-existing row with skill_id but no attachment (legacy data) is normalized on read",
+    async () => {
+      // Simulates a row written by the OLD code, before the `attachment`
+      // column existed - inserted directly via SQL, bypassing addMessage
+      // entirely, so it genuinely has attachment NULL.
+      const id = "11111111-1111-1111-1111-111111111111";
+      await pool!.query(
+        `INSERT INTO plaza_messages (id, nickname, text, skill_id, created_at) VALUES ($1, $2, $3, $4, now())`,
+        [id, "LegacyAlice", "legacy skill flex", 9],
+      );
 
-    const store = createPlazaStore(pool);
-    const history = await store.getHistory();
-    const legacy = history.find((m) => m.id === id);
-    assert.ok(legacy, "expected the directly-inserted legacy row to appear in history");
-    assert.equal(legacy!.skillId, 9);
-    assert.deepEqual(legacy!.attachment, { kind: "skill", skillId: 9 }, "legacy skill_id-only row must be normalized into attachment on read");
-  });
+      const store = createPlazaStore(pool);
+      const history = await store.getHistory();
+      const legacy = history.find((m) => m.id === id);
+      assert.ok(legacy, "expected the directly-inserted legacy row to appear in history");
+      assert.equal(legacy!.skillId, 9);
+      assert.deepEqual(
+        legacy!.attachment,
+        { kind: "skill", skillId: 9 },
+        "legacy skill_id-only row must be normalized into attachment on read",
+      );
+    },
+  );
 });

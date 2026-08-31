@@ -103,8 +103,7 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
     code: room.code,
     status: match.status,
     calledNumbers: match.calledNumbers,
-    currentTurnPlayerId:
-      match.status === "in_progress" ? match.players[match.currentTurnIndex]?.id : undefined,
+    currentTurnPlayerId: match.status === "in_progress" ? match.players[match.currentTurnIndex]?.id : undefined,
     winnerId: match.winnerId,
     board: viewerMatchPlayer?.board,
     players,

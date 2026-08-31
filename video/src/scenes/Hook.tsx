@@ -134,7 +134,12 @@ export const Hook: React.FC = () => {
         terlewat. Dengan tumbukan, penonton merasakan ADA YANG MENGHENTIKANNYA,
         dan itu bacaan yang benar: seseorang mengambil alih undian.
       */}
-      <SpeedLines progress={interpolate(frame, [FREEZE, FREEZE + 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
+      <SpeedLines
+        progress={interpolate(frame, [FREEZE, FREEZE + 26], [0, 1], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        })}
+      />
       <div
         style={{
           position: "absolute",

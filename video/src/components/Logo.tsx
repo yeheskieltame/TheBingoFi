@@ -12,16 +12,20 @@ import { C, alpha } from "../theme";
  */
 
 /** Sel mana yang menyala di grid 3x3, urut baris. */
-export const LOGO_ON: readonly boolean[] = [
-  true, false, true,
-  false, true, false,
-  true, false, true,
-];
+export const LOGO_ON: readonly boolean[] = [true, false, true, false, true, false, true, false, true];
 
 /** Sudut membulat tiap sel; sudut luar logo lebih tumpul, persis seperti aslinya. */
-const RADIUS = ["44% 18% 18% 18%", "18%", "18% 44% 18% 18%",
-  "18%", "18%", "18%",
-  "18% 18% 18% 44%", "18%", "18% 18% 44% 18%"];
+const RADIUS = [
+  "44% 18% 18% 18%",
+  "18%",
+  "18% 44% 18% 18%",
+  "18%",
+  "18%",
+  "18%",
+  "18% 18% 18% 44%",
+  "18%",
+  "18% 18% 44% 18%",
+];
 
 export const LogoMark: React.FC<{
   readonly size?: number;

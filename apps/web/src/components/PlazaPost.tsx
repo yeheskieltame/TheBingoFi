@@ -130,7 +130,13 @@ export default function PlazaPost({
           {visibleReplies.length > 0 && (
             <ul className="mt-3 space-y-3 border-l border-white/10 pl-3.5">
               {visibleReplies.map((reply) => (
-                <PlazaReply key={reply.id} reply={reply} skillName={skillName} skillTier={skillTier} skillImage={skillImage} />
+                <PlazaReply
+                  key={reply.id}
+                  reply={reply}
+                  skillName={skillName}
+                  skillTier={skillTier}
+                  skillImage={skillImage}
+                />
               ))}
             </ul>
           )}

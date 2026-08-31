@@ -55,7 +55,11 @@ function createInMemoryLeaderboardStore(): LeaderboardStore {
 
       const existing = dayEntries.get(entry.nickname);
       if (!existing || entry.score > existing.score) {
-        dayEntries.set(entry.nickname, { nickname: entry.nickname, score: entry.score, callsToBingo: entry.callsToBingo });
+        dayEntries.set(entry.nickname, {
+          nickname: entry.nickname,
+          score: entry.score,
+          callsToBingo: entry.callsToBingo,
+        });
       }
     },
 

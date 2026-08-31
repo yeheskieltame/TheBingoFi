@@ -108,7 +108,10 @@ export default function DraftBoard({
                       selected ? "bg-frost/65" : draggedOver ? "bg-white/35" : "bg-black/45 group-hover:bg-black/30"
                     }`}
                   />
-                  <LuSparkle aria-hidden className="absolute right-1 top-1 z-20 size-2.5 text-white/85 drop-shadow sm:size-3" />
+                  <LuSparkle
+                    aria-hidden
+                    className="absolute right-1 top-1 z-20 size-2.5 text-white/85 drop-shadow sm:size-3"
+                  />
                   <span className={`relative z-10 ${SKIN_TEXT_SHADOW} ${selected ? "text-glacier-ink" : "text-frost"}`}>
                     {number}
                   </span>

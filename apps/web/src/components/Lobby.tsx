@@ -76,7 +76,9 @@ export default function Lobby({
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-night/50 p-3 sm:gap-3">
         <dl className="flex items-baseline gap-2">
           <dt className="text-xs uppercase tracking-wide text-ice/45">{t.roomCodeLabel}</dt>
-          <dd className="font-mono text-xl font-bold tracking-[0.2em] text-frost sm:text-2xl sm:tracking-[0.3em]">{code}</dd>
+          <dd className="font-mono text-xl font-bold tracking-[0.2em] text-frost sm:text-2xl sm:tracking-[0.3em]">
+            {code}
+          </dd>
         </dl>
         <button
           type="button"
@@ -90,9 +92,7 @@ export default function Lobby({
         </span>
         <span
           className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
-            visibility === "public"
-              ? "border-glacier/60 bg-glacier/15 text-frost"
-              : "border-white/15 text-ice/60"
+            visibility === "public" ? "border-glacier/60 bg-glacier/15 text-frost" : "border-white/15 text-ice/60"
           }`}
         >
           {visibility === "public" ? t.lobby.visibilityPublic : t.lobby.visibilityPrivate}
@@ -148,8 +148,7 @@ export default function Lobby({
                   ) : (
                     player.nickname
                   )}
-                  :{" "}
-                  {player.loadout && player.loadout.length > 0 ? player.loadout.join(", ") : t.lobby.loadoutNone}
+                  : {player.loadout && player.loadout.length > 0 ? player.loadout.join(", ") : t.lobby.loadoutNone}
                 </li>
               ))}
             </ul>

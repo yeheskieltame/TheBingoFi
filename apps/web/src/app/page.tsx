@@ -158,17 +158,14 @@ export default function Home() {
     handleJoinRoom(joinCode);
   }
 
-
   return (
     <main className="mx-auto flex min-h-[calc(100vh-9rem)] max-w-5xl flex-col justify-center gap-5 py-4">
-
       <section className="relative">
         <div className="relative flex flex-col items-center gap-2.5 px-5 py-6 text-center">
           <h1 className="font-display text-xl font-bold leading-tight tracking-tight text-frost sm:text-2xl">
             {t.heroTitle}
           </h1>
           <p className="text-xs text-frost/60">{t.heroSubtitle}</p>
-
         </div>
       </section>
 
@@ -296,7 +293,9 @@ export default function Home() {
                   style={
                     botLevel === level
                       ? undefined
-                      : { backgroundColor: `rgba(${120 + level * 10}, ${90 - level * 6}, ${60 - level * 4}, ${0.05 + level * 0.03})` }
+                      : {
+                          backgroundColor: `rgba(${120 + level * 10}, ${90 - level * 6}, ${60 - level * 4}, ${0.05 + level * 0.03})`,
+                        }
                   }
                 >
                   {level}

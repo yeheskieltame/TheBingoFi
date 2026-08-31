@@ -5,12 +5,5 @@ import { Intro } from "./Intro";
 import { DURATION, FPS, HEIGHT, WIDTH } from "./timeline";
 
 export const RemotionRoot: React.FC = () => (
-  <Composition
-    id="Intro"
-    component={Intro}
-    durationInFrames={DURATION}
-    fps={FPS}
-    width={WIDTH}
-    height={HEIGHT}
-  />
+  <Composition id="Intro" component={Intro} durationInFrames={DURATION} fps={FPS} width={WIDTH} height={HEIGHT} />
 );

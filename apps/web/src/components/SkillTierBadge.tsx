@@ -20,7 +20,9 @@ export default function SkillTierBadge({ tier }: SkillTierBadgeProps) {
   const label = { common: t.tierCommon, uncommon: t.tierUncommon, rare: t.tierRare, superRare: t.tierSuperRare }[tier];
 
   return (
-    <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${TIER_BADGE_CLASS[tier]}`}>
+    <span
+      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${TIER_BADGE_CLASS[tier]}`}
+    >
       {label}
     </span>
   );

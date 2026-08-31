@@ -47,7 +47,13 @@ import type {
 } from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
 import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
-import { MIN_PLAYERS, type MatchState, type PendingSkill, type SkillArgs, type SkillInstance } from "@thebingofi/engine";
+import {
+  MIN_PLAYERS,
+  type MatchState,
+  type PendingSkill,
+  type SkillArgs,
+  type SkillInstance,
+} from "@thebingofi/engine";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
@@ -334,7 +340,7 @@ function safeHandler<P, R>(
   handler: (payload: P, ack: Ack<R>) => void | Promise<void>,
 ): (payload: P, ack: Ack<R>) => void {
   return (payload, ack) => {
-    const send: Ack<R> = typeof ack === "function" ? ack : (() => {}) as Ack<R>;
+    const send: Ack<R> = typeof ack === "function" ? ack : ((() => {}) as Ack<R>);
     Promise.resolve()
       .then(() => handler(payload, send))
       .catch((err: unknown) => {
@@ -476,13 +482,16 @@ function augmentEventsForBot(room: Room, events: readonly GameEvent[]): readonly
   if (!room.bot) return events;
   const bot = room.bot;
   return events.map((event) =>
-    event.type === "match_won" && event.playerId !== bot.playerId
-      ? { ...event, botLevel: bot.level }
-      : event,
+    event.type === "match_won" && event.playerId !== bot.playerId ? { ...event, botLevel: bot.level } : event,
   );
 }
 
-async function processQuestEvents(io: RealtimeServer, room: Room, prevMatch: MatchState, nextMatch: MatchState): Promise<void> {
+async function processQuestEvents(
+  io: RealtimeServer,
+  room: Room,
+  prevMatch: MatchState,
+  nextMatch: MatchState,
+): Promise<void> {
   const events = augmentEventsForBot(room, eventsFromCall(prevMatch, nextMatch));
   if (events.length === 0) return;
 

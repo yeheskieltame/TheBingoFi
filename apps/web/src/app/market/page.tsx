@@ -102,7 +102,6 @@ export default function MarketPage() {
     // Full-bleed: layout membungkus halaman di max-w-6xl, sementara etalase
     // kartu butuh lebar penuh supaya satu baris memuat banyak kartu.
     <main className="relative left-1/2 w-screen max-w-[1700px] -translate-x-1/2 px-3 pb-12 pt-4 sm:px-8 sm:pb-16 sm:pt-6">
-
       {/* Baris kepala: banner lebar + kartu sorotan, pola etalase kartu koleksi. */}
       <div className="grid gap-3 lg:grid-cols-[2.4fr_1fr]">
         <section className="relative flex min-h-[12rem] flex-col justify-end overflow-hidden rounded-2xl ring-1 ring-white/10">
@@ -252,12 +251,7 @@ export default function MarketPage() {
         <p className="pt-1 text-center text-[0.7rem] text-ice/35">{t.refundNote}</p>
       </div>
 
-      <Dialog
-        open={detailEntry !== undefined}
-        size="lg"
-        title={t.detailsTitle}
-        onClose={() => setDetailSkillId(null)}
-      >
+      <Dialog open={detailEntry !== undefined} size="lg" title={t.detailsTitle} onClose={() => setDetailSkillId(null)}>
         {detailEntry && (
           <SkillDetail
             entry={detailEntry}

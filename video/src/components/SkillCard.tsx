@@ -27,11 +27,51 @@ export interface Skill {
  * /market setelahnya, yang dia lihat harus benda yang sama, bukan mockup.
  */
 export const SKILLS: readonly Skill[] = [
-  { id: 1, file: "wild-daub", name: "Wild Daub", effect: "Daub one cell without it being called", tier: "Common", supply: 1000, tone: "#cbd5e1" },
-  { id: 2, file: "double-call", name: "Double Call", effect: "Call two numbers in a single turn", tier: "Uncommon", supply: 500, tone: "#6ee7b7" },
-  { id: 3, file: "ghost-call", name: "Ghost Call", effect: "Your call marks only your own board", tier: "Uncommon", supply: 250, tone: "#6ee7b7" },
-  { id: 4, file: "cell-swap", name: "Cell Swap", effect: "Swap two cells on your own board", tier: "Rare", supply: 100, tone: "#a5b4fc" },
-  { id: 5, file: "nullify", name: "Nullify", effect: "Cancel an opponent skill as it resolves", tier: "Super Rare", supply: 10, tone: C.amber },
+  {
+    id: 1,
+    file: "wild-daub",
+    name: "Wild Daub",
+    effect: "Daub one cell without it being called",
+    tier: "Common",
+    supply: 1000,
+    tone: "#cbd5e1",
+  },
+  {
+    id: 2,
+    file: "double-call",
+    name: "Double Call",
+    effect: "Call two numbers in a single turn",
+    tier: "Uncommon",
+    supply: 500,
+    tone: "#6ee7b7",
+  },
+  {
+    id: 3,
+    file: "ghost-call",
+    name: "Ghost Call",
+    effect: "Your call marks only your own board",
+    tier: "Uncommon",
+    supply: 250,
+    tone: "#6ee7b7",
+  },
+  {
+    id: 4,
+    file: "cell-swap",
+    name: "Cell Swap",
+    effect: "Swap two cells on your own board",
+    tier: "Rare",
+    supply: 100,
+    tone: "#a5b4fc",
+  },
+  {
+    id: 5,
+    file: "nullify",
+    name: "Nullify",
+    effect: "Cancel an opponent skill as it resolves",
+    tier: "Super Rare",
+    supply: 10,
+    tone: C.amber,
+  },
 ];
 
 export const CARD_W = 400;
@@ -84,9 +124,7 @@ export const SkillCard: React.FC<{
 
       <div style={{ marginTop: 20 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
-          <span style={{ fontFamily: FONT.display, fontSize: 38, fontWeight: 800, color: C.frost }}>
-            {skill.name}
-          </span>
+          <span style={{ fontFamily: FONT.display, fontSize: 38, fontWeight: 800, color: C.frost }}>{skill.name}</span>
           {/* Suplai maksimum on-chain. Angka ini yang bikin tier terasa nyata:
               "Super Rare" cuma kata sampai penonton lihat 10 di sebelahnya. */}
           <span style={{ fontFamily: FONT.mono, fontSize: 20, fontWeight: 500, color: alpha(skill.tone, 0.9) }}>

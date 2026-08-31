@@ -66,10 +66,7 @@ function createRng(seed: string): () => number {
  */
 export function callSequence(dateISO: string, salt = ""): number[] {
   const rng = createRng(`${dateISO}:${salt}`);
-  const sequence = Array.from(
-    { length: MAX_NUMBER - MIN_NUMBER + 1 },
-    (_, i) => MIN_NUMBER + i,
-  );
+  const sequence = Array.from({ length: MAX_NUMBER - MIN_NUMBER + 1 }, (_, i) => MIN_NUMBER + i);
 
   // Fisher-Yates.
   for (let i = sequence.length - 1; i > 0; i--) {

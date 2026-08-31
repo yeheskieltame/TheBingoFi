@@ -270,7 +270,11 @@ test("GET /metadata/:id.json decodes bytes32 hex effectType from the real chain 
   await withHandler({ resolveSkill: async () => skillDefFixture({ effectType: wildDaubHex }) }, async (baseUrl) => {
     const res = await fetch(`${baseUrl}/metadata/1.json`);
     assert.equal(res.status, 200);
-    const body = (await res.json()) as { name: string; image: string; attributes: { trait_type: string; value: unknown }[] };
+    const body = (await res.json()) as {
+      name: string;
+      image: string;
+      attributes: { trait_type: string; value: unknown }[];
+    };
     assert.equal(body.name, "Wild Daub");
     assert.equal(body.image, "https://thebingofi.vercel.app/assets/skills/wild-daub.png");
     assert.equal(body.attributes.find((a) => a.trait_type === "Effect")?.value, "WILD_DAUB");

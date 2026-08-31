@@ -24,7 +24,12 @@ export interface PlazaAttachmentCardProps {
  * "skill", skillId }` (see plaza/plaza.ts's withNormalizedAttachment), so
  * callers only ever need to read `message.attachment`, never `message.skillId`.
  */
-export default function PlazaAttachmentCard({ attachment, skillName, skillTier, skillImage }: PlazaAttachmentCardProps) {
+export default function PlazaAttachmentCard({
+  attachment,
+  skillName,
+  skillTier,
+  skillImage,
+}: PlazaAttachmentCardProps) {
   switch (attachment.kind) {
     case "skill":
       return (

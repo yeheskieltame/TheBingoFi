@@ -527,12 +527,7 @@ export type SkillActionResult = CallNumberResult;
  * callNumberInRoom (delegates, turns a thrown Error into { ok: false,
  * error } instead of propagating).
  */
-export function useSkillInRoom(
-  code: string,
-  playerId: string,
-  effectType: string,
-  args: SkillArgs,
-): SkillActionResult {
+export function useSkillInRoom(code: string, playerId: string, effectType: string, args: SkillArgs): SkillActionResult {
   const room = rooms.get(code);
   if (!room) return { ok: false, error: `Room ${code} not found` };
   if (room.phase !== "playing" || !room.match) {

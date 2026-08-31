@@ -84,9 +84,7 @@ export const ChainScene: React.FC = () => (
           {/* Pita warna tipis di atas judul menggantikan garis tepi berwarna:
               di dalam kotak bergaris tinta, tepi berwarna tidak akan terlihat. */}
           <div style={{ width: 64, height: 7, background: n.tone, marginBottom: 16 }} />
-          <div style={{ fontFamily: FONT.display, fontSize: 40, fontWeight: 800, color: n.tone }}>
-            {n.title}
-          </div>
+          <div style={{ fontFamily: FONT.display, fontSize: 40, fontWeight: 800, color: n.tone }}>{n.title}</div>
           <div
             style={{
               marginTop: 4,
@@ -144,9 +142,7 @@ export const ChainScene: React.FC = () => (
             >
               {name}
             </span>
-            <span style={{ fontFamily: FONT.mono, fontSize: 25, color: alpha(C.glacier, 1) }}>
-              {address}
-            </span>
+            <span style={{ fontFamily: FONT.mono, fontSize: 25, color: alpha(C.glacier, 1) }}>{address}</span>
           </div>
         ))}
       </div>

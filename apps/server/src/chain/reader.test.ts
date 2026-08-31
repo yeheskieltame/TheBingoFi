@@ -84,7 +84,10 @@ test("getCatalog fetches ids 1..nextSkillId-1 via getSkill", async () => {
   const catalog = await getCatalog(client, REGISTRY);
 
   assert.equal(catalog.length, 2);
-  assert.deepEqual(catalog.map((def) => def.skillId), [1, 2]);
+  assert.deepEqual(
+    catalog.map((def) => def.skillId),
+    [1, 2],
+  );
   assert.equal(catalog[0]!.metadataURI, "ipfs://1");
   assert.equal(catalog[1]!.metadataURI, "ipfs://2");
 });
@@ -193,10 +196,7 @@ test("verifyLoadoutPure accepts a skill repeated within its own maxPerLoadout", 
 });
 
 test("verifyLoadoutPure accepts a valid 2-distinct-skill loadout", () => {
-  const catalog = catalogOf([
-    skillDef({ skillId: 1, maxPerLoadout: 1 }),
-    skillDef({ skillId: 2, maxPerLoadout: 1 }),
-  ]);
+  const catalog = catalogOf([skillDef({ skillId: 1, maxPerLoadout: 1 }), skillDef({ skillId: 2, maxPerLoadout: 1 })]);
   const result = verifyLoadoutPure(catalog, new Set([1, 2]), [1, 2]);
   assert.equal(result.valid, true);
 });
@@ -226,12 +226,7 @@ test("verifyLoadout end-to-end against a mock client: rejects an unowned skill",
     balanceOfBatch: (args) => (args![1] as bigint[]).map(() => 0n),
   });
 
-  const result = await verifyLoadout(
-    client,
-    { registryAddress: REGISTRY, collectionAddress: COLLECTION },
-    OWNER,
-    [1],
-  );
+  const result = await verifyLoadout(client, { registryAddress: REGISTRY, collectionAddress: COLLECTION }, OWNER, [1]);
   assert.equal(result.valid, false);
   assert.match(result.reason!, /not owned/);
 });
@@ -243,12 +238,7 @@ test("verifyLoadout end-to-end against a mock client: rejects an inactive skill 
     balanceOfBatch: (args) => (args![1] as bigint[]).map(() => 1n),
   });
 
-  const result = await verifyLoadout(
-    client,
-    { registryAddress: REGISTRY, collectionAddress: COLLECTION },
-    OWNER,
-    [1],
-  );
+  const result = await verifyLoadout(client, { registryAddress: REGISTRY, collectionAddress: COLLECTION }, OWNER, [1]);
   assert.equal(result.valid, false);
   assert.match(result.reason!, /not active/);
 });

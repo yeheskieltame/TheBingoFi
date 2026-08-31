@@ -13,11 +13,7 @@
  */
 
 import type { AppSocket } from "@/lib/socket";
-import {
-  getStoredIdentityToken,
-  setStoredAccountId,
-  setStoredIdentityToken,
-} from "@/lib/storage";
+import { getStoredIdentityToken, setStoredAccountId, setStoredIdentityToken } from "@/lib/storage";
 
 export interface IdentityResult {
   readonly accountId: string;

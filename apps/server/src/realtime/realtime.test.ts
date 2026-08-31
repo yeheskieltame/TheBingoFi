@@ -356,7 +356,13 @@ test("room:list lists public rooms with an open slot, hides private rooms, and d
   const listRes = await emit(lister, "room:list", {});
   assert.equal(listRes.ok, true);
   if (!listRes.ok) throw new Error("unreachable");
-  const rooms = listRes.rooms as { code: string; hostNickname: string; playerCount: number; maxPlayers: number; mode: string }[];
+  const rooms = listRes.rooms as {
+    code: string;
+    hostNickname: string;
+    playerCount: number;
+    maxPlayers: number;
+    mode: string;
+  }[];
 
   const publicEntry = rooms.find((r) => r.code === publicCode);
   assert.deepEqual(
@@ -563,7 +569,10 @@ test("the winner receives quest:completed for the daily win-1-match quest", asyn
   await matchEnded;
 
   const winQuestPayload = questsCompleted.find((q) => q.questId === dailyWinQuest!.id);
-  assert.ok(winQuestPayload, `expected a quest:completed for ${dailyWinQuest!.id}, got: ${JSON.stringify(questsCompleted)}`);
+  assert.ok(
+    winQuestPayload,
+    `expected a quest:completed for ${dailyWinQuest!.id}, got: ${JSON.stringify(questsCompleted)}`,
+  );
   assert.equal(winQuestPayload.title, dailyWinQuest!.title);
 });
 
@@ -902,10 +911,7 @@ test("loadout:set succeeds against a mock verifier and is broadcast (publicly) t
     await emit(guest, "room:join", { code, nickname: "Guest" });
     await joinBroadcast;
 
-    const guestRoomState = waitForEvent<{ players: { playerId: string; loadout?: number[] }[] }>(
-      guest,
-      "room:state",
-    );
+    const guestRoomState = waitForEvent<{ players: { playerId: string; loadout?: number[] }[] }>(guest, "room:state");
     const setRes = await emit(host, "loadout:set", { skillIds: [1, 2] });
     assert.equal(setRes.ok, true, `expected success, got: ${JSON.stringify(setRes)}`);
     if (!setRes.ok) throw new Error("unreachable");
@@ -1228,45 +1234,40 @@ test("skill:respond nullify:false (pass) resolves the pending skill normally onc
 
 test("an unanswered Nullify window auto-passes once nullifyTimeoutMs elapses, resolving the skill without the awaiting opponent ever responding", async () => {
   const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
-  await withServer(
-    { verifyLoadout, resolveLoadout: mockResolveLoadout, nullifyTimeoutMs: 50 },
-    async ({ connect }) => {
-      const { host, hostId } = await setupStandardSkillMatch(connect, [1], [2]);
+  await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout, nullifyTimeoutMs: 50 }, async ({ connect }) => {
+    const { host, hostId } = await setupStandardSkillMatch(connect, [1], [2]);
 
-      // Persistent (not `.once`) collectors, attached before triggering
-      // skill:use - skill:use itself already causes one match:state
-      // broadcast (pendingSkill set, not yet resolved) before the timeout's
-      // own one arrives, so a `.once` listener attached only after the ack
-      // could race and grab the wrong one (see setupTwoPlayerMatch's
-      // comment on this exact hazard). Collecting everything and reading
-      // the LAST entry once skill:resolved has fired sidesteps the race -
-      // skill:resolved is awaited on `host` (same connection as the
-      // collector) rather than `guest`, since only same-connection delivery
-      // order is guaranteed (see the "pass" test's identical comment).
-      const hostMatchStates: { daubedCells?: number[]; pendingSkill?: unknown }[] = [];
-      host.on("match:state", (view: { daubedCells?: number[]; pendingSkill?: unknown }) =>
-        hostMatchStates.push(view),
-      );
-      const resolvedPromise = waitForEvent<{ playerId: string; effectType: string; nullified: boolean }>(
-        host,
-        "skill:resolved",
-      );
+    // Persistent (not `.once`) collectors, attached before triggering
+    // skill:use - skill:use itself already causes one match:state
+    // broadcast (pendingSkill set, not yet resolved) before the timeout's
+    // own one arrives, so a `.once` listener attached only after the ack
+    // could race and grab the wrong one (see setupTwoPlayerMatch's
+    // comment on this exact hazard). Collecting everything and reading
+    // the LAST entry once skill:resolved has fired sidesteps the race -
+    // skill:resolved is awaited on `host` (same connection as the
+    // collector) rather than `guest`, since only same-connection delivery
+    // order is guaranteed (see the "pass" test's identical comment).
+    const hostMatchStates: { daubedCells?: number[]; pendingSkill?: unknown }[] = [];
+    host.on("match:state", (view: { daubedCells?: number[]; pendingSkill?: unknown }) => hostMatchStates.push(view));
+    const resolvedPromise = waitForEvent<{ playerId: string; effectType: string; nullified: boolean }>(
+      host,
+      "skill:resolved",
+    );
 
-      const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
-      assert.equal(useRes.ok, true);
-      if (!useRes.ok) throw new Error("unreachable");
-      assert.ok((useRes.view as { pendingSkill?: unknown }).pendingSkill, "expected a Nullify window to open");
+    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
+    assert.equal(useRes.ok, true);
+    if (!useRes.ok) throw new Error("unreachable");
+    assert.ok((useRes.view as { pendingSkill?: unknown }).pendingSkill, "expected a Nullify window to open");
 
-      // guest deliberately never calls skill:respond - only the server-side timer should resolve this.
-      const resolved = await resolvedPromise;
-      assert.deepEqual(resolved, { playerId: hostId, effectType: WILD_DAUB, nullified: false });
+    // guest deliberately never calls skill:respond - only the server-side timer should resolve this.
+    const resolved = await resolvedPromise;
+    assert.deepEqual(resolved, { playerId: hostId, effectType: WILD_DAUB, nullified: false });
 
-      const lastHostState = hostMatchStates.at(-1);
-      assert.ok(lastHostState, "host should have received at least one match:state broadcast");
-      assert.equal(lastHostState!.pendingSkill, undefined);
-      assert.deepEqual(lastHostState!.daubedCells, [0]);
-    },
-  );
+    const lastHostState = hostMatchStates.at(-1);
+    assert.ok(lastHostState, "host should have received at least one match:state broadcast");
+    assert.equal(lastHostState!.pendingSkill, undefined);
+    assert.deepEqual(lastHostState!.daubedCells, [0]);
+  });
 });
 
 test("winning via a skill (Wild Daub completing the 5th line) still emits match:ended and the daily_win_1_match quest event", async () => {

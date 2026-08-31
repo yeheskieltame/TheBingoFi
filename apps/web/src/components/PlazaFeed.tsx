@@ -28,7 +28,15 @@ export interface PlazaFeedProps {
  * newest post is first, so the feed is normal page flow (the page itself
  * scrolls), not a boxed chat window.
  */
-export default function PlazaFeed({ threads, skillName, skillTier, skillImage, nickname, sending, onReply }: PlazaFeedProps) {
+export default function PlazaFeed({
+  threads,
+  skillName,
+  skillTier,
+  skillImage,
+  nickname,
+  sending,
+  onReply,
+}: PlazaFeedProps) {
   const locale = useLocale();
   const t = strings[locale].plaza;
 

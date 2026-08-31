@@ -229,7 +229,6 @@ function PlayScreen() {
 
   return (
     <main className="mx-auto max-w-3xl space-y-5 py-4">
-
       <h1 className="text-center font-display text-2xl font-bold tracking-tight text-frost">{t.title}</h1>
 
       {room.state.error && (
@@ -314,7 +313,11 @@ function PlayScreen() {
               </button>
             </>
           )}
-          <PlayerList players={room.state.lobby.players} hostId={room.state.lobby.hostId} mode={room.state.lobby.mode} />
+          <PlayerList
+            players={room.state.lobby.players}
+            hostId={room.state.lobby.hostId}
+            mode={room.state.lobby.mode}
+          />
         </section>
       )}
 

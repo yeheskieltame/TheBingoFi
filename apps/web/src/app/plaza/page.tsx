@@ -87,7 +87,6 @@ export default function PlazaPage() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 py-4 sm:py-6">
-
       <header className="text-center">
         <h1 className="font-display text-xl font-bold tracking-tight text-frost sm:text-3xl">{t.title}</h1>
         <p className="mx-auto max-w-md text-sm text-frost/60">{t.subtitle}</p>
@@ -113,7 +112,10 @@ export default function PlazaPage() {
           this page's doc + web/README.md: a first-time visitor without a
           nickname still sees every post/reply, just can't post/reply yet. */}
       {!nickname ? (
-        <form onSubmit={handleSaveNickname} className="space-y-3 rounded-3xl border border-white/10 bg-night/55 p-5 backdrop-blur-md">
+        <form
+          onSubmit={handleSaveNickname}
+          className="space-y-3 rounded-3xl border border-white/10 bg-night/55 p-5 backdrop-blur-md"
+        >
           <label htmlFor="plaza-nickname" className="block font-display text-sm font-bold text-frost">
             {t.nicknamePrompt}
           </label>

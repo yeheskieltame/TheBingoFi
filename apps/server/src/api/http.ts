@@ -37,8 +37,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  * "identitas premium" slots). Override with ASSET_BASE_URL when the web app
  * moves to another domain - the on-chain metadataURI never has to change.
  */
-const METADATA_ASSET_BASE_URL =
-  process.env.ASSET_BASE_URL ?? "https://thebingofi.vercel.app/assets/skills";
+const METADATA_ASSET_BASE_URL = process.env.ASSET_BASE_URL ?? "https://thebingofi.vercel.app/assets/skills";
 const METADATA_CACHE_TTL_MS = 5 * 60 * 1000;
 const METADATA_CACHE_CONTROL = "public, max-age=300";
 /** 64 lowercase hex digits, zero-padded - the ERC-1155 metadata URI {id} substitution convention. */
@@ -336,7 +335,9 @@ async function handleRequest(
       // against itself in the Postgres-backed leaderboard (see
       // dailyLeaderboard.ts's doc).
       const accountId =
-        typeof record.accountId === "string" && record.accountId.trim().length > 0 ? record.accountId.trim() : undefined;
+        typeof record.accountId === "string" && record.accountId.trim().length > 0
+          ? record.accountId.trim()
+          : undefined;
 
       let result;
       try {

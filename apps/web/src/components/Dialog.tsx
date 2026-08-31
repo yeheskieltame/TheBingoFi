@@ -39,21 +39,17 @@ export interface DialogProps {
  * ter-scroll di belakang modal. Di-portal ke <body> karena beberapa halaman
  * membungkus isinya dalam elemen ber-transform, yang akan mengurung `fixed`.
  */
-export default function Dialog({
-  open,
-  title,
-  description,
-  onClose,
-  size = "md",
-  artImage,
-  children,
-}: DialogProps) {
+export default function Dialog({ open, title, description, onClose, size = "md", artImage, children }: DialogProps) {
   const locale = useLocale();
   const t = strings[locale].common;
   // Portal baru dipasang setelah mount supaya markup server dan klien cocok.
   // useSyncExternalStore, bukan setState-di-effect: snapshot server selalu
   // false, snapshot klien selalu true — tanpa render bertingkat.
-  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     if (!open) return;

@@ -55,7 +55,10 @@ export default function LoadoutPicker({
 
       {savedLoadout && savedLoadout.length > 0 && (
         <p className="text-xs text-frost/70">
-          {t.loadoutSaved}: {savedLoadout.map((id) => effectNames[catalog.find((c) => c.skillId === id)?.effectType ?? ""] ?? id).join(", ")}
+          {t.loadoutSaved}:{" "}
+          {savedLoadout
+            .map((id) => effectNames[catalog.find((c) => c.skillId === id)?.effectType ?? ""] ?? id)
+            .join(", ")}
         </p>
       )}
 

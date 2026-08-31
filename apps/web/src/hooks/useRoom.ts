@@ -117,12 +117,18 @@ function reducer(state: RoomState, action: Action): RoomState {
     case "skillResolved":
       return { ...state, skillResolutions: [...state.skillResolutions, action.payload] };
     case "armSkillSelection":
-      return { ...state, skillSelection: { effectType: action.effectType, cellsNeeded: action.cellsNeeded, cells: [] } };
+      return {
+        ...state,
+        skillSelection: { effectType: action.effectType, cellsNeeded: action.cellsNeeded, cells: [] },
+      };
     case "cancelSkillSelection":
       return { ...state, skillSelection: null };
     case "selectSkillCell":
       return state.skillSelection
-        ? { ...state, skillSelection: { ...state.skillSelection, cells: [...state.skillSelection.cells, action.index] } }
+        ? {
+            ...state,
+            skillSelection: { ...state.skillSelection, cells: [...state.skillSelection.cells, action.index] },
+          }
         : state;
     case "error":
       return { ...state, error: action.message, pending: false };
@@ -417,10 +423,10 @@ export function useRoom() {
 
   const clearError = useCallback(() => dispatch({ type: "clearError" }), []);
 
-  const phase: RoomUiPhase | null = useMemo(() => deriveRoomPhase(state.lobby, state.matchEnded), [
-    state.lobby,
-    state.matchEnded,
-  ]);
+  const phase: RoomUiPhase | null = useMemo(
+    () => deriveRoomPhase(state.lobby, state.matchEnded),
+    [state.lobby, state.matchEnded],
+  );
 
   return {
     state,

@@ -30,7 +30,10 @@ export default function ProfileSkillCard({ entry, balance, tier }: ProfileSkillC
         label={name}
         className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
       />
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-night via-night/85 to-transparent" />
+      <div
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-night via-night/85 to-transparent"
+      />
 
       {balance > 1n && (
         <span className="absolute right-2 top-2 rounded-full bg-night/85 px-2 py-0.5 font-display text-xs font-bold text-frost ring-1 ring-white/15">

@@ -70,10 +70,14 @@ export const Backdrop: React.FC = () => (
       strokeWidth={4}
       strokeDasharray="18 22"
     >
-      <path d={`M ${AT.title.x} ${AT.title.y + 360} C ${AT.title.x} ${AT.turn.y}, ${AT.turn.x} ${AT.title.y}, ${AT.turn.x} ${AT.turn.y - 400}`} />
+      <path
+        d={`M ${AT.title.x} ${AT.title.y + 360} C ${AT.title.x} ${AT.turn.y}, ${AT.turn.x} ${AT.title.y}, ${AT.turn.x} ${AT.turn.y - 400}`}
+      />
       <path d={`M ${AT.turn.x + 800} ${AT.turn.y} L ${AT.skills.x - 1150} ${AT.skills.y}`} />
       <path d={`M ${AT.skills.x + 1150} ${AT.skills.y} L ${AT.chain.x - 1000} ${AT.chain.y}`} />
-      <path d={`M ${AT.chain.x} ${AT.chain.y + 420} C ${AT.chain.x} ${AT.social.y}, ${AT.social.x} ${AT.chain.y}, ${AT.social.x} ${AT.social.y - 400}`} />
+      <path
+        d={`M ${AT.chain.x} ${AT.chain.y + 420} C ${AT.chain.x} ${AT.social.y}, ${AT.social.x} ${AT.chain.y}, ${AT.social.x} ${AT.social.y - 400}`}
+      />
     </svg>
   </div>
 );

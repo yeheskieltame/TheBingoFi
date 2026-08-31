@@ -13,10 +13,7 @@ export type RoomUiPhase = "lobby" | "draft" | "playing" | "finished";
  * (win or abort), and there is no guarantee of a further room:state after
  * it (see server/API.md) to confirm phase "finished" independently.
  */
-export function deriveRoomPhase(
-  lobby: LobbyView | null,
-  matchEnded: MatchEndedPayload | null,
-): RoomUiPhase | null {
+export function deriveRoomPhase(lobby: LobbyView | null, matchEnded: MatchEndedPayload | null): RoomUiPhase | null {
   if (matchEnded) return "finished";
   if (!lobby) return null;
   if (lobby.phase === "playing") return "playing";

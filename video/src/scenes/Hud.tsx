@@ -32,12 +32,10 @@ const CAPTIONS: readonly { from: number; to: number; text: string }[] = [
 export const Hud: React.FC = () => {
   const frame = useCurrentFrame();
   /* HUD menepi saat hook dan penutup: dua momen yang harus penuh layar. */
-  const on = interpolate(
-    frame,
-    [S.hook.to - 20, S.hook.to + 10, S.reveal.to - 30, S.reveal.to],
-    [0, 1, 1, 0],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
-  );
+  const on = interpolate(frame, [S.hook.to - 20, S.hook.to + 10, S.reveal.to - 30, S.reveal.to], [0, 1, 1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
   if (on <= 0) return null;
 
   return (

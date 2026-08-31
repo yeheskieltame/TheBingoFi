@@ -3,15 +3,7 @@ import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE } from "./board.ts";
 import { countCompletedLinesForPlayer, markedCellsFor } from "./lines.ts";
 import { callNumber, createMatch, type MatchPlayer, type MatchState, type SkillInstance } from "./match.ts";
-import {
-  CELL_SWAP,
-  DOUBLE_CALL,
-  GHOST_CALL,
-  NULLIFY,
-  respondToSkill,
-  useSkill,
-  WILD_DAUB,
-} from "./skills.ts";
+import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, respondToSkill, useSkill, WILD_DAUB } from "./skills.ts";
 
 /** 1..25 in row-major order. */
 function identityBoard(): Board {
@@ -49,9 +41,7 @@ function skill(effectType: string, chargesLeft = 1): SkillInstance {
 /** Builds a match via createMatch, routing each player's optional
  *  `loadout` through opts.loadouts (the only sanctioned way to seed a
  *  starting loadout - see match.ts's createMatch). */
-function makeMatch(
-  players: readonly { id: string; board: Board; loadout?: readonly SkillInstance[] }[],
-): MatchState {
+function makeMatch(players: readonly { id: string; board: Board; loadout?: readonly SkillInstance[] }[]): MatchState {
   const loadouts: Record<string, readonly SkillInstance[]> = {};
   for (const p of players) {
     if (p.loadout) loadouts[p.id] = p.loadout;
@@ -130,7 +120,10 @@ test("useSkill rejects once the match has finished", () => {
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = callSequence(state, Array.from({ length: 20 }, (_, i) => i + 1));
+  state = callSequence(
+    state,
+    Array.from({ length: 20 }, (_, i) => i + 1),
+  );
   state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 20 }); // wins (see WILD_DAUB win test below)
   assert.equal(state.status, "finished");
   assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 21 }), /already finished/);
@@ -171,10 +164,7 @@ test("useSkill rejects a second skill in the same turn (max 1 skill per turn)", 
   ]);
   const afterFirst = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
   assert.equal(afterFirst.skillUsedThisTurn, true);
-  assert.throws(
-    () => useSkill(afterFirst, "p1", CELL_SWAP, { a: 1, b: 2 }),
-    /already used a skill this turn/,
-  );
+  assert.throws(() => useSkill(afterFirst, "p1", CELL_SWAP, { a: 1, b: 2 }), /already used a skill this turn/);
 });
 
 test("useSkill rejects NULLIFY - it can only be used to respond to a pending skill", () => {
@@ -261,7 +251,10 @@ test("WILD_DAUB completes the 5th line and wins immediately, without a call", ()
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = callSequence(state, Array.from({ length: 20 }, (_, i) => i + 1));
+  state = callSequence(
+    state,
+    Array.from({ length: 20 }, (_, i) => i + 1),
+  );
   assert.equal(state.status, "in_progress");
   assert.equal(state.currentTurnIndex, 0, "back to p1's turn after 20 alternating calls");
 
@@ -300,7 +293,10 @@ test("DOUBLE_CALL: a win on the first call finishes the match and cancels the se
     { id: "p1", board: identityBoard(), loadout: [skill(DOUBLE_CALL)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = callSequence(state, Array.from({ length: 20 }, (_, i) => i + 1));
+  state = callSequence(
+    state,
+    Array.from({ length: 20 }, (_, i) => i + 1),
+  );
   state = useSkill(state, "p1", DOUBLE_CALL, {});
   state = callNumber(state, "p1", 21); // completes column0 + anti-diagonal at once
   assert.equal(state.status, "finished");
@@ -449,18 +445,41 @@ test("CELL_SWAP can complete the 5th line and win", () => {
   // completing column0 as the 5th line - without disturbing row0-2 or the
   // main diagonal.
   const p1Board: number[] = [
-    1, 2, 3, 4, 5, // row0
-    6, 7, 8, 9, 10, // row1
-    11, 12, 13, 14, 15, // row2
-    18, 19, 20, 16, 21, // row3 (index 18 = 16, completes the main diagonal)
-    22, 23, 24, 25, 17, // row4 (index 24 = 17, completes the main diagonal)
+    1,
+    2,
+    3,
+    4,
+    5, // row0
+    6,
+    7,
+    8,
+    9,
+    10, // row1
+    11,
+    12,
+    13,
+    14,
+    15, // row2
+    18,
+    19,
+    20,
+    16,
+    21, // row3 (index 18 = 16, completes the main diagonal)
+    22,
+    23,
+    24,
+    25,
+    17, // row4 (index 24 = 17, completes the main diagonal)
   ];
 
   let state = makeMatch([
     { id: "p1", board: p1Board, loadout: [skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = callSequence(state, Array.from({ length: 20 }, (_, i) => i + 1)); // 1..20
+  state = callSequence(
+    state,
+    Array.from({ length: 20 }, (_, i) => i + 1),
+  ); // 1..20
 
   const p1BeforeSwap = playerIn(state, "p1");
   assert.equal(state.status, "in_progress");

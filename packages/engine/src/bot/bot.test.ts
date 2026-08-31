@@ -29,7 +29,10 @@ test("arrangeBoard produces a valid, fully-drafted board (permutation of 1-25)",
 });
 
 test("arrangeBoard is deterministic for a fixed rng stream", () => {
-  const values = [0.1, 0.2, 0.3, 0.4, 0.99, 0.01, 0.5, 0.6, 0.7, 0.8, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 0.05, 0.12, 0.22, 0.32, 0.42];
+  const values = [
+    0.1, 0.2, 0.3, 0.4, 0.99, 0.01, 0.5, 0.6, 0.7, 0.8, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 0.05,
+    0.12, 0.22, 0.32, 0.42,
+  ];
   const a = arrangeBoard(sequenceRng(values));
   const b = arrangeBoard(sequenceRng(values));
   assert.deepEqual(a, b);
@@ -106,7 +109,11 @@ test("pickCall epsilon boundary: Lv1 explores when rng() draws just under 0.9, e
   assert.equal(explored, 5, "0.89 < epsilon(1)=0.9, explore branch, second draw 0 picks the first candidate (5)");
 
   const exploited = pickCall(board, calledNumbers, 1, sequenceRng([0.9]));
-  assert.equal(exploited, 5, "0.9 is not < epsilon(1)=0.9, exploit branch - happens to also be 5 here (the greedy pick)");
+  assert.equal(
+    exploited,
+    5,
+    "0.9 is not < epsilon(1)=0.9, exploit branch - happens to also be 5 here (the greedy pick)",
+  );
 });
 
 test("pickCall never returns an already-called number across all 10 levels", () => {

@@ -70,7 +70,10 @@ export const TurnScene: React.FC = () => {
       </div>
 
       {/* Deret B-I-N-G-O: satu huruf per garis selesai, sama seperti di match. */}
-      <Reveal delay={22} style={{ position: "absolute", left: 0, right: 0, top: 244, display: "flex", justifyContent: "center" }}>
+      <Reveal
+        delay={22}
+        style={{ position: "absolute", left: 0, right: 0, top: 244, display: "flex", justifyContent: "center" }}
+      >
         <BingoLetters litAt={[CLICK + 14]} size={76} />
       </Reveal>
 

@@ -68,9 +68,7 @@ export function eventsFromCall(prev: MatchState, next: MatchState): GameEvent[] 
 
   for (const player of next.players) {
     const prevLines = new Set(completedLineIndexes(player.board, prevCalledSet));
-    const newLines = completedLineIndexes(player.board, nextCalledSet).filter(
-      (index) => !prevLines.has(index),
-    );
+    const newLines = completedLineIndexes(player.board, nextCalledSet).filter((index) => !prevLines.has(index));
     if (newLines.length > 0) {
       events.push({ type: "line_completed", playerId: player.id, lineIndexes: newLines });
     }

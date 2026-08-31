@@ -36,10 +36,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col overflow-x-clip bg-night font-sans text-slate-100">
         {/* Latar art untuk SELURUH aplikasi. Dulu tiap halaman memasang sendiri,
             dan di /market ia terkurung: <main> memakai -translate-x-1/2 untuk

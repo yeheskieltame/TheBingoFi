@@ -106,12 +106,7 @@ function scoreCandidate(board: Board, calledSet: ReadonlySet<number>, candidate:
  * been called (unreachable in a real match: the engine ends the match once
  * someone completes 5 lines, always well before all 25 are called).
  */
-export function pickCall(
-  board: Board,
-  calledNumbers: readonly number[],
-  level: number,
-  rng: Rng,
-): number {
+export function pickCall(board: Board, calledNumbers: readonly number[], level: number, rng: Rng): number {
   const calledSet = new Set(calledNumbers);
   const candidates: number[] = [];
   for (let n = MIN_NUMBER; n <= MAX_NUMBER; n++) {

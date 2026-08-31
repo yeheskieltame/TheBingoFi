@@ -103,7 +103,9 @@ export default function PlazaComposer({
   const trimmed = text.trim();
   const remaining = MAX_LENGTH - text.length;
   const selectedSkillOption =
-    attachment?.kind === "skill" ? skillPicker?.options.find((option) => option.skillId === attachment.skillId) : undefined;
+    attachment?.kind === "skill"
+      ? skillPicker?.options.find((option) => option.skillId === attachment.skillId)
+      : undefined;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -135,7 +137,10 @@ export default function PlazaComposer({
           : "flex gap-3 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-5"
       }
     >
-      <PlazaAvatar nickname={nickname} className={compact ? "size-7 text-[10px]" : "size-9 text-xs sm:size-10 sm:text-sm"} />
+      <PlazaAvatar
+        nickname={nickname}
+        className={compact ? "size-7 text-[10px]" : "size-9 text-xs sm:size-10 sm:text-sm"}
+      />
 
       <div className="min-w-0 flex-1 space-y-2">
         <label htmlFor={textId} className="sr-only">
@@ -223,12 +228,16 @@ export default function PlazaComposer({
                 tier={selectedSkillOption?.tier}
               />
             )}
-            {attachment.kind === "board" && <PlazaBoardAttachment numbers={attachment.numbers} marked={attachment.marked} />}
+            {attachment.kind === "board" && (
+              <PlazaBoardAttachment numbers={attachment.numbers} marked={attachment.marked} />
+            )}
           </div>
         )}
 
         <div className="flex items-center justify-end gap-3">
-          <span className={`text-[11px] tabular-nums ${remaining < 20 ? "text-red-300" : "text-ice/35"}`}>{remaining}</span>
+          <span className={`text-[11px] tabular-nums ${remaining < 20 ? "text-red-300" : "text-ice/35"}`}>
+            {remaining}
+          </span>
           {onCancel && (
             <button
               type="button"

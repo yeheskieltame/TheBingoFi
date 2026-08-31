@@ -153,8 +153,7 @@ export function applyEvent(
 
     const periodKey = periodKeyFor(def.window, ctx.dateISO, ctx.seasonId);
     const index = nextProgress.findIndex(
-      (entry) =>
-        entry.questId === def.id && entry.playerId === event.playerId && entry.periodKey === periodKey,
+      (entry) => entry.questId === def.id && entry.playerId === event.playerId && entry.periodKey === periodKey,
     );
 
     if (index === -1) {

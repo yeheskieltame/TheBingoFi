@@ -98,92 +98,38 @@ export default function MatchBoard({
         {view.board && (
           <div className="w-full max-w-[21rem] rounded-3xl bg-night/40 p-2 ring-1 ring-white/10 sm:max-w-[24rem] sm:p-2.5">
             <div className="grid grid-cols-5 gap-1 sm:gap-1.5">
-              {marks.map(
-                (marked, index) => {
-                  const number = view.board![index]!;
-                  const skin = skins?.get(number);
-                  if (selecting) {
-                    const picked = skillSelection!.cells.includes(index);
-                    if (skin) {
-                      return (
-                        <button
-                          key={index}
-                          type="button"
-                          aria-pressed={picked}
-                          onClick={() => onSelectSkillCell!(index)}
-                          title={`${t.skinLabel}: ${skin.skillName}`}
-                          className={`group relative aspect-square w-full overflow-hidden rounded-xl font-display text-base font-bold transition-all sm:text-lg ${
-                            picked
-                              ? "-translate-y-0.5 shadow-lg shadow-amber-400/30 ring-2 ring-amber-200"
-                              : "ring-1 ring-amber-300/60 hover:-translate-y-0.5"
-                          }`}
-                        >
-                          <Image src={skin.imageUrl} alt="" fill sizes="80px" className="object-cover" />
-                          <span
-                            aria-hidden
-                            className={`absolute inset-0 transition-colors ${
-                              picked ? "bg-amber-400/80" : "bg-amber-950/35 group-hover:bg-amber-400/25"
-                            }`}
-                          />
-                          <LuSparkle aria-hidden className="absolute right-1 top-1 z-20 size-2.5 text-white/85 drop-shadow sm:size-3" />
-                          <span className={`relative z-10 ${SKIN_TEXT_SHADOW} ${picked ? "text-glacier-ink" : "text-frost"}`}>
-                            {number}
-                          </span>
-                        </button>
-                      );
-                    }
+              {marks.map((marked, index) => {
+                const number = view.board![index]!;
+                const skin = skins?.get(number);
+                if (selecting) {
+                  const picked = skillSelection!.cells.includes(index);
+                  if (skin) {
                     return (
                       <button
                         key={index}
                         type="button"
                         aria-pressed={picked}
                         onClick={() => onSelectSkillCell!(index)}
-                        className={`aspect-square w-full rounded-xl font-display text-base font-bold transition-all sm:text-lg ${
-                          picked
-                            ? "-translate-y-0.5 bg-amber-400 text-glacier-ink shadow-lg shadow-amber-400/30 ring-2 ring-amber-200"
-                            : "bg-white/8 text-frost ring-1 ring-amber-300/40 hover:-translate-y-0.5 hover:bg-amber-400/20"
-                        }`}
-                      >
-                        {number}
-                      </button>
-                    );
-                  }
-                  const callable = canCall && !marked;
-                  if (skin) {
-                    return (
-                      <button
-                        key={index}
-                        type="button"
-                        aria-pressed={marked}
-                        disabled={!callable}
-                        onClick={callable ? () => onCall(number) : undefined}
                         title={`${t.skinLabel}: ${skin.skillName}`}
                         className={`group relative aspect-square w-full overflow-hidden rounded-xl font-display text-base font-bold transition-all sm:text-lg ${
-                          justMarked(index) ? "animate-daub" : ""
-                        } ${
-                          marked
-                            ? "shadow-lg shadow-frost/20 ring-1 ring-frost"
-                            : callable
-                              ? "ring-1 ring-glacier hover:-translate-y-0.5 hover:shadow-lg hover:shadow-glacier/30"
-                              : "ring-1 ring-white/10"
+                          picked
+                            ? "-translate-y-0.5 shadow-lg shadow-amber-400/30 ring-2 ring-amber-200"
+                            : "ring-1 ring-amber-300/60 hover:-translate-y-0.5"
                         }`}
                       >
                         <Image src={skin.imageUrl} alt="" fill sizes="80px" className="object-cover" />
                         <span
                           aria-hidden
                           className={`absolute inset-0 transition-colors ${
-                            marked
-                              ? "bg-frost/65"
-                              : callable
-                                ? "bg-glacier-deep/55 group-hover:bg-glacier/65"
-                                : "bg-slate-950/55"
+                            picked ? "bg-amber-400/80" : "bg-amber-950/35 group-hover:bg-amber-400/25"
                           }`}
                         />
-                        <LuSparkle aria-hidden className="absolute right-1 top-1 z-20 size-2.5 text-white/85 drop-shadow sm:size-3" />
+                        <LuSparkle
+                          aria-hidden
+                          className="absolute right-1 top-1 z-20 size-2.5 text-white/85 drop-shadow sm:size-3"
+                        />
                         <span
-                          className={`relative z-10 ${SKIN_TEXT_SHADOW} ${
-                            marked ? "text-glacier-ink" : callable ? "text-frost" : "text-ice/60"
-                          }`}
+                          className={`relative z-10 ${SKIN_TEXT_SHADOW} ${picked ? "text-glacier-ink" : "text-frost"}`}
                         >
                           {number}
                         </span>
@@ -194,24 +140,84 @@ export default function MatchBoard({
                     <button
                       key={index}
                       type="button"
-                      aria-pressed={marked}
-                      disabled={!callable}
-                      onClick={callable ? () => onCall(number) : undefined}
+                      aria-pressed={picked}
+                      onClick={() => onSelectSkillCell!(index)}
                       className={`aspect-square w-full rounded-xl font-display text-base font-bold transition-all sm:text-lg ${
-                        justMarked(index) ? "animate-daub" : ""
-                      } ${
-                        marked
-                          ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20 ring-1 ring-frost"
-                          : callable
-                            ? "bg-glacier-deep text-frost ring-1 ring-glacier hover:-translate-y-0.5 hover:bg-glacier hover:shadow-lg hover:shadow-glacier/30"
-                            : "bg-white/6 text-ice/50 ring-1 ring-white/10"
+                        picked
+                          ? "-translate-y-0.5 bg-amber-400 text-glacier-ink shadow-lg shadow-amber-400/30 ring-2 ring-amber-200"
+                          : "bg-white/8 text-frost ring-1 ring-amber-300/40 hover:-translate-y-0.5 hover:bg-amber-400/20"
                       }`}
                     >
                       {number}
                     </button>
                   );
-                },
-              )}
+                }
+                const callable = canCall && !marked;
+                if (skin) {
+                  return (
+                    <button
+                      key={index}
+                      type="button"
+                      aria-pressed={marked}
+                      disabled={!callable}
+                      onClick={callable ? () => onCall(number) : undefined}
+                      title={`${t.skinLabel}: ${skin.skillName}`}
+                      className={`group relative aspect-square w-full overflow-hidden rounded-xl font-display text-base font-bold transition-all sm:text-lg ${
+                        justMarked(index) ? "animate-daub" : ""
+                      } ${
+                        marked
+                          ? "shadow-lg shadow-frost/20 ring-1 ring-frost"
+                          : callable
+                            ? "ring-1 ring-glacier hover:-translate-y-0.5 hover:shadow-lg hover:shadow-glacier/30"
+                            : "ring-1 ring-white/10"
+                      }`}
+                    >
+                      <Image src={skin.imageUrl} alt="" fill sizes="80px" className="object-cover" />
+                      <span
+                        aria-hidden
+                        className={`absolute inset-0 transition-colors ${
+                          marked
+                            ? "bg-frost/65"
+                            : callable
+                              ? "bg-glacier-deep/55 group-hover:bg-glacier/65"
+                              : "bg-slate-950/55"
+                        }`}
+                      />
+                      <LuSparkle
+                        aria-hidden
+                        className="absolute right-1 top-1 z-20 size-2.5 text-white/85 drop-shadow sm:size-3"
+                      />
+                      <span
+                        className={`relative z-10 ${SKIN_TEXT_SHADOW} ${
+                          marked ? "text-glacier-ink" : callable ? "text-frost" : "text-ice/60"
+                        }`}
+                      >
+                        {number}
+                      </span>
+                    </button>
+                  );
+                }
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    aria-pressed={marked}
+                    disabled={!callable}
+                    onClick={callable ? () => onCall(number) : undefined}
+                    className={`aspect-square w-full rounded-xl font-display text-base font-bold transition-all sm:text-lg ${
+                      justMarked(index) ? "animate-daub" : ""
+                    } ${
+                      marked
+                        ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20 ring-1 ring-frost"
+                        : callable
+                          ? "bg-glacier-deep text-frost ring-1 ring-glacier hover:-translate-y-0.5 hover:bg-glacier hover:shadow-lg hover:shadow-glacier/30"
+                          : "bg-white/6 text-ice/50 ring-1 ring-white/10"
+                    }`}
+                  >
+                    {number}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

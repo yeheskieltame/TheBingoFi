@@ -60,9 +60,7 @@ export const ComicSurface: React.FC<{
           backgroundColor: fill,
           /* Raster titik: tekstur cetak, bukan gradien. Sangat samar - ia harus
              terasa saat dilihat dekat, bukan terlihat sebagai pola. */
-          backgroundImage: halftone
-            ? `radial-gradient(${alpha(C.ink, 0.18)} 1.3px, transparent 1.4px)`
-            : undefined,
+          backgroundImage: halftone ? `radial-gradient(${alpha(C.ink, 0.18)} 1.3px, transparent 1.4px)` : undefined,
           backgroundSize: halftone ? "7px 7px" : undefined,
           ...innerStyle,
         }}

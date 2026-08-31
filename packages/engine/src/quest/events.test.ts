@@ -133,17 +133,13 @@ test("eventsFromCall never reports the same line twice, and reports match_played
   const matchWonEvents = allEvents.filter((e) => e.type === "match_won");
 
   assert.equal(matchPlayedEvents.length, 2, "match_played fires once per player");
-  assert.deepEqual(
-    matchPlayedEvents.map((e) => e.playerId).sort(),
-    ["p1", "p2"],
-  );
+  assert.deepEqual(matchPlayedEvents.map((e) => e.playerId).sort(), ["p1", "p2"]);
 
   assert.equal(matchWonEvents.length, 1, "match_won fires exactly once");
   assert.equal(matchWonEvents[0]!.playerId, state.winnerId);
 
   // Both only ever appear on the single transition where the match finished.
-  const finishedTransitionEventCount =
-    matchPlayedEvents.length + matchWonEvents.length;
+  const finishedTransitionEventCount = matchPlayedEvents.length + matchWonEvents.length;
   assert.equal(finishedTransitionEventCount, 3);
 });
 

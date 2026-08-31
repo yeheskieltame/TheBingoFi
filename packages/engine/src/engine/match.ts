@@ -133,9 +133,7 @@ export interface CreateMatchOptions {
  */
 export function createMatch(players: readonly MatchPlayer[], opts: CreateMatchOptions = {}): MatchState {
   if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
-    throw new Error(
-      `A match requires between ${MIN_PLAYERS} and ${MAX_PLAYERS} players, got ${players.length}`,
-    );
+    throw new Error(`A match requires between ${MIN_PLAYERS} and ${MAX_PLAYERS} players, got ${players.length}`);
   }
 
   const seenIds = new Set<string>();
@@ -178,11 +176,7 @@ export function createMatch(players: readonly MatchPlayer[], opts: CreateMatchOp
  * Skill-aware: each player's own ghostNumbers/daubedCells count toward
  * their own lines only (see lines.ts's countCompletedLinesForPlayer).
  */
-function winners(
-  state: MatchState,
-  calledSet: ReadonlySet<number>,
-  actingIndex: number,
-): readonly string[] {
+function winners(state: MatchState, calledSet: ReadonlySet<number>, actingIndex: number): readonly string[] {
   const total = state.players.length;
   const result: string[] = [];
   for (let offset = 0; offset < total; offset++) {
@@ -241,11 +235,7 @@ export function checkForWinner(state: MatchState, actingPlayerId: string): Match
  * (see `winners`/`checkForWinner`). Returns a new MatchState; throws Error
  * on any invalid call, and never mutates `state`.
  */
-export function callNumber(
-  state: MatchState,
-  playerId: string,
-  calledNumber: number,
-): MatchState {
+export function callNumber(state: MatchState, playerId: string, calledNumber: number): MatchState {
   if (state.status === "finished") {
     throw new Error("Match has already finished, no more numbers can be called");
   }
@@ -263,9 +253,7 @@ export function callNumber(
   }
 
   if (!Number.isInteger(calledNumber) || calledNumber < MIN_NUMBER || calledNumber > MAX_NUMBER) {
-    throw new Error(
-      `Called number must be an integer between ${MIN_NUMBER} and ${MAX_NUMBER}, got ${calledNumber}`,
-    );
+    throw new Error(`Called number must be an integer between ${MIN_NUMBER} and ${MAX_NUMBER}, got ${calledNumber}`);
   }
   if (state.calledNumbers.includes(calledNumber)) {
     throw new Error(`Number ${calledNumber} has already been called`);

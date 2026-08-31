@@ -3,7 +3,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript source; Next compiles them.
-  transpilePackages: ["@thebingofi/engine", "@thebingofi/protocol", "@thebingofi/chain", "@thebingofi/i18n", "@thebingofi/ui"],
+  transpilePackages: [
+    "@thebingofi/engine",
+    "@thebingofi/protocol",
+    "@thebingofi/chain",
+    "@thebingofi/i18n",
+    "@thebingofi/ui",
+  ],
   turbopack: {
     // Monorepo root, so module resolution covers packages/* (spec §6).
     root: path.join(__dirname, "../.."),

@@ -103,8 +103,10 @@ export default function SkillMarketCard({
         label={displayName}
         className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
       />
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-night via-night/90 to-transparent sm:h-3/5" />
-
+      <div
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-night via-night/90 to-transparent sm:h-3/5"
+      />
 
       <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
         {tier && <SkillTierBadge tier={tier} />}
@@ -118,7 +120,9 @@ export default function SkillMarketCard({
             ▲ {pricePct}%
           </span>
         )}
-        {!entry.active && <span className="rounded-full bg-night/80 px-2 py-0.5 text-[0.7rem] text-ice">{t.inactive}</span>}
+        {!entry.active && (
+          <span className="rounded-full bg-night/80 px-2 py-0.5 text-[0.7rem] text-ice">{t.inactive}</span>
+        )}
       </div>
 
       <div className="relative space-y-2 p-2.5 sm:p-3">

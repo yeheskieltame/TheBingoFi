@@ -32,12 +32,21 @@ export const Cursor: React.FC<{
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   } as const;
-  const x = interpolate(frame, frames, stops.map((s) => s.x), opts);
-  const y = interpolate(frame, frames, stops.map((s) => s.y), opts);
+  const x = interpolate(
+    frame,
+    frames,
+    stops.map((s) => s.x),
+    opts,
+  );
+  const y = interpolate(
+    frame,
+    frames,
+    stops.map((s) => s.y),
+    opts,
+  );
 
   const firstStop = stops[0];
-  const visible =
-    firstStop !== undefined && frame >= firstStop.f - 8 && (hideAfter === undefined || frame < hideAfter);
+  const visible = firstStop !== undefined && frame >= firstStop.f - 8 && (hideAfter === undefined || frame < hideAfter);
   if (!visible) return null;
 
   /* Klik terakhir yang sudah lewat: dipakai untuk riak dan tekanan kursor. */

@@ -31,13 +31,7 @@
 
 import { BOARD_SIZE } from "./board.ts";
 import { markedCellsFor } from "./lines.ts";
-import {
-  checkForWinner,
-  type MatchPlayer,
-  type MatchState,
-  type SkillArgs,
-  type SkillInstance,
-} from "./match.ts";
+import { checkForWinner, type MatchPlayer, type MatchState, type SkillArgs, type SkillInstance } from "./match.ts";
 
 export const WILD_DAUB = "WILD_DAUB";
 export const DOUBLE_CALL = "DOUBLE_CALL";
@@ -72,11 +66,7 @@ function loadoutOf(player: MatchPlayer): readonly SkillInstance[] {
  * (respondToSkill) - in both cases exactly one instance's chargesLeft
  * drops by 1, nothing else about the player changes.
  */
-function consumeCharge(
-  state: MatchState,
-  playerIndex: number,
-  instanceIndex: number,
-): readonly MatchPlayer[] {
+function consumeCharge(state: MatchState, playerIndex: number, instanceIndex: number): readonly MatchPlayer[] {
   return state.players.map((player, i) => {
     if (i !== playerIndex) return player;
     const updatedLoadout = loadoutOf(player).map((instance, j) =>
@@ -92,22 +82,12 @@ function consumeCharge(
  * violation. DOUBLE_CALL/GHOST_CALL take no args, so there's nothing to
  * validate for them.
  */
-function validateSkillArgs(
-  state: MatchState,
-  callerIndex: number,
-  effectType: string,
-  args: SkillArgs,
-): void {
+function validateSkillArgs(state: MatchState, callerIndex: number, effectType: string, args: SkillArgs): void {
   const player = state.players[callerIndex]!;
 
   if (effectType === WILD_DAUB) {
     const { cellIndex } = args;
-    if (
-      cellIndex === undefined ||
-      !Number.isInteger(cellIndex) ||
-      cellIndex < 0 ||
-      cellIndex > BOARD_SIZE - 1
-    ) {
+    if (cellIndex === undefined || !Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex > BOARD_SIZE - 1) {
       throw new Error(
         `WILD_DAUB requires cellIndex to be an integer between 0 and ${BOARD_SIZE - 1}, got ${cellIndex}`,
       );
@@ -126,9 +106,7 @@ function validateSkillArgs(
     const inRange = (n: number | undefined): n is number =>
       n !== undefined && Number.isInteger(n) && n >= 0 && n <= BOARD_SIZE - 1;
     if (!inRange(a) || !inRange(b)) {
-      throw new Error(
-        `CELL_SWAP requires a and b to be integers between 0 and ${BOARD_SIZE - 1}, got a=${a}, b=${b}`,
-      );
+      throw new Error(`CELL_SWAP requires a and b to be integers between 0 and ${BOARD_SIZE - 1}, got a=${a}, b=${b}`);
     }
     if (a === b) {
       throw new Error("CELL_SWAP requires two distinct cell indices, got a === b");
@@ -146,20 +124,13 @@ function validateSkillArgs(
  * DOUBLE_CALL/GHOST_CALL don't touch marking directly - they arm
  * `state.armed` for callNumber to consume on this player's next call(s).
  */
-function resolveSkillEffect(
-  state: MatchState,
-  playerId: string,
-  effectType: string,
-  args: SkillArgs,
-): MatchState {
+function resolveSkillEffect(state: MatchState, playerId: string, effectType: string, args: SkillArgs): MatchState {
   const actingIndex = findPlayerIndex(state, playerId);
 
   if (effectType === WILD_DAUB) {
     const cellIndex = args.cellIndex!;
     const players = state.players.map((player, i) =>
-      i === actingIndex
-        ? { ...player, daubedCells: [...(player.daubedCells ?? []), cellIndex] }
-        : player,
+      i === actingIndex ? { ...player, daubedCells: [...(player.daubedCells ?? []), cellIndex] } : player,
     );
     return checkForWinner({ ...state, players }, playerId);
   }
@@ -202,12 +173,7 @@ function resolveSkillEffect(
  * opponents, or CELL_SWAP which never opens a window) the effect resolves
  * immediately.
  */
-export function useSkill(
-  state: MatchState,
-  playerId: string,
-  effectType: string,
-  args: SkillArgs,
-): MatchState {
+export function useSkill(state: MatchState, playerId: string, effectType: string, args: SkillArgs): MatchState {
   if (state.status === "finished") {
     throw new Error("Match has already finished, no skills can be used");
   }
@@ -225,9 +191,7 @@ export function useSkill(
   }
 
   if (effectType === NULLIFY) {
-    throw new Error(
-      "NULLIFY cannot be used via useSkill directly, it can only respond to a pending skill",
-    );
+    throw new Error("NULLIFY cannot be used via useSkill directly, it can only respond to a pending skill");
   }
   if (!USABLE_EFFECT_TYPES.has(effectType)) {
     throw new Error(`Unknown skill effectType: ${effectType}`);
@@ -253,9 +217,7 @@ export function useSkill(
   const awaiting = NULLIFIABLE_EFFECT_TYPES.has(effectType)
     ? players
         .filter((p) => p.id !== playerId)
-        .filter((p) =>
-          loadoutOf(p).some((instance) => instance.effectType === NULLIFY && instance.chargesLeft > 0),
-        )
+        .filter((p) => loadoutOf(p).some((instance) => instance.effectType === NULLIFY && instance.chargesLeft > 0))
         .map((p) => p.id)
     : [];
 

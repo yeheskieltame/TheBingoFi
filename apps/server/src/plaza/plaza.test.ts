@@ -130,7 +130,9 @@ test("addMessage rejects replying to a message that is itself a reply (max depth
 
 test("a rejected reply (bad replyTo) does not consume the rate-limit slot", async () => {
   const plaza = createPlazaStore();
-  await assert.rejects(() => plaza.addMessage("s1", { nickname: "Alice", text: "bad reply", replyTo: "no-such-id" }, 1000));
+  await assert.rejects(() =>
+    plaza.addMessage("s1", { nickname: "Alice", text: "bad reply", replyTo: "no-such-id" }, 1000),
+  );
   const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000);
   assert.equal(ok.text, "now valid");
 });
@@ -142,7 +144,10 @@ test("getHistory includes posts and replies together, chronological and flat (no
   const post2 = await plaza.addMessage("s3", { nickname: "Carol", text: "post 2" }, 1002);
 
   const history = await plaza.getHistory();
-  assert.deepEqual(history.map((m) => m.id), [post1.id, reply1.id, post2.id]);
+  assert.deepEqual(
+    history.map((m) => m.id),
+    [post1.id, reply1.id, post2.id],
+  );
   assert.equal(history[0]!.replyTo, undefined);
   assert.equal(history[1]!.replyTo, post1.id);
   assert.equal(history[2]!.replyTo, undefined);
@@ -316,7 +321,11 @@ test("addMessage rejects a 'result' attachment with an opponent longer than 24 c
   await assert.rejects(() =>
     plaza.addMessage(
       "s1",
-      { nickname: "Alice", text: "x", attachment: { kind: "result", won: true, lines: 1, calls: 5, opponent: "x".repeat(25) } },
+      {
+        nickname: "Alice",
+        text: "x",
+        attachment: { kind: "result", won: true, lines: 1, calls: 5, opponent: "x".repeat(25) },
+      },
       1000,
     ),
   );
@@ -327,7 +336,12 @@ test("addMessage rejects a 'board' attachment whose numbers is not a valid board
   // duplicate (24 appears twice, 25 missing) - not a valid board, still 25 entries
   const invalidBoard = [...VALID_BOARD.slice(0, 24), 24];
   await assert.rejects(
-    () => plaza.addMessage("s1", { nickname: "Alice", text: "x", attachment: { kind: "board", numbers: invalidBoard } }, 1000),
+    () =>
+      plaza.addMessage(
+        "s1",
+        { nickname: "Alice", text: "x", attachment: { kind: "board", numbers: invalidBoard } },
+        1000,
+      ),
     /attachment\.numbers/,
   );
 });
@@ -335,7 +349,11 @@ test("addMessage rejects a 'board' attachment whose numbers is not a valid board
 test("addMessage rejects a 'board' attachment whose numbers is not an array", async () => {
   const plaza = createPlazaStore();
   await assert.rejects(() =>
-    plaza.addMessage("s1", { nickname: "Alice", text: "x", attachment: { kind: "board", numbers: "not-an-array" } }, 1000),
+    plaza.addMessage(
+      "s1",
+      { nickname: "Alice", text: "x", attachment: { kind: "board", numbers: "not-an-array" } },
+      1000,
+    ),
   );
 });
 
@@ -377,12 +395,13 @@ test("addMessage rejects a 'board' attachment whose marked contains a value outs
 test("addMessage rejects a 'board' attachment whose marked has more than 25 entries", async () => {
   const plaza = createPlazaStore();
   const oversized = Array.from({ length: BOARD_SIZE + 1 }, (_, i) => (i % 25) + 1); // 26 entries - rejected on length alone, before even checking duplicates
-  await assert.rejects(() =>
-    plaza.addMessage(
-      "s1",
-      { nickname: "Alice", text: "x", attachment: { kind: "board", numbers: VALID_BOARD, marked: oversized } },
-      1000,
-    ),
+  await assert.rejects(
+    () =>
+      plaza.addMessage(
+        "s1",
+        { nickname: "Alice", text: "x", attachment: { kind: "board", numbers: VALID_BOARD, marked: oversized } },
+        1000,
+      ),
     /at most 25 entries/,
   );
 });
@@ -425,7 +444,9 @@ test("a message with neither skillId nor attachment has attachment undefined, on
 test("addMessage enforces a minimum interval between messages from the same socket", async () => {
   const plaza = createPlazaStore();
   await plaza.addMessage("s1", { nickname: "Alice", text: "one" }, 1000);
-  await assert.rejects(() => plaza.addMessage("s1", { nickname: "Alice", text: "two" }, 1000 + PLAZA_RATE_LIMIT_MS - 1));
+  await assert.rejects(() =>
+    plaza.addMessage("s1", { nickname: "Alice", text: "two" }, 1000 + PLAZA_RATE_LIMIT_MS - 1),
+  );
   const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "two" }, 1000 + PLAZA_RATE_LIMIT_MS);
   assert.equal(ok.text, "two");
 });
@@ -447,11 +468,7 @@ test("a rejected (invalid) message does not consume the rate-limit slot", async 
 test("the same rate limit applies to replies as to top-level posts", async () => {
   const plaza = createPlazaStore();
   const parent = await plaza.addMessage("s1", { nickname: "Alice", text: "top-level" }, 1000);
-  const firstReply = await plaza.addMessage(
-    "s2",
-    { nickname: "Bob", text: "reply one", replyTo: parent.id },
-    1000,
-  );
+  const firstReply = await plaza.addMessage("s2", { nickname: "Bob", text: "reply one", replyTo: parent.id }, 1000);
   assert.equal(firstReply.replyTo, parent.id);
 
   await assert.rejects(() =>

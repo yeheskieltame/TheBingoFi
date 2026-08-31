@@ -47,10 +47,7 @@ export default function Header() {
    *  pathname berubah (mis. klik "Profilku") — turunan, bukan efek. */
   const [openedAtPath, setOpenedAtPath] = useState<string | null>(null);
   const walletMenuOpen = openedAtPath === pathname;
-  const setWalletMenuOpen = useCallback(
-    (next: boolean) => setOpenedAtPath(next ? pathname : null),
-    [pathname],
-  );
+  const setWalletMenuOpen = useCallback((next: boolean) => setOpenedAtPath(next ? pathname : null), [pathname]);
   const walletMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -209,7 +206,9 @@ export default function Header() {
         </div>
       </div>
       {!wallet.hasConnector && (
-        <p className="mx-auto max-w-6xl px-4 pb-2 text-center text-xs text-amber-300 sm:px-6">{t.wallet.notInstalled}</p>
+        <p className="mx-auto max-w-6xl px-4 pb-2 text-center text-xs text-amber-300 sm:px-6">
+          {t.wallet.notInstalled}
+        </p>
       )}
     </header>
   );

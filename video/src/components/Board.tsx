@@ -11,11 +11,7 @@ import { C, FONT, alpha } from "../theme";
 
 /** Board asli dari screenshot dokumentasi, supaya video tidak memakai angka karangan. */
 export const DEMO_BOARD: readonly number[] = [
-  22, 10, 8, 23, 17,
-  20, 16, 15, 11, 2,
-  4, 24, 7, 13, 3,
-  12, 25, 14, 19, 18,
-  6, 9, 21, 1, 5,
+  22, 10, 8, 23, 17, 20, 16, 15, 11, 2, 4, 24, 7, 13, 3, 12, 25, 14, 19, 18, 6, 9, 21, 1, 5,
 ];
 
 export const CELL = 100;
