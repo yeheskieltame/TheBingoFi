@@ -24,7 +24,8 @@ export interface SaleInfo {
  * (maxSupply/minted) + base listing price for /market (contracts/README.md's
  * "Fungsi yang Dipanggil Frontend"). The public getter returns a positional
  * tuple (basePrice, maxSupply, minted, active, lastPurchaseAt), not a named
- * struct - see server/src/chain/abi.ts's comment on the same quirk.
+ * struct - see the generated packages/chain/abi/Marketplace.ts and
+ * contracts/src/Marketplace.sol.
  *
  * NOT the quote source for a purchase - `basePrice` here is static and does
  * NOT reflect scarcity ramp/demand decay. Use hooks/useSkillPrices.ts's

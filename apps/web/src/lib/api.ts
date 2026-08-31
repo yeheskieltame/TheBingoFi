@@ -1,5 +1,5 @@
 /**
- * Typed HTTP client for the TheBingoFi server's JSON API (server/API.md
+ * Typed HTTP client for the TheBingoFi server JSON API (apps/server/API.md
  * section 2). Every endpoint here is HTTP-only (daily challenge, quests) -
  * the realtime room/match flow lives in socket.ts + hooks/useRoom.ts
  * instead.

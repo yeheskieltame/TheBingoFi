@@ -1,3 +1,8 @@
+/**
+ * Redacted per-viewer wire shapes. Built by apps/server/src/realtime/views.ts;
+ * an opponent's board never appears in any of these.
+ */
+
 import type { Board, SkillInstance } from "@thebingofi/engine";
 import type { RoomMode, RoomPhase, RoomVisibility } from "./room.ts";
 

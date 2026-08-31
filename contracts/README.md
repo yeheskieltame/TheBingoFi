@@ -177,7 +177,7 @@ tiap saat dari `Marketplace.priceOf(skillId)`.
 
 - **`SkillCollection.uri(skillId)` dan field `SkillDef.metadataURI`** — nama,
   deskripsi, dan asset skill di-render dari endpoint game server
-  (`GET /metadata/{id}.json`, lihat `server/API.md`), yang membangun JSON
+  (`GET /metadata/{id}.json`, lihat `apps/server/API.md`), yang membangun JSON
   dari `effectType`/`rarity` on-chain. Artinya **sumber kebenaran metadata
   untuk UI adalah server, bukan `uri()` on-chain** — mengubah base URI atau
   `metadataURI` di chain TIDAK akan mengubah tampilan di app (tapi tetap

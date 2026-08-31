@@ -12,9 +12,9 @@ silakan re-skin `components/`+`app/*` bebas (ganti class, markup, styling)
 selama **logic tetap di `hooks/`+`lib/`** dan komponen tetap menerima data
 lewat props/hook return value (lihat "Aturan pembagian kerja" di bawah).
 
-Baca juga `../CLAUDE.md` (aturan main & arsitektur project),
+Baca juga `../../CLAUDE.md` (aturan main & arsitektur project),
 `../server/API.md` (kontrak API lengkap — realtime + wallet link + loadout +
-skill in-match) dan `../contracts/README.md` (kontrak on-chain yang dipakai
+skill in-match) dan `../../contracts/README.md` (kontrak on-chain yang dipakai
 FE: Registry/Collection/Marketplace).
 
 ## Peta folder
@@ -28,7 +28,7 @@ src/
   lib/            <- logic murni: socket client, HTTP client, localStorage,
                      chain/contract config, locale store. JANGAN diubah
                      tanpa paham konsekuensinya.
-  i18n/strings.ts <- semua teks UI (id + en, id default). Nambah/ubah teks
+  i18n/strings.ts <- semua teks UI (id + en, en default). Nambah/ubah teks
                      di sini, JANGAN hardcode string di JSX.
 ```
 
@@ -51,20 +51,20 @@ bukan fetch/socket state.
 
 ### Detail tiap file baru di `lib/`
 
-- `lib/chain.ts` — **satu-satunya tempat** definisi chain GIWA Sepolia
-  (viem `defineChain`, id 91342), address kontrak (`contractAddresses` —
-  default di-import LANGSUNG dari `contracts/deployments/91342.json` (relative
-  import, sama seperti ABI di bawah) supaya tidak pernah drift dari deploy
-  terakhir — redeploy berikutnya otomatis ke-pick up tanpa ubah kode FE;
-  override via `NEXT_PUBLIC_*_ADDRESS`), ABI (`marketplaceAbi`/`skillCollectionAbi`/
-  `skillFactoryAbi`/`skillRegistryAbi`, di-import langsung dari
-  `contracts/abi/*.json` — lihat `contracts/README.md`), `publicClient`
+- `lib/chain.ts` — the web-side chain wiring, and the only place the app
+  touches chain configuration. The chain definition (GIWA Sepolia, id 91342),
+  the generated ABIs (`marketplaceAbi`/`skillCollectionAbi`/`skillFactoryAbi`/
+  `skillRegistryAbi`), the committed deployment addresses, and the display
+  helpers (`truncateAddress`/`explorerAddressUrl`/`explorerTxUrl`/
+  `decodeEffectType`, bytes32 on-chain -> string "WILD_DAUB" dst) all come from
+  `@thebingofi/chain`, which `contracts/export-artifacts.sh` generates from the
+  Foundry project — so they never drift from the last deploy. This file adds
+  only the env overrides (`NEXT_PUBLIC_RPC_URL`, and `contractAddresses` with
+  `NEXT_PUBLIC_*_ADDRESS`), `publicClient`
   (viem, read-only, dipakai hooks katalog/ownership/sales/harga — tidak butuh
-  wallet), `wagmiConfig` (injected connector ONLY, tanpa WalletConnect/
+  wallet), dan `wagmiConfig` (injected connector ONLY, tanpa WalletConnect/
   cloud projectId, `ssr: true` supaya SSR Next tidak hydration-mismatch
-  dengan wallet yang auto-reconnect di browser), plus helper
-  `truncateAddress`/`explorerAddressUrl`/`explorerTxUrl`/`decodeEffectType`
-  (bytes32 on-chain -> string "WILD_DAUB" dst).
+  dengan wallet yang auto-reconnect di browser).
 - `lib/skillTier.ts` — klasifikasi tier kelangkaan skill murni dari
   `maxSupply` on-chain (`tierForMaxSupply`: ≤10 Super Rare, ≤100 Rare, ≤500
   Uncommon, sisanya Common) + map class Tailwind per tier (`TIER_BORDER_CLASS`/
@@ -72,15 +72,16 @@ bukan fetch/socket state.
   di chat), `/profile` (koleksi) lewat `SkillTierBadge`. Bukan konsep
   on-chain, murni hook visual "premium feel" (task brief) — tim UI bebas
   re-skin class-nya.
-- `lib/locale.ts` — reactive locale store (id/en) di localStorage, pub-sub
-  kecil (bukan React Context) supaya `hooks/useLocale.ts` bisa re-render
-  semua consumer begitu language switcher (Header) diklik.
+- Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
+  id/en store backed by localStorage with a small pub-sub (not React Context),
+  so the `useLocale` hook re-renders every consumer the moment the language
+  switcher (Header) is clicked.
 - `lib/plazaThreads.ts` — `groupPlazaThreads(messages)`: susun array flat
   `PlazaMessage[]` (kontrak server, kronologis oldest→newest) jadi thread
   ala X, `{ post, replies }[]`, post terbaru duluan, balasan di dalam
   thread tetap oldest→newest. Sebuah `PlazaMessage.replyTo` yang tidak
   merujuk id manapun di buffer (parent sudah age-out dari history buffer
-  server, lihat `server/src/plaza/plaza.ts`) diperlakukan sebagai post
+  server, lihat `apps/server/src/plaza/plaza.ts`) diperlakukan sebagai post
   biasa, bukan dibuang. Dipakai `hooks/usePlaza.ts` (expose sebagai
   `threads`), bukan komponen langsung.
 - `lib/relativeTime.ts` — `relativeTime(at, strings, now?)`: label waktu
@@ -96,13 +97,13 @@ bukan fetch/socket state.
   `{ imageUrl, skillName }` untuk skill yang DIMILIKI (`balance > 0n`, dari
   `useSkillOwnership`) DAN punya atribut `"Featured Number"` di metadata
   off-chain (`GET /metadata/:id.json`, server-side di
-  `server/src/api/http.ts`'s `EFFECT_FEATURED_NUMBER` — sengaja TIDAK
+  `apps/server/src/api/http.ts`'s `EFFECT_FEATURED_NUMBER` — sengaja TIDAK
   di-hardcode ulang di web, angka dibaca dari metadata). Skill tanpa atribut
   itu sekadar tidak punya skin, bukan error. Dua skill dengan Featured
   Number sama (belum terjadi hari ini — 5 skill, 5 angka berbeda) di-resolve
   ke skillId terkecil, deterministik. Pure, dipakai `hooks/useBoardSkins.ts`.
 
-Existing (tidak diubah kontraknya, lihat `server/API.md`):
+Existing (tidak diubah kontraknya, lihat `apps/server/API.md`):
 
 - `lib/socket.ts` — singleton typed Socket.IO client.
 - `lib/api.ts` — wrapper fetch HTTP JSON API (daily/quests).
@@ -134,7 +135,7 @@ Existing (tidak diubah kontraknya, lihat `server/API.md`):
   scarcity ramp + demand decay). Refetch tiap 30 detik selama halaman
   terbuka + `reload()` manual (dipanggil `/market` setelah tx beli confirm).
 - `hooks/useSkillMetadata.ts` — fetch `GET <NEXT_PUBLIC_SERVER_URL>/metadata/
-  <id>.json` (server/API.md) per skill — name/description/image/
+  <id>.json` (apps/server/API.md) per skill — name/description/image/
   animation_url (CONCEPT.md §3 "identitas premium"). Murni dekoratif: id
   yang gagal/404/503 diam-diam absen dari map, caller fallback ke nama dari
   `effectNames` (i18n) — tidak pernah jadi error halaman.
@@ -144,7 +145,7 @@ Existing (tidak diubah kontraknya, lihat `server/API.md`):
   `Marketplace.buy(skillId, amount)`. `buy(skillId, amount, quotedUnitPriceWei)`
   mengirim `msg.value = quote * amount * 1.02` (buffer 2% — kontrak
   auto-refund kelebihan, CEI, lihat contracts/README.md's Dynamic Pricing).
-- `hooks/usePlaza.ts` — state Plaza feed global (server/API.md's "Plaza
+- `hooks/usePlaza.ts` — state Plaza feed global (apps/server/API.md's "Plaza
   chat"): connect/disconnect socket di mount/unmount halaman `/plaza`
   (singleton yang sama dengan `useRoom.ts`, lihat `lib/socket.ts`),
   `plaza:history` sekali saat connect, listen `plaza:message` (broadcast ke
@@ -153,8 +154,10 @@ Existing (tidak diubah kontraknya, lihat `server/API.md`):
   **`reply(nickname, text, parentId, skillId?)`** untuk balasan (`plaza:send`
   dengan `replyTo`), plus **`threads`** — hasil `lib/plazaThreads.ts`'s
   `groupPlazaThreads(messages)`, di-memo dari `messages` yang sama.
-- `hooks/useLocale.ts` — baca `lib/locale.ts` via `useSyncExternalStore`
-  (SSR-safe, snapshot server selalu "id").
+- `useLocale` — no longer a file in `hooks/`: import it from
+  `@thebingofi/i18n/react`. It reads the shared locale store via
+  `useSyncExternalStore` (SSR-safe; the server snapshot is always the default
+  locale, `en`).
 - `hooks/useBoardSkins.ts` — hook tipis yang merakit `useSkillCatalog` +
   `useSkillMetadata` + `useSkillOwnership` + `useWallet` jadi satu
   `ReadonlyMap<number, BoardSkin>` siap pakai (`lib/boardSkins.ts`'s
@@ -185,7 +188,7 @@ bawah):
   tukar) dan **`swapCells(a, b)`** (dipakai juga drag & drop di
   `DraftBoard`).
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
-  `hooks/useStoredPlayerId.ts` — tidak diubah.
+  `hooks/useStoredAccountId.ts` — tidak diubah.
 
 ## Cara jalanin
 
@@ -211,8 +214,8 @@ NEXT_PUBLIC_SERVER_URL=http://localhost:3001
 
 `NEXT_PUBLIC_RPC_URL`/`NEXT_PUBLIC_REGISTRY_ADDRESS`/
 `NEXT_PUBLIC_FACTORY_ADDRESS`/`NEXT_PUBLIC_COLLECTION_ADDRESS`/
-`NEXT_PUBLIC_MARKETPLACE_ADDRESS` opsional — default dibaca langsung dari
-`contracts/deployments/91342.json` (lihat `lib/chain.ts` + `.env.example`),
+`NEXT_PUBLIC_MARKETPLACE_ADDRESS` opsional — default-nya adalah deployment
+yang di-commit di `@thebingofi/chain` (lihat `lib/chain.ts` + `.env.example`),
 otomatis ikut redeploy terbaru; hanya perlu diisi untuk target
 RPC/deployment lain.
 
@@ -253,7 +256,7 @@ RPC/deployment lain.
   Tanpa wallet: katalog tetap kelihatan, tombol beli nonaktif + ajakan
   connect. Sold out → tombol disabled.
 - `/plaza` — feed sosial global ala X/Twitter (CONCEPT.md §7.4b), realtime
-  via `plaza:send`/`plaza:history`/`plaza:message` (server/API.md). Server
+  via `plaza:send`/`plaza:history`/`plaza:message` (apps/server/API.md). Server
   tetap mengirim histori FLAT & kronologis (`PlazaMessage[]`, opsional
   `replyTo` — kedalaman maks 1 level); pengelompokan jadi thread (post +
   balasannya, post terbaru duluan) murni logic klien
@@ -262,7 +265,7 @@ RPC/deployment lain.
   inline kalau kosong — gerbangnya hanya menutup composer, feed tetap
   kebaca tanpa nickname).
 
-  **Lampiran** (`attachment: PlazaAttachment`, `@thebingofi/server/protocol`
+  **Lampiran** (`attachment: PlazaAttachment`, `@thebingofi/protocol`
   — union `kind: "skill" | "result" | "board"`; server menormalisasi pesan
   lama ber-`skillId` jadi `attachment: {kind:"skill", skillId}`, jadi klien
   cukup baca `message.attachment`) dirender sebagai kartu ala Twitter Card
@@ -304,9 +307,10 @@ Header (semua halaman, `components/Header.tsx`, dipasang di
 `app/layout.tsx`): link antar halaman (termasuk Plaza), link "Profilku" →
 `/profile/<wallet>` (disabled kalau belum connect), tombol
 Connect/Disconnect + address terpotong + peringatan jaringan salah,
-language switcher (id/en). Nickname pemain yang sudah `wallet:link` juga
+language switcher (id/en), plus the brand mark rendered by `Logo` from
+`@thebingofi/ui`. Nickname pemain yang sudah `wallet:link` juga
 jadi link ke profilnya di `/play` lobby (`PlayerList`/`Lobby`) — `/plaza`
-tidak (payload `PlazaMessage` tidak membawa address, lihat server/API.md).
+tidak (payload `PlazaMessage` tidak membawa address, lihat apps/server/API.md).
 
 ## Komponen (`src/components/`)
 
@@ -350,18 +354,17 @@ halaman/hook manapun.
 
 ## Tipe dari server (jangan duplikat)
 
-- `import type { ... } from "@thebingofi/server/protocol"` — semua tipe
+- `import type { ... } from "@thebingofi/protocol"` — semua tipe
   event Socket.IO (`ClientToServerEvents`, `ServerToClientEvents`,
   `LobbyView`, `MatchView`, `PlazaMessage`, `SkillMetadataResponse`, dst).
-- `import { ... } from "@thebingofi/server/engine"` — fungsi/konstanta pure
+- `import { ... } from "@thebingofi/engine"` — fungsi/konstanta pure
   engine (`validateBoard`, `BOARD_SIZE`, `MIN_NUMBER`, `MAX_NUMBER`,
   `MIN_PLAYERS`, `WILD_DAUB`/`CELL_SWAP`/dst, `markedCellsFor`).
-- JANGAN `import ... from "@thebingofi/server"` (root) — itu menarik
-  `socket.io` (server) ke bundle browser.
-- ABI kontrak: `import ... from "../../../contracts/abi/*.json"` (lihat
-  `lib/chain.ts`) — sesuai `contracts/README.md`: "File-file ini yang
-  di-import langsung oleh web/". Address kontrak JANGAN di-hardcode di luar
-  `lib/chain.ts`.
+- Apps never import `@thebingofi/server`; the ESLint boundary rule enforces this.
+- ABI dan address kontrak: `import { ... } from "@thebingofi/chain"` (lihat
+  `lib/chain.ts`) — generated dari project Foundry oleh
+  `contracts/export-artifacts.sh`, lihat `../../contracts/README.md`. Address
+  kontrak JANGAN di-hardcode di luar `lib/chain.ts`.
 
 ## Verifikasi
 

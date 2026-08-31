@@ -13,7 +13,7 @@ Dua permukaan API:
    metadata NFT skill, tanpa perlu koneksi socket yang persisten.
 
 Keduanya jalan di port yang sama (`PORT`, default `3001`), lihat
-`server/src/index.ts`.
+`apps/server/src/index.ts`.
 
 ---
 
@@ -23,7 +23,7 @@ Keduanya jalan di port yang sama (`PORT`, default `3001`), lihat
 
 ```ts
 import { io } from "socket.io-client";
-import type { ClientToServerEvents, ServerToClientEvents } from "@thebingofi/server/protocol";
+import type { ClientToServerEvents, ServerToClientEvents } from "@thebingofi/protocol";
 
 const socket = io("http://localhost:3001", {
   // guest play: tidak perlu auth/token apa pun untuk mulai main.
@@ -36,7 +36,7 @@ const socket = io("http://localhost:3001", {
 > *mendengarkan* `ServerToClientEvents` dan *mengirim* `ClientToServerEvents`.
 
 `ClientToServerEvents`/`ServerToClientEvents` (plus semua tipe view seperti
-`LobbyView`, `MatchView`) diekspor dari `@thebingofi/server/protocol` — satu
+`LobbyView`, `MatchView`) diekspor dari `@thebingofi/protocol` — satu
 sumber kebenaran yang sama persis dipakai server untuk mengetik
 `new Server<...>(...)`, jadi tidak akan pernah drift dari implementasi
 sungguhan.
@@ -320,7 +320,7 @@ sama sekali) — cocok untuk onboarding pemain baru sebelum masuk ranked.
 
 - **`room:createBot({ nickname, level })`** — `level` integer 1-10 (Lv1
   hampir acak, Lv10 selalu pilih panggilan optimal — lihat
-  `server/src/bot/bot.ts`). Membuat room PRIVAT, casual (tanpa skill), 2
+  `packages/engine/src/bot/bot.ts`). Membuat room PRIVAT, casual (tanpa skill), 2
   slot: pemanggil (host) + 1 bot (`playerId` berformat `bot:<uuid>`,
   `nickname: "Bot Lv<level>"`, `players[].isBot: true` di `LobbyView`).
   Room LANGSUNG di fase `draft` — bot sudah "submit" board acaknya sendiri
@@ -420,7 +420,7 @@ socket.emit("wallet:nonce", {}, async (res) => {
   skill, seperti sekarang). `mode: "standard"` mengaktifkan `loadout:set`,
   tapi ditolak (`ok: false`) kalau server tidak punya chain terkonfigurasi
   (lihat §4 "Chain Reader" — perlu `REGISTRY_ADDRESS`+`COLLECTION_ADDRESS`
-  atau `contracts/deployments/91342.json`).
+  atau deployment yang di-commit di `@thebingofi/chain`).
 - **`loadout:set { skillIds }`** — `skillIds` = 0-2 integer unik ≥ 1.
   Syarat: room harus `mode: "standard"`, fase `lobby` atau `draft` (loadout
   **dibekukan** begitu room pindah ke `playing` — set setelah itu ditolak),
@@ -559,7 +559,7 @@ type PlazaAttachment =
 
 - **`plaza:send { nickname, text, skillId?, replyTo?, attachment? }`** —
   server yang mengisi `id`/`at` (client tidak bisa memalsukannya). Validasi
-  (di `server/src/plaza/plaza.ts`, pure & unit-tested terpisah dari socket):
+  (di `apps/server/src/plaza/plaza.ts`, pure & unit-tested terpisah dari socket):
   - `nickname`: 1-24 karakter setelah `trim()`.
   - `text`: 1-280 karakter setelah `trim()`.
   - `skillId` (opsional, **LEGACY** — lihat "Lampiran terstruktur" di
@@ -807,7 +807,7 @@ curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
 
 ### `GET /quests`
 
-Katalog quest aktif (`QuestDef[]`, lihat `server/src/quest/quest.ts`).
+Katalog quest aktif (`QuestDef[]`, lihat `packages/engine/src/quest/quest.ts`).
 
 ```bash
 curl http://localhost:3001/quests
@@ -841,7 +841,7 @@ progress yang dikembalikan benar-benar konsisten lintas match — kirim
 `accountId` hasil `identity:hello`, bukan `playerId` per-room.
 
 Progress quest akun tsb (`QuestProgress[]`) — store yang SAMA dipakai
-realtime layer (satu sumber kebenaran, lihat `server/src/api/questStore.ts`),
+realtime layer (satu sumber kebenaran, lihat `apps/server/src/api/questStore.ts`),
 jadi progress yang bertambah lewat match otomatis kelihatan di sini.
 
 ```bash
@@ -864,7 +864,8 @@ menerima DUA format, keduanya resolve ke skillId yang sama:
 
 Sumber data: `SkillRegistry.getSkill` (via `chain/reader.ts`'s
 `getSkillById`), alamat registry di-resolve dengan cara yang SAMA dengan
-`loadout:set` (lihat §4 di bawah — env var atau `contracts/deployments/91342.json`).
+`loadout:set` (lihat §4 di bawah — env var atau deployment yang di-commit di
+`@thebingofi/chain`).
 Hasil di-cache in-memory per skillId, TTL 5 menit (`Cache-Control: public,
 max-age=300` juga dikirim ke client/CDN).
 
@@ -911,18 +912,24 @@ curl http://localhost:3001/metadata/999.json    # -> 404 { "ok": false, "error":
 
 | Var | Dipakai oleh | Default |
 |---|---|---|
-| `PORT` | `server/src/index.ts` | `3001` |
-| `RPC_URL` | chain reader (`server/src/chain/config.ts`) | RPC publik GIWA Sepolia (`https://sepolia-rpc.giwa.io/`) |
-| `REGISTRY_ADDRESS` | chain reader | zero address, fallback ke `contracts/deployments/91342.json` |
-| `COLLECTION_ADDRESS` | chain reader | zero address, fallback ke `contracts/deployments/91342.json` |
+| `PORT` | `apps/server/src/index.ts` | `3001` |
+| `RPC_URL` | chain reader (`apps/server/src/chain/config.ts`) | RPC publik GIWA Sepolia (`https://sepolia-rpc.giwa.io/`) |
+| `REGISTRY_ADDRESS` | chain reader | zero address, fallback ke deployment yang di-commit di `@thebingofi/chain` (`packages/chain/deployments/91342.ts`, generated dari `contracts/deployments/91342.json`) |
+| `COLLECTION_ADDRESS` | chain reader | zero address, fallback ke deployment yang di-commit di `@thebingofi/chain` (`packages/chain/deployments/91342.ts`, generated dari `contracts/deployments/91342.json`) |
 | `MARKETPLACE_ADDRESS` | chain reader | zero address |
-| `DATABASE_URL` | `server/src/db/pool.ts` | kosong → mode in-memory (lihat §5 "Persistence" di bawah) |
+| `DATABASE_URL` | `apps/server/src/db/pool.ts` | kosong → mode in-memory (lihat §5 "Persistence" di bawah) |
+
+`REGISTRY_ADDRESS` dan `COLLECTION_ADDRESS` adalah pasangan all-or-nothing:
+override env hanya dipakai kalau KEDUANYA di-set. Set salah satu saja =
+keduanya diabaikan dan resolusi jatuh kembali ke deployment yang di-commit di
+`@thebingofi/chain`.
 
 Server realtime + HTTP API TIDAK butuh env apa pun untuk jalan (guest play,
 tanpa wallet, room `mode: "casual"`, Plaza chat). Env chain hanya relevan
 begitu room `mode: "standard"` ATAU `GET /metadata/:id.json` dipakai (lihat
 bagian 4 & "Mode room & Loadout" di atas). Karena kontrak SUDAH live di
-GIWA Sepolia (`contracts/deployments/91342.json` — lihat CLAUDE.md), mode
+GIWA Sepolia (deployment yang di-commit di `@thebingofi/chain` — lihat
+CLAUDE.md), mode
 `"standard"` dan endpoint metadata jalan bahkan tanpa env var sama sekali
 di fresh checkout manapun; env var hanya perlu diisi untuk override (mis.
 target chain lain / alamat baru). `DATABASE_URL` sama: server jalan penuh
@@ -932,13 +939,13 @@ lintas restart, lihat §5.
 
 ---
 
-## 4. Chain Reader (read-only, `server/src/chain/`)
+## 4. Chain Reader (read-only, `apps/server/src/chain/`)
 
 Verifikasi ownership skill saat matchmaking (CLAUDE.md: "verifikasi
 ownership skill saat matchmaking via read-only RPC/indexer") + baca katalog
 untuk metadata NFT. Ditempel ke `loadout:set` dan `GET /metadata/:id.json`
-lewat dependency injection — baik realtime layer (`server/src/realtime/`)
-maupun HTTP layer (`server/src/api/http.ts`) sendiri TIDAK PERNAH membangun
+lewat dependency injection — baik realtime layer (`apps/server/src/realtime/`)
+maupun HTTP layer (`apps/server/src/api/http.ts`) sendiri TIDAK PERNAH membangun
 client viem; masing-masing hanya menerima fungsi lewat
 `createRealtimeServer(httpServer, { verifyLoadout })` /
 `createHttpHandler({ resolveSkill })`, supaya bisa ditest tanpa chain
@@ -946,9 +953,11 @@ sungguhan.
 
 - `config.ts` — `giwaSepolia` (chain id `91342`), `loadChainConfig(env)`,
   `createChainClient(cfg)` (viem `PublicClient`).
-- `abi.ts` — ABI minimal (`parseAbi`, human-readable) untuk
-  `SkillRegistry.getSkill/nextSkillId/exists`,
-  `SkillCollection.balanceOfBatch/uri`, `Marketplace.sales`.
+- ABIs: imported from `@thebingofi/chain` (`abi/*.ts`, generated as-const
+  modules produced by `contracts/export-artifacts.sh`) — `reader.ts` uses
+  `skillRegistryAbi` (`getSkill`/`nextSkillId`/`exists`) and
+  `skillCollectionAbi` (`balanceOfBatch`/`uri`). There is no hand-written ABI
+  module in the server any more.
 - `reader.ts`:
   - `getCatalog(client, registryAddress)` → semua `SkillDef` terdaftar.
   - `getSkillById(client, registryAddress, skillId)` → `SkillDef | undefined`
@@ -965,20 +974,22 @@ sungguhan.
 - `defaultVerifier.ts` — SATU-SATUNYA tempat di `server/` yang membangun
   client viem sungguhan (`realtime/`/`api/` sendiri tidak pernah
   meng-importnya):
-  - `resolveChainAddresses(env?, deploymentsPath?)` → `{ registryAddress,
-    collectionAddress } | undefined`. Urutan resolusi (dipakai KEDUA fungsi
+  - `resolveChainAddresses(env?, deployment?)` → `{ registryAddress,
+    collectionAddress } | undefined`. Parameter kedua bertipe
+    `Deployment | null` (default `DEFAULT_DEPLOYMENT`, yaitu deployment yang
+    di-commit di `@thebingofi/chain`); test mengoper `null` untuk mensimulasi
+    "tidak ada deployment". Urutan resolusi (dipakai KEDUA fungsi
     di bawah, jadi `loadout:set` dan `GET /metadata/:id.json` selalu
     konsisten alamatnya): (1) `REGISTRY_ADDRESS` + `COLLECTION_ADDRESS` dari
-    env kalau ADA DUA-DUANYA, lalu (2) fallback baca
-    `contracts/deployments/91342.json` dari repo root kalau file itu ada,
+    env kalau ADA DUA-DUANYA, lalu (2) fallback ke `deployment` kalau ada,
     lalu (3) `undefined` kalau tidak ada satu pun.
-  - `createDefaultLoadoutVerifier(env?, deploymentsPath?)` — resolusi
-    produksi dari `LoadoutVerifier` yang di-wire `server/src/index.ts` ke
+  - `createDefaultLoadoutVerifier(env?, deployment?)` — resolusi
+    produksi dari `LoadoutVerifier` yang di-wire `apps/server/src/index.ts` ke
     `createRealtimeServer`. `undefined` → `room:create` dengan `mode:
     "standard"` ditolak dengan pesan "Chain belum dikonfigurasi".
-  - `createDefaultSkillMetadataReader(env?, deploymentsPath?)` — resolusi
+  - `createDefaultSkillMetadataReader(env?, deployment?)` — resolusi
     produksi dari resolver `GET /metadata/:id.json` yang di-wire
-    `server/src/index.ts` ke `createHttpHandler`. `undefined` → endpoint
+    `apps/server/src/index.ts` ke `createHttpHandler`. `undefined` → endpoint
     balas `503`.
 
 `client` di semua fungsi `reader.ts` adalah interface tipis
@@ -992,7 +1003,7 @@ menyentuh chain sama sekali (lihat `realtime.test.ts`/`http.test.ts`).
 **`resolveLoadout`** (skillIds → charge nyata saat match mulai, lihat
 "Skill in-match" di atas) adalah DI terpisah dengan pola yang sama:
 `createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout })`.
-Produksinya dibangun langsung di `server/src/index.ts`
+Produksinya dibangun langsung di `apps/server/src/index.ts`
 (`createDefaultLoadoutResolver`, bukan di `chain/`) — baca
 `SkillRegistry.getSkill` per skill id via `chain/reader.ts`'s `getCatalog`,
 di-cache module-level (Map) sekali per proses server supaya `draft:submit`
@@ -1000,9 +1011,9 @@ tidak perlu round-trip RPC berulang. Absen (chain belum dikonfigurasi, atau
 pemain memang tidak set loadout) berarti pemain itu mulai match tanpa skill
 sama sekali — bukan match start gagal.
 
-Test: `server/src/chain/reader.test.ts` (unit, `node --test` biasa) +
-`server/src/chain/defaultVerifier.test.ts` (unit, resolusi env/file tanpa
-RPC sungguhan) + `server/src/chain/chain.integration.test.ts` (opsional,
+Test: `apps/server/src/chain/reader.test.ts` (unit, `node --test` biasa) +
+`apps/server/src/chain/defaultVerifier.test.ts` (unit, resolusi env/deployment
+tanpa RPC sungguhan) + `apps/server/src/chain/chain.integration.test.ts` (opsional,
 spawn anvil + forge beneran — jalankan lewat `pnpm test:chain`, di-skip
 kalau `RUN_CHAIN_TESTS` bukan `1`).
 
@@ -1029,7 +1040,7 @@ dengan sebelum task ini — semua test lama lolos tanpa `DATABASE_URL`).
 | Wallet nonce (`wallet:nonce`) | **TIDAK** | in-memory per socket, umurnya cuma ~5 menit |
 
 **Room/match TETAP in-memory, disengaja** (lihat komentar `// ponytail:` di
-`server/src/realtime/rooms.ts`): satu match berdurasi menit dan terikat ke
+`apps/server/src/realtime/rooms.ts`): satu match berdurasi menit dan terikat ke
 koneksi socket yang hidup — tidak ada cerita "resume" untuk sebuah room
 Socket.IO setelah server restart, karena semua client toh harus
 reconnect+re-auth dari awal juga. Konsekuensinya: **restart server saat ada
@@ -1041,13 +1052,13 @@ dan riwayat Plaza — cuma state in-match yang hilang.
 
 ### Cara kerja: pilih backend otomatis, tanpa ORM
 
-- `server/src/db/pool.ts` — baca `DATABASE_URL` sekali saat modul di-import;
+- `apps/server/src/db/pool.ts` — baca `DATABASE_URL` sekali saat modul di-import;
   kosong/tidak ada → `pool` bernilai `undefined` (mode in-memory). SSL:
   dideteksi sederhana dari hostname — `localhost`/`127.0.0.1`/
   `*.railway.internal` (jaringan privat Railway) → tanpa SSL; host lain
   (mis. endpoint publik managed Postgres) → `ssl: { rejectUnauthorized:
   false }`.
-- `server/src/db/schema.sql` + `migrate.ts` — `CREATE TABLE IF NOT EXISTS`
+- `apps/server/src/db/schema.sql` + `migrate.ts` — `CREATE TABLE IF NOT EXISTS`
   + index, dijalankan sekali saat boot (`index.ts`, kalau `pool` ada).
   Idempoten, tanpa framework migrasi (4 tabel, SQL langsung sudah cukup).
 - Empat store (`identity/identity.ts`, `api/questStore.ts`,
@@ -1074,7 +1085,7 @@ plaza_messages (id uuid PK, player_id uuid NULL, nickname text, text text,
                  created_at timestamptz, index (created_at DESC))
 ```
 
-Detail lengkap + komentar ada di `server/src/db/schema.sql`. Catatan
+Detail lengkap + komentar ada di `apps/server/src/db/schema.sql`. Catatan
 penting per tabel:
 
 - `quest_progress.player_id` **mereferensikan** `players(id)` — progress
@@ -1117,7 +1128,7 @@ penting per tabel:
 
 Semua test lama (`pnpm test`, `node --test`) lolos TANPA `DATABASE_URL` —
 itu wajib, bukan opsional. Test yang benar-benar menyentuh Postgres ada di
-`server/src/db/db.test.ts`, di-skip secara default, jalan hanya kalau
+`apps/server/src/db/db.test.ts`, di-skip secara default, jalan hanya kalau
 `RUN_DB_TESTS=1` DAN `DATABASE_URL` menunjuk ke database kosong/scratch
 (tabelnya di-`TRUNCATE` tiap test — jangan arahkan ke database produksi):
 

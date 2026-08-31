@@ -28,10 +28,10 @@ Lihat semua yang perlu didesain dalam 10 menit:
 
 | | |
 |---|---|
-| ✅ **Bebas diubah** | `web/src/components/`, `web/src/app/` (halaman), `globals.css`, tambah lib UI/animasi/font |
-| ❌ **Jangan disentuh** | `web/src/lib/`, `web/src/hooks/` (logic teruji — kalian tidak perlu paham socket/wagmi), `server/`, `contracts/` |
-| 📝 **Teks** | SEMUA lewat `web/src/i18n/strings.ts` (id + en). Jangan hardcode string di komponen |
-| 🧩 **Kontrak komponen** | Komponen menerima props — ganti tampilannya sebebas apa pun, **jangan ubah nama/bentuk props**. Daftar komponen + props: [web/README.md](web/README.md) |
+| ✅ **Bebas diubah** | `apps/web/src/components/`, `apps/web/src/app/` (halaman), `globals.css`, `packages/ui/`, tambah lib UI/animasi/font |
+| ❌ **Jangan disentuh** | `apps/web/src/lib/`, `apps/web/src/hooks/` (logic teruji — kalian tidak perlu paham socket/wagmi), `apps/server/`, `packages/engine/`, `packages/protocol/`, `packages/chain/`, `contracts/` |
+| 📝 **Teks** | SEMUA lewat `apps/web/src/i18n/strings.ts` (id + en). Jangan hardcode string di komponen |
+| 🧩 **Kontrak komponen** | Komponen menerima props — ganti tampilannya sebebas apa pun, **jangan ubah nama/bentuk props**. Daftar komponen + props: [apps/web/README.md](apps/web/README.md) |
 | ✅ **Definition of done** | `pnpm --filter @thebingofi/web build` hijau + semua flow di §2 tetap jalan + kebaca di layar HP |
 
 ## 4. Daftar Kerja per Layar (dengan prioritas)
@@ -97,8 +97,8 @@ Friends/referral, club/guild, spectator, emote in-match, event weekend/tournamen
 | Butuh apa | Lihat |
 |---|---|
 | Whitepaper (produk, ekonomi, arsitektur) | https://the-bingo-fi-a4951ed8.mintlify.site |
-| Cara jalanin + **daftar komponen & props** | [web/README.md](web/README.md) |
+| Cara jalanin + **daftar komponen & props** | [apps/web/README.md](apps/web/README.md) |
 | Konsep & game design lengkap (rules, skill, ekonomi, social) | [CONCEPT.md](CONCEPT.md) |
 | Arsitektur + kontrak live GIWA Sepolia | [README.md](README.md) |
-| API server (kalau penasaran — tidak wajib) | [server/API.md](server/API.md) |
-| Status teknis: 230 test server, 52 test kontrak (coverage 100%), build hijau | — |
+| API server (kalau penasaran — tidak wajib) | [apps/server/API.md](apps/server/API.md) |
+| Status teknis: 157 test server + 107 engine + 5 chain + 4 i18n, 52 test kontrak (coverage 100%), build hijau | — |

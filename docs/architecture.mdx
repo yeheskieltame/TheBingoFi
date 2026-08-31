@@ -13,7 +13,7 @@ The smart contracts only ever answer two questions: *what skills/skins exist* (t
 
 ```mermaid
 flowchart LR
-    subgraph FE["web/ (Next.js, Vercel)"]
+    subgraph FE["apps/web/ (Next.js, Vercel)"]
         UI["Pages + Components<br/><i>markup, polished by UI team</i>"]
         Hooks["hooks/ + lib/<br/><i>useRoom, api.ts, socket.ts</i>"]
         Wallet["wagmi/viem<br/><i>NFT purchase/claim only</i>"]
@@ -21,13 +21,13 @@ flowchart LR
         UI --> Wallet
     end
 
-    subgraph BE["server/ (Node.js, Railway)"]
+    subgraph BE["apps/server/ (Node.js, Railway)"]
         RT["realtime/ Socket.IO<br/><i>2-5 player rooms, quick match, draft,<br/>match, skills, Plaza chat, board redaction</i>"]
         HTTP["api/ HTTP JSON + CORS<br/><i>daily challenge, leaderboard, quests, NFT metadata</i>"]
-        Engine["engine/ (pure TS)<br/><i>board, lines, turns, win detection, 5 skills + Nullify</i>"]
-        Bot["bot/ (pure TS)<br/><i>10-level AI, epsilon-greedy</i>"]
-        Quest["quest/ + daily/<br/><i>event → quest, bot ladder, seeded challenge</i>"]
-        Chain["chain/ (viem, read-only)<br/><i>catalog, loadout verification</i>"]
+        Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, lines, turns, win detection, 5 skills + Nullify</i>"]
+        Bot["@thebingofi/engine — bot (pure TS)<br/><i>10-level AI, epsilon-greedy</i>"]
+        Quest["@thebingofi/engine — quest + daily<br/><i>event → quest, bot ladder, seeded challenge</i>"]
+        Chain["src/chain/ (viem, read-only)<br/><i>catalog, loadout verification</i>"]
         RT --> Engine
         RT --> Bot
         RT --> Quest
@@ -59,8 +59,8 @@ flowchart LR
 
 The boundary between layers is enforced by the compiler, not just documentation:
 
-- **Frontend ↔ Server**: the web client imports its types directly from `@thebingofi/server/protocol` (Socket.IO events + HTTP response shapes) and `@thebingofi/server/engine` (the same board validation logic the server runs). The server is compiled against the same types, so any drift is a build error, not a runtime surprise.
-- **Backend/Frontend ↔ Contracts**: ABIs live in `contracts/abi/*.json`, addresses in `contracts/deployments/91342.json`, both generated from the contract source, never hand-written.
+- **Frontend ↔ Server**: the web client imports its types directly from `@thebingofi/protocol` (Socket.IO events + HTTP response shapes) and `@thebingofi/engine` (the same board validation logic the server runs). The server is compiled against the same types, so any drift is a build error, not a runtime surprise.
+- **Backend/Frontend ↔ Contracts**: ABIs and addresses live in `packages/chain` (`abi/*.ts` as-const modules and `deployments/91342.ts`), generated from the contract source by `contracts/export-artifacts.sh`, never hand-written.
 - **The only path that ever mints a token**: the frontend calls `Marketplace.buy()` with ETH. The Marketplace mints through `SkillCollection`, which fires a `Purchased` and a `TransferSingle` event. The server then refreshes that wallet's entitlement, and the skill becomes usable in a loadout. See [Smart Contracts](/smart-contracts) for the full sequence.
 
 ## Server authoritative, client untrusted
@@ -102,11 +102,11 @@ Every rule of the game is re-validated server-side: whose turn it is, whether a 
 
 ## Chain reader (read-only)
 
-A thin, dependency-injected layer (`server/src/chain/`) is the only part of the server that ever talks to GIWA Sepolia, and it only ever reads:
+A thin, dependency-injected layer (`apps/server/src/chain/`) is the only part of the server that ever talks to GIWA Sepolia, and it only ever reads:
 
 - **Catalog reads**: `SkillRegistry.getSkill`/`nextSkillId` back the `GET /metadata/:id.json` endpoint and loadout resolution.
 - **Ownership reads**: `SkillCollection.balanceOfBatch` backs `verifyLoadout`, called whenever a player sets a loadout in a `standard`-mode room (own wallet + `active` flag + `maxPerLoadout`, all checked against live chain state, not a cached indexer).
-- **Address resolution**: contract addresses are resolved in order: explicit `REGISTRY_ADDRESS`/`COLLECTION_ADDRESS` env vars, then a fallback read of `contracts/deployments/91342.json`, then "not configured." Because the contracts are already live on Sepolia and checked into `contracts/deployments/91342.json`, `standard` mode and the metadata endpoint work out of the box on a fresh checkout with no environment configuration at all.
+- **Address resolution**: contract addresses are resolved in order: explicit `REGISTRY_ADDRESS`/`COLLECTION_ADDRESS` env vars (both must be set, or neither applies), then the deployment committed in `@thebingofi/chain`, then "not configured." Because the contracts are already live on Sepolia and that deployment is committed, `standard` mode and the metadata endpoint work out of the box on a fresh checkout with no environment configuration at all.
 
 <Note>
   There is currently **no chain indexer/event listener**. The server does live, per-request reads instead (e.g. a fresh `balanceOfBatch` call every time a loadout is set), so entitlements are always accurate, at the cost of an RPC round-trip instead of a cached index. See [Smart Contracts](/smart-contracts#events) for what the event table would back if an indexer is added later.

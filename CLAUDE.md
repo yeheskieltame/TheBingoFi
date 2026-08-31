@@ -43,8 +43,10 @@ Prinsip: on-chain = ownership & katalog; off-chain = seluruh gameplay. Server au
   - `SkillCollection` — satu ERC-1155 untuk semua skill & skin, tokenId = skillId.
   - `Marketplace` — primary sale (mint on purchase) + royalti EIP-2981 (5%).
   - effectType TIDAK dieksekusi on-chain — hanya identifier yang di-mapping ke logic di game server.
-- `server/` — game backend (Node.js + TypeScript). Authoritative: validasi giliran, panggilan angka, eksekusi skill, deteksi menang. Realtime via WebSocket (Socket.IO atau Colyseus). Verifikasi ownership skill saat matchmaking via read-only RPC/indexer.
-- `web/` — Next.js + TypeScript + Tailwind. Wallet connect (wagmi + viem) HANYA untuk beli/klaim NFT dan link akun; guest play tanpa wallet harus bisa.
+- `apps/server/` — game backend (Node.js + TypeScript). Authoritative: validasi giliran, panggilan angka, eksekusi skill, deteksi menang. Realtime via WebSocket (Socket.IO atau Colyseus). Verifikasi ownership skill saat matchmaking via read-only RPC/indexer.
+- `apps/web/` — Next.js + TypeScript + Tailwind. Wallet connect (wagmi + viem) HANYA untuk beli/klaim NFT dan link akun; guest play tanpa wallet harus bisa.
+- `packages/engine`, `packages/protocol`, `packages/chain`, `packages/ui`, `packages/i18n`, `packages/config` — shared workspace packages. Apps import only `@thebingofi/*`; never another app, never a relative path outside their own folder (ESLint enforces this).
+- Design specs and plans: `engineering/specs`, `engineering/plans`. `docs/` is the public Mintlify site — do not put internal documents there.
 
 ## GIWA Chain (target deploy)
 
@@ -66,7 +68,7 @@ Konteks bisnis: proyek ini diarahkan ke GASOK (akselerator GIWA, https://giwa.io
 
 ## Konvensi
 
-- TypeScript strict di server & web. Solidity ^0.8.24, OpenZeppelin untuk ERC-1155/AccessControl/EIP-2981.
+- TypeScript strict in every workspace (presets in `packages/config`). Solidity ^0.8.24, OpenZeppelin untuk ERC-1155/AccessControl/EIP-2981.
 - Test wajib: Foundry test untuk semua kontrak; unit test game logic (win detection, turn order, tiap skill + interaksi Nullify).
 - Game logic (aturan bingo, skill resolution) ditulis sebagai pure functions terpisah dari transport/WebSocket agar mudah ditest.
 - Jangan simpan private key di repo. Pakai `.env` (sudah harus ada di `.gitignore`), deploy via `forge script` dengan env var.
@@ -74,7 +76,7 @@ Konteks bisnis: proyek ini diarahkan ke GASOK (akselerator GIWA, https://giwa.io
 
 ## Urutan Kerja Disarankan
 
-1. Monorepo scaffold (pnpm workspaces: `contracts/`, `server/`, `web/`).
+1. Monorepo: pnpm workspaces + Turborepo (`apps/*`, `packages/*`).
 2. Game engine pure TS: board, draft phase, turn-based calling, win detection 5 garis — full unit test.
 3. Server realtime + room/matchmaking + guest play.
 4. Web client MVP (draft board, main, lihat panggilan, deteksi menang).
