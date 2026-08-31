@@ -24,8 +24,9 @@
         "MARKETPLACE_ADDRESS"
       ]
     },
+    // build waits for typecheck: both write .next (next typegen / next build), and turbo only serializes via dependsOn.
     "@thebingofi/web#build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "typecheck"],
       "outputs": [".next/**", "!.next/cache/**"],
       "env": [
         "NEXT_PUBLIC_SERVER_URL",

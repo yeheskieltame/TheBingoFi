@@ -39,11 +39,11 @@ Rollback: Vercel → Deployments → "Instant Rollback" to the last good deploym
   rm -rf /tmp/bingofi-railway && git archive HEAD | tar -x -C "$(mkdir -p /tmp/bingofi-railway && echo /tmp/bingofi-railway)"
   (cd /tmp/bingofi-railway && while read -r p; do case "$p" in \#*|"") ;; *) rm -rf "$p";; esac; done < .railwayignore && pnpm install --frozen-lockfile && pnpm --filter @thebingofi/server build && ls apps/server/dist)
   ```
-  Expected: install succeeds and `dist/index.js` exists. If pnpm rejects the lockfile, change the Railway build command to `pnpm install --frozen-lockfile --filter @thebingofi/server... && pnpm --filter @thebingofi/server build`.
+  Expected: install succeeds and `dist/index.js` exists. If pnpm rejects the lockfile, change the Railway build command to `pnpm install --prod=false --frozen-lockfile --filter @thebingofi/server... && pnpm --filter @thebingofi/server build`.
 
   Verified green at `80b9e95` on 2026-08-31: `pnpm install --frozen-lockfile` and the server build succeed with the ignored workspaces removed; the fallback build command was not needed.
 
-  The Railway build command runs `pnpm install --prod=false --frozen-lockfile` before the build. The `--prod=false` install makes the build immune to the platform setting `NODE_ENV=production` at install time (verified in the scratch check).
+  The Railway build command runs `pnpm install --prod=false --frozen-lockfile` before the build. The explicit `--prod=false` install guards against any install mode that skips devDependencies (pnpm's `--prod` flag or a `production` .npmrc setting; the scratch check showed plain `NODE_ENV=production` does not strip them on pnpm, but an explicit `--prod` does and breaks the build).
 - Rollback: Railway → Deployments → redeploy the previous successful deployment.
 
 ## Manual settings CI cannot enforce
