@@ -13,7 +13,16 @@
     "test": {},
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": [
+        "PORT",
+        "RPC_URL",
+        "DATABASE_URL",
+        "ASSET_BASE_URL",
+        "REGISTRY_ADDRESS",
+        "COLLECTION_ADDRESS",
+        "MARKETPLACE_ADDRESS"
+      ]
     },
     "@thebingofi/web#build": {
       "dependsOn": ["^build"],

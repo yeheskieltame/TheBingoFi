@@ -5,12 +5,12 @@
   "type": "module",
   "description": "TheBingoFi authoritative game server: Socket.IO rooms/matches/Plaza and the HTTP JSON API.",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2"
   },
   "scripts": {
     "dev": "node --watch src/index.ts",
     "build": "tsup",
-    "start": "node dist/index.js",
+    "start": "node --enable-source-maps dist/index.js",
     "test": "node --test",
     "test:chain": "RUN_CHAIN_TESTS=1 node --test src/chain/chain.integration.test.ts",
     "test:db": "RUN_DB_TESTS=1 node --test src/db/db.test.ts",

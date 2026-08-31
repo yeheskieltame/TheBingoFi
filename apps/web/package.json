@@ -10,8 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",

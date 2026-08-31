@@ -6,7 +6,7 @@ Three deployables, one repository. Vercel projects use the Git integration with 
 | --- | --- | --- | --- |
 | `apps/web` | Vercel project `thebingofi` | Root Directory `apps/web`; framework Next.js; Ignored Build Step `npx turbo-ignore` | `app.thebingofi.xyz` (alias `thebingofi.vercel.app` kept while metadata images point at it) |
 | `apps/landing` | Vercel project `thebingofi-landing` (Phase 3) | Root Directory `apps/landing`; Ignored Build Step `npx turbo-ignore` | `thebingofi.xyz`, `www` → apex |
-| `apps/server` | Railway service `server` | repository root; build `pnpm --filter @thebingofi/server build`; start `pnpm --filter @thebingofi/server start` (`railway.json`) | `server-production-623e.up.railway.app` |
+| `apps/server` | Railway service `server` | repository root; build `pnpm install --prod=false --frozen-lockfile && pnpm --filter @thebingofi/server build`; start `pnpm --filter @thebingofi/server start` (`railway.json`) | `server-production-623e.up.railway.app` |
 
 ## Environment
 
@@ -42,6 +42,8 @@ Rollback: Vercel → Deployments → "Instant Rollback" to the last good deploym
   Expected: install succeeds and `dist/index.js` exists. If pnpm rejects the lockfile, change the Railway build command to `pnpm install --frozen-lockfile --filter @thebingofi/server... && pnpm --filter @thebingofi/server build`.
 
   Verified green at `80b9e95` on 2026-08-31: `pnpm install --frozen-lockfile` and the server build succeed with the ignored workspaces removed; the fallback build command was not needed.
+
+  The Railway build command runs `pnpm install --prod=false --frozen-lockfile` before the build. The `--prod=false` install makes the build immune to the platform setting `NODE_ENV=production` at install time (verified in the scratch check).
 - Rollback: Railway → Deployments → redeploy the previous successful deployment.
 
 ## Manual settings CI cannot enforce

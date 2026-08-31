@@ -1,17 +1,10 @@
 name: Contracts
 
+# No path filter: this check is required by branch protection, so it must report on every PR.
 on:
   pull_request:
-    paths:
-      - "contracts/**"
-      - "packages/chain/**"
-      - ".github/workflows/contracts.yml"
   push:
     branches: [main]
-    paths:
-      - "contracts/**"
-      - "packages/chain/**"
-      - ".github/workflows/contracts.yml"
 
 concurrency:
   group: contracts-${{ github.ref }}

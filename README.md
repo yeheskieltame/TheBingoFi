@@ -149,7 +149,7 @@ URL server Railway (bukan localhost).
 
 Server live: **https://server-production-623e.up.railway.app** (health: `/health`).
 
-Konfigurasi ada di `railway.json` root (build: `pnpm --filter @thebingofi/server build`, start: `pnpm --filter @thebingofi/server start`; Node >=24 via `apps/server/package.json` engines). The server reads contract addresses from `@thebingofi/chain`, and `.railwayignore` excludes `contracts/` entirely; the deploy still runs from the repository root because the workspace packages the server bundles live in `packages/`. Full runbook: [DEPLOYMENT.md](DEPLOYMENT.md). Redeploy:
+Konfigurasi ada di `railway.json` root (build: `pnpm --filter @thebingofi/server build`, start: `pnpm --filter @thebingofi/server start`; Node >=24.2 via `apps/server/package.json` engines). The server reads contract addresses from `@thebingofi/chain`, and `.railwayignore` excludes `contracts/` entirely; the deploy still runs from the repository root because the workspace packages the server bundles live in `packages/`. Full runbook: [DEPLOYMENT.md](DEPLOYMENT.md). Redeploy:
 
 ```bash
 railway up --service server --detach   # butuh railway login + project link
