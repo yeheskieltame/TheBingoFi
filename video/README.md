@@ -43,8 +43,8 @@ otomatis sebelum `dev` dan `render`) menyalinnya dari sumber aslinya:
 
 | Sumber | Tujuan | Isi |
 | --- | --- | --- |
-| `web/public/assets/skills/` | `public/skills/` | artwork NFT 5 skill |
-| `web/public/images/background/bg.webp` | `public/bg.webp` | art latar aplikasi |
+| `apps/web/public/assets/skills/` | `public/skills/` | artwork NFT 5 skill |
+| `apps/web/public/images/background/bg.webp` | `public/bg.webp` | art latar aplikasi |
 | `docs/images/` | `public/shots/` | screenshot produk |
 | `assets/logo.png` | `public/logo.png` | logo |
 | `video/assets/soundtrack.m4a` | `public/soundtrack.m4a` | musik latar (65 detik) |
@@ -56,8 +56,8 @@ Alamat kontrak TIDAK ditulis ulang di sini: `scenes/ChainScene.tsx` meng-import
 `contracts/deployments/91342.json` langsung, file yang sama yang dibaca server
 dan frontend. Redeploy kontrak, alamat di video ikut benar sendiri.
 
-Warna dan font di `src/theme.ts` menyalin `web/src/app/globals.css` dan
-`web/src/app/layout.tsx`. Kalau tema web berubah, ubah di sini juga.
+Warna dan font di `src/theme.ts` menyalin `apps/web/src/app/globals.css` dan
+`apps/web/src/app/layout.tsx`. Kalau tema web berubah, ubah di sini juga.
 
 ## Cara filmnya disusun
 

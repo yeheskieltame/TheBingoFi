@@ -3,7 +3,7 @@
  * (folder yang di-serve Remotion lewat `staticFile()`).
  *
  * Disalin, bukan di-commit dua kali: `video/public/` ada di .gitignore.
- * Sumbernya tetap satu - artwork NFT dan background hidup di `web/public/`,
+ * Sumbernya tetap satu - artwork NFT dan background hidup di `apps/web/public/`,
  * screenshot hidup di `docs/images/`. Kalau salah satu diganti, jalankan
  * `npm run assets` (atau cukup `npm run dev`, ia jalan otomatis lewat predev)
  * dan film ikut terbarui tanpa perlu menyunting apa pun di sini.
@@ -20,9 +20,9 @@ const PUBLIC = path.join(VIDEO, "public");
 
 /** [dari (relatif ke root repo), ke (relatif ke video/public)] */
 const COPIES = [
-  ["web/public/assets/skills", "skills"],
-  ["web/public/images/background/bg.webp", "bg.webp"],
-  ["web/public/images/card", "cards"],
+  ["apps/web/public/assets/skills", "skills"],
+  ["apps/web/public/images/background/bg.webp", "bg.webp"],
+  ["apps/web/public/images/card", "cards"],
   ["docs/images", "shots"],
   ["assets/logo.png", "logo.png"],
   /* Satu-satunya aset milik film ini sendiri: musik latar. Ia tinggal di

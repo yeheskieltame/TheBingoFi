@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "@thebingofi/ui/styles/theme.css";
-@source "../../../packages/ui/src";
+@source "../../../../packages/ui/src";
 
 /* Game-specific motion below: Nullify banner glow, daub pop, BINGO letter pop. */
 
