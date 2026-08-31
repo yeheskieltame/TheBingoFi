@@ -1231,7 +1231,7 @@ test("an unanswered Nullify window auto-passes once nullifyTimeoutMs elapses, re
   await withServer(
     { verifyLoadout, resolveLoadout: mockResolveLoadout, nullifyTimeoutMs: 50 },
     async ({ connect }) => {
-      const { host, guest, hostId } = await setupStandardSkillMatch(connect, [1], [2]);
+      const { host, hostId } = await setupStandardSkillMatch(connect, [1], [2]);
 
       // Persistent (not `.once`) collectors, attached before triggering
       // skill:use - skill:use itself already causes one match:state
