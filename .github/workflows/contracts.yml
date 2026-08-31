@@ -11,26 +11,28 @@ on:
     paths:
       - "contracts/**"
       - "packages/chain/**"
+      - ".github/workflows/contracts.yml"
 
 concurrency:
   group: contracts-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   forge:
-    name: forge test · artifacts in sync
+    name: forge
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      # Pinned: forge fmt defaults and `forge inspect --json` serialization must match the committed artifacts.
       - uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: stable
+          version: v1.7.1
       - name: forge fmt --check
         run: forge fmt --check
         working-directory: contracts
@@ -40,4 +42,5 @@ jobs:
       - name: Regenerate packages/chain and fail on drift
         run: |
           ./contracts/export-artifacts.sh
-          git diff --exit-code -- packages/chain
+          git add -A -- packages/chain
+          git diff --cached --exit-code -- packages/chain

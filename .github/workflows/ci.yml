@@ -7,14 +7,14 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   checks:
-    name: lint · typecheck · test · build
+    name: checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -33,9 +33,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Turborepo (affected on PRs, everything on main)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            pnpm turbo run lint typecheck test build --filter='...[origin/${{ github.base_ref }}]'
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            pnpm turbo run lint typecheck test build --filter="...[origin/$BASE_REF]"
           else
             pnpm turbo run lint typecheck test build
           fi
