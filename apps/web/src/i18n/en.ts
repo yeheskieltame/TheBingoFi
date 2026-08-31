@@ -108,6 +108,10 @@ export const en = {
     connecting: "Connecting to room...",
     leaveRoom: "Leave",
     roomCodeLabel: "Room Code",
+    // Template for lib/playerName.ts's displayName(): {level} is replaced with
+    // LobbyPlayerView/MatchPlayerPublicView's `botLevel` (1-10). Renders instead
+    // of the server's raw nickname wherever a bot's name is shown.
+    botLabel: "Bot Lv{level}",
     lobby: {
       title: "Lobby",
       playersTitle: "Players",

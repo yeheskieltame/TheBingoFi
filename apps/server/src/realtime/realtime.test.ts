@@ -527,6 +527,45 @@ test("room:createBot: a full game against a Lv10 bot always runs to completion w
   });
 });
 
+test("room:createBot: lobby and match views carry isBot/botLevel for the bot seat only, not the human", async () => {
+  await withServer({ botDelayMs: 0 }, async ({ connect }) => {
+    const human = await connect();
+
+    const created = await emit(human, "room:createBot", { nickname: "Solo", level: 3 });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    const humanId = created.playerId as string;
+    const lobbyView = created.view as {
+      players: { playerId: string; isBot: boolean; botLevel?: number }[];
+    };
+
+    const botLobbyEntry = lobbyView.players.find((p) => p.isBot);
+    assert.ok(botLobbyEntry, "expected a bot seat in the lobby view");
+    assert.equal(botLobbyEntry!.botLevel, 3, "bot seat's lobby view should carry its level");
+
+    const humanLobbyEntry = lobbyView.players.find((p) => p.playerId === humanId);
+    assert.ok(humanLobbyEntry, "expected the human's own seat in the lobby view");
+    assert.equal(humanLobbyEntry!.isBot, false);
+    assert.equal(humanLobbyEntry!.botLevel, undefined, "human seat must not carry botLevel");
+
+    const nextState = eventQueue<{
+      players: { playerId: string; isBot: boolean; botLevel?: number }[];
+    }>(human, "match:state");
+    const submitRes = await emit(human, "draft:submit", { numbers: identityBoard() });
+    assert.equal(submitRes.ok, true, `expected draft:submit to succeed: ${JSON.stringify(submitRes)}`);
+
+    const matchState = await nextState();
+    const botMatchEntry = matchState.players.find((p) => p.isBot);
+    assert.ok(botMatchEntry, "expected a bot seat in the match view");
+    assert.equal(botMatchEntry!.botLevel, 3, "bot seat's match view should carry its level");
+
+    const humanMatchEntry = matchState.players.find((p) => p.playerId === humanId);
+    assert.ok(humanMatchEntry, "expected the human's own seat in the match view");
+    assert.equal(humanMatchEntry!.isBot, false);
+    assert.equal(humanMatchEntry!.botLevel, undefined, "human seat must not carry botLevel");
+  });
+});
+
 test("room:leave from a VS Bot room deletes the room outright - no zombie room left with just the bot in it", async () => {
   await withServer({ botDelayMs: 0 }, async ({ connect }) => {
     const human = await connect();

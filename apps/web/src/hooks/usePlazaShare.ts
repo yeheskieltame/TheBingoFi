@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import type { PlazaAttachment } from "@thebingofi/protocol";
 
+import type { UiError } from "@/i18n/errors";
 import { getSocket } from "@/lib/socket";
 
 export interface ShareResultInput {
@@ -30,7 +31,7 @@ export interface ShareResultInput {
  */
 export function usePlazaShare() {
   const [sharing, setSharing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiError | null>(null);
 
   const shareResult = useCallback((input: ShareResultInput): Promise<void> => {
     setSharing(true);
@@ -48,7 +49,7 @@ export function usePlazaShare() {
       getSocket().emit("plaza:send", { nickname: input.nickname, text: input.text, attachment }, (res) => {
         setSharing(false);
         if (!res.ok) {
-          setError(res.error);
+          setError({ message: res.error, code: res.code });
           reject(new Error(res.error));
           return;
         }

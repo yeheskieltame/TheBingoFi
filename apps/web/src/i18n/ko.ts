@@ -104,6 +104,7 @@ export const ko: AppDictionary = {
     connecting: "방에 연결하는 중...",
     leaveRoom: "나가기",
     roomCodeLabel: "방 코드",
+    botLabel: "봇 Lv{level}",
     lobby: {
       title: "로비",
       playersTitle: "플레이어",

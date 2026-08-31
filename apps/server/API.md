@@ -133,7 +133,8 @@ interface LobbyView {
     hasSubmittedBoard: boolean;
     wallet?: string;          // address ter-link, lowercase — lihat "Wallet link" di bawah
     loadout?: number[];       // skill id terverifikasi on-chain — PUBLIC, lihat "Mode room & Loadout" di bawah
-    isBot: boolean;           // true untuk slot VS Bot (lihat "VS Bot" di bawah) — levelnya sudah legible dari nickname ("Bot Lv3")
+    isBot: boolean;           // true untuk slot VS Bot (lihat "VS Bot" di bawah)
+    botLevel?: number;        // HANYA terisi untuk slot bot (1-10) — dipakai FE untuk render label "Bot Lv{level}" sendiri, tanpa parsing nickname
   }[];
 }
 ```
@@ -163,6 +164,8 @@ interface MatchView {
     nickname: string;
     connected: boolean;
     lineCount: number;      // jumlah garis selesai (ghost+daub VIEWER itu sendiri ikut kehitung), TANPA bocorkan board-nya
+    isBot: boolean;          // sama seperti LobbyView.players[].isBot
+    botLevel?: number;       // sama seperti LobbyView.players[].botLevel — HANYA terisi untuk slot bot
   }[];
 
   // -- skill state, lihat "Skill in-match" di bawah --
