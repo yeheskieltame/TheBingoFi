@@ -5,7 +5,7 @@ import { applyEvent, exampleQuests, periodKeyFor, type QuestDef, type QuestProgr
 
 const matchPlayedQuest: QuestDef = {
   id: "q_play_3",
-  title: "Main 3 match",
+  title: { en: "Play 3 matches", ko: "매치 3회 플레이" },
   eventType: "match_played",
   target: 3,
   window: "daily",
@@ -14,7 +14,7 @@ const matchPlayedQuest: QuestDef = {
 
 const diagonalQuest: QuestDef = {
   id: "q_diagonal",
-  title: "Selesaikan garis diagonal",
+  title: { en: "Complete a diagonal line", ko: "대각선 라인 완성" },
   eventType: "line_completed",
   target: 1,
   window: "daily",
@@ -200,6 +200,14 @@ test("exampleQuests contains the 5 quests described in CONCEPT.md §7.2 plus the
   for (const quest of exampleQuests) {
     assert.equal(typeof quest.reward.xp, "number");
     assert.equal(typeof quest.reward.seasonPoints, "number");
+  }
+});
+
+test("exampleQuests: every quest has a non-empty, distinct en/ko title (LocalizedText - CLAUDE.md i18n)", () => {
+  for (const quest of exampleQuests) {
+    assert.ok(quest.title.en.length > 0, `${quest.id} missing en title`);
+    assert.ok(quest.title.ko.length > 0, `${quest.id} missing ko title`);
+    assert.notEqual(quest.title.en, quest.title.ko, `${quest.id} en/ko titles should differ`);
   }
 });
 

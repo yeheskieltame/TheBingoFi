@@ -19,6 +19,10 @@
  */
 
 import type { SkillArgs } from "@thebingofi/engine";
+// "./text" subpath, not the package root - see engine/src/quest/quest.ts's
+// doc on the same import for why (root pulls in a "dom"-lib-only file that
+// this package's node.json tsconfig can't typecheck).
+import type { LocalizedText } from "@thebingofi/i18n/text";
 import type { ErrorCode } from "./errors.ts";
 import type { LobbyView, MatchView, RoomSummary } from "./views.ts";
 import type { PlazaAttachment, PlazaMessage } from "./plaza.ts";
@@ -282,7 +286,7 @@ export interface MatchEndedPayload {
 
 export interface QuestCompletedPayload {
   readonly questId: string;
-  readonly title: string;
+  readonly title: LocalizedText;
 }
 
 /**

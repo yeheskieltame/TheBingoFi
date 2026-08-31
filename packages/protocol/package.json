@@ -16,7 +16,8 @@
     "test": "tsc --noEmit"
   },
   "dependencies": {
-    "@thebingofi/engine": "workspace:*"
+    "@thebingofi/engine": "workspace:*",
+    "@thebingofi/i18n": "workspace:*"
   },
   "devDependencies": {
     "@thebingofi/config": "workspace:*",

@@ -1,4 +1,5 @@
 import type { QuestDef, QuestProgress } from "@/lib/api";
+import { pickText } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 
@@ -69,7 +70,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                     <span
                       className={`min-w-0 flex-1 truncate text-sm sm:text-base ${completed ? "text-frost" : "text-frost/75"}`}
                     >
-                      {quest.title}
+                      {pickText(quest.title, locale)}
                     </span>
 
                     {/* Garis titik-titik penghubung: menjaga angka tetap rata kanan

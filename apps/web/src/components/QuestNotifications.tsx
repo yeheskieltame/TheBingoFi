@@ -1,5 +1,6 @@
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
 
+import { pickText } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 
@@ -22,7 +23,7 @@ export default function QuestNotifications({ notifications }: QuestNotifications
       <h2 className="font-display font-bold">{t.title}</h2>
       <ul className="space-y-0.5">
         {notifications.map((notification, index) => (
-          <li key={`${notification.questId}-${index}`}>🏅 {notification.title}</li>
+          <li key={`${notification.questId}-${index}`}>🏅 {pickText(notification.title, locale)}</li>
         ))}
       </ul>
     </section>

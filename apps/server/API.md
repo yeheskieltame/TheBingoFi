@@ -111,7 +111,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `room:state` | `LobbyView` | Broadcast ke semua socket di room setiap kali state lobby/draft berubah (join, start draft, submit board, wallet:link, loadout:set). `room:quick`/`room:createBot` yang MEMBUAT room baru sendirian TIDAK memicu broadcast ini (tidak ada orang lain untuk diberi tahu, sama seperti `room:create`) — hanya sisi yang benar-benar JOIN (termasuk `room:quick` yang menemukan room match) yang memicunya, sama seperti `room:join`. |
 | `match:state` | `MatchView` | Broadcast **per-viewer** (lihat di bawah) setiap kali ada `match:call`/`skill:use`/`skill:respond` sukses (termasuk giliran bot yang dijalankan otomatis), dan sekali saat room baru pindah ke `playing`. |
 | `match:ended` | `{ winnerId: string \| null, reason?: string }` | Match selesai — baik karena menang (`winnerId` terisi, termasuk menang lewat efek skill ATAU menang lewat giliran bot) maupun aborted karena pemain keluar/disconnect (`winnerId: null`, `reason: "player_left" \| "player_disconnected"`). |
-| `quest:completed` | `{ questId: string, title: string }` | Dikirim ke **socket milik pemain itu saja** (bukan broadcast room) setiap kali quest pemain itu baru saja selesai — termasuk quest bertipe `skill_used` dan quest bot ladder (`minBotLevel`, lihat "Quest bot ladder" di bawah). Ditarget lewat `accountId` stabil (lihat "Identity" di atas) — transparan buat FE (socket yang sama tetap menerimanya), tapi ini artinya progress-nya sendiri kini konsisten lintas match/reconnect, bukan reset tiap match seperti sebelumnya. |
+| `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Dikirim ke **socket milik pemain itu saja** (bukan broadcast room) setiap kali quest pemain itu baru saja selesai — termasuk quest bertipe `skill_used` dan quest bot ladder (`minBotLevel`, lihat "Quest bot ladder" di bawah). Ditarget lewat `accountId` stabil (lihat "Identity" di atas) — transparan buat FE (socket yang sama tetap menerimanya), tapi ini artinya progress-nya sendiri kini konsisten lintas match/reconnect, bukan reset tiap match seperti sebelumnya. `title` adalah `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — objek `{ en, ko }`, BUKAN string tunggal; client memilih bahasa lewat `pickText(title, locale)`, server tidak pernah memutuskan bahasa. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast ke room saat sebuah skill use membuka window Nullify (sekali, saat window terbuka — lihat "Skill in-match" di bawah). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast ke room saat skill yang pending selesai — dibatalkan (`nullified: true`, `nullifiedBy` terisi) atau berhasil (`nullified: false`), termasuk saat window 15 detik habis tanpa jawaban. |
 | `plaza:message` | `PlazaMessage` | Broadcast ke **SEMUA socket yang connect** (`io.emit`, bukan cuma satu room) setiap kali `plaza:send` sukses — termasuk ke pengirim sendiri. Selalu SATU pesan (post atau balasan, bentuknya sama — cek `replyTo` untuk beda-in), client yang menyusun. Lihat "Plaza chat" di bawah. |
@@ -277,7 +277,8 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   // 7) Match selesai
   socket.on("match:ended", ({ winnerId, reason }) => { /* ... */ });
 
-  // Quest (opsional, per pemain)
+  // Quest (opsional, per pemain) — title: { en, ko } (LocalizedText), pilih
+  // bahasa di client lewat pickText(title, locale).
   socket.on("quest:completed", ({ questId, title }) => { /* toast, dll */ });
 });
 ```
@@ -830,14 +831,14 @@ curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
 
 ### `GET /quests`
 
-Katalog quest aktif (`QuestDef[]`, lihat `packages/engine/src/quest/quest.ts`).
+Katalog quest aktif (`QuestDef[]`, lihat `packages/engine/src/quest/quest.ts`). `title` (dan `description` opsional, belum diisi di `exampleQuests`) adalah `LocalizedText` (`{ en, ko }`, `@thebingofi/i18n`) — client pilih bahasa lewat `pickText(title, locale)`, bukan string tunggal.
 
 ```bash
 curl http://localhost:3001/quests
 ```
 
 ```json
-{ "ok": true, "data": [ { "id": "daily_win_1_match", "title": "Menang 1x", "eventType": "match_won", "target": 1, "window": "daily", "reward": { "xp": 100, "seasonPoints": 20 } }, ... ] }
+{ "ok": true, "data": [ { "id": "daily_win_1_match", "title": { "en": "Win a match", "ko": "매치 1회 승리" }, "eventType": "match_won", "target": 1, "window": "daily", "reward": { "xp": 100, "seasonPoints": 20 } }, ... ] }
 ```
 
 **Quest bot ladder** (CONCEPT.md §2b) — 5 quest musiman (`window: "season"`)

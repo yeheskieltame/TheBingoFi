@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=24"
   },
-  "description": "Pure TheBingoFi game rules: board, lines, turn-based match, skills, bot AI, daily challenge, quest engine. No I/O, no dependencies.",
+  "description": "Pure TheBingoFi game rules: board, lines, turn-based match, skills, bot AI, daily challenge, quest engine. No I/O; one deviation from dependency-free below (@thebingofi/i18n, for the LocalizedText type - equally pure).",
   "exports": {
     ".": "./src/index.ts",
     "./bot": "./src/bot/bot.ts",
@@ -17,6 +17,9 @@
     "test": "node --test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
+  },
+  "dependencies": {
+    "@thebingofi/i18n": "workspace:*"
   },
   "devDependencies": {
     "@thebingofi/config": "workspace:*",

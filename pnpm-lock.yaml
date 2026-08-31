@@ -180,6 +180,10 @@ importers:
         version: 8.68.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
 
   packages/engine:
+    dependencies:
+      '@thebingofi/i18n':
+        specifier: workspace:*
+        version: link:../i18n
     devDependencies:
       '@thebingofi/config':
         specifier: workspace:*
@@ -220,6 +224,9 @@ importers:
       '@thebingofi/engine':
         specifier: workspace:*
         version: link:../engine
+      '@thebingofi/i18n':
+        specifier: workspace:*
+        version: link:../i18n
     devDependencies:
       '@thebingofi/config':
         specifier: workspace:*

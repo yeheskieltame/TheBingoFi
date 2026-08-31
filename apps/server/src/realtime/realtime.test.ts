@@ -18,6 +18,7 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import { getProgress } from "../api/questStore.ts";
 import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
+import type { QuestCompletedPayload } from "@thebingofi/protocol";
 import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
 
 type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
@@ -595,8 +596,8 @@ test("the winner receives quest:completed for the daily win-1-match quest", asyn
   // event, so quest:completed may fire more than once here - collect
   // everything and look for the win quest specifically, rather than
   // assuming it's the first one emitted.
-  const questsCompleted: { questId: string; title: string }[] = [];
-  host.on("quest:completed", (payload: { questId: string; title: string }) => questsCompleted.push(payload));
+  const questsCompleted: QuestCompletedPayload[] = [];
+  host.on("quest:completed", (payload: QuestCompletedPayload) => questsCompleted.push(payload));
 
   const matchEnded = waitForEvent(host, "match:ended");
   const finalCall = await emit(host, "match:call", { number: 21 });
@@ -614,7 +615,16 @@ test("the winner receives quest:completed for the daily win-1-match quest", asyn
     winQuestPayload,
     `expected a quest:completed for ${dailyWinQuest!.id}, got: ${JSON.stringify(questsCompleted)}`,
   );
-  assert.equal(winQuestPayload.title, dailyWinQuest!.title);
+  // title travels over the wire as an object now (LocalizedText), not a bare
+  // string - assert.equal is strict (=== under node:assert/strict), which
+  // would fail on two structurally-equal-but-distinct objects, so this needs
+  // deepEqual; also assert both languages actually arrived, not just "some
+  // object".
+  assert.deepEqual(winQuestPayload.title, dailyWinQuest!.title);
+  assert.equal(winQuestPayload.title.en, dailyWinQuest!.title.en);
+  assert.ok(winQuestPayload.title.en.length > 0, "en title present");
+  assert.equal(winQuestPayload.title.ko, dailyWinQuest!.title.ko);
+  assert.ok(winQuestPayload.title.ko.length > 0, "ko title present");
 });
 
 // -- identity (server/API.md's "Identity" section) -------------------------
@@ -1346,8 +1356,8 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
       assert.equal(result.ok, true, `call ${n} should succeed`);
     }
 
-    const questsCompleted: { questId: string; title: string }[] = [];
-    host.on("quest:completed", (payload: { questId: string; title: string }) => questsCompleted.push(payload));
+    const questsCompleted: QuestCompletedPayload[] = [];
+    host.on("quest:completed", (payload: QuestCompletedPayload) => questsCompleted.push(payload));
 
     const matchEnded = waitForEvent<{ winnerId: string | null }>(host, "match:ended");
     const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 20 } });
@@ -1365,6 +1375,9 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
       winQuestPayload,
       `expected a quest:completed for ${dailyWinQuest!.id}, got: ${JSON.stringify(questsCompleted)}`,
     );
+    assert.deepEqual(winQuestPayload.title, dailyWinQuest!.title);
+    assert.ok(winQuestPayload.title.en.length > 0, "en title present");
+    assert.ok(winQuestPayload.title.ko.length > 0, "ko title present");
   });
 });
 
