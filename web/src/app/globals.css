@@ -1,59 +1,8 @@
 @import "tailwindcss";
+@import "@thebingofi/ui/styles/theme.css";
+@source "../../../packages/ui/src";
 
-/*
- * Snow theme. Frame gelap (menyatu dengan border hitam yang sudah ter-bake di
- * public/images/background/bg.png) + konten bernuansa salju: frost/snow/ice
- * untuk permukaan, glacier untuk aksi. Body background/text/font di-set lewat
- * utility di <body> (app/layout.tsx); token di sini dipakai sebagai utility
- * Tailwind (bg-frost, text-ice, bg-glacier-deep, font-display, ...).
- */
-:root {
-  --background: #070c14;
-  --foreground: #f1f6fb;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-
-  /* Frame malam bersalju - sewarna border art di bg.png. */
-  --color-night: #070c14;
-  --color-night-soft: #0e1520;
-
-  /* Permukaan salju: kartu, panel, input. */
-  --color-frost: #f8fbff;
-  --color-snow: #e8f1fb;
-  --color-ice: #cbdff2;
-  --color-ice-line: #b3cfe8;
-
-  /* Aksi & aksen (biru gletser). */
-  --color-glacier: #3a7cb8;
-  --color-glacier-deep: #1d4d7d;
-  --color-glacier-ink: #0d2942;
-
-  --font-sans: var(--font-nunito);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-baloo);
-}
-
-/*
- * Tailwind v4 menghapus `cursor: pointer` bawaan dari tombol (preflight-nya
- * ikut default browser: `cursor: default`). Dikembalikan di sini sekali untuk
- * semua elemen yang memang bisa diklik, daripada menempel `cursor-pointer` di
- * tiap tombol. Yang disabled tetap `not-allowed` supaya statusnya kebaca.
- */
-button:not(:disabled),
-[role="button"]:not([aria-disabled="true"]),
-[role="radio"]:not(:disabled),
-label:has(> input[type="radio"]:not(:disabled)),
-summary {
-  cursor: pointer;
-}
-
-button:disabled,
-[role="button"][aria-disabled="true"] {
-  cursor: not-allowed;
-}
+/* Game-specific motion below: Nullify banner glow, daub pop, BINGO letter pop. */
 
 /*
  * Denyut glow untuk banner Nullify (window 15 detik) - momen "interrupt" yang

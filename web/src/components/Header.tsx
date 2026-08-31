@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,6 +9,7 @@ import { useLocale } from "@thebingofi/i18n/react";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n/strings";
 import { setLocale } from "@thebingofi/i18n";
+import { Logo } from "@thebingofi/ui";
 import { truncateAddress } from "@/lib/chain";
 
 /**
@@ -88,7 +88,7 @@ export default function Header() {
           className="flex items-center gap-2 justify-self-start font-display text-xl font-bold tracking-tight text-frost transition-opacity hover:opacity-80 sm:text-2xl"
         >
           {/* Mark dekoratif: wordmark di sebelahnya sudah jadi nama aksesibel link. */}
-          <Image src="/logo.svg" alt="" aria-hidden width={28} height={28} priority className="size-7" />
+          <Logo className="size-7" />
           {t.landing.title}
         </Link>
 

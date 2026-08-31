@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   // package.json "exports" point straight at raw .ts sources (see
   // packages/*/package.json) - this tells Next's bundler to compile them
   // instead of treating the packages as pre-built JS.
-  transpilePackages: ["@thebingofi/engine", "@thebingofi/protocol", "@thebingofi/chain", "@thebingofi/i18n"],
+  transpilePackages: ["@thebingofi/engine", "@thebingofi/protocol", "@thebingofi/chain", "@thebingofi/i18n", "@thebingofi/ui"],
   images: {
     // Skill metadata's `image` (GET /metadata/:id.json, server's
     // METADATA_ASSET_BASE_URL) is an ABSOLUTE URL at this app's own deployed
