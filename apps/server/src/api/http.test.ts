@@ -15,7 +15,7 @@ import type { SkillDef } from "../chain/reader.ts";
 import { BOARD_SIZE } from "@thebingofi/engine";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 
-type Envelope = { ok: true; data: unknown } | { ok: false; error: string };
+type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
 
 let httpServer: NodeHttpServer;
 let baseUrl: string;
@@ -160,12 +160,26 @@ test("POST /daily/play rejects an invalid board with 400", async () => {
   const { status, body } = await post("/daily/play", { nickname: "Tester", board: [1, 2, 3] });
   assert.equal(status, 400);
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_BOARD");
 });
 
 test("POST /daily/play rejects a missing nickname with 400", async () => {
   const { status, body } = await post("/daily/play", { board: identityBoard() });
   assert.equal(status, 400);
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_NICKNAME");
+});
+
+test("POST /daily/play rejects a bad nickname with a stable code: INVALID_NICKNAME in the envelope", async () => {
+  const { status, body } = await post("/daily/play", { nickname: "   ", board: identityBoard() });
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_NICKNAME");
+  // `error` stays the same English diagnostic - `code` is additive.
+  assert.match(body.error, /nickname/i);
 });
 
 test("POST /daily/play with invalid JSON body is a 400, not a crash", async () => {
@@ -177,6 +191,17 @@ test("POST /daily/play with invalid JSON body is a 400, not a crash", async () =
   assert.equal(res.status, 400);
   const body = (await res.json()) as Envelope;
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_PAYLOAD");
+});
+
+test("a failure with nothing a client could branch on omits `code` entirely (unknown route)", async () => {
+  const { status, body } = await get("/no-such-route");
+  assert.equal(status, 404);
+  assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, undefined);
+  assert.equal("code" in body, false, "`code` must be omitted, not sent as null/undefined");
 });
 
 test("POST /daily/play with an oversized body is a 400, not a crash", async () => {
@@ -335,6 +360,9 @@ test("GET /metadata/:id.json is a 503 when chain isn't configured", async () => 
   const { status, body } = await get("/metadata/1.json");
   assert.equal(status, 503);
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "CHAIN_UNAVAILABLE");
+  assert.equal(body.error, "Chain not configured - metadata unavailable");
 });
 
 test("GET /metadata/:id.json caches per id within the TTL (resolveSkill called once)", async () => {

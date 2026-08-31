@@ -20,7 +20,7 @@ import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
 
-type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string };
+type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
 
 /** 1..25 in row-major order. */
 function identityBoard(): number[] {
@@ -263,6 +263,26 @@ test("calling out of turn returns an ack error, not a crash", async () => {
   assert.match(result.error, /turn/i);
 });
 
+test("an in-room action from a socket that never joined one acks NOT_IN_ROOM", async () => {
+  const stray = await connectClient();
+
+  for (const event of ["draft:start", "room:leave"]) {
+    const res = await emit(stray, event, {});
+    assert.equal(res.ok, false, `${event} should be rejected`);
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.code, "NOT_IN_ROOM");
+  }
+});
+
+test("calling out of turn acks a stable code: NOT_YOUR_TURN (engine code, surfaced through the room wrapper)", async () => {
+  const { guest } = await setupTwoPlayerMatch();
+
+  const result = await emit(guest, "match:call", { number: 7 });
+  assert.equal(result.ok, false);
+  if (result.ok) throw new Error("unreachable");
+  assert.equal(result.code, "NOT_YOUR_TURN");
+});
+
 test("calling an already-called number returns an ack error", async () => {
   const { host, guest } = await setupTwoPlayerMatch();
 
@@ -273,6 +293,7 @@ test("calling an already-called number returns an ack error", async () => {
   assert.equal(duplicate.ok, false);
   if (duplicate.ok) throw new Error("unreachable");
   assert.match(duplicate.error, /already/i);
+  assert.equal(duplicate.code, "NUMBER_ALREADY_CALLED");
 });
 
 test("joining a room with a nonexistent code returns an ack error", async () => {
@@ -282,6 +303,7 @@ test("joining a room with a nonexistent code returns an ack error", async () => 
   assert.equal(result.ok, false);
   if (result.ok) throw new Error("unreachable");
   assert.match(result.error, /not found/i);
+  assert.equal(result.code, "ROOM_NOT_FOUND");
 });
 
 test("a 6th join to an already-full (default 5-player) room returns an ack error", async () => {
@@ -302,6 +324,25 @@ test("a 6th join to an already-full (default 5-player) room returns an ack error
   const result = await emit(overflow, "room:join", { code, nickname: "OneTooMany" });
   assert.equal(result.ok, false);
   if (result.ok) throw new Error("unreachable");
+  assert.match(result.error, /full/i);
+});
+
+test("a join into a full room acks a stable code: ROOM_FULL", async () => {
+  const host = await connectClient();
+  const created = await emit(host, "room:create", { nickname: "Host", maxPlayers: 2 });
+  assert.equal(created.ok, true);
+  if (!created.ok) throw new Error("unreachable");
+  const code = created.code as string;
+
+  const guest = await connectClient();
+  assert.equal((await emit(guest, "room:join", { code, nickname: "Guest" })).ok, true);
+
+  const overflow = await connectClient();
+  const result = await emit(overflow, "room:join", { code, nickname: "OneTooMany" });
+  assert.equal(result.ok, false);
+  if (result.ok) throw new Error("unreachable");
+  assert.equal(result.code, "ROOM_FULL");
+  // `error` stays the same English diagnostic - `code` is additive, never a replacement.
   assert.match(result.error, /full/i);
 });
 
@@ -640,6 +681,7 @@ test("wallet:link rejects a wallet already linked to a DIFFERENT account (satu w
   assert.equal(linkB.ok, false);
   if (linkB.ok) throw new Error("unreachable");
   assert.match(linkB.error, /wallet|account/i);
+  assert.equal(linkB.code, "WALLET_ALREADY_LINKED");
 });
 
 test("quest progress accumulates across separate matches for the SAME identified account, even across a full disconnect/reconnect - the bug this task fixes", async () => {
@@ -759,6 +801,7 @@ test("wallet:link rejects a signature from a different key than the claimed addr
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /signature/i);
+  assert.equal(linkRes.code, "WALLET_SIGNATURE_INVALID");
 });
 
 test("wallet:link rejects a corrupted signature", async () => {
@@ -777,6 +820,12 @@ test("wallet:link rejects a corrupted signature", async () => {
 
   const linkRes = await emit(socket, "wallet:link", { address: account.address, signature: corruptedSignature });
   assert.equal(linkRes.ok, false);
+  if (linkRes.ok) throw new Error("unreachable");
+  // viem THROWS (rather than returning false) on a corrupted signature - that
+  // throw must still surface as a signature failure, never a bare INTERNAL
+  // with a viem-internal message on the wire.
+  assert.equal(linkRes.code, "WALLET_SIGNATURE_INVALID");
+  assert.match(linkRes.error, /signature/i);
 });
 
 test("wallet:link without a prior wallet:nonce is rejected", async () => {
@@ -788,6 +837,7 @@ test("wallet:link without a prior wallet:nonce is rejected", async () => {
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /nonce/i);
+  assert.equal(linkRes.code, "WALLET_NONCE_MISSING");
 });
 
 test("a nonce cannot be replayed: a second wallet:link after a successful one fails", async () => {
@@ -808,6 +858,7 @@ test("a nonce cannot be replayed: a second wallet:link after a successful one fa
   assert.equal(replay.ok, false);
   if (replay.ok) throw new Error("unreachable");
   assert.match(replay.error, /nonce/i);
+  assert.equal(replay.code, "WALLET_NONCE_MISSING");
 });
 
 test("wallet:link before room:create carries the wallet into the new room's LobbyView", async () => {
@@ -866,6 +917,7 @@ test('room:create with mode "standard" is rejected when no verifyLoadout is conf
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /chain/i);
+    assert.equal(res.code, "CHAIN_UNAVAILABLE");
   });
 });
 
@@ -937,6 +989,7 @@ test("loadout:set is rejected in a casual room", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /standard/i);
+    assert.equal(res.code, "ROOM_MODE_UNAVAILABLE");
   });
 });
 
@@ -950,6 +1003,7 @@ test("loadout:set is rejected without a linked wallet", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /wallet/i);
+    assert.equal(res.code, "WALLET_NOT_LINKED");
   });
 });
 
@@ -965,6 +1019,7 @@ test("loadout:set is rejected with more than 2 skillIds", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /at most 2/i);
+    assert.equal(res.code, "INVALID_PAYLOAD");
   });
 });
 
@@ -980,6 +1035,7 @@ test("loadout:set surfaces the chain verifier's rejection reason", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.equal(res.error, "Skill 9 is not owned by this address");
+    assert.equal(res.code, "LOADOUT_NOT_OWNED");
   });
 });
 
@@ -1006,6 +1062,7 @@ test("loadout:set is rejected once the match has started (playing phase)", async
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /phase/i);
+    assert.equal(res.code, "WRONG_PHASE");
   });
 });
 
@@ -1365,24 +1422,32 @@ test("plaza:send rejects an empty text", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "Alice", text: "" });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "MESSAGE_EMPTY");
 });
 
 test("plaza:send rejects text longer than 280 characters", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "Alice", text: "x".repeat(281) });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "MESSAGE_TOO_LONG");
 });
 
 test("plaza:send rejects a nickname longer than 24 characters", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "x".repeat(25), text: "hi" });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "INVALID_NICKNAME");
 });
 
 test("plaza:send rejects an invalid skillId", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "Alice", text: "hi", skillId: -1 });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "INVALID_ATTACHMENT");
 });
 
 test("plaza:send is rate limited to 1 message per 2s per socket", async () => {
@@ -1394,6 +1459,7 @@ test("plaza:send is rate limited to 1 message per 2s per socket", async () => {
   assert.equal(second.ok, false);
   if (second.ok) throw new Error("unreachable");
   assert.match(second.error, /rate limit/i);
+  assert.equal(second.code, "RATE_LIMITED");
 });
 
 test("plaza:send rate limit is per socket, not global", async () => {
@@ -1442,6 +1508,7 @@ test("plaza:send rejects a replyTo pointing at a message id that does not exist"
   assert.equal(res.ok, false);
   if (res.ok) throw new Error("unreachable");
   assert.match(res.error, /parent message not found/i);
+  assert.equal(res.code, "REPLY_TARGET_NOT_FOUND");
 });
 
 test("plaza:send rejects replying to a message that is itself a reply (max depth 1)", async () => {
@@ -1463,6 +1530,7 @@ test("plaza:send rejects replying to a message that is itself a reply (max depth
   assert.equal(nestedRes.ok, false);
   if (nestedRes.ok) throw new Error("unreachable");
   assert.match(nestedRes.error, /max thread depth is 1/i);
+  assert.equal(nestedRes.code, "REPLY_DEPTH_EXCEEDED");
 });
 
 test("plaza:history returns posts and replies together, flat and chronological", async () => {

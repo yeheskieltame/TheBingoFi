@@ -12,6 +12,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { createPlazaStore, PLAZA_HISTORY_LIMIT, PLAZA_RATE_LIMIT_MS } from "./plaza.ts";
+
+/**
+ * assert.rejects predicate: the rejection must carry this exact stable
+ * `code` (see @thebingofi/protocol's ErrorCode). Used instead of matching
+ * the English message, which is explicitly NOT a stable contract.
+ */
+function rejectsWithCode(code: string) {
+  return (err: unknown): true => {
+    assert.equal((err as { code?: string }).code, code);
+    return true;
+  };
+}
 import { BOARD_SIZE } from "@thebingofi/engine";
 
 /** 1, 2, ..., 25 - a structurally valid board (same shape draft:submit requires - see engine/board.ts's validateBoard). */
@@ -62,13 +74,22 @@ test("addMessage rejects a non-integer, zero, or negative skillId", async () => 
 
 test("addMessage rejects an empty or whitespace-only text", async () => {
   const plaza = createPlazaStore();
-  await assert.rejects(() => plaza.addMessage("s1", { nickname: "Alice", text: "" }, 1000));
-  await assert.rejects(() => plaza.addMessage("s2", { nickname: "Alice", text: "   " }, 1000));
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "" }, 1000),
+    rejectsWithCode("MESSAGE_EMPTY"),
+  );
+  await assert.rejects(
+    () => plaza.addMessage("s2", { nickname: "Alice", text: "   " }, 1000),
+    rejectsWithCode("MESSAGE_EMPTY"),
+  );
 });
 
 test("addMessage rejects text longer than 280 characters", async () => {
   const plaza = createPlazaStore();
-  await assert.rejects(() => plaza.addMessage("s1", { nickname: "Alice", text: "x".repeat(281) }, 1000));
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "x".repeat(281) }, 1000),
+    rejectsWithCode("MESSAGE_TOO_LONG"),
+  );
 });
 
 test("addMessage accepts text at exactly 280 characters", async () => {
@@ -107,6 +128,23 @@ test("addMessage rejects a non-string or empty/whitespace-only replyTo", async (
   const plaza = createPlazaStore();
   for (const bad of [123, "", "   "]) {
     await assert.rejects(() => plaza.addMessage("s1", { nickname: "Alice", text: "x", replyTo: bad }, 1000));
+  }
+});
+
+test("addMessage's attachment rejections all carry INVALID_ATTACHMENT", async () => {
+  const plaza = createPlazaStore();
+  const bad: unknown[] = [
+    "not-an-object",
+    { kind: "unknown" },
+    { kind: "skill", skillId: 0 },
+    { kind: "result", won: "yes", lines: 1, calls: 1 },
+    { kind: "board", numbers: [1, 2, 3] },
+  ];
+  for (const attachment of bad) {
+    await assert.rejects(
+      () => plaza.addMessage(`s-${String(bad.indexOf(attachment))}`, { nickname: "A", text: "x", attachment }, 1000),
+      rejectsWithCode("INVALID_ATTACHMENT"),
+    );
   }
 });
 
@@ -449,6 +487,18 @@ test("addMessage enforces a minimum interval between messages from the same sock
   );
   const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "two" }, 1000 + PLAZA_RATE_LIMIT_MS);
   assert.equal(ok.text, "two");
+});
+
+test("a rate-limited rejection carries the stable code RATE_LIMITED", async () => {
+  const plaza = createPlazaStore();
+  await plaza.addMessage("s1", { nickname: "Alice", text: "one" }, 1000);
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "two" }, 1000 + PLAZA_RATE_LIMIT_MS - 1),
+    (err: unknown) => {
+      assert.equal((err as { code?: string }).code, "RATE_LIMITED");
+      return true;
+    },
+  );
 });
 
 test("rate limit is per socket, not global", async () => {

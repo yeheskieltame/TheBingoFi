@@ -59,10 +59,23 @@ test("linkWallet rejects a wallet already linked to a DIFFERENT player", async (
   const a = await identity.hello();
   const b = await identity.hello();
   await identity.linkWallet(a.playerId, "0xabc");
-  await assert.rejects(() => identity.linkWallet(b.playerId, "0xabc"), /already linked/i);
+  await assert.rejects(
+    () => identity.linkWallet(b.playerId, "0xabc"),
+    (err: unknown) => {
+      assert.match((err as Error).message, /already linked/i);
+      assert.equal((err as { code?: string }).code, "WALLET_ALREADY_LINKED");
+      return true;
+    },
+  );
 });
 
 test("linkWallet against an unknown playerId throws", async () => {
   const identity = createIdentityStore(undefined);
-  await assert.rejects(() => identity.linkWallet("nonexistent-id", "0xabc"));
+  await assert.rejects(
+    () => identity.linkWallet("nonexistent-id", "0xabc"),
+    (err: unknown) => {
+      assert.equal((err as { code?: string }).code, "UNKNOWN_PLAYER");
+      return true;
+    },
+  );
 });

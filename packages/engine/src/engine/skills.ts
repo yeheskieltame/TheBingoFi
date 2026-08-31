@@ -250,10 +250,7 @@ export function respondToSkill(state: MatchState, playerId: string, useNullify: 
     throw engineError("NOT_AWAITING_RESPONSE", "No skill is pending a Nullify decision");
   }
   if (!pending.awaiting.includes(playerId)) {
-    throw engineError(
-      "NOT_AWAITING_RESPONSE",
-      `${playerId} is not awaiting a Nullify decision for the pending skill`,
-    );
+    throw engineError("NOT_AWAITING_RESPONSE", `${playerId} is not awaiting a Nullify decision for the pending skill`);
   }
 
   if (useNullify) {

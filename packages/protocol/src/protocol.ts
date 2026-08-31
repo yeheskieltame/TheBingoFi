@@ -19,14 +19,24 @@
  */
 
 import type { SkillArgs } from "@thebingofi/engine";
+import type { ErrorCode } from "./errors.ts";
 import type { LobbyView, MatchView, RoomSummary } from "./views.ts";
 import type { PlazaAttachment, PlazaMessage } from "./plaza.ts";
 
 /**
  * Every client->server event acks with this shape: a definite
  * success-with-data or failure-with-reason, never silence.
+ *
+ * On failure, `error` is an English diagnostic (for logs/devs, NOT a stable
+ * API - its wording can change at any time) and `code` is the stable,
+ * machine-readable reason a client branches/localizes on (see ErrorCode).
+ * `code` is optional only because it is additive: every failure the server
+ * currently produces sets it - see realtime/server.ts's safeHandler, which
+ * falls back to "INTERNAL" for anything unexpected.
  */
-export type Ack<T> = (response: ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string }) => void;
+export type Ack<T> = (
+  response: ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string; readonly code?: ErrorCode },
+) => void;
 
 /** Ack success payload carrying no extra fields (e.g. room:leave). */
 export type EmptyAckData = Record<never, never>;
@@ -321,8 +331,14 @@ import type { LeaderboardEntry } from "./leaderboard.ts";
 export type { ChallengeResult };
 export type { QuestDef, QuestFilter, QuestProgress, QuestReward, QuestWindow } from "@thebingofi/engine/quest";
 
-/** Amplop semua response HTTP: { ok: true, data } | { ok: false, error }. */
-export type ApiEnvelope<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string };
+/**
+ * Amplop semua response HTTP: { ok: true, data } | { ok: false, error, code? }.
+ * `error`/`code` follow exactly the same contract as `Ack<T>`'s failure
+ * branch above - `error` is a mutable English diagnostic, `code` is the
+ * stable one to branch on.
+ */
+export type ApiEnvelope<T> =
+  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string; readonly code?: ErrorCode };
 
 /** GET /daily/today */
 export interface DailyTodayResponse {

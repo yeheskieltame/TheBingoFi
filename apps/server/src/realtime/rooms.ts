@@ -37,12 +37,14 @@ import {
   type SkillInstance,
   callNumber as engineCallNumber,
   createMatch,
+  EngineError,
   MIN_PLAYERS,
   respondToSkill as engineRespondToSkill,
   useSkill as engineUseSkill,
   validateBoard,
 } from "@thebingofi/engine";
-import type { RoomMode, RoomPhase, RoomVisibility } from "@thebingofi/protocol";
+import type { ErrorCode, RoomMode, RoomPhase, RoomVisibility } from "@thebingofi/protocol";
+import { serverError } from "../errors.ts";
 
 export type { RoomMode, RoomPhase, RoomVisibility };
 
@@ -135,13 +137,13 @@ function generateRoomCode(): string {
 
 function requireRoom(code: string): Room {
   const room = rooms.get(code);
-  if (!room) throw new Error(`Room ${code} not found`);
+  if (!room) throw serverError("ROOM_NOT_FOUND", `Room ${code} not found`);
   return room;
 }
 
 function requirePlayer(room: Room, playerId: string): RoomPlayer {
   const player = room.players.find((p) => p.playerId === playerId);
-  if (!player) throw new Error(`Player ${playerId} is not in room ${room.code}`);
+  if (!player) throw serverError("UNKNOWN_PLAYER", `Player ${playerId} is not in room ${room.code}`);
   return player;
 }
 
@@ -165,7 +167,10 @@ export interface CreateRoomOptions {
 
 function validateMaxPlayers(maxPlayers: number): void {
   if (!Number.isInteger(maxPlayers) || maxPlayers < MIN_PLAYERS || maxPlayers > MAX_PLAYERS) {
-    throw new Error(`maxPlayers must be an integer between ${MIN_PLAYERS} and ${MAX_PLAYERS}, got ${maxPlayers}`);
+    throw serverError(
+      "INVALID_PAYLOAD",
+      `maxPlayers must be an integer between ${MIN_PLAYERS} and ${MAX_PLAYERS}, got ${maxPlayers}`,
+    );
   }
 }
 
@@ -216,10 +221,10 @@ export function joinRoom(
   const room = requireRoom(code);
 
   if (room.phase !== "lobby" && room.phase !== "draft") {
-    throw new Error(`Cannot join room ${code}: match already in progress`);
+    throw serverError("ROOM_ALREADY_STARTED", `Cannot join room ${code}: match already in progress`);
   }
   if (room.players.length >= room.maxPlayers) {
-    throw new Error(`Room ${code} is full`);
+    throw serverError("ROOM_FULL", `Room ${code} is full`);
   }
 
   const playerId = randomUUID();
@@ -322,7 +327,7 @@ export async function createBotRoom(
   opts: CreateBotRoomOptions = {},
 ): Promise<{ room: Room; playerId: string }> {
   if (!Number.isInteger(level) || level < 1 || level > 10) {
-    throw new Error(`Bot level must be an integer between 1 and 10, got ${level}`);
+    throw serverError("INVALID_BOT_LEVEL", `Bot level must be an integer between 1 and 10, got ${level}`);
   }
   const rng = opts.rng ?? Math.random;
 
@@ -366,13 +371,16 @@ export function startDraft(code: string, playerId: string): Room {
   const room = requireRoom(code);
 
   if (room.hostId !== playerId) {
-    throw new Error("Only the host can start the draft phase");
+    throw serverError("NOT_HOST", "Only the host can start the draft phase");
   }
   if (room.phase !== "lobby") {
-    throw new Error(`Cannot start draft from phase "${room.phase}"`);
+    throw serverError("WRONG_PHASE", `Cannot start draft from phase "${room.phase}"`);
   }
   if (room.players.length < MIN_PLAYERS) {
-    throw new Error(`Draft requires at least ${MIN_PLAYERS} players, got ${room.players.length}`);
+    throw serverError(
+      "NOT_ENOUGH_PLAYERS",
+      `Draft requires at least ${MIN_PLAYERS} players, got ${room.players.length}`,
+    );
   }
 
   room.phase = "draft";
@@ -411,14 +419,14 @@ export async function submitBoard(
   const room = requireRoom(code);
 
   if (room.phase !== "draft") {
-    throw new Error(`Cannot submit a board outside draft phase (current phase: "${room.phase}")`);
+    throw serverError("WRONG_PHASE", `Cannot submit a board outside draft phase (current phase: "${room.phase}")`);
   }
 
   const player = requirePlayer(room, playerId);
 
   const validation = validateBoard(numbers);
   if (!validation.valid) {
-    throw new Error(`Invalid board: ${validation.error}`);
+    throw serverError("INVALID_BOARD", `Invalid board: ${validation.error}`);
   }
 
   player.board = numbers;
@@ -465,14 +473,17 @@ export function setPlayerWallet(room: Room, playerId: string, wallet: string): v
  */
 export function assertCanSetLoadout(room: Room, playerId: string): RoomPlayer {
   if (room.mode !== "standard") {
-    throw new Error(`loadout:set is only available in "standard" mode rooms (this room is "${room.mode}")`);
+    throw serverError(
+      "ROOM_MODE_UNAVAILABLE",
+      `loadout:set is only available in "standard" mode rooms (this room is "${room.mode}")`,
+    );
   }
   if (room.phase !== "lobby" && room.phase !== "draft") {
-    throw new Error(`Cannot set loadout outside lobby/draft phase (current phase: "${room.phase}")`);
+    throw serverError("WRONG_PHASE", `Cannot set loadout outside lobby/draft phase (current phase: "${room.phase}")`);
   }
   const player = requirePlayer(room, playerId);
   if (!player.wallet) {
-    throw new Error("Wallet must be linked (wallet:link) before setting a loadout");
+    throw serverError("WALLET_NOT_LINKED", "Wallet must be linked (wallet:link) before setting a loadout");
   }
   return player;
 }
@@ -488,10 +499,32 @@ export function setPlayerLoadout(room: Room, playerId: string, skillIds: readonl
   player.loadout = skillIds;
 }
 
+/**
+ * The engine throws `EngineError` (a stable `code` plus an English
+ * message); anything else reaching these catch blocks is a genuine bug, so
+ * it collapses to INTERNAL rather than inventing a specific reason - same
+ * rule realtime/server.ts's safeHandler applies to uncaught throws.
+ */
+function engineErrorCode(err: unknown): ErrorCode {
+  return err instanceof EngineError ? (err.code as ErrorCode) : "INTERNAL";
+}
+
+function engineErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 export interface CallNumberResult {
   readonly ok: boolean;
   readonly room?: Room;
   readonly error?: string;
+  /**
+   * Stable failure reason for `error`, mirroring what a thrown
+   * `serverError`/`EngineError` would have carried - these three wrappers
+   * swallow the throw (see below), so without this the engine's own code
+   * (NOT_YOUR_TURN, NUMBER_ALREADY_CALLED, ...) would never reach the
+   * client's ack. Set on every `ok: false`.
+   */
+  readonly code?: ErrorCode;
 }
 
 /**
@@ -502,9 +535,9 @@ export interface CallNumberResult {
  */
 export function callNumberInRoom(code: string, playerId: string, calledNumber: number): CallNumberResult {
   const room = rooms.get(code);
-  if (!room) return { ok: false, error: `Room ${code} not found` };
+  if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
   if (room.phase !== "playing" || !room.match) {
-    return { ok: false, error: `Room ${code} does not have a match in progress` };
+    return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
 
   try {
@@ -515,7 +548,7 @@ export function callNumberInRoom(code: string, playerId: string, calledNumber: n
     }
     return { ok: true, room };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: engineErrorMessage(err), code: engineErrorCode(err) };
   }
 }
 
@@ -529,9 +562,9 @@ export type SkillActionResult = CallNumberResult;
  */
 export function useSkillInRoom(code: string, playerId: string, effectType: string, args: SkillArgs): SkillActionResult {
   const room = rooms.get(code);
-  if (!room) return { ok: false, error: `Room ${code} not found` };
+  if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
   if (room.phase !== "playing" || !room.match) {
-    return { ok: false, error: `Room ${code} does not have a match in progress` };
+    return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
 
   try {
@@ -542,7 +575,7 @@ export function useSkillInRoom(code: string, playerId: string, effectType: strin
     }
     return { ok: true, room };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: engineErrorMessage(err), code: engineErrorCode(err) };
   }
 }
 
@@ -553,9 +586,9 @@ export function useSkillInRoom(code: string, playerId: string, effectType: strin
  */
 export function respondToSkillInRoom(code: string, playerId: string, nullify: boolean): SkillActionResult {
   const room = rooms.get(code);
-  if (!room) return { ok: false, error: `Room ${code} not found` };
+  if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
   if (room.phase !== "playing" || !room.match) {
-    return { ok: false, error: `Room ${code} does not have a match in progress` };
+    return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
 
   try {
@@ -566,7 +599,7 @@ export function respondToSkillInRoom(code: string, playerId: string, nullify: bo
     }
     return { ok: true, room };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: engineErrorMessage(err), code: engineErrorCode(err) };
   }
 }
 

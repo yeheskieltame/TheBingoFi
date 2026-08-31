@@ -49,16 +49,26 @@ berikut, tidak pernah diam saja.
 
 ```ts
 type Ack<T> = (
-  response: ({ ok: true } & T) | { ok: false; error: string }
+  response: ({ ok: true } & T) | { ok: false; error: string; code?: ErrorCode }
 ) => void;
 ```
+
+On failure the ack carries two fields, and they are **not** interchangeable:
+
+- `error` — an English diagnostic for logs and developers. Its wording is
+  NOT a stable API and may change at any time. Never string-match it.
+- `code` — the stable, machine-readable reason (see
+  [section 6, Error codes](#6-error-codes)). This is what a client branches
+  on and what it maps to a localized message.
 
 Contoh generik pemakaian:
 
 ```ts
 socket.emit("room:create", { nickname: "Alice" }, (res) => {
   if (!res.ok) {
-    console.error(res.error);
+    // Branch on `code`, show a localized string; log `error` for developers.
+    if (res.code === "INVALID_NICKNAME") showNicknameFieldError();
+    console.error(res.code, res.error);
     return;
   }
   console.log(res.code, res.playerId, res.view);
@@ -715,8 +725,14 @@ Semua response berbentuk amplop JSON seragam:
 
 ```json
 { "ok": true, "data": ... }
-{ "ok": false, "error": "pesan error" }
+{ "ok": false, "error": "diagnostic message", "code": "INVALID_NICKNAME" }
 ```
+
+`code` follows exactly the same contract as the realtime ack's: `error` is
+a mutable English diagnostic, `code` is the stable thing to branch on (see
+[section 6, Error codes](#6-error-codes)). It is omitted entirely — not
+sent as `null` — for the handful of failures with nothing a client would
+branch on (unknown route, unregistered token id).
 
 **Kecuali** `GET /metadata/:id.json` (lihat di bawah) — endpoint itu balas
 metadata ERC-1155 mentah, TANPA amplop, karena dipakai langsung sebagai
@@ -1136,3 +1152,90 @@ itu wajib, bukan opsional. Test yang benar-benar menyentuh Postgres ada di
 RUN_DB_TESTS=1 DATABASE_URL=postgres://user@localhost:5432/thebingofi_test \
   pnpm test:db
 ```
+
+---
+
+## 6. Error codes
+
+Every failing ack (`{ ok: false, ... }`) and every failing HTTP envelope
+carries a stable `code` alongside its English `error`. `code` is the
+contract; `error` is a diagnostic whose wording can change without notice.
+The union lives in `packages/protocol/src/errors.ts` (`ErrorCode`) and is
+shared verbatim by server and clients; the engine's own codes
+(`EngineErrorCode`) are part of it, so an engine rule violation reaches the
+wire with exactly the code the engine threw.
+
+### Match / engine rules
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_BOARD` | Board isn't 25 unique numbers 1-25 (draft, daily play, board attachment). |
+| `INVALID_PLAYER_COUNT` | Match built with a player count outside 2-5. |
+| `UNKNOWN_PLAYER` | That player id isn't in this room/match/account store. |
+| `NOT_YOUR_TURN` | It's someone else's turn. |
+| `INVALID_NUMBER` | Called number is outside 1-25. |
+| `NUMBER_ALREADY_CALLED` | That number was already called this match. |
+| `MATCH_FINISHED` | The match is over; no further actions accepted. |
+| `MATCH_NOT_STARTED` | The room has no match in progress yet. |
+| `SKILL_PENDING` | A Nullify window is still open; wait for it to resolve. |
+| `SKILL_NOT_AVAILABLE` | Not in your loadout, or no charge left. |
+| `SKILL_ALREADY_USED_THIS_TURN` | One skill per turn. |
+| `SKILL_INVALID_TARGET` | `args` don't fit the effect (bad cell index, missing `a`/`b`). |
+| `NOT_AWAITING_RESPONSE` | `skill:respond` from someone not in the pending skill's `awaiting`. |
+| `INTERNAL` | Unexpected server-side failure. `error` is always the generic "Internal server error"; the real one is server-side only. |
+
+### Room lifecycle
+
+| Code | Meaning |
+| --- | --- |
+| `ROOM_NOT_FOUND` | No room with that code (or it was deleted). |
+| `ROOM_FULL` | The room is already at `maxPlayers`. |
+| `ROOM_ALREADY_STARTED` | Can't join: the match is already in progress. |
+| `ROOM_MODE_UNAVAILABLE` | Action needs a `"standard"` room (e.g. `loadout:set` in a casual room). |
+| `NOT_IN_ROOM` | This socket never joined a room. |
+| `NOT_HOST` | Host-only action (`draft:start`) attempted by a non-host. |
+| `NOT_ENOUGH_PLAYERS` | Draft needs at least 2 players. |
+| `WRONG_PHASE` | Action isn't legal in the room's current phase. |
+
+### Payload / form validation
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_NICKNAME` | Nickname missing, empty, not a string, or over 24 chars. |
+| `INVALID_ROOM_CODE` | Room code missing, not a string, or malformed. |
+| `INVALID_BOT_LEVEL` | Bot level outside 1-10. |
+| `INVALID_PAYLOAD` | Any other shape/type violation (`maxPlayers`, `size`, `mode`, `args.*`, `skillIds`, body size, malformed JSON, bad date, ...). |
+
+### Wallet link
+
+| Code | Meaning |
+| --- | --- |
+| `WALLET_NOT_LINKED` | Action needs `wallet:link` first. |
+| `WALLET_NONCE_MISSING` | No nonce issued yet (or it was already consumed) — call `wallet:nonce`. |
+| `WALLET_NONCE_EXPIRED` | Nonce older than ~5 minutes — request a new one. |
+| `WALLET_SIGNATURE_INVALID` | Signature doesn't verify against the address for the issued nonce (malformed signatures land here too). |
+| `WALLET_ALREADY_LINKED` | That address already belongs to a different account ("satu wallet = satu akun"). |
+
+### Loadout
+
+| Code | Meaning |
+| --- | --- |
+| `LOADOUT_NOT_OWNED` | The wallet doesn't own one of the requested skills. |
+| `LOADOUT_INVALID` | On-chain verification rejected the loadout for another reason (unknown/inactive skill, `maxPerLoadout` exceeded). |
+
+### Plaza chat
+
+| Code | Meaning |
+| --- | --- |
+| `RATE_LIMITED` | Faster than 1 message per 2s from this socket. |
+| `MESSAGE_EMPTY` | `text` is empty/whitespace-only. |
+| `MESSAGE_TOO_LONG` | `text` is over 280 chars. |
+| `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
+| `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
+| `REPLY_DEPTH_EXCEEDED` | Can't reply to a reply — max thread depth is 1. |
+
+### Infrastructure
+
+| Code | Meaning |
+| --- | --- |
+| `CHAIN_UNAVAILABLE` | The server has no chain configured, so `"standard"` mode / skill metadata are unavailable. |

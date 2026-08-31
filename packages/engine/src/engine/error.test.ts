@@ -44,8 +44,6 @@ test("callNumber on a finished match throws an EngineError with code MATCH_FINIS
   assert.throws(
     () => callNumber(finished, "p2", 22),
     (err: unknown) =>
-      err instanceof EngineError &&
-      err.code === "MATCH_FINISHED" &&
-      /already finished/.test((err as Error).message),
+      err instanceof EngineError && err.code === "MATCH_FINISHED" && /already finished/.test((err as Error).message),
   );
 });
