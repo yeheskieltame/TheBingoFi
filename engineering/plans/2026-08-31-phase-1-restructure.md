@@ -2317,7 +2317,7 @@ Expected: every task succeeds for all eight workspaces (`config` has no tasks; `
 - [ ] **Step 3: Verify the dependency boundary rule actually fires**
 
 ```bash
-echo 'import "../../../packages/engine/src/index.ts";' > apps/web/src/lib/_boundary_probe.ts
+echo 'import "../../../../packages/engine/src/index.ts";' > apps/web/src/lib/_boundary_probe.ts
 pnpm --filter @thebingofi/web lint 2>&1 | grep -E "no-relative-packages|_boundary_probe" | head -3
 rm apps/web/src/lib/_boundary_probe.ts
 ```
