@@ -2,10 +2,11 @@
  * Backend entrypoint.
  *
  * Boots the realtime server (Socket.IO room/matchmaking/guest-play layer,
- * see server/src/realtime/) on a plain node:http server. The pure game
- * engine, daily challenge, and quest modules are re-exported for consumers
- * that want the library surface without running a server (e.g. tests,
- * future tooling).
+ * see server/src/realtime/) on a plain node:http server. It re-exports
+ * nothing of its own: the wire contract lives in @thebingofi/protocol and
+ * the pure game rules (engine, daily challenge, quests) in
+ * @thebingofi/engine, so consumers that want the library surface without
+ * running a server import those packages directly.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -21,8 +22,6 @@ import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
 import type { SkillInstance } from "@thebingofi/engine";
 import { createRealtimeServer } from "./realtime/server.ts";
-
-export type * from "./api/protocol.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** server/src -> repo root is 2 levels up. */

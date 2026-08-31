@@ -1,4 +1,4 @@
-import type { LobbyView, MatchEndedPayload } from "@thebingofi/server/protocol";
+import type { LobbyView, MatchEndedPayload } from "@thebingofi/protocol";
 
 /** Which phase-specific screen /play should render. */
 export type RoomUiPhase = "lobby" | "draft" | "playing" | "finished";

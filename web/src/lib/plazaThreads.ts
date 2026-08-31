@@ -1,4 +1,4 @@
-import type { PlazaMessage } from "@thebingofi/server/protocol";
+import type { PlazaMessage } from "@thebingofi/protocol";
 
 /**
  * One top-level Plaza post plus its replies, oldest -> newest (see

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { PlazaAttachment } from "@thebingofi/server/protocol";
+import type { PlazaAttachment } from "@thebingofi/protocol";
 
 import { getSocket } from "@/lib/socket";
 

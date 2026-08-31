@@ -8,7 +8,7 @@ import type {
   QuestCompletedPayload,
   RoomSummary,
   SkillResolvedPayload,
-} from "@thebingofi/server/protocol";
+} from "@thebingofi/protocol";
 import type { SkillArgs } from "@thebingofi/engine";
 
 import { ensureIdentity } from "@/lib/identity";

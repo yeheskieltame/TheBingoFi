@@ -42,6 +42,9 @@ import {
   useSkill as engineUseSkill,
   validateBoard,
 } from "@thebingofi/engine";
+import type { RoomMode, RoomPhase, RoomVisibility } from "@thebingofi/protocol";
+
+export type { RoomMode, RoomPhase, RoomVisibility };
 
 export const ROOM_CODE_LENGTH = 6;
 /** Room capacity ceiling AND default - mirrors engine/match.ts's MAX_PLAYERS (CONCEPT.md §2: "2–5 pemain per room"). Individual rooms may set a smaller `maxPlayers` (>= MIN_PLAYERS) via CreateRoomOptions, never larger. */
@@ -49,22 +52,6 @@ export const MAX_PLAYERS = 5;
 
 /** Uppercase alphanumeric, no 0/O/1/I to avoid ambiguity when read aloud/typed. */
 const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-
-export type RoomPhase = "lobby" | "draft" | "playing" | "finished";
-/**
- * "casual" (default) has no skill loadout. "standard" enables loadout:set
- * (CLAUDE.md's Mode section - "Standard" has a loadout, "Ranked" not
- * implemented yet). Chosen at room:create; fixed for the room's lifetime.
- */
-export type RoomMode = "casual" | "standard";
-
-/**
- * "public" rooms are discoverable via room:list and eligible for room:quick
- * matching (CONCEPT.md §2b's "Room Browser"/"Quick Match"). "private"
- * (default) rooms are code-only - never listed, never auto-matched into.
- * Chosen at room:create; fixed for the room's lifetime.
- */
-export type RoomVisibility = "public" | "private";
 
 /**
  * Which bot (if any) occupies a seat in this room - set once, at

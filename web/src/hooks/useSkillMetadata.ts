@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { SkillMetadataResponse } from "@thebingofi/server/protocol";
+import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL ?? "http://localhost:3001";
 

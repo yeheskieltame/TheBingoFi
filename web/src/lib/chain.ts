@@ -4,9 +4,10 @@
  * brief ("Address kontrak & RPC via web/src/lib/chain.ts").
  *
  * Mirrors server/src/chain/config.ts's `giwaSepolia` definition (kept
- * independent rather than imported - @thebingofi/server only exports
- * "./protocol" and "./engine", see web/README.md) and CLAUDE.md's "GIWA
- * Chain" section for the canonical network values.
+ * independent rather than imported - this app depends on the types-only
+ * @thebingofi/protocol package, never on the server's runtime code, see
+ * web/README.md) and CLAUDE.md's "GIWA Chain" section for the canonical
+ * network values.
  *
  * Contract addresses default to the live GIWA Sepolia deployment, read
  * DIRECTLY from contracts/deployments/91342.json (the same file

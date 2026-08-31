@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { PlazaAttachment, PlazaMessage } from "@thebingofi/server/protocol";
+import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 import { LuMessageCircle } from "react-icons/lu";
 
 import PlazaAttachmentCard from "@/components/PlazaAttachmentCard";

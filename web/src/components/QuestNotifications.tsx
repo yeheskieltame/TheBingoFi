@@ -1,4 +1,4 @@
-import type { QuestCompletedPayload } from "@thebingofi/server/protocol";
+import type { QuestCompletedPayload } from "@thebingofi/protocol";
 
 import { useLocale } from "@/hooks/useLocale";
 import { strings } from "@/i18n/strings";

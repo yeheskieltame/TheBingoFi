@@ -23,7 +23,7 @@ import { challengeNumber, playChallenge, shareCard } from "@thebingofi/engine/da
 import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { getLeaderboard, submitScore } from "./dailyLeaderboard.ts";
-import type { DailyPlayResponse, DailyTodayResponse, SkillMetadataResponse } from "./protocol.ts";
+import type { DailyPlayResponse, DailyTodayResponse, SkillMetadataResponse } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;

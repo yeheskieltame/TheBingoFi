@@ -68,6 +68,9 @@ import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
 import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
+import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
+
+export type { PlazaAttachment, PlazaMessage };
 
 /**
  * Max messages kept/returned as history. 300 (not 100) so a reply's parent
@@ -87,33 +90,6 @@ const MIN_ATTACHMENT_LINES = 0;
 const MAX_ATTACHMENT_LINES = 12;
 const MIN_ATTACHMENT_CALLS = 1;
 const MAX_ATTACHMENT_CALLS = 25;
-
-/**
- * Structured attachment a Plaza message can carry, in place of (or alongside)
- * the legacy `skillId` field - CONCEPT.md §7.4b's "showcase" use case, now
- * covering three shapes: a skill card, a match result card, and a board
- * snapshot. Exact shape mandated by the FE contract (server/API.md's
- * "Plaza chat" section) - do not rename/reshape fields here without also
- * updating the web client. Every kind is validated strictly, see
- * validateAttachment - this is user input, never trusted as-is.
- */
-export type PlazaAttachment =
-  | { kind: "skill"; skillId: number }
-  | { kind: "result"; won: boolean; lines: number; calls: number; opponent?: string }
-  | { kind: "board"; numbers: number[]; marked?: number[] };
-
-export interface PlazaMessage {
-  readonly id: string;
-  readonly nickname: string;
-  readonly text: string;
-  /** Skill token id the sender is showing off, if any - see CONCEPT.md §7.4b. Legacy field, superseded by `attachment` - see this file's doc. */
-  readonly skillId?: number;
-  /** Id of the parent message this replies to, absent for a top-level post - see this file's doc. */
-  readonly replyTo?: string;
-  readonly at: number;
-  /** Structured showcase attachment (skill card / result card / board snapshot) - see PlazaAttachment and this file's doc on `skillId` normalization. */
-  readonly attachment?: PlazaAttachment;
-}
 
 export interface PlazaStore {
   /**

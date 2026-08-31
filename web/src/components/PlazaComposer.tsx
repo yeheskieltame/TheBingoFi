@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { PlazaAttachment } from "@thebingofi/server/protocol";
+import type { PlazaAttachment } from "@thebingofi/protocol";
 import { LuX } from "react-icons/lu";
 
 import PlazaAvatar from "@/components/PlazaAvatar";

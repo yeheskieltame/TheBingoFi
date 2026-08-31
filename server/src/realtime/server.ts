@@ -44,7 +44,7 @@ import type {
   WalletLinkAckData,
   WalletLinkPayload,
   WalletNonceAckData,
-} from "../api/protocol.ts";
+} from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
 import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
 import { MIN_PLAYERS, type MatchState, type PendingSkill, type SkillArgs, type SkillInstance } from "@thebingofi/engine";
@@ -142,12 +142,12 @@ export interface RealtimeServerOptions {
 
 // -- wire types ---------------------------------------------------------
 //
-// ClientToServerEvents/ServerToClientEvents come from ../api/protocol.ts -
-// the ONE typed contract shared with FE (see server/package.json's
-// "./protocol" export). `new Server<ClientToServerEvents,
-// ServerToClientEvents>(...)` below means any mismatch between what a
-// handler actually sends/expects and what protocol.ts declares is a
-// compile error here, not a runtime surprise for FE.
+// ClientToServerEvents/ServerToClientEvents come from @thebingofi/protocol -
+// the ONE typed contract shared with FE, which imports the same package.
+// `new Server<ClientToServerEvents, ServerToClientEvents>(...)` below means
+// any mismatch between what a handler actually sends/expects and what the
+// protocol package declares is a compile error here, not a runtime surprise
+// for FE.
 
 interface PendingWalletNonce {
   readonly nonce: string;

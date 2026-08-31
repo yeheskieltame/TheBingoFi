@@ -1,0 +1,27 @@
+{
+  "name": "@thebingofi/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "Wire contract between @thebingofi/server and its clients: Socket.IO event maps, ack shapes, redacted view types, HTTP JSON response types. Types only.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@thebingofi/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@thebingofi/config": "workspace:*",
+    "@types/node": "^24.13.3",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3"
+  }
+}

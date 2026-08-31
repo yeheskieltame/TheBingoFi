@@ -1,4 +1,4 @@
-import type { SkillMetadataResponse } from "@thebingofi/server/protocol";
+import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 /** Art shown on a board cell whose number matches an OWNED skill's Featured Number. */
 export interface BoardSkin {

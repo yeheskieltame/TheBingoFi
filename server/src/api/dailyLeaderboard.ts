@@ -26,12 +26,9 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
+import type { LeaderboardEntry } from "@thebingofi/protocol";
 
-export interface LeaderboardEntry {
-  readonly nickname: string;
-  readonly score: number;
-  readonly callsToBingo: number;
-}
+export type { LeaderboardEntry };
 
 /** What POST /daily/play hands the store - `accountId` is optional, see server/API.md's "Identity" section. */
 export interface LeaderboardSubmission extends LeaderboardEntry {

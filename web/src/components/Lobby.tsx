@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import type { LobbyPlayerView, LobbyView } from "@thebingofi/server/protocol";
+import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@/hooks/useLocale";
 import { strings } from "@/i18n/strings";

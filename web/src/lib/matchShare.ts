@@ -1,5 +1,5 @@
 import { markedCellsFor } from "@thebingofi/engine";
-import type { MatchView } from "@thebingofi/server/protocol";
+import type { MatchView } from "@thebingofi/protocol";
 
 import type { StoredBoard } from "@/lib/storage";
 

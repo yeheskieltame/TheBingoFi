@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
-import type { PlazaAttachment, PlazaMessage } from "@thebingofi/server/protocol";
+import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 
 import { ensureIdentity } from "@/lib/identity";
 import { groupPlazaThreads, type PlazaThread } from "@/lib/plazaThreads";

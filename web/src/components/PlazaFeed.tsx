@@ -1,4 +1,4 @@
-import type { PlazaAttachment } from "@thebingofi/server/protocol";
+import type { PlazaAttachment } from "@thebingofi/protocol";
 import { LuMessagesSquare } from "react-icons/lu";
 
 import PlazaPost from "@/components/PlazaPost";

@@ -1,10 +1,10 @@
 /**
- * Typed HTTP client for @thebingofi/server's JSON API (server/API.md
+ * Typed HTTP client for the TheBingoFi server's JSON API (server/API.md
  * section 2). Every endpoint here is HTTP-only (daily challenge, quests) -
  * the realtime room/match flow lives in socket.ts + hooks/useRoom.ts
  * instead.
  *
- * All response shapes are imported from "@thebingofi/server/protocol" -
+ * All response shapes are imported from "@thebingofi/protocol" -
  * the same contract module the server compiles against - so FE and server
  * cannot drift silently.
  */
@@ -17,7 +17,7 @@ import type {
   LeaderboardEntry,
   QuestDef,
   QuestProgress,
-} from "@thebingofi/server/protocol";
+} from "@thebingofi/protocol";
 
 export type ApiResult<T> = ApiEnvelope<T>;
 export type { DailyPlayResponse, DailyTodayResponse, LeaderboardEntry, QuestDef, QuestProgress };
@@ -59,7 +59,7 @@ export interface DailyPlayPayload {
   /**
    * Stable accountId from a prior `identity:hello` handshake (see
    * lib/identity.ts's `ensureIdentity`) - optional, guest play works fully
-   * without it (CLAUDE.md). Not part of `@thebingofi/server/protocol`
+   * without it (CLAUDE.md). Not part of `@thebingofi/protocol`
    * (server/src/api/http.ts validates the request body inline, with no
    * exported request type to import), so it's declared here directly rather
    * than duplicating a type that doesn't exist. See server/API.md's

@@ -1,5 +1,5 @@
 import { formatEther } from "viem";
-import type { SkillMetadataResponse } from "@thebingofi/server/protocol";
+import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 import AmountStepper from "@/components/AmountStepper";
 import SkillMedia from "@/components/SkillMedia";

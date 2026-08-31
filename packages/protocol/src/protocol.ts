@@ -1,9 +1,8 @@
 /**
- * Typed Socket.IO contract shared between the server and any frontend
- * client (Next.js + socket.io-client, see server/package.json's
- * `"./protocol"` export -> `import type { ... } from
- * "@thebingofi/server/protocol"`). This is the ONE place the wire shape of
- * every realtime event is declared - realtime/server.ts is instantiated as
+ * Typed Socket.IO contract shared between apps/server and every client
+ * (import from "@thebingofi/protocol"). This is the ONE place the wire
+ * shape of every realtime event is declared - realtime/server.ts is
+ * instantiated as
  * `new Server<ClientToServerEvents, ServerToClientEvents>(...)`, so any
  * drift between what the handlers actually send/expect and what's declared
  * here becomes a compile error there, not a runtime surprise for FE.
@@ -13,26 +12,15 @@
  * error }` instead of the client having to infer success from side effects
  * (see realtime/server.ts's safeHandler).
  *
- * View/payload shapes (LobbyView, MatchView, ...) are re-exported from
- * realtime/views.ts - the ONE place that decides what's safe to send to a
- * client (no opponent boards, no unrevealed daily-challenge call sequence)
- * - and are never redefined here, so there's a single source of truth.
+ * View/payload shapes (LobbyView, MatchView, ...) live in ./views.ts - the
+ * ONE place that decides what's safe to send to a client (no opponent
+ * boards, no unrevealed daily-challenge call sequence) - and are never
+ * redefined here, so there's a single source of truth.
  */
 
-import type { LobbyView, MatchView, RoomSummary } from "../realtime/views.ts";
 import type { SkillArgs } from "@thebingofi/engine";
-import type { PlazaAttachment, PlazaMessage } from "../plaza/plaza.ts";
-
-export type {
-  LobbyPlayerView,
-  LobbyView,
-  MatchPlayerPublicView,
-  MatchView,
-  MyTurnArmedView,
-  PendingSkillView,
-  RoomSummary,
-} from "../realtime/views.ts";
-export type { PlazaAttachment, PlazaMessage } from "../plaza/plaza.ts";
+import type { LobbyView, MatchView, RoomSummary } from "./views.ts";
+import type { PlazaAttachment, PlazaMessage } from "./plaza.ts";
 
 /**
  * Every client->server event acks with this shape: a definite
@@ -327,9 +315,12 @@ export interface ServerToClientEvents {
 // server (bukan ditulis ulang) supaya FE dan server tidak bisa drift diam-diam.
 
 import type { ChallengeResult } from "@thebingofi/engine/daily";
-import type { LeaderboardEntry } from "./dailyLeaderboard.ts";
+import type { LeaderboardEntry } from "./leaderboard.ts";
 
-export type { ChallengeResult, LeaderboardEntry };
+// LeaderboardEntry is deliberately NOT re-exported here: index.ts already
+// exports it from ./leaderboard.ts, and re-exporting the same name twice
+// from the package entry is a lint error (import-x/export).
+export type { ChallengeResult };
 export type {
   QuestDef,
   QuestFilter,

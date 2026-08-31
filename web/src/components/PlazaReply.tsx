@@ -1,4 +1,4 @@
-import type { PlazaMessage } from "@thebingofi/server/protocol";
+import type { PlazaMessage } from "@thebingofi/protocol";
 
 import PlazaAttachmentCard from "@/components/PlazaAttachmentCard";
 import PlazaAvatar from "@/components/PlazaAvatar";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { MatchView, SkillResolvedPayload } from "@thebingofi/server/protocol";
+import type { MatchView, SkillResolvedPayload } from "@thebingofi/protocol";
 
 import { useLocale } from "@/hooks/useLocale";
 import type { SkillSelectionState } from "@/hooks/useRoom";

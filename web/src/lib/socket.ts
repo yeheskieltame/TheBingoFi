@@ -1,5 +1,5 @@
 import { io, type Socket } from "socket.io-client";
-import type { ClientToServerEvents, ServerToClientEvents } from "@thebingofi/server/protocol";
+import type { ClientToServerEvents, ServerToClientEvents } from "@thebingofi/protocol";
 
 /**
  * Typed Socket.IO client, see server/API.md "Connect". Generic order on the

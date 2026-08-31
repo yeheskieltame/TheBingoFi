@@ -1,4 +1,4 @@
-import type { PlazaAttachment } from "@thebingofi/server/protocol";
+import type { PlazaAttachment } from "@thebingofi/protocol";
 
 import PlazaBoardAttachment from "@/components/PlazaBoardAttachment";
 import PlazaResultAttachment from "@/components/PlazaResultAttachment";
