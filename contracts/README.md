@@ -270,26 +270,21 @@ cepat per unit terjual. Address juga tersedia machine-readable di
 
 Jangan pernah commit private key. `.env` sudah ada di `.gitignore` root.
 
-## Regenerate ABI untuk FE/Server
+### Exporting artifacts for the apps
 
 ```bash
-cd contracts
-./export-abi.sh
+./contracts/export-artifacts.sh
 ```
 
-Menjalankan `forge inspect <Contract> abi --json` untuk keempat kontrak dan
-menulis **ABI array murni** (bukan artifact Foundry penuh) ke
-`abi/SkillRegistry.json`, `abi/SkillFactory.json`, `abi/SkillCollection.json`,
-`abi/Marketplace.json`. File-file ini yang di-import langsung oleh `web/`
-(wagmi/viem `getContract({ abi, address })`) dan `server/`. Jalankan ulang
-setiap kali signature fungsi/event di `src/` berubah.
+Runs `forge build`, then writes `packages/chain/abi/<Contract>.ts` (`export const <name>Abi = [...] as const`, full viem type inference) for the four contracts and `packages/chain/deployments/<chainId>.ts` for every committed `contracts/deployments/<chainId>.json` (anvil's 31337 is skipped). Server and web import these through `@thebingofi/chain`; never hand-edit them. CI re-runs the script and fails if the committed output differs.
 
 ## Lokasi Address Hasil Deploy
 
 `deployments/<chainId>.json` — ditulis otomatis oleh `script/Deploy.s.sol`
-setiap `--broadcast`. FE dan server baca address kontrak dari file ini
-(gabungkan dengan ABI dari `abi/`), jangan hardcode address di kode aplikasi.
-Detail format ada di `deployments/README.md`.
+setiap `--broadcast`. FE dan server TIDAK membaca file ini langsung: jalankan
+`./contracts/export-artifacts.sh` setelah deploy, lalu keduanya meng-import
+address (dan ABI) dari `@thebingofi/chain`. Jangan hardcode address di kode
+aplikasi. Detail format ada di `deployments/README.md`.
 
 ## Development
 

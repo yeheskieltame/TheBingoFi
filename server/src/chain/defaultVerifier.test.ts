@@ -1,66 +1,69 @@
 /**
- * Unit tests for createDefaultLoadoutVerifier's RESOLUTION logic only (env
- * vars vs deployments-file fallback vs "not configured") - deliberately
- * never invokes the returned verifier, so this needs no RPC endpoint at
- * all. The real GIWA Sepolia deployment
- * (contracts/deployments/91342.json, see CLAUDE.md) is used as a real
- * "file present" fixture; happy-path chain calls are covered by
- * reader.test.ts (mocked) and chain.integration.test.ts (real anvil, `pnpm
- * test:chain`).
+ * Unit tests for the chain-address RESOLUTION logic only (env vars vs the
+ * committed deployment vs "not configured"). Never invokes the returned
+ * verifier, so no RPC endpoint is needed. Chain calls themselves are covered by
+ * reader.test.ts (mocked) and chain.integration.test.ts (real anvil).
  */
 
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import type { Deployment } from "@thebingofi/chain";
 
-import { createDefaultLoadoutVerifier } from "./defaultVerifier.ts";
+import { createDefaultLoadoutVerifier, resolveChainAddresses } from "./defaultVerifier.ts";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REAL_DEPLOYMENTS_PATH = path.resolve(HERE, "../../../contracts/deployments/91342.json");
-const NONEXISTENT_PATH = path.resolve(HERE, "does-not-exist-91342.json");
+const FIXTURE: Deployment = {
+  chainId: 91342,
+  contracts: {
+    SkillRegistry: "0x453Ea80704A0d28c6a174c2eDACf49762813f308",
+    SkillFactory: "0x1923eBbDd522c7FAd8BfCD8741372bff62109871",
+    SkillCollection: "0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077",
+    Marketplace: "0xb3f468350c16906AA4E201CE4f7D464e0fb46D48",
+  },
+  treasury: "0xDA50Dbbb2F23ED79F20d433396f6dbcB7EF2A674",
+  timestamp: 1785401476,
+};
 
-test("returns undefined when no env vars and no deployments file exist", () => {
-  const verifier = createDefaultLoadoutVerifier({}, NONEXISTENT_PATH);
-  assert.equal(verifier, undefined);
+test("returns undefined when no env vars and no deployment exist", () => {
+  assert.equal(createDefaultLoadoutVerifier({}, null), undefined);
 });
 
 test("returns undefined when only REGISTRY_ADDRESS is set (COLLECTION_ADDRESS missing)", () => {
-  const verifier = createDefaultLoadoutVerifier(
-    { REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111" },
-    NONEXISTENT_PATH,
+  assert.equal(
+    createDefaultLoadoutVerifier({ REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111" }, null),
+    undefined,
   );
-  assert.equal(verifier, undefined);
 });
 
-test("returns a verifier when both REGISTRY_ADDRESS and COLLECTION_ADDRESS are set", () => {
-  const verifier = createDefaultLoadoutVerifier(
-    {
-      REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111",
-      COLLECTION_ADDRESS: "0x2222222222222222222222222222222222222222",
-    },
-    NONEXISTENT_PATH,
-  );
-  assert.equal(typeof verifier, "function");
-});
-
-test("falls back to the deployments file when no env vars are set", () => {
-  const verifier = createDefaultLoadoutVerifier({}, REAL_DEPLOYMENTS_PATH);
-  assert.equal(typeof verifier, "function");
-});
-
-test("env vars take priority over the deployments file when both are present", () => {
+test("returns a verifier when both env vars are set", () => {
   const verifier = createDefaultLoadoutVerifier(
     {
       REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111",
       COLLECTION_ADDRESS: "0x2222222222222222222222222222222222222222",
     },
-    REAL_DEPLOYMENTS_PATH,
+    null,
   );
   assert.equal(typeof verifier, "function");
 });
 
-test("returns undefined for a malformed deployments file (missing contracts field)", () => {
-  const verifier = createDefaultLoadoutVerifier({}, path.join(HERE, "abi.ts"));
-  assert.equal(verifier, undefined);
+test("falls back to the deployment when no env vars are set", () => {
+  assert.deepEqual(resolveChainAddresses({}, FIXTURE), {
+    registryAddress: FIXTURE.contracts.SkillRegistry,
+    collectionAddress: FIXTURE.contracts.SkillCollection,
+  });
+  assert.equal(typeof createDefaultLoadoutVerifier({}, FIXTURE), "function");
+});
+
+test("env vars take priority over the deployment when both are present", () => {
+  const resolved = resolveChainAddresses(
+    {
+      REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111",
+      COLLECTION_ADDRESS: "0x2222222222222222222222222222222222222222",
+    },
+    FIXTURE,
+  );
+  assert.equal(resolved?.registryAddress, "0x1111111111111111111111111111111111111111");
+});
+
+test("the committed default deployment resolves without any env", () => {
+  assert.equal(typeof createDefaultLoadoutVerifier({}), "function");
 });

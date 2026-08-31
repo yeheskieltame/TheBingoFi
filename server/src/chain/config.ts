@@ -1,26 +1,16 @@
 /**
- * GIWA Sepolia chain definition + server-side chain config (RPC URL +
- * contract addresses). Everything is overridable via env so the exact same
- * code can target a local anvil instance in tests (see
- * chain.integration.test.ts) or a real deployment - see CLAUDE.md's "GIWA
- * Chain" section for the network's canonical values.
+ * Server-side chain config (RPC URL + contract addresses). Everything is
+ * overridable via env so the exact same code can target a local anvil
+ * instance in tests (see chain.integration.test.ts) or a real deployment.
+ * The chain definition itself comes from @thebingofi/chain, which is
+ * generated from / kept alongside the Foundry project - see CLAUDE.md's
+ * "GIWA Chain" section for the network's canonical values.
  */
 
-import { createPublicClient, defineChain, http, type Address, type PublicClient } from "viem";
+import { giwaSepolia } from "@thebingofi/chain";
+import { createPublicClient, http, type Address, type PublicClient } from "viem";
 
-/** GIWA Sepolia - OP Stack L2, target testnet for TheBingoFi (see CLAUDE.md). */
-export const giwaSepolia = defineChain({
-  id: 91342,
-  name: "GIWA Sepolia",
-  nativeCurrency: { decimals: 18, name: "Ether", symbol: "ETH" },
-  rpcUrls: {
-    default: { http: ["https://sepolia-rpc.giwa.io/"] },
-  },
-  blockExplorers: {
-    default: { name: "GIWA Sepolia Explorer", url: "https://sepolia-explorer.giwa.io" },
-  },
-  testnet: true,
-});
+export { giwaSepolia };
 
 const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 

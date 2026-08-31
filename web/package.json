@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",
+    "@thebingofi/chain": "workspace:*",
     "@thebingofi/engine": "workspace:*",
     "@thebingofi/protocol": "workspace:*",
     "motion": "^12.43.0",

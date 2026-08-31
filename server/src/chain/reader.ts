@@ -19,7 +19,7 @@
 
 import type { Address } from "viem";
 
-import { skillCollectionAbi, skillRegistryAbi } from "./abi.ts";
+import { skillCollectionAbi, skillRegistryAbi } from "@thebingofi/chain";
 
 /** Max skills allowed in a loadout - CLAUDE.md "Max 2 skill per loadout". */
 export const MAX_LOADOUT_SIZE = 2;

@@ -12,74 +12,54 @@
  * Resolution order, mirroring CLAUDE.md's "chain/config.ts" (shared by both
  * functions below via resolveChainAddresses):
  *  1. REGISTRY_ADDRESS + COLLECTION_ADDRESS env vars, if both set.
- *  2. Otherwise, contracts/deployments/91342.json at the repo root, if it
- *     exists (this is how a fresh checkout works against the already-live
- *     GIWA Sepolia deployment without any env setup - see CLAUDE.md's
- *     "Kontrak sudah live di GIWA Sepolia").
- *  3. Otherwise, undefined - "chain belum dikonfigurasi". Callers (see
+ *  2. Otherwise, the committed deployment for the default chain exported by
+ *     @thebingofi/chain (generated from contracts/deployments/<chainId>.json
+ *     by contracts/export-artifacts.sh) - this is how a fresh checkout works
+ *     against the already-live GIWA Sepolia deployment without any env setup.
+ *  3. Otherwise, undefined - "chain not configured". Callers (see
  *     realtime/server.ts's room:create/loadout:set and api/http.ts's GET
  *     /metadata/:id.json) treat that as the chain-backed feature being
  *     unavailable, with a clear error rather than a crash.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { DEFAULT_CHAIN_ID, getDeployment, hasDeployment, type Deployment } from "@thebingofi/chain";
 import type { Address } from "viem";
 
 import { createChainClient, loadChainConfig } from "./config.ts";
 import { getSkillById, verifyLoadout, type LoadoutVerification, type SkillDef } from "./reader.ts";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-/** server/src/chain -> repo root is 3 levels up. */
-const DEFAULT_DEPLOYMENTS_PATH = path.resolve(HERE, "../../../contracts/deployments/91342.json");
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
-interface DeploymentsManifest {
-  readonly contracts?: {
-    readonly SkillRegistry?: string;
-    readonly SkillCollection?: string;
-  };
-}
+/** The committed deployment for the default chain, or null when none is committed (fresh chain). */
+export const DEFAULT_DEPLOYMENT: Deployment | null = hasDeployment(DEFAULT_CHAIN_ID)
+  ? getDeployment(DEFAULT_CHAIN_ID)
+  : null;
 
 export interface ResolvedAddresses {
   readonly registryAddress: Address;
   readonly collectionAddress: Address;
 }
 
-/** Reads {contracts: {SkillRegistry, SkillCollection}} from a deployments manifest, or undefined if missing/incomplete/unparseable. */
-function readDeploymentsAddresses(deploymentsPath: string): ResolvedAddresses | undefined {
-  if (!existsSync(deploymentsPath)) return undefined;
-  try {
-    const manifest = JSON.parse(readFileSync(deploymentsPath, "utf8")) as DeploymentsManifest;
-    const registryAddress = manifest.contracts?.SkillRegistry;
-    const collectionAddress = manifest.contracts?.SkillCollection;
-    if (!registryAddress || !collectionAddress) return undefined;
-    return { registryAddress: registryAddress as Address, collectionAddress: collectionAddress as Address };
-  } catch {
-    return undefined;
-  }
-}
-
 /**
- * Resolves {registryAddress, collectionAddress} - env vars first (both
- * REGISTRY_ADDRESS and COLLECTION_ADDRESS must be set), falling back to the
- * deployments file, else undefined. Extracted so every production call site
- * that needs a real Registry address (currently: createDefaultLoadoutVerifier
- * below, and api/http.ts's metadata endpoint via
- * createDefaultSkillMetadataReader below) resolves it identically instead of
- * duplicating this logic.
+ * Resolves {registryAddress, collectionAddress}: REGISTRY_ADDRESS + COLLECTION_ADDRESS
+ * env vars first (both must be set), else the committed deployment, else undefined
+ * ("chain not configured"). `deployment` is injectable so tests never depend on
+ * what happens to be committed; pass `null` to simulate no deployment.
  */
 export function resolveChainAddresses(
   env: NodeJS.ProcessEnv = process.env,
-  deploymentsPath: string = DEFAULT_DEPLOYMENTS_PATH,
+  deployment: Deployment | null = DEFAULT_DEPLOYMENT,
 ): ResolvedAddresses | undefined {
   const cfg = loadChainConfig(env);
   const envConfigured = cfg.registryAddress !== ZERO_ADDRESS && cfg.collectionAddress !== ZERO_ADDRESS;
   if (envConfigured) {
     return { registryAddress: cfg.registryAddress, collectionAddress: cfg.collectionAddress };
   }
-  return readDeploymentsAddresses(deploymentsPath);
+  if (!deployment) return undefined;
+  return {
+    registryAddress: deployment.contracts.SkillRegistry,
+    collectionAddress: deployment.contracts.SkillCollection,
+  };
 }
 
 /**
@@ -92,16 +72,16 @@ export type DefaultLoadoutVerifier = (owner: string, skillIds: readonly number[]
 
 /**
  * Builds the production LoadoutVerifier, or undefined when chain isn't
- * configured by either env vars or a deployments file. `env` and
- * `deploymentsPath` are overridable (used by defaultVerifier.test.ts) so
- * this never needs a real RPC endpoint to unit test its resolution logic -
- * it only builds a client, it never calls it here.
+ * configured by either env vars or a committed deployment. `env` and
+ * `deployment` are overridable (used by defaultVerifier.test.ts) so this
+ * never needs a real RPC endpoint to unit test its resolution logic - it
+ * only builds a client, it never calls it here.
  */
 export function createDefaultLoadoutVerifier(
   env: NodeJS.ProcessEnv = process.env,
-  deploymentsPath: string = DEFAULT_DEPLOYMENTS_PATH,
+  deployment: Deployment | null = DEFAULT_DEPLOYMENT,
 ): DefaultLoadoutVerifier | undefined {
-  const resolved = resolveChainAddresses(env, deploymentsPath);
+  const resolved = resolveChainAddresses(env, deployment);
   if (!resolved) return undefined;
 
   const cfg = loadChainConfig(env);
@@ -119,9 +99,9 @@ export function createDefaultLoadoutVerifier(
  */
 export function createDefaultSkillMetadataReader(
   env: NodeJS.ProcessEnv = process.env,
-  deploymentsPath: string = DEFAULT_DEPLOYMENTS_PATH,
+  deployment: Deployment | null = DEFAULT_DEPLOYMENT,
 ): ((skillId: number) => Promise<SkillDef | undefined>) | undefined {
-  const resolved = resolveChainAddresses(env, deploymentsPath);
+  const resolved = resolveChainAddresses(env, deployment);
   if (!resolved) return undefined;
 
   const cfg = loadChainConfig(env);
