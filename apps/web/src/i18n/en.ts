@@ -139,7 +139,10 @@ export const en = {
       loadoutNone: "no skills",
       roomCodeCopy: "Copy Code",
       roomCodeCopied: "Code copied",
-      playersSuffix: "players",
+      // `{count}`/`{max}` templates (see play.botLabel): a count and its
+      // counter word are one string per locale, never a number and a suffix
+      // glued together with a space in JSX - Korean writes "3/5명", no space.
+      playersCount: "{count}/{max} players",
       visibilityPublic: "Public",
       visibilityPrivate: "Private",
       waitingForPlayers: "Waiting for players",
@@ -186,7 +189,7 @@ export const en = {
       title: "Skills",
       yourSkills: "Your Skills",
       use: "Use",
-      chargesLeft: "charges left",
+      chargesLeft: "{count} charges left",
       selectPrompt: {
         WILD_DAUB: "Pick 1 cell on your board to daub",
         CELL_SWAP: "Pick 2 cells on your board to swap",
@@ -308,7 +311,7 @@ export const en = {
     viewInMarket: "view in Market",
     resultWon: "Won",
     resultLost: "Lost",
-    resultCalls: "calls",
+    resultCalls: "{count} calls",
     resultOpponentPrefix: "Opponent: ",
     boardAttachmentLabel: "Board",
     replyPlaceholder: "Write a reply...",
@@ -357,7 +360,7 @@ export const en = {
     INVALID_PLAYER_COUNT: "A match needs between 2 and 5 players.",
     UNKNOWN_PLAYER: "We couldn't find you in this match. Try joining the room again.",
     NOT_YOUR_TURN: "It's not your turn yet.",
-    INVALID_NUMBER: "That number isn't on the board - pick one from 1 to 25.",
+    INVALID_NUMBER: "Numbers must be between 1 and 25.",
     NUMBER_ALREADY_CALLED: "That number has already been called.",
     MATCH_FINISHED: "This match is already over.",
     MATCH_NOT_STARTED: "This match hasn't started yet.",
@@ -388,7 +391,7 @@ export const en = {
     WALLET_SIGNATURE_INVALID: "That signature doesn't match your wallet address.",
     WALLET_ALREADY_LINKED: "That wallet is already linked to another account.",
     // -- loadout ------------------------------------------------------------
-    LOADOUT_INVALID: "A loadout holds up to 2 different skills.",
+    LOADOUT_INVALID: "That loadout isn't valid for this wallet.",
     LOADOUT_NOT_OWNED: "You don't own one of those skills.",
     // -- plaza chat ----------------------------------------------------------
     RATE_LIMITED: "You're sending messages too fast - wait a moment.",

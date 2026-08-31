@@ -10,7 +10,7 @@ export interface DailyResultProps {
   readonly number: number;
   readonly score: number;
   readonly callsToBingo: number;
-  /** Teks share ala Wordle dari server (headline + grid emoji) - dipakai untuk salin & share. */
+  /** Wordle-style share text (headline + emoji grid), built client-side from the active dictionary by lib/dailyShare.ts - used for copy & share. */
   readonly shareCard: string;
   /** 25 sel, true = ter-mark saat BINGO tercapai. Sumber grid visual di kartu. */
   readonly markedAtBingo: readonly boolean[];

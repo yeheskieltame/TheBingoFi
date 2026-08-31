@@ -29,8 +29,3 @@ export const dictionaries: Record<Locale, AppDictionary> = { en, ko };
 
 /** Back-compat alias - `strings[locale]` is how every component reads its copy. */
 export const strings = dictionaries;
-
-export type Strings = typeof dictionaries;
-
-export { en } from "./en.ts";
-export { ko, KO_INTENTIONALLY_LATIN } from "./ko.ts";

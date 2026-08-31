@@ -16,7 +16,7 @@
 import { BOARD_DIM, indexOf } from "@thebingofi/engine";
 import type { ChallengeResult } from "@thebingofi/engine/daily";
 
-import type { AppDictionary } from "@/i18n";
+import type { AppDictionary } from "../i18n/index.ts";
 
 const MARKED = "🟩";
 const UNMARKED = "⬜";

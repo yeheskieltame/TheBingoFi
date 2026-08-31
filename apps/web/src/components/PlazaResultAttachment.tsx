@@ -38,9 +38,7 @@ export default function PlazaResultAttachment({ won, lines, calls, opponent }: P
         <BingoLetters count={lines} compact />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ice/55">
-        <span>
-          {calls} {t.resultCalls}
-        </span>
+        <span>{t.resultCalls.replace("{count}", String(calls))}</span>
         {opponent && (
           <span className="truncate">
             {t.resultOpponentPrefix}

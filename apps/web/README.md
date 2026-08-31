@@ -77,7 +77,7 @@ bukan fetch/socket state.
   on-chain, murni hook visual "premium feel" (task brief) — tim UI bebas
   re-skin class-nya.
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
-  id/en store backed by localStorage with a small pub-sub (not React Context),
+  en/ko store backed by localStorage with a small pub-sub (not React Context),
   so the `useLocale` hook re-renders every consumer the moment the language
   switcher (Header) is clicked.
 - `lib/plazaThreads.ts` — `groupPlazaThreads(messages)`: susun array flat
@@ -311,7 +311,7 @@ Header (semua halaman, `components/Header.tsx`, dipasang di
 `app/layout.tsx`): link antar halaman (termasuk Plaza), link "Profilku" →
 `/profile/<wallet>` (disabled kalau belum connect), tombol
 Connect/Disconnect + address terpotong + peringatan jaringan salah,
-language switcher (id/en), plus the brand mark rendered by `Logo` from
+language switcher (en/ko), plus the brand mark rendered by `Logo` from
 `@thebingofi/ui`. Nickname pemain yang sudah `wallet:link` juga
 jadi link ke profilnya di `/play` lobby (`PlayerList`/`Lobby`) — `/plaza`
 tidak (payload `PlazaMessage` tidak membawa address, lihat apps/server/API.md).

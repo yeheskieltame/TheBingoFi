@@ -106,7 +106,8 @@ export default function SkillPanel({
                 className="flex items-center gap-2 rounded-full border border-white/12 bg-white/6 py-1 pl-3 pr-1 text-sm text-frost/85"
               >
                 <span>
-                  {effectNames[instance.effectType] ?? instance.effectType} ({instance.chargesLeft} {t.chargesLeft})
+                  {effectNames[instance.effectType] ?? instance.effectType} (
+                  {t.chargesLeft.replace("{count}", String(instance.chargesLeft))})
                 </span>
                 <button
                   type="button"
