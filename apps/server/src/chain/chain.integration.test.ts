@@ -40,7 +40,8 @@ const RUN_CHAIN_TESTS = process.env.RUN_CHAIN_TESTS === "1";
 const SKIP_REASON = "set RUN_CHAIN_TESTS=1 to run (spawns anvil + forge script against a local chain)";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CONTRACTS_DIR = path.resolve(HERE, "../../../contracts");
+// apps/server/src/chain -> repository root -> the Foundry project.
+const CONTRACTS_DIR = path.resolve(HERE, "../../../../contracts");
 const ANVIL_CHAIN_ID = 31337;
 
 /** Anvil's well-known default account #0 (mnemonic "test test ... junk"). */
