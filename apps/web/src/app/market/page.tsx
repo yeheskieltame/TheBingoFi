@@ -20,7 +20,7 @@ import { useSkillMetadata } from "@/hooks/useSkillMetadata";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useSkillPrices } from "@/hooks/useSkillPrices";
 import { useWallet } from "@/hooks/useWallet";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { contractAddresses, explorerAddressUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 

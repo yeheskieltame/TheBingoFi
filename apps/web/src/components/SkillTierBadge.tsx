@@ -1,5 +1,5 @@
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { TIER_BADGE_CLASS, type SkillTier } from "@/lib/skillTier";
 
 export interface SkillTierBadgeProps {

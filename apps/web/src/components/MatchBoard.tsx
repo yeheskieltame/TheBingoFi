@@ -8,7 +8,7 @@ import { LuSparkle } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillSelectionState } from "@/hooks/useRoom";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import type { BoardSkin } from "@/lib/boardSkins";
 import BingoLetters from "@/components/BingoLetters";
 

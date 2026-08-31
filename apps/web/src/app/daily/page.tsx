@@ -11,7 +11,7 @@ import DraftBoard from "@/components/DraftBoard";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 export default function DailyPage() {
@@ -32,8 +32,11 @@ export default function DailyPage() {
     daily.play(trimmed, draft.numbers);
   }
 
-  // Server mengirim share card dalam dua bahasa; pakai yang cocok dengan locale aktif.
-  const shareCard = daily.result ? (locale === "en" ? daily.result.shareCardEn : daily.result.shareCard) : "";
+  // Server masih mengirim share card dua bahasa (en + sisa teks Indonesia dari
+  // fase 1). Locale Indonesia sudah dihapus, jadi sementara SELALU pakai versi
+  // en supaya pemain Korea tidak melihat teks Indonesia; kartu ini akan dirender
+  // klien sesuai locale aktif (lihat rencana i18n fase 2, langkah share card).
+  const shareCard = daily.result ? daily.result.shareCardEn : "";
 
   function handleCopy() {
     if (!shareCard) return;

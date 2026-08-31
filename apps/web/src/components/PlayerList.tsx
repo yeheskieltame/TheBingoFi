@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 
 export interface PlayerListProps {
   readonly players: readonly LobbyPlayerView[];

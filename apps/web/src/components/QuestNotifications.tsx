@@ -1,7 +1,7 @@
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 
 export interface QuestNotificationsProps {
   readonly notifications: readonly QuestCompletedPayload[];

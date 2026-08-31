@@ -20,7 +20,7 @@ import { useRoom } from "@/hooks/useRoom";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { boardAttachmentFrom } from "@/lib/matchShare";
 import { getStoredNickname, setStoredLastBoard } from "@/lib/storage";
 

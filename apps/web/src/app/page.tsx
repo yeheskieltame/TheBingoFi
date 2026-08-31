@@ -11,7 +11,7 @@ import Dialog from "@/components/Dialog";
 import NicknameField from "@/components/NicknameField";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useRoom } from "@/hooks/useRoom";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "2-5 pemain". */

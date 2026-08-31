@@ -7,7 +7,7 @@ import { LuChevronDown, LuLogOut, LuUser } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import { useWallet } from "@/hooks/useWallet";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { setLocale } from "@thebingofi/i18n";
 import { Logo } from "@thebingofi/ui";
 import { truncateAddress } from "@/lib/chain";
@@ -67,7 +67,7 @@ export default function Header() {
   }, [walletMenuOpen, setWalletMenuOpen]);
 
   function toggleLocale() {
-    setLocale(locale === "id" ? "en" : "id");
+    setLocale(locale === "en" ? "ko" : "en");
   }
 
   return (
@@ -128,7 +128,7 @@ export default function Header() {
           >
             {/* Menandakan bahasa yang SEDANG aktif; aksinya ("ganti ke ...") ada di
                 aria-label/title. Flag emoji tidak dirender di Windows Chrome (jadi
-                huruf "GB"/"ID"), makanya kode bahasa tetap ditampilkan di sebelahnya. */}
+                huruf "GB"/"KR"), makanya kode bahasa tetap ditampilkan di sebelahnya. */}
             <span aria-hidden className="text-base leading-none">
               {t.nav.langFlag}
             </span>

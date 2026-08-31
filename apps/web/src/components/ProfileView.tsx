@@ -11,7 +11,7 @@ import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { truncateAddress } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 

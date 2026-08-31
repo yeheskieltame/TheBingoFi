@@ -11,7 +11,7 @@ import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillMetadata } from "@/hooks/useSkillMetadata";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
 import { getStoredLastBoard, getStoredNickname, setStoredNickname } from "@/lib/storage";
 

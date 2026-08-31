@@ -1,5 +1,5 @@
 /**
- * Tiny reactive locale store (id/en), backed by localStorage - SSR-safe reads
+ * Tiny reactive locale store (en/ko), backed by localStorage - SSR-safe reads
  * (falls back to DEFAULT_LOCALE off the main thread / before hydration), plus
  * a minimal pub-sub so ./react.ts's useLocale can re-render every subscriber
  * the instant a language switcher changes it, without needing a React Context

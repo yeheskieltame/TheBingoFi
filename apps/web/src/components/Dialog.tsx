@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { LuX } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 
 /** Mount-state tidak pernah berubah setelah hydrate, jadi tidak perlu subscribe apa pun. */
 const subscribeNoop = () => () => {};

@@ -5,7 +5,7 @@ import { LuShare2 } from "react-icons/lu";
 
 import BingoLetters from "@/components/BingoLetters";
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 
 export interface MatchResultPlayer {
   readonly playerId: string;

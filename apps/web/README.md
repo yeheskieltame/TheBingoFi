@@ -28,8 +28,12 @@ src/
   lib/            <- logic murni: socket client, HTTP client, localStorage,
                      chain/contract config. JANGAN diubah tanpa paham
                      konsekuensinya. (Locale store: @thebingofi/i18n.)
-  i18n/strings.ts <- semua teks UI (id + en, en default). Nambah/ubah teks
-                     di sini, JANGAN hardcode string di JSX.
+  i18n/           <- semua teks UI: en.ts (basis) + ko.ts (terjemahan),
+                     index.ts mengekspor `strings`/`dictionaries`. Nambah/ubah
+                     teks di sini (dua-duanya, dijaga dictionary.test.ts),
+                     JANGAN hardcode string di JSX. Teks yang dipakai lintas
+                     surface (nama skill, kartu mode, brand) datang dari
+                     @thebingofi/i18n's vocabulary.
 ```
 
 **Aturan pembagian kerja**: `lib/` dan `hooks/` adalah "otak" — socket.io
@@ -85,9 +89,9 @@ bukan fetch/socket state.
   biasa, bukan dibuang. Dipakai `hooks/usePlaza.ts` (expose sebagai
   `threads`), bukan komponen langsung.
 - `lib/relativeTime.ts` — `relativeTime(at, strings, now?)`: label waktu
-  relatif singkat ("2m", "1j"/"1h", "kemarin"/"yesterday", "3h"/"3d") dari
+  relatif singkat ("2m"/"2분", "1h"/"1시간", "yesterday"/"어제") dari
   timestamp `PlazaMessage.at` (epoch ms). Pure, `now` overridable. Semua
-  teks lewat parameter `strings` (lihat `i18n/strings.ts`'s `plaza.time*`),
+  teks lewat parameter `strings` (lihat `i18n/{en,ko}.ts`'s `plaza.time*`),
   fungsi ini sendiri tidak baca locale. Dipakai `PlazaPost`/`PlazaReply`.
 - `lib/avatarTint.ts` — `avatarTint(nickname)`: warna avatar diturunkan
   dari hash nickname (nickname yang sama selalu dapat warna yang sama,

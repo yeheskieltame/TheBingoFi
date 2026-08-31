@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { truncateAddress } from "@/lib/chain";
 import PlayerList from "@/components/PlayerList";
 

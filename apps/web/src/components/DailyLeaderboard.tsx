@@ -1,6 +1,6 @@
 import type { DailyLeaderboardEntry } from "@/lib/api";
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 
 export interface DailyLeaderboardProps {
   readonly entries: readonly DailyLeaderboardEntry[];
