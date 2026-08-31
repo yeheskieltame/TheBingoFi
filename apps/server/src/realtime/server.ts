@@ -26,6 +26,7 @@ import type {
   ErrorCode,
   IdentityHelloAckData,
   IdentityHelloPayload,
+  LoadoutFailureCode,
   LoadoutSetPayload,
   LobbyAckData,
   MatchCallAckData,
@@ -99,12 +100,17 @@ const DEFAULT_BOT_DELAY_MS = 700;
  * tests inject a mock; production wiring - reading env/deployments and
  * building a real viem client - lives in chain/defaultVerifier.ts and is
  * wired in from index.ts). Structurally compatible with chain/reader.ts's
- * `verifyLoadout` return shape, so a real one can be passed in as-is.
+ * `verifyLoadout` return shape, so a real one can be passed in as-is - which
+ * is also why the failure branch carries the ack's `code` itself: the
+ * verifier, not its caller, knows whether a loadout was rejected for
+ * ownership or for another rule.
  */
 export type LoadoutVerifier = (
   owner: string,
   skillIds: readonly number[],
-) => Promise<{ readonly valid: boolean; readonly reason?: string }>;
+) => Promise<
+  { readonly valid: true } | { readonly valid: false; readonly code: LoadoutFailureCode; readonly reason: string }
+>;
 
 export interface RealtimeServerOptions {
   /**
@@ -327,20 +333,6 @@ function validateSkillArgsPayload(value: unknown): SkillArgs {
 function validateNullifyFlag(value: unknown): boolean {
   if (typeof value !== "boolean") throw serverError("INVALID_PAYLOAD", "nullify must be a boolean");
   return value;
-}
-
-/**
- * Which failure code a rejected on-chain loadout verification maps to. The
- * injectable `LoadoutVerifier` only hands back `{ valid, reason }` (a
- * string), so the split between "you don't own that" and "that loadout is
- * illegal for another reason" is read off chain/reader.ts's own wording -
- * the only two outcomes a client actually renders differently (buy/claim
- * the skill vs fix the loadout). Anything the verifier words differently
- * lands on the conservative LOADOUT_INVALID rather than falsely telling a
- * player they don't own something.
- */
-function loadoutFailureCode(reason: string): ErrorCode {
-  return /is not owned by/i.test(reason) ? "LOADOUT_NOT_OWNED" : "LOADOUT_INVALID";
 }
 
 /**
@@ -882,8 +874,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
         const verification = await verifyLoadout(player.wallet!, skillIds);
         if (!verification.valid) {
-          const reason = verification.reason ?? "Loadout is not valid for this wallet";
-          ack({ ok: false, error: reason, code: loadoutFailureCode(reason) });
+          ack({ ok: false, error: verification.reason, code: verification.code });
           return;
         }
 

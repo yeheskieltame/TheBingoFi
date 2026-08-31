@@ -158,35 +158,40 @@ test("verifyLoadoutPure accepts an empty loadout", () => {
 
 test("verifyLoadoutPure rejects more than 2 skills", () => {
   const result = verifyLoadoutPure(new Map(), new Set(), [1, 2, 3]);
-  assert.equal(result.valid, false);
-  assert.match(result.reason!, /at most 2/);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_INVALID");
+  assert.match(result.reason, /at most 2/);
 });
 
 test("verifyLoadoutPure rejects an unregistered skill id", () => {
   const result = verifyLoadoutPure(new Map(), new Set([1]), [1]);
-  assert.equal(result.valid, false);
-  assert.match(result.reason!, /does not exist/);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_INVALID");
+  assert.match(result.reason, /does not exist/);
 });
 
 test("verifyLoadoutPure rejects an inactive skill", () => {
   const catalog = catalogOf([skillDef({ skillId: 1, active: false })]);
   const result = verifyLoadoutPure(catalog, new Set([1]), [1]);
-  assert.equal(result.valid, false);
-  assert.match(result.reason!, /not active/);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_INVALID");
+  assert.match(result.reason, /not active/);
 });
 
 test("verifyLoadoutPure rejects a skill the owner doesn't hold", () => {
   const catalog = catalogOf([skillDef({ skillId: 1, active: true })]);
   const result = verifyLoadoutPure(catalog, new Set(), [1]);
-  assert.equal(result.valid, false);
-  assert.match(result.reason!, /not owned/);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_NOT_OWNED");
+  assert.match(result.reason, /not owned/);
 });
 
 test("verifyLoadoutPure rejects a skill repeated beyond its own maxPerLoadout", () => {
   const catalog = catalogOf([skillDef({ skillId: 1, maxPerLoadout: 1 })]);
   const result = verifyLoadoutPure(catalog, new Set([1]), [1, 1]);
-  assert.equal(result.valid, false);
-  assert.match(result.reason!, /maxPerLoadout/);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_INVALID");
+  assert.match(result.reason, /maxPerLoadout/);
 });
 
 test("verifyLoadoutPure accepts a skill repeated within its own maxPerLoadout", () => {
@@ -227,8 +232,9 @@ test("verifyLoadout end-to-end against a mock client: rejects an unowned skill",
   });
 
   const result = await verifyLoadout(client, { registryAddress: REGISTRY, collectionAddress: COLLECTION }, OWNER, [1]);
-  assert.equal(result.valid, false);
-  assert.match(result.reason!, /not owned/);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_NOT_OWNED");
+  assert.match(result.reason, /not owned/);
 });
 
 test("verifyLoadout end-to-end against a mock client: rejects an inactive skill even if owned", async () => {
@@ -239,6 +245,7 @@ test("verifyLoadout end-to-end against a mock client: rejects an inactive skill 
   });
 
   const result = await verifyLoadout(client, { registryAddress: REGISTRY, collectionAddress: COLLECTION }, OWNER, [1]);
-  assert.equal(result.valid, false);
-  assert.match(result.reason!, /not active/);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_INVALID");
+  assert.match(result.reason, /not active/);
 });

@@ -1073,7 +1073,11 @@ test("loadout:set is rejected with more than 2 skillIds", async () => {
 });
 
 test("loadout:set surfaces the chain verifier's rejection reason", async () => {
-  const verifyLoadout: LoadoutVerifier = async () => ({ valid: false, reason: "Skill 9 is not owned by this address" });
+  const verifyLoadout: LoadoutVerifier = async () => ({
+    valid: false,
+    code: "LOADOUT_NOT_OWNED",
+    reason: "Skill 9 is not owned by this address",
+  });
   await withServer({ verifyLoadout }, async ({ connect }) => {
     const socket = await connect();
     const account = privateKeyToAccount(generatePrivateKey());
@@ -1084,6 +1088,31 @@ test("loadout:set surfaces the chain verifier's rejection reason", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.equal(res.error, "Skill 9 is not owned by this address");
+    assert.equal(res.code, "LOADOUT_NOT_OWNED");
+  });
+});
+
+// The verifier's `reason` is a developer diagnostic, never something the
+// server parses: the ack's code has to come from the verifier's own `code`
+// even when the wording carries no recognizable keyword at all. This is the
+// regression test for the old `/is not owned by/i` sniffing, which would
+// have downgraded this to LOADOUT_INVALID.
+test("loadout:set takes its code from the verifier, not from the wording of its reason", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({
+    valid: false,
+    code: "LOADOUT_NOT_OWNED",
+    reason: "arbitrary text with no keywords",
+  });
+  await withServer({ verifyLoadout }, async ({ connect }) => {
+    const socket = await connect();
+    const account = privateKeyToAccount(generatePrivateKey());
+    await linkWallet(socket, account);
+    await emit(socket, "room:create", { nickname: "Host", mode: "standard" });
+
+    const res = await emit(socket, "loadout:set", { skillIds: [9] });
+    assert.equal(res.ok, false);
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.error, "arbitrary text with no keywords");
     assert.equal(res.code, "LOADOUT_NOT_OWNED");
   });
 });

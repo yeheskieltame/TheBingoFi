@@ -2,7 +2,7 @@
 // here with a runtime export (ALL_ERROR_CODES - see its doc), and a `type *`
 // re-export alongside a value re-export of the same module double-exports the
 // name (import-x/export).
-export type { ErrorCode } from "./errors.ts";
+export type { ErrorCode, LoadoutFailureCode } from "./errors.ts";
 export { ALL_ERROR_CODES } from "./errors.ts";
 // Re-exported for client convenience: QuestCompletedPayload.title and
 // QuestDef.title (re-exported from ./protocol.ts below) are both

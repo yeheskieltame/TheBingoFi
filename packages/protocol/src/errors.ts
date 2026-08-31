@@ -59,6 +59,17 @@ export type ErrorCode =
   | "CHAIN_UNAVAILABLE";
 
 /**
+ * The two codes an on-chain loadout verification can fail with, named so the
+ * verifier contract itself can carry one (apps/server chain/reader.ts's
+ * `LoadoutVerification`, realtime/server.ts's `LoadoutVerifier`). Without
+ * it the server had to pattern-match the verifier's English `reason` to
+ * decide which code to ack - exactly the thing the doc above forbids a
+ * client from doing. The split is the only one a player sees differently:
+ * "buy/claim that skill" vs "that loadout is illegal".
+ */
+export type LoadoutFailureCode = Extract<ErrorCode, "LOADOUT_NOT_OWNED" | "LOADOUT_INVALID">;
+
+/**
  * The `ErrorCode` union spelled out as a runtime array - the ONE runtime
  * value in this otherwise types-only package. It exists so tests (and only
  * tests, so far) can ENUMERATE the union: apps/web's i18n dictionaries owe

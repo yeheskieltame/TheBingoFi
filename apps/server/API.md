@@ -449,8 +449,13 @@ socket.emit("wallet:nonce", {}, async (res) => {
   `chain/reader.ts`'s `verifyLoadout(walletAddress, skillIds)` (kepemilikan
   + `active` + `maxPerLoadout` on-chain) — kalau valid, loadout tersimpan di
   `RoomPlayer` dan `room:state` di-broadcast; kalau tidak, ack error dengan
-  `reason` dari `verifyLoadout` apa adanya (mis. "Skill 3 is not owned by
-  this address").
+  `code` dan `reason` yang DUA-DUANYA datang dari verifier itu sendiri:
+  `code` = `LOADOUT_NOT_OWNED` (skill tidak dimiliki wallet itu) atau
+  `LOADOUT_INVALID` (aturan lain: skill tidak terdaftar/tidak `active`,
+  `maxPerLoadout` terlampaui), `reason` = diagnostik bahasa Inggris apa
+  adanya (mis. "Skill 3 is not owned by this address"). Seperti di seluruh
+  API ini, `reason`/`error` BUKAN API stabil — client selalu cabang di
+  `code`, server tidak pernah mem-parsing kalimatnya.
 - Pemain yang TIDAK set loadout tetap boleh `draft:submit`/main seperti
   biasa — free player tetap kompetitif (CLAUDE.md), main "polos" tanpa
   skill.
@@ -998,9 +1003,10 @@ sungguhan.
     perlu tarik seluruh katalog untuk satu skill.
   - `getOwnedSkillIds(client, collectionAddress, owner, skillIds)` → subset
     yang `balance > 0`.
-  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid, reason? }`:
-    maks 2 skill, semua owned, semua `active` di registry, hormati
-    `maxPerLoadout` per skill.
+  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid: true }` atau
+    `{ valid: false, code, reason }` (`code` = `LOADOUT_NOT_OWNED` |
+    `LOADOUT_INVALID`): maks 2 skill, semua owned, semua `active` di
+    registry, hormati `maxPerLoadout` per skill.
   - `verifyLoadoutPure(...)` — logic murni tanpa network, dipakai
     `verifyLoadout` di baliknya, gampang ditest.
 - `defaultVerifier.ts` — SATU-SATUNYA tempat di `apps/server/` yang membangun
@@ -1028,9 +1034,10 @@ sungguhan.
 (`ChainReadClient`, cuma butuh `readContract`) — sebuah viem `PublicClient`
 sungguhan (`createChainClient`) memenuhinya, begitu juga mock di unit test.
 Demikian juga `realtime/server.ts`'s `LoadoutVerifier` — interface tipis
-`(owner, skillIds) => Promise<{ valid, reason? }>` yang cocok secara
-struktural dengan `verifyLoadout`, jadi bisa di-mock total di test tanpa
-menyentuh chain sama sekali (lihat `realtime.test.ts`/`http.test.ts`).
+`(owner, skillIds) => Promise<{ valid: true } | { valid: false, code, reason }>`
+yang cocok secara struktural dengan `verifyLoadout`, jadi bisa di-mock total
+di test tanpa menyentuh chain sama sekali (lihat
+`realtime.test.ts`/`http.test.ts`).
 
 **`resolveLoadout`** (skillIds → charge nyata saat match mulai, lihat
 "Skill in-match" di atas) adalah DI terpisah dengan pola yang sama:
