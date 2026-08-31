@@ -30,6 +30,7 @@
  */
 
 import { BOARD_SIZE } from "./board.ts";
+import { engineError } from "./error.ts";
 import { markedCellsFor } from "./lines.ts";
 import { checkForWinner, type MatchPlayer, type MatchState, type SkillArgs, type SkillInstance } from "./match.ts";
 
@@ -50,7 +51,7 @@ const NULLIFIABLE_EFFECT_TYPES: ReadonlySet<string> = new Set([WILD_DAUB, DOUBLE
 function findPlayerIndex(state: MatchState, playerId: string): number {
   const index = state.players.findIndex((player) => player.id === playerId);
   if (index === -1) {
-    throw new Error(`Unknown player id: ${playerId}`);
+    throw engineError("UNKNOWN_PLAYER", `Unknown player id: ${playerId}`);
   }
   return index;
 }
@@ -88,7 +89,8 @@ function validateSkillArgs(state: MatchState, callerIndex: number, effectType: s
   if (effectType === WILD_DAUB) {
     const { cellIndex } = args;
     if (cellIndex === undefined || !Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex > BOARD_SIZE - 1) {
-      throw new Error(
+      throw engineError(
+        "SKILL_INVALID_TARGET",
         `WILD_DAUB requires cellIndex to be an integer between 0 and ${BOARD_SIZE - 1}, got ${cellIndex}`,
       );
     }
@@ -96,7 +98,7 @@ function validateSkillArgs(state: MatchState, callerIndex: number, effectType: s
     const ghostSet = new Set(player.ghostNumbers ?? []);
     const marked = markedCellsFor(player.board, calledSet, ghostSet, player.daubedCells ?? []);
     if (marked[cellIndex]) {
-      throw new Error(`Cell ${cellIndex} is already marked, cannot Wild Daub it`);
+      throw engineError("SKILL_INVALID_TARGET", `Cell ${cellIndex} is already marked, cannot Wild Daub it`);
     }
     return;
   }
@@ -106,10 +108,13 @@ function validateSkillArgs(state: MatchState, callerIndex: number, effectType: s
     const inRange = (n: number | undefined): n is number =>
       n !== undefined && Number.isInteger(n) && n >= 0 && n <= BOARD_SIZE - 1;
     if (!inRange(a) || !inRange(b)) {
-      throw new Error(`CELL_SWAP requires a and b to be integers between 0 and ${BOARD_SIZE - 1}, got a=${a}, b=${b}`);
+      throw engineError(
+        "SKILL_INVALID_TARGET",
+        `CELL_SWAP requires a and b to be integers between 0 and ${BOARD_SIZE - 1}, got a=${a}, b=${b}`,
+      );
     }
     if (a === b) {
-      throw new Error("CELL_SWAP requires two distinct cell indices, got a === b");
+      throw engineError("SKILL_INVALID_TARGET", "CELL_SWAP requires two distinct cell indices, got a === b");
     }
     return;
   }
@@ -175,26 +180,29 @@ function resolveSkillEffect(state: MatchState, playerId: string, effectType: str
  */
 export function useSkill(state: MatchState, playerId: string, effectType: string, args: SkillArgs): MatchState {
   if (state.status === "finished") {
-    throw new Error("Match has already finished, no skills can be used");
+    throw engineError("MATCH_FINISHED", "Match has already finished, no skills can be used");
   }
   if (state.pendingSkill) {
-    throw new Error("A skill is already pending a Nullify decision");
+    throw engineError("SKILL_PENDING", "A skill is already pending a Nullify decision");
   }
 
   const callerIndex = findPlayerIndex(state, playerId);
   if (callerIndex !== state.currentTurnIndex) {
     const expectedId = state.players[state.currentTurnIndex]!.id;
-    throw new Error(`It is not ${playerId}'s turn, expected ${expectedId}`);
+    throw engineError("NOT_YOUR_TURN", `It is not ${playerId}'s turn, expected ${expectedId}`);
   }
   if (state.skillUsedThisTurn) {
-    throw new Error(`${playerId} has already used a skill this turn`);
+    throw engineError("SKILL_ALREADY_USED_THIS_TURN", `${playerId} has already used a skill this turn`);
   }
 
   if (effectType === NULLIFY) {
-    throw new Error("NULLIFY cannot be used via useSkill directly, it can only respond to a pending skill");
+    throw engineError(
+      "SKILL_NOT_AVAILABLE",
+      "NULLIFY cannot be used via useSkill directly, it can only respond to a pending skill",
+    );
   }
   if (!USABLE_EFFECT_TYPES.has(effectType)) {
-    throw new Error(`Unknown skill effectType: ${effectType}`);
+    throw engineError("SKILL_NOT_AVAILABLE", `Unknown skill effectType: ${effectType}`);
   }
 
   const player = state.players[callerIndex]!;
@@ -202,7 +210,7 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
     (instance) => instance.effectType === effectType && instance.chargesLeft > 0,
   );
   if (instanceIndex === -1) {
-    throw new Error(`${playerId} has no available charge for ${effectType}`);
+    throw engineError("SKILL_NOT_AVAILABLE", `${playerId} has no available charge for ${effectType}`);
   }
 
   validateSkillArgs(state, callerIndex, effectType, args);
@@ -239,10 +247,13 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
 export function respondToSkill(state: MatchState, playerId: string, useNullify: boolean): MatchState {
   const pending = state.pendingSkill;
   if (!pending) {
-    throw new Error("No skill is pending a Nullify decision");
+    throw engineError("NOT_AWAITING_RESPONSE", "No skill is pending a Nullify decision");
   }
   if (!pending.awaiting.includes(playerId)) {
-    throw new Error(`${playerId} is not awaiting a Nullify decision for the pending skill`);
+    throw engineError(
+      "NOT_AWAITING_RESPONSE",
+      `${playerId} is not awaiting a Nullify decision for the pending skill`,
+    );
   }
 
   if (useNullify) {
@@ -251,7 +262,7 @@ export function respondToSkill(state: MatchState, playerId: string, useNullify: 
       (instance) => instance.effectType === NULLIFY && instance.chargesLeft > 0,
     );
     if (nullifyIndex === -1) {
-      throw new Error(`${playerId} has no available NULLIFY charge`);
+      throw engineError("SKILL_NOT_AVAILABLE", `${playerId} has no available NULLIFY charge`);
     }
     const players = consumeCharge(state, responderIndex, nullifyIndex);
     return { ...state, players, pendingSkill: undefined };

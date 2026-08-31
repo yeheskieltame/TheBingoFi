@@ -15,6 +15,7 @@
  */
 
 import { type Board, BOARD_SIZE, MAX_NUMBER, MIN_NUMBER } from "../engine/board.ts";
+import { engineError } from "../engine/error.ts";
 import { LINES } from "../engine/lines.ts";
 
 export const MIN_BOT_LEVEL = 1;
@@ -113,7 +114,7 @@ export function pickCall(board: Board, calledNumbers: readonly number[], level: 
     if (!calledSet.has(n)) candidates.push(n);
   }
   if (candidates.length === 0) {
-    throw new Error("pickCall: no uncalled numbers remain");
+    throw engineError("INTERNAL", "pickCall: no uncalled numbers remain");
   }
 
   const epsilon = epsilonForLevel(level);

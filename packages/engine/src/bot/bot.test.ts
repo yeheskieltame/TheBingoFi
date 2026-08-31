@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE, validateBoard } from "../engine/board.ts";
+import { EngineError } from "../engine/error.ts";
 import { arrangeBoard, epsilonForLevel, isBotPlayerId, pickCall, type Rng } from "./bot.ts";
 
 /** 1..25 in row-major order - board[i] === i + 1, so a number's cell index is number - 1. */
@@ -137,6 +138,10 @@ test("pickCall throws once every number has already been called", () => {
   const board = identityBoard();
   const calledNumbers = Array.from({ length: 25 }, (_, i) => i + 1);
   assert.throws(() => pickCall(board, calledNumbers, 10, Math.random), /no uncalled numbers/i);
+  assert.throws(
+    () => pickCall(board, calledNumbers, 10, Math.random),
+    (err: unknown) => err instanceof EngineError && err.code === "INTERNAL",
+  );
 });
 
 // -- isBotPlayerId ------------------------------------------------------

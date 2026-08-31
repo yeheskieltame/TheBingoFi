@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE } from "./board.ts";
+import { EngineError } from "./error.ts";
 import { countCompletedLines } from "./lines.ts";
 import { callNumber, createMatch, type MatchPlayer, type MatchState } from "./match.ts";
 
@@ -60,6 +61,10 @@ test("createMatch accepts 5 players", () => {
 
 test("createMatch rejects fewer than 2 players", () => {
   assert.throws(() => createMatch([{ id: "p1", board: identityBoard() }]), /2 and 5/);
+  assert.throws(
+    () => createMatch([{ id: "p1", board: identityBoard() }]),
+    (err: unknown) => err instanceof EngineError && err.code === "INVALID_PLAYER_COUNT",
+  );
 });
 
 test("createMatch rejects more than 5 players", () => {
@@ -80,6 +85,14 @@ test("createMatch rejects an invalid board", () => {
       ]),
     /Invalid board for player p1/,
   );
+  assert.throws(
+    () =>
+      createMatch([
+        { id: "p1", board: badBoard },
+        { id: "p2", board: identityBoard() },
+      ]),
+    (err: unknown) => err instanceof EngineError && err.code === "INVALID_BOARD",
+  );
 });
 
 test("callNumber rejects a call from the player who is not on turn", () => {
@@ -88,6 +101,10 @@ test("callNumber rejects a call from the player who is not on turn", () => {
     { id: "p2", board: reversedBoard() },
   ]);
   assert.throws(() => callNumber(state, "p2", 5), /not p2's turn/);
+  assert.throws(
+    () => callNumber(state, "p2", 5),
+    (err: unknown) => err instanceof EngineError && err.code === "NOT_YOUR_TURN",
+  );
 });
 
 test("callNumber rejects a call from an unknown player id", () => {
@@ -96,6 +113,10 @@ test("callNumber rejects a call from an unknown player id", () => {
     { id: "p2", board: reversedBoard() },
   ]);
   assert.throws(() => callNumber(state, "ghost", 5), /unknown player/i);
+  assert.throws(
+    () => callNumber(state, "ghost", 5),
+    (err: unknown) => err instanceof EngineError && err.code === "UNKNOWN_PLAYER",
+  );
 });
 
 test("callNumber rejects a number that was already called", () => {
@@ -105,6 +126,10 @@ test("callNumber rejects a number that was already called", () => {
   ]);
   state = callNumber(state, "p1", 5);
   assert.throws(() => callNumber(state, "p2", 5), /already been called/);
+  assert.throws(
+    () => callNumber(state, "p2", 5),
+    (err: unknown) => err instanceof EngineError && err.code === "NUMBER_ALREADY_CALLED",
+  );
 });
 
 test("callNumber rejects numbers outside 1-25", () => {
@@ -115,6 +140,10 @@ test("callNumber rejects numbers outside 1-25", () => {
   assert.throws(() => callNumber(state, "p1", 0), /between 1 and 25/);
   assert.throws(() => callNumber(state, "p1", 26), /between 1 and 25/);
   assert.throws(() => callNumber(state, "p1", 3.5), /between 1 and 25/);
+  assert.throws(
+    () => callNumber(state, "p1", 0),
+    (err: unknown) => err instanceof EngineError && err.code === "INVALID_NUMBER",
+  );
 });
 
 test("callNumber marks the called number for every board, regardless of who called it", () => {
