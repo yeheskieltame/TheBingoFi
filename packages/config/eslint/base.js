@@ -18,7 +18,10 @@ export const boundaryRules = {
         { name: "@thebingofi/server", message: "Apps must not import other apps (spec §4.2)." },
       ],
       patterns: [
-        { group: ["@thebingofi/web/*", "@thebingofi/landing/*", "@thebingofi/server/*"], message: "Apps must not import other apps (spec §4.2)." },
+        {
+          group: ["@thebingofi/web/*", "@thebingofi/landing/*", "@thebingofi/server/*"],
+          message: "Apps must not import other apps (spec §4.2).",
+        },
       ],
     },
   ],
@@ -41,7 +44,10 @@ export const baseConfig = tseslint.config(
       "import-x/namespace": "off",
       "import-x/default": "off",
       "import-x/no-named-as-default-member": "off",
-      "@typescript-eslint/consistent-type-imports": ["error", { prefer: "type-imports", fixStyle: "inline-type-imports" }],
+      "@typescript-eslint/consistent-type-imports": [
+        "error",
+        { prefer: "type-imports", fixStyle: "inline-type-imports" },
+      ],
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
