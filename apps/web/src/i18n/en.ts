@@ -17,7 +17,6 @@ export const en = {
     copied: "Copied",
     back: "Back to home",
     dismiss: "Dismiss",
-    retry: "Retry",
     close: "Close",
   },
   nav: {
@@ -28,7 +27,6 @@ export const en = {
     market: "Marketplace",
     plaza: "Plaza",
     profile: "My Profile",
-    profileConnectHint: "Connect a wallet first to see your profile",
     // langToggle/langFlag = the language CURRENTLY active (an indicator, not a
     // target). What clicking does is spelled out by langSwitch in aria-label/title
     // - and it names the other language IN that language first, so a Korean
@@ -42,7 +40,6 @@ export const en = {
     connecting: "Connecting...",
     disconnect: "Disconnect",
     notInstalled: "No wallet extension detected (install MetaMask or similar)",
-    wrongNetwork: "Wrong network",
     switchNetwork: "Switch to GIWA Sepolia",
     switching: "Switching network...",
   },
@@ -126,7 +123,6 @@ export const en = {
       walletLabel: "Wallet",
       walletNotLinked: "Wallet not linked",
       loadoutLabel: "Skill ids",
-      loadoutEmpty: "not set",
       loadoutNote: "Players without a loadout can still play, no skills, no disadvantage.",
       linkWallet: "Link Wallet to Room",
       linkWalletPending: "Linking wallet...",
@@ -139,8 +135,6 @@ export const en = {
       loadoutNoneOwned: "You don't own any skill NFTs yet. Buy some on the Marketplace, or play without skills.",
       loadoutCatalogLoading: "Loading skill catalog...",
       loadoutCatalogError: "Failed to load skill catalog",
-      loadoutOwnedLabel: "owned",
-      loadoutNotOwnedLabel: "not owned",
       loadoutPlayersTitle: "Everyone's Loadout",
       loadoutNone: "no skills",
       roomCodeCopy: "Copy Code",
@@ -162,15 +156,12 @@ export const en = {
     },
     match: {
       title: "Playing",
-      yourBoard: "Your Board",
       calledNumbers: "Called Numbers",
       noCallsYet: "No numbers called yet",
-      currentTurn: "Turn",
       yourTurn: "Your turn, pick a number",
       waitingTurn: "Waiting for other players",
       callNumber: "Call Number",
       callHint: "Your turn. Click an unmarked number on your board to call it.",
-      bingoProgress: "BINGO progress",
       playersTitle: "Players",
       lines: "Lines",
       skinLabel: "Skin",
@@ -224,7 +215,6 @@ export const en = {
       title: "Result",
       score: "Score",
       callsToBingo: "Calls to Bingo",
-      shareCardTitle: "Share Card",
       // Result card meant to be screenshotted / shared.
       shareHint: "Screenshot this card, or share it with the buttons below.",
       shareX: "Share on X",
@@ -255,12 +245,10 @@ export const en = {
     windowDaily: "Daily",
     windowWeekly: "Weekly",
     windowSeason: "Season",
-    groupDone: "done",
     done: "Done",
     // "System window" style panel (see components/QuestList.tsx).
     panelTitle: "Quest Info",
     intro: "[Today's quests have arrived.]",
-    goalLabel: "Goal",
     warning: "Daily quests reset at midnight UTC. Unfinished progress is lost.",
   },
   market: {
@@ -294,10 +282,6 @@ export const en = {
     charges: "Charges/match",
     maxPerLoadout: "Max per loadout",
     cooldown: "Cooldown",
-    discountBadge: "Discount",
-    premiumBadge: "Price rising (in demand)",
-    stockRemaining: "Remaining",
-    stockOf: "of",
     refundNote: "Sends a bit extra (2% buffer), any overpayment is auto-refunded by the contract.",
     tierCommon: "Common",
     tierUncommon: "Uncommon",
@@ -347,13 +331,11 @@ export const en = {
     loading: "Loading collection...",
     error: "Failed to load collection",
     empty: "No skill/skin NFTs yet",
-    shareTitle: "Share",
     copyLink: "Copy Link",
     linkCopied: "Link copied",
     shareX: "Share on X",
     shareTelegram: "Share on Telegram",
     shareText: "Check out my TheBingoFi skill collection",
-    invalidAddress: "Invalid address",
   },
   /**
    * One player-facing sentence per `ErrorCode` on the wire (see
