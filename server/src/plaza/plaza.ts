@@ -67,7 +67,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
-import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "../engine/board.ts";
+import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
 
 /**
  * Max messages kept/returned as history. 300 (not 100) so a reply's parent

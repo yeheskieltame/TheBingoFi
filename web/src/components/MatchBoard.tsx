@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { markedCellsFor } from "@thebingofi/server/engine";
+import { markedCellsFor } from "@thebingofi/engine";
 import type { MatchView } from "@thebingofi/server/protocol";
 import Image from "next/image";
 import { LuSparkle } from "react-icons/lu";

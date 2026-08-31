@@ -1,4 +1,4 @@
-import { markedCellsFor } from "@thebingofi/server/engine";
+import { markedCellsFor } from "@thebingofi/engine";
 import type { MatchView } from "@thebingofi/server/protocol";
 
 import type { StoredBoard } from "@/lib/storage";

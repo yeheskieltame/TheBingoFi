@@ -1,11 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // @thebingofi/server's package.json "exports" point straight at raw .ts
-  // sources (see server/package.json "./protocol" and "./engine") - this
-  // tells Next's bundler to compile them instead of treating the package as
-  // pre-built JS.
-  transpilePackages: ["@thebingofi/server"],
+  // @thebingofi/server and @thebingofi/engine's package.json "exports" point
+  // straight at raw .ts sources (see server/package.json "./protocol" and
+  // packages/engine/package.json) - this tells Next's bundler to compile
+  // them instead of treating the packages as pre-built JS.
+  transpilePackages: ["@thebingofi/server", "@thebingofi/engine"],
   images: {
     // Skill metadata's `image` (GET /metadata/:id.json, server's
     // METADATA_ASSET_BASE_URL) is an ABSOLUTE URL at this app's own deployed

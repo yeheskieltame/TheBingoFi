@@ -8,8 +8,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./protocol": "./src/api/protocol.ts",
-    "./engine": "./src/engine/index.ts"
+    "./protocol": "./src/api/protocol.ts"
   },
   "scripts": {
     "dev": "node --watch src/index.ts",
@@ -20,6 +19,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@thebingofi/engine": "workspace:*",
     "pg": "^8.22.0",
     "socket.io": "^4.8.3",
     "viem": "^2.55.10"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { BOARD_SIZE, MIN_NUMBER, validateBoard, type BoardValidationResult } from "@thebingofi/server/engine";
+import { BOARD_SIZE, MIN_NUMBER, validateBoard, type BoardValidationResult } from "@thebingofi/engine";
 
 /** A fresh shuffled permutation of MIN_NUMBER..MAX_NUMBER (Fisher-Yates). */
 function shuffledNumbers(): number[] {

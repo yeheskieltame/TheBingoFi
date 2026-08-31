@@ -20,7 +20,7 @@
  */
 
 import type { LobbyView, MatchView, RoomSummary } from "../realtime/views.ts";
-import type { SkillArgs } from "../engine/match.ts";
+import type { SkillArgs } from "@thebingofi/engine";
 import type { PlazaAttachment, PlazaMessage } from "../plaza/plaza.ts";
 
 export type {
@@ -326,7 +326,7 @@ export interface ServerToClientEvents {
 // Response shapes untuk endpoint HTTP, diturunkan langsung dari tipe internal
 // server (bukan ditulis ulang) supaya FE dan server tidak bisa drift diam-diam.
 
-import type { ChallengeResult } from "../daily/challenge.ts";
+import type { ChallengeResult } from "@thebingofi/engine/daily";
 import type { LeaderboardEntry } from "./dailyLeaderboard.ts";
 
 export type { ChallengeResult, LeaderboardEntry };
@@ -336,7 +336,7 @@ export type {
   QuestProgress,
   QuestReward,
   QuestWindow,
-} from "../quest/quest.ts";
+} from "@thebingofi/engine/quest";
 
 /** Amplop semua response HTTP: { ok: true, data } | { ok: false, error }. */
 export type ApiEnvelope<T> =

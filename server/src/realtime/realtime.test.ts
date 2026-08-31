@@ -16,8 +16,8 @@ import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
 import { getProgress } from "../api/questStore.ts";
-import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "../engine/index.ts";
-import { exampleQuests } from "../quest/index.ts";
+import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/engine";
+import { exampleQuests } from "@thebingofi/engine/quest";
 import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
 
 type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string };

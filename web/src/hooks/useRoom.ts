@@ -9,7 +9,7 @@ import type {
   RoomSummary,
   SkillResolvedPayload,
 } from "@thebingofi/server/protocol";
-import type { SkillArgs } from "@thebingofi/server/engine";
+import type { SkillArgs } from "@thebingofi/engine";
 
 import { ensureIdentity } from "@/lib/identity";
 import { deriveRoomPhase, type RoomUiPhase } from "@/lib/roomPhase";

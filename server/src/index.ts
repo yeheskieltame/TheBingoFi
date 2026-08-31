@@ -19,12 +19,9 @@ import { createDefaultLoadoutVerifier, createDefaultSkillMetadataReader } from "
 import { getCatalog, type SkillDef } from "./chain/reader.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
-import type { SkillInstance } from "./engine/index.ts";
+import type { SkillInstance } from "@thebingofi/engine";
 import { createRealtimeServer } from "./realtime/server.ts";
 
-export * from "./engine/index.ts";
-export * from "./daily/index.ts";
-export * from "./quest/index.ts";
 export type * from "./api/protocol.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

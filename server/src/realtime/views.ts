@@ -6,8 +6,8 @@
  * few fields".
  */
 
-import { countCompletedLinesForPlayer } from "../engine/index.ts";
-import type { Board, SkillInstance } from "../engine/index.ts";
+import { countCompletedLinesForPlayer } from "@thebingofi/engine";
+import type { Board, SkillInstance } from "@thebingofi/engine";
 import type { Room, RoomMode, RoomPhase, RoomVisibility } from "./rooms.ts";
 
 export interface LobbyPlayerView {

@@ -19,9 +19,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { SkillDef } from "../chain/reader.ts";
-import { challengeNumber, playChallenge, shareCard } from "../daily/index.ts";
-import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "../engine/index.ts";
-import { exampleQuests } from "../quest/index.ts";
+import { challengeNumber, playChallenge, shareCard } from "@thebingofi/engine/daily";
+import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
+import { exampleQuests } from "@thebingofi/engine/quest";
 import { getLeaderboard, submitScore } from "./dailyLeaderboard.ts";
 import type { DailyPlayResponse, DailyTodayResponse, SkillMetadataResponse } from "./protocol.ts";
 import { getProgress } from "./questStore.ts";

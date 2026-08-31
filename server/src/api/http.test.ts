@@ -12,7 +12,7 @@ import { createServer, type Server as NodeHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import type { SkillDef } from "../chain/reader.ts";
-import { BOARD_SIZE } from "../engine/index.ts";
+import { BOARD_SIZE } from "@thebingofi/engine";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 
 type Envelope = { ok: true; data: unknown } | { ok: false; error: string };

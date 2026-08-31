@@ -46,11 +46,11 @@ import type {
   WalletNonceAckData,
 } from "../api/protocol.ts";
 import { recordEvent } from "../api/questStore.ts";
-import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "../bot/bot.ts";
-import { MIN_PLAYERS, type MatchState, type PendingSkill, type SkillArgs, type SkillInstance } from "../engine/index.ts";
+import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
+import { MIN_PLAYERS, type MatchState, type PendingSkill, type SkillArgs, type SkillInstance } from "@thebingofi/engine";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
-import { eventsFromCall, type GameEvent } from "../quest/events.ts";
+import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
 import {
   assertCanSetLoadout,
   callNumberInRoom,

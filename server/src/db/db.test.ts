@@ -26,7 +26,7 @@ import { createIdentityStore } from "../identity/identity.ts";
 import { createQuestStore } from "../api/questStore.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
-import type { GameEvent } from "../quest/events.ts";
+import type { GameEvent } from "@thebingofi/engine/quest";
 
 const RUN = process.env.RUN_DB_TESTS === "1" && !!pool;
 const skip = RUN ? false : "set RUN_DB_TESTS=1 and DATABASE_URL to a scratch Postgres database to run these";

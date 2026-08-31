@@ -28,7 +28,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { arrangeBoard, type Rng } from "../bot/bot.ts";
+import { arrangeBoard, type Rng } from "@thebingofi/engine/bot";
 import {
   type Board,
   type MatchPlayer,
@@ -41,7 +41,7 @@ import {
   respondToSkill as engineRespondToSkill,
   useSkill as engineUseSkill,
   validateBoard,
-} from "../engine/index.ts";
+} from "@thebingofi/engine";
 
 export const ROOM_CODE_LENGTH = 6;
 /** Room capacity ceiling AND default - mirrors engine/match.ts's MAX_PLAYERS (CONCEPT.md §2: "2–5 pemain per room"). Individual rooms may set a smaller `maxPlayers` (>= MIN_PLAYERS) via CreateRoomOptions, never larger. */

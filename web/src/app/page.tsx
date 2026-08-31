@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_PLAYERS, MIN_PLAYERS } from "@thebingofi/server/engine";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@thebingofi/engine";
 import type { RoomSummary } from "@thebingofi/server/protocol";
 import Image from "next/image";
 import Link from "next/link";

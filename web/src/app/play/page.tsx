@@ -1,6 +1,6 @@
 "use client";
 
-import { CELL_SWAP, MIN_PLAYERS, WILD_DAUB } from "@thebingofi/server/engine";
+import { CELL_SWAP, MIN_PLAYERS, WILD_DAUB } from "@thebingofi/engine";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
