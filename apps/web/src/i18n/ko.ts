@@ -221,8 +221,7 @@ export const ko: AppDictionary = {
       shareX: "X에 공유",
       shareTelegram: "텔레그램",
       copyText: "텍스트 복사",
-      shareText: "BINGO 달성, 마지막 콜 번호 ",
-      lines: "라인",
+      shareHeadline: "TheBingoFi #{n} — {calls}번 만에 5라인",
     },
     leaderboard: {
       title: "랭킹",

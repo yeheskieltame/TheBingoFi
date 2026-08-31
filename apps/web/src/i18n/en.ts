@@ -226,8 +226,9 @@ export const en = {
       shareX: "Share on X",
       shareTelegram: "Telegram",
       copyText: "Copy text",
-      shareText: "I hit BINGO on call ",
-      lines: "lines",
+      // Template for lib/dailyShare.ts's buildShareCard(): {n} and {calls}
+      // are replaced with the challenge number and callsToBingo.
+      shareHeadline: "TheBingoFi #{n} — 5 lines in {calls} calls",
     },
     leaderboard: {
       title: "Leaderboard",

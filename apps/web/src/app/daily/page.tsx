@@ -13,6 +13,7 @@ import { useDraftBoard } from "@/hooks/useDraftBoard";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
+import { buildShareCard } from "@/lib/dailyShare";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 export default function DailyPage() {
@@ -33,11 +34,11 @@ export default function DailyPage() {
     daily.play(trimmed, draft.numbers);
   }
 
-  // Server masih mengirim share card dua bahasa (en + sisa teks Indonesia dari
-  // fase 1). Locale Indonesia sudah dihapus, jadi sementara SELALU pakai versi
-  // en supaya pemain Korea tidak melihat teks Indonesia; kartu ini akan dirender
-  // klien sesuai locale aktif (lihat rencana i18n fase 2, langkah share card).
-  const shareCard = daily.result ? daily.result.shareCardEn : "";
+  // The server only ever returns the raw ChallengeResult now (Phase 2 i18n
+  // Task 6) - the share card is built here, from the ACTIVE dictionary, so
+  // it always matches whatever locale the viewer has selected. Recomputed
+  // on every render, so switching locale re-renders the card too.
+  const shareCard = daily.result ? buildShareCard(daily.result, strings[locale]) : "";
 
   function handleCopy() {
     if (!shareCard) return;

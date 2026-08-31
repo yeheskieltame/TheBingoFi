@@ -19,7 +19,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { SkillDef } from "../chain/reader.ts";
-import { challengeNumber, playChallenge, shareCard } from "@thebingofi/engine/daily";
+import { challengeNumber, playChallenge } from "@thebingofi/engine/daily";
 import { CELL_SWAP, DOUBLE_CALL, EngineError, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { getLeaderboard, submitScore } from "./dailyLeaderboard.ts";
@@ -369,15 +369,10 @@ async function handleRequest(
 
       await submitScore(date, { nickname, score: result.score, callsToBingo: result.callsToBingo, accountId });
 
-      ok(res, {
-        number: result.number,
-        callsToBingo: result.callsToBingo,
-        linesPerCall: result.linesPerCall,
-        score: result.score,
-        markedAtBingo: result.markedAtBingo,
-        shareCard: shareCard(result, "id"),
-        shareCardEn: shareCard(result, "en"),
-      } satisfies DailyPlayResponse);
+      // DailyPlayResponse = ChallengeResult (Phase 2 i18n Task 6): the
+      // share card is no longer built here - it renders client-side, from
+      // the viewer's active locale, in apps/web/src/lib/dailyShare.ts.
+      ok(res, result satisfies DailyPlayResponse);
       return;
     }
 

@@ -356,11 +356,14 @@ export interface DailyTodayResponse {
   readonly date: string;
 }
 
-/** POST /daily/play — hasil challenge + share card dua bahasa. */
-export type DailyPlayResponse = ChallengeResult & {
-  readonly shareCard: string;
-  readonly shareCardEn: string;
-};
+/**
+ * POST /daily/play — hasil challenge saja. Share card SENGAJA tidak
+ * dikirim server: server cuma bisa memilih satu bahasa di depan, jadi kartu
+ * dirender di klien dari dictionary locale aktif (lihat
+ * apps/web/src/lib/dailyShare.ts) supaya selalu cocok dengan pilihan
+ * pemain, termasuk saat locale di-switch setelah result datang.
+ */
+export type DailyPlayResponse = ChallengeResult;
 
 /** GET /daily/leaderboard */
 export type DailyLeaderboardResponse = readonly LeaderboardEntry[];

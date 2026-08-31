@@ -118,9 +118,11 @@ test("POST /daily/play with a valid board returns a full result and never leaks 
   assert.ok(Array.isArray(data.linesPerCall));
   assert.equal(typeof data.score, "number");
   assert.ok(Array.isArray(data.markedAtBingo));
-  assert.equal(typeof data.shareCard, "string");
-  assert.equal(typeof data.shareCardEn, "string");
-  assert.match(data.shareCard as string, /TheBingoFi #1/);
+  // Share card rendering moved client-side (Phase 2 i18n Task 6): the
+  // server response is the raw ChallengeResult only, see
+  // apps/web/src/lib/dailyShare.ts.
+  assert.equal(data.shareCard, undefined);
+  assert.equal(data.shareCardEn, undefined);
 });
 
 test("POST /daily/play submits the score to the leaderboard for that date", async () => {

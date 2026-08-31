@@ -795,6 +795,13 @@ efeknya cuma ke leaderboard: lihat "Persistence" (§5) di bawah untuk
 penjelasan lengkap kenapa mengirim `accountId` penting untuk deduplikasi
 skor per akun di mode Postgres.
 
+Response = `ChallengeResult` mentah, TANPA share card. Share card (headline
++ grid emoji 5x5) sengaja TIDAK dibangun di server — server cuma bisa
+memilih satu bahasa di depan, jadi kartunya dirender di klien dari
+dictionary locale aktif (lihat `apps/web/src/lib/dailyShare.ts`), supaya
+selalu cocok dengan pilihan pemain termasuk kalau locale di-switch setelah
+result datang.
+
 ```bash
 curl -X POST http://localhost:3001/daily/play \
   -H "Content-Type: application/json" \
@@ -809,9 +816,7 @@ curl -X POST http://localhost:3001/daily/play \
     "callsToBingo": 18,
     "linesPerCall": [0,0,0,...],
     "score": 800,
-    "markedAtBingo": [true,false,...25 bool...],
-    "shareCard": "TheBingoFi #1 — 5 garis, call ke-18\n🟩🟩⬜⬜🟩\n...",
-    "shareCardEn": "TheBingoFi #1 — 5 lines in 18 calls\n🟩🟩⬜⬜🟩\n..."
+    "markedAtBingo": [true,false,...25 bool...]
   }
 }
 ```
