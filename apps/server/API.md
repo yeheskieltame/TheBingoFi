@@ -110,7 +110,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 |---|---|---|
 | `room:state` | `LobbyView` | Broadcast ke semua socket di room setiap kali state lobby/draft berubah (join, start draft, submit board, wallet:link, loadout:set). `room:quick`/`room:createBot` yang MEMBUAT room baru sendirian TIDAK memicu broadcast ini (tidak ada orang lain untuk diberi tahu, sama seperti `room:create`) — hanya sisi yang benar-benar JOIN (termasuk `room:quick` yang menemukan room match) yang memicunya, sama seperti `room:join`. |
 | `match:state` | `MatchView` | Broadcast **per-viewer** (lihat di bawah) setiap kali ada `match:call`/`skill:use`/`skill:respond` sukses (termasuk giliran bot yang dijalankan otomatis), dan sekali saat room baru pindah ke `playing`. |
-| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason }` | Match selesai — baik karena menang (`winnerId` terisi, termasuk menang lewat efek skill ATAU menang lewat giliran bot) maupun aborted karena pemain keluar/disconnect (`winnerId: null`, `reason` terisi). `MatchEndReason` (`@thebingofi/protocol`) adalah union TERTUTUP `"player_left" \| "player_disconnected"` — bukan `string` bebas, jadi client bisa memetakan tiap kasus ke kalimat terlokalisasi dan compiler yang menangkap kasus yang kelewat. |
+| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason }` | Match selesai — baik karena menang (`winnerId` terisi, termasuk menang lewat efek skill ATAU menang lewat giliran bot) maupun aborted karena pemain keluar/disconnect (`winnerId: null`, `reason` terisi). `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union — `"player_left" \| "player_disconnected"`, not a free `string` — so a client can map each case to a localized sentence and the compiler catches one it forgot. |
 | `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Dikirim ke **socket milik pemain itu saja** (bukan broadcast room) setiap kali quest pemain itu baru saja selesai — termasuk quest bertipe `skill_used` dan quest bot ladder (`minBotLevel`, lihat "Quest bot ladder" di bawah). Ditarget lewat `accountId` stabil (lihat "Identity" di atas) — transparan buat FE (socket yang sama tetap menerimanya), tapi ini artinya progress-nya sendiri kini konsisten lintas match/reconnect, bukan reset tiap match seperti sebelumnya. `title` adalah `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — objek `{ en, ko }`, BUKAN string tunggal; client memilih bahasa lewat `pickText(title, locale)`, server tidak pernah memutuskan bahasa. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast ke room saat sebuah skill use membuka window Nullify (sekali, saat window terbuka — lihat "Skill in-match" di bawah). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast ke room saat skill yang pending selesai — dibatalkan (`nullified: true`, `nullifiedBy` terisi) atau berhasil (`nullified: false`), termasuk saat window 15 detik habis tanpa jawaban. |
@@ -448,14 +448,14 @@ socket.emit("wallet:nonce", {}, async (res) => {
   dan socket harus sudah `wallet:link`. Server memanggil
   `chain/reader.ts`'s `verifyLoadout(walletAddress, skillIds)` (kepemilikan
   + `active` + `maxPerLoadout` on-chain) — kalau valid, loadout tersimpan di
-  `RoomPlayer` dan `room:state` di-broadcast; kalau tidak, ack error dengan
-  `code` dan `reason` yang DUA-DUANYA datang dari verifier itu sendiri:
-  `code` = `LOADOUT_NOT_OWNED` (skill tidak dimiliki wallet itu) atau
-  `LOADOUT_INVALID` (aturan lain: skill tidak terdaftar/tidak `active`,
-  `maxPerLoadout` terlampaui), `reason` = diagnostik bahasa Inggris apa
-  adanya (mis. "Skill 3 is not owned by this address"). Seperti di seluruh
-  API ini, `reason`/`error` BUKAN API stabil — client selalu cabang di
-  `code`, server tidak pernah mem-parsing kalimatnya.
+  `RoomPlayer` dan `room:state` di-broadcast; otherwise the ack is an error
+  whose `code` AND `reason` BOTH come from the verifier itself: `code` is
+  `LOADOUT_NOT_OWNED` (the wallet does not hold that skill) or
+  `LOADOUT_INVALID` (any other rule: the skill is unregistered or not
+  `active`, `maxPerLoadout` exceeded), and `reason` is the raw English
+  diagnostic (e.g. "Skill 3 is not owned by this address"). As everywhere in
+  this API, `reason`/`error` is NOT a stable API — clients always branch on
+  `code`, and the server never parses the sentence.
 - Pemain yang TIDAK set loadout tetap boleh `draft:submit`/main seperti
   biasa — free player tetap kompetitif (CLAUDE.md), main "polos" tanpa
   skill.
@@ -1003,7 +1003,7 @@ sungguhan.
     perlu tarik seluruh katalog untuk satu skill.
   - `getOwnedSkillIds(client, collectionAddress, owner, skillIds)` → subset
     yang `balance > 0`.
-  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid: true }` atau
+  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid: true }` or
     `{ valid: false, code, reason }` (`code` = `LOADOUT_NOT_OWNED` |
     `LOADOUT_INVALID`): maks 2 skill, semua owned, semua `active` di
     registry, hormati `maxPerLoadout` per skill.
