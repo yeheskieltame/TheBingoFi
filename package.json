@@ -1,10 +1,22 @@
 {
   "name": "thebingofi",
   "private": true,
+  "packageManager": "pnpm@10.33.2",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "server": "pnpm --filter @thebingofi/server",
-    "web": "pnpm --filter @thebingofi/web",
-    "test:contracts": "forge test --root contracts",
-    "test:server": "pnpm --filter @thebingofi/server test"
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "dev": "turbo run dev --filter=@thebingofi/web --filter=@thebingofi/server",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:contracts": "forge test --root contracts"
+  },
+  "devDependencies": {
+    "prettier": "^3.9.6",
+    "turbo": "^2.10.12"
   }
 }

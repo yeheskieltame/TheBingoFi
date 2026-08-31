@@ -8,9 +8,13 @@ node_modules/
 dist/
 coverage/
 
-# next
-web/.next/
-web/out/
+# next / build output (any app or package)
+.next/
+out/
+dist/
+.turbo/
+next-env.d.ts
+*.tsbuildinfo
 
 # foundry
 contracts/cache/

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
+    "lint": {},
+    "test": {},
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "@thebingofi/web#build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**"],
+      "env": [
+        "NEXT_PUBLIC_SERVER_URL",
+        "NEXT_PUBLIC_RPC_URL",
+        "NEXT_PUBLIC_REGISTRY_ADDRESS",
+        "NEXT_PUBLIC_FACTORY_ADDRESS",
+        "NEXT_PUBLIC_COLLECTION_ADDRESS",
+        "NEXT_PUBLIC_MARKETPLACE_ADDRESS",
+        "NEXT_PUBLIC_LANDING_URL"
+      ]
+    },
+    "@thebingofi/server#test": {
+      "env": ["RUN_CHAIN_TESTS", "RUN_DB_TESTS", "DATABASE_URL"]
+    }
+  }
+}
