@@ -2204,7 +2204,7 @@ add `"engines": { "node": ">=24" }`, add `"@thebingofi/config": "workspace:*"` t
     "paths": { "@/*": ["./src/*"] }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", "**/*.mts"],
-  "exclude": ["node_modules", ".next", "dist"]
+  "exclude": ["node_modules", "dist"]
 }
 ```
 If `tsc` then reports errors caused by `noUncheckedIndexedAccess` or `verbatimModuleSyntax` in existing web code, fix each site properly (add the missing `undefined` guard or `type` modifier); do not disable the flags.
