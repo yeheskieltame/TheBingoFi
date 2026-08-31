@@ -826,8 +826,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // a corrupted byte). Both are the same thing to a caller - the
         // signature didn't verify - so a throw is folded into `false` here
         // rather than escaping to safeHandler, which would report the
-        // client a bare INTERNAL and leak a viem-internal message.
-        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch(() => false);
+        // client a bare INTERNAL and leak a viem-internal message. It is
+        // still logged: a viem upgrade that starts throwing on signatures it
+        // used to accept would otherwise look exactly like users mistyping.
+        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch((err: unknown) => {
+          console.error("[realtime] verifyMessage threw:", err);
+          return false;
+        });
         if (!isValid) {
           throw serverError("WALLET_SIGNATURE_INVALID", "Signature does not match address for the issued nonce");
         }

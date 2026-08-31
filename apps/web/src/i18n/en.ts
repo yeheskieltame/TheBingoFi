@@ -350,4 +350,67 @@ export const en = {
     shareText: "Check out my TheBingoFi skill collection",
     invalidAddress: "Invalid address",
   },
+  /**
+   * One player-facing sentence per `ErrorCode` on the wire (see
+   * @thebingofi/protocol's errors.ts). The server's `error` field stays an
+   * English developer diagnostic and is NEVER shown as-is when a `code` is
+   * present - i18n/errors.ts's `errorMessage` looks the code up here first.
+   *
+   * Keys must stay exactly the ErrorCode union: errors.test.ts iterates
+   * ALL_ERROR_CODES against both dictionaries, so a new code is a failing
+   * test until it is spelled out in en AND ko.
+   *
+   * INVALID_PAYLOAD and INTERNAL are deliberately identical and vague: both
+   * mean "a bug or something unexpected", and neither has anything useful
+   * (or safe) to tell a player.
+   */
+  errors: {
+    // -- engine ----------------------------------------------------------
+    INVALID_BOARD: "That board isn't valid - it needs 25 different numbers from 1 to 25.",
+    INVALID_PLAYER_COUNT: "A match needs between 2 and 5 players.",
+    UNKNOWN_PLAYER: "We couldn't find you in this match. Try joining the room again.",
+    NOT_YOUR_TURN: "It's not your turn yet.",
+    INVALID_NUMBER: "That number isn't on the board - pick one from 1 to 25.",
+    NUMBER_ALREADY_CALLED: "That number has already been called.",
+    MATCH_FINISHED: "This match is already over.",
+    MATCH_NOT_STARTED: "This match hasn't started yet.",
+    SKILL_PENDING: "Wait for the skill in progress to resolve first.",
+    SKILL_NOT_AVAILABLE: "That skill isn't in your loadout, or it's out of charges.",
+    SKILL_ALREADY_USED_THIS_TURN: "You've already used a skill this turn.",
+    SKILL_INVALID_TARGET: "That isn't a valid target for this skill.",
+    NOT_AWAITING_RESPONSE: "There's no skill waiting for your answer.",
+    INTERNAL: "Something went wrong - please try again.",
+    // -- room lifecycle ---------------------------------------------------
+    ROOM_NOT_FOUND: "No room found with that code.",
+    ROOM_FULL: "That room is already full.",
+    ROOM_ALREADY_STARTED: "That match has already started.",
+    ROOM_MODE_UNAVAILABLE: "That game mode isn't available right now.",
+    NOT_IN_ROOM: "You're not in a room.",
+    NOT_HOST: "Only the host can do that.",
+    NOT_ENOUGH_PLAYERS: "You need at least 2 players to start.",
+    WRONG_PHASE: "You can't do that at this point in the match.",
+    // -- payload / form validation ----------------------------------------
+    INVALID_NICKNAME: "Pick a nickname between 1 and 24 characters.",
+    INVALID_ROOM_CODE: "That room code doesn't look right.",
+    INVALID_BOT_LEVEL: "Pick a bot difficulty from 1 to 10.",
+    INVALID_PAYLOAD: "Something went wrong - please try again.",
+    // -- wallet link -------------------------------------------------------
+    WALLET_NOT_LINKED: "Link your wallet first.",
+    WALLET_NONCE_MISSING: "No signing request is open. Start the wallet link again.",
+    WALLET_NONCE_EXPIRED: "That signing request expired. Try linking your wallet again.",
+    WALLET_SIGNATURE_INVALID: "That signature doesn't match your wallet address.",
+    WALLET_ALREADY_LINKED: "That wallet is already linked to another account.",
+    // -- loadout ------------------------------------------------------------
+    LOADOUT_INVALID: "A loadout holds up to 2 different skills.",
+    LOADOUT_NOT_OWNED: "You don't own one of those skills.",
+    // -- plaza chat ----------------------------------------------------------
+    RATE_LIMITED: "You're sending messages too fast - wait a moment.",
+    MESSAGE_EMPTY: "Write something first.",
+    MESSAGE_TOO_LONG: "That message is too long.",
+    INVALID_ATTACHMENT: "That attachment isn't valid.",
+    REPLY_TARGET_NOT_FOUND: "The message you're replying to is gone.",
+    REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
+    // -- infrastructure --------------------------------------------------------
+    CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",
+  },
 } as const;

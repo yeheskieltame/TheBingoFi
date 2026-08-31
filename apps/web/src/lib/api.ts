@@ -7,6 +7,14 @@
  * All response shapes are imported from "@thebingofi/protocol" -
  * the same contract module the server compiles against - so FE and server
  * cannot drift silently.
+ *
+ * On a failure the envelope carries two fields that are NOT interchangeable
+ * (see @thebingofi/protocol's errors.ts): `code` is the stable machine
+ * reason, which callers pass to i18n/errors.ts's `errorMessage` to get
+ * player copy; `error` is an English developer diagnostic, only ever shown
+ * as a last-resort fallback. Callers keep BOTH - see hooks/useQuests.ts and
+ * hooks/useDailyChallenge.ts. `code` is absent exactly when the request
+ * never reached the server (see `request`'s catch).
  */
 
 import type {
@@ -39,6 +47,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T
     const body = (await res.json()) as ApiResult<T>;
     return body;
   } catch (err) {
+    // Never reached the server (DNS, offline, CORS, malformed JSON), so there
+    // is no wire `code` to carry - the UI falls back to this message.
     return { ok: false, error: err instanceof Error ? err.message : "Network error" };
   }
 }

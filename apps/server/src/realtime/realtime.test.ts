@@ -1458,7 +1458,6 @@ test("plaza:send is rate limited to 1 message per 2s per socket", async () => {
   const second = await emit(a, "plaza:send", { nickname: "Alice", text: "two" });
   assert.equal(second.ok, false);
   if (second.ok) throw new Error("unreachable");
-  assert.match(second.error, /rate limit/i);
   assert.equal(second.code, "RATE_LIMITED");
 });
 
@@ -1577,5 +1576,5 @@ test("plaza:send rate limit applies to replies just like top-level posts", async
   const secondReply = await emit(b, "plaza:send", { nickname: "Bob", text: "reply two", replyTo: parentId });
   assert.equal(secondReply.ok, false);
   if (secondReply.ok) throw new Error("unreachable");
-  assert.match(secondReply.error, /rate limit/i);
+  assert.equal(secondReply.code, "RATE_LIMITED");
 });

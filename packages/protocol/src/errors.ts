@@ -57,3 +57,79 @@ export type ErrorCode =
   | "REPLY_DEPTH_EXCEEDED"
   // -- infrastructure -------------------------------------------------
   | "CHAIN_UNAVAILABLE";
+
+/**
+ * The `ErrorCode` union spelled out as a runtime array - the ONE runtime
+ * value in this otherwise types-only package. It exists so tests (and only
+ * tests, so far) can ENUMERATE the union: apps/web's i18n dictionaries owe
+ * a player-facing sentence per code, and nothing but an actual array can
+ * assert "every member is covered". Production code branches on a single
+ * `code`; it never needs this list.
+ *
+ * Keep it in sync with the union above. The guard below makes that
+ * mechanical rather than a matter of discipline:
+ *  - `satisfies readonly ErrorCode[]` rejects a typo'd or invented entry;
+ *  - `_allCodesListed` rejects a union member that was never added here
+ *    (`Exclude` leaves it behind, so the assigned `true` stops type-checking
+ *    against `never`).
+ */
+export const ALL_ERROR_CODES = [
+  // -- engine (EngineErrorCode, packages/engine/src/engine/error.ts) --
+  "INVALID_BOARD",
+  "INVALID_PLAYER_COUNT",
+  "UNKNOWN_PLAYER",
+  "NOT_YOUR_TURN",
+  "INVALID_NUMBER",
+  "NUMBER_ALREADY_CALLED",
+  "MATCH_FINISHED",
+  "MATCH_NOT_STARTED",
+  "SKILL_PENDING",
+  "SKILL_NOT_AVAILABLE",
+  "SKILL_ALREADY_USED_THIS_TURN",
+  "SKILL_INVALID_TARGET",
+  "NOT_AWAITING_RESPONSE",
+  "INTERNAL",
+  // -- room lifecycle -------------------------------------------------
+  "ROOM_NOT_FOUND",
+  "ROOM_FULL",
+  "ROOM_ALREADY_STARTED",
+  "ROOM_MODE_UNAVAILABLE",
+  "NOT_IN_ROOM",
+  "NOT_HOST",
+  "NOT_ENOUGH_PLAYERS",
+  "WRONG_PHASE",
+  // -- payload / form validation --------------------------------------
+  "INVALID_NICKNAME",
+  "INVALID_ROOM_CODE",
+  "INVALID_BOT_LEVEL",
+  "INVALID_PAYLOAD",
+  // -- wallet link ----------------------------------------------------
+  "WALLET_NOT_LINKED",
+  "WALLET_NONCE_MISSING",
+  "WALLET_NONCE_EXPIRED",
+  "WALLET_SIGNATURE_INVALID",
+  "WALLET_ALREADY_LINKED",
+  // -- loadout (on-chain verification outcomes) -----------------------
+  "LOADOUT_INVALID",
+  "LOADOUT_NOT_OWNED",
+  // -- plaza chat -----------------------------------------------------
+  "RATE_LIMITED",
+  "MESSAGE_EMPTY",
+  "MESSAGE_TOO_LONG",
+  "INVALID_ATTACHMENT",
+  "REPLY_TARGET_NOT_FOUND",
+  "REPLY_DEPTH_EXCEEDED",
+  // -- infrastructure -------------------------------------------------
+  "CHAIN_UNAVAILABLE",
+] as const satisfies readonly ErrorCode[];
+
+/** Any union member ALL_ERROR_CODES forgot. Empty (`never`) when the list is complete. */
+type MissingErrorCode = Exclude<ErrorCode, (typeof ALL_ERROR_CODES)[number]>;
+
+/**
+ * Compile-time exhaustiveness guard - see ALL_ERROR_CODES. Wrapping both
+ * sides in a tuple keeps the conditional from distributing over the union,
+ * so ONE forgotten member is enough to make the annotation `never` and the
+ * `true` below a type error.
+ */
+const _allCodesListed: [MissingErrorCode] extends [never] ? true : never = true;

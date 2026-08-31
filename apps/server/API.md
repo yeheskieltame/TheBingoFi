@@ -61,6 +61,13 @@ On failure the ack carries two fields, and they are **not** interchangeable:
   [section 6, Error codes](#6-error-codes)). This is what a client branches
   on and what it maps to a localized message.
 
+> **Awas, `code` menempel di DUA arti.** Di ack SUKSES
+> `room:create`/`room:join`/`room:quick`/`room:createBot`
+> (`RoomJoinedAckData`), `code` adalah KODE ROOM (mis. `"7KQ2"`); di cabang
+> gagal, `code` adalah `ErrorCode` (mis. `"ROOM_FULL"`). Cek `res.ok` dulu —
+> TypeScript menyempitkan union-nya untukmu, jangan pernah baca `res.code`
+> sebelum itu.
+
 Contoh generik pemakaian:
 
 ```ts
@@ -591,7 +598,7 @@ type PlazaAttachment =
     yang sama dengan `replyTo`.
   - Gagal validasi ATAU kena rate limit → ack `{ ok: false, error }` dengan
     pesan jelas, mis.:
-    - `"Rate limited - tunggu 1230ms lagi sebelum kirim pesan lagi"`
+    - `"You're sending messages too fast - wait a moment (1230ms left)"`
     - `"Parent message not found"` — `replyTo` menunjuk id yang tidak ada
       (tidak pernah ada, atau sudah tergeser keluar ring buffer in-memory —
       lihat "Balasan" di bawah).

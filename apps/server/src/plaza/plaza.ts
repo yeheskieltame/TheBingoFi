@@ -425,7 +425,7 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
       if (last !== undefined && now - last < PLAZA_RATE_LIMIT_MS) {
         throw serverError(
           "RATE_LIMITED",
-          `Rate limited - tunggu ${PLAZA_RATE_LIMIT_MS - (now - last)}ms lagi sebelum kirim pesan lagi`,
+          `You're sending messages too fast - wait a moment (${PLAZA_RATE_LIMIT_MS - (now - last)}ms left)`,
         );
       }
 

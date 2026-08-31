@@ -12,6 +12,7 @@ import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
+import { errorMessage } from "@/i18n/errors";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 export default function DailyPage() {
@@ -82,7 +83,7 @@ export default function DailyPage() {
                 role="alert"
                 className="mx-auto max-w-md rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
               >
-                {daily.error}
+                {errorMessage(strings[locale], daily.error.code, daily.error.message)}
               </p>
             )}
 

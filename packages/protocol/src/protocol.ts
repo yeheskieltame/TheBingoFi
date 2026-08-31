@@ -196,6 +196,12 @@ export interface IdentityHelloAckData {
   readonly token: string;
 }
 
+/**
+ * Success ack for room:create/join/quick/createBot. `code` here is the ROOM
+ * CODE, NOT an `ErrorCode` - the failure branch of the same `Ack` uses the
+ * same field name for the error reason (see errors.ts). Branch on `ok`
+ * first and let the union narrow; never read `code` before that.
+ */
 export interface RoomJoinedAckData {
   readonly code: string;
   readonly playerId: string;

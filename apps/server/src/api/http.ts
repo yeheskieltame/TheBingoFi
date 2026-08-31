@@ -20,7 +20,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { SkillDef } from "../chain/reader.ts";
 import { challengeNumber, playChallenge, shareCard } from "@thebingofi/engine/daily";
-import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
+import { CELL_SWAP, DOUBLE_CALL, EngineError, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { getLeaderboard, submitScore } from "./dailyLeaderboard.ts";
 import type { DailyPlayResponse, DailyTodayResponse, ErrorCode, SkillMetadataResponse } from "@thebingofi/protocol";
@@ -357,7 +357,14 @@ async function handleRequest(
       try {
         result = playChallenge(boardNumbers as Board, date);
       } catch (err) {
-        throw new HttpError(400, err instanceof Error ? err.message : "Invalid board", "INVALID_BOARD");
+        // The code is the ENGINE's to choose, not ours to hardcode: it
+        // throws INVALID_BOARD today, but a future validation split (say,
+        // "board has duplicates" vs "board is the wrong size") must reach
+        // the client unchanged. `code` is typed `string` on EngineError so
+        // the server's wider union can reuse the class - narrowing back to
+        // ErrorCode here mirrors realtime/server.ts's safeHandler.
+        const code: ErrorCode = err instanceof EngineError ? (err.code as ErrorCode) : "INVALID_BOARD";
+        throw new HttpError(400, err instanceof Error ? err.message : "Invalid board", code);
       }
 
       await submitScore(date, { nickname, score: result.score, callsToBingo: result.callsToBingo, accountId });
@@ -424,7 +431,19 @@ async function handleRequest(
       fail(res, err.status, err.message, err.code);
       return;
     }
-    fail(res, 400, err instanceof Error ? err.message : "Invalid request");
+    // An EngineError that got this far is still an intentional, client-facing
+    // failure (a caller mistake) carrying a stable code - same deal as
+    // realtime/server.ts's safeHandler, so keep both and map it to 400.
+    if (err instanceof EngineError) {
+      fail(res, 400, err.message, err.code as ErrorCode);
+      return;
+    }
+    // Anything else is a bug on our side. Echoing `err.message` here handed
+    // the caller whatever the failure happened to say - connection strings,
+    // file paths, library internals - for the price of one crafted request.
+    // The client gets INTERNAL and nothing else; the operator gets the log.
+    console.error("[http] unhandled error:", err);
+    fail(res, 500, "Internal server error", "INTERNAL");
   }
 }
 
@@ -439,8 +458,9 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   return (req, res) => {
     handleRequest(req, res, resolveSkill, metadataCache).catch((err: unknown) => {
       try {
+        console.error("[http] unhandled error:", err);
         if (!res.headersSent) {
-          fail(res, 500, err instanceof Error ? err.message : "Unexpected server error");
+          fail(res, 500, "Internal server error", "INTERNAL");
         } else {
           res.end();
         }

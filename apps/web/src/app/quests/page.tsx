@@ -4,6 +4,7 @@ import QuestList from "@/components/QuestList";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useQuests } from "@/hooks/useQuests";
 import { strings } from "@/i18n";
+import { errorMessage } from "@/i18n/errors";
 
 export default function QuestsPage() {
   const locale = useLocale();
@@ -52,7 +53,7 @@ export default function QuestsPage() {
 
           {error && (
             <p role="alert" className="mb-4 border border-red-500/40 bg-red-950/50 px-4 py-2.5 text-sm text-red-200">
-              {error}
+              {errorMessage(strings[locale], error.code, error.message)}
             </p>
           )}
 

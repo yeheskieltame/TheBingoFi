@@ -11,6 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { BOARD_SIZE } from "@thebingofi/engine";
 import { createPlazaStore, PLAZA_HISTORY_LIMIT, PLAZA_RATE_LIMIT_MS } from "./plaza.ts";
 
 /**
@@ -24,7 +25,6 @@ function rejectsWithCode(code: string) {
     return true;
   };
 }
-import { BOARD_SIZE } from "@thebingofi/engine";
 
 /** 1, 2, ..., 25 - a structurally valid board (same shape draft:submit requires - see engine/board.ts's validateBoard). */
 const VALID_BOARD = Array.from({ length: BOARD_SIZE }, (_, i) => i + 1);
