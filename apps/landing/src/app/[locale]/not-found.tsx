@@ -7,8 +7,8 @@ import { brandVocabulary } from "@thebingofi/i18n";
  * `/` so the proxy re-negotiates. The link is not prefetched: `/` only exists
  * as a proxy redirect, so there is nothing to prefetch.
  *
- * Styled in the page's editorial grammar (OBSIDIAN, CONCEPT.md §5a) rather
- * than left to inherit `<body>`'s white — the body text colour is meant for
+ * Styled in the page's editorial grammar (the Phase 7 landing plan's design
+ * system) rather than left to inherit `<body>`'s white — the body text colour is meant for
  * the hero's dark surfaces, not this page's flat `#DADADA` ground.
  */
 export default function NotFound() {
