@@ -50,7 +50,7 @@ export function SiteHeader({ locale }: SiteHeaderProps) {
           </Link>
 
           <nav
-            aria-label="Primary"
+            aria-label={t.nav.primaryLabel}
             className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <ul className="flex items-center gap-4 whitespace-nowrap font-display text-sm font-semibold text-ice/70">

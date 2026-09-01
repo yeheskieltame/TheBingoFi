@@ -32,7 +32,7 @@ export function Modes({ locale }: ModesProps) {
         {MODE_KEYS.map((key) => (
           <div key={key} className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-night-soft/60">
             <div className="relative aspect-[300/520] w-full">
-              <Image src={CARD_ART[key]} alt="" fill sizes="(max-width: 640px) 50vw, 25vw" className="object-cover" />
+              <Image src={CARD_ART[key]} alt="" fill sizes="(max-width: 640px) 50vw, 25vw" className="object-contain" />
             </div>
             <div className="flex flex-1 flex-col gap-2 p-4">
               <h3 className="font-display text-base font-bold text-frost">{modes[key].title}</h3>

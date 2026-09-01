@@ -26,6 +26,7 @@ export const en = {
     social: "Community",
     onchain: "On-chain",
     whitepaper: "Whitepaper",
+    primaryLabel: "Primary",
     languageLabel: "Language",
     // Each language names itself, so both locales print the same pair.
     languageNames: { en: "English", ko: "한국어" },

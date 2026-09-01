@@ -33,6 +33,7 @@ export const ko: LandingDictionary = {
     social: "커뮤니티",
     onchain: "온체인",
     whitepaper: "백서",
+    primaryLabel: "주 메뉴",
     languageLabel: "언어",
     languageNames: { en: "English", ko: "한국어" },
     skipToContent: "본문으로 건너뛰기",
