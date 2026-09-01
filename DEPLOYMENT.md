@@ -5,7 +5,7 @@ Three deployables, one repository. Vercel projects use the Git integration with 
 | Deployable | Platform | Root / build | Domain (target) |
 | --- | --- | --- | --- |
 | `apps/web` | Vercel project `thebingofi` | Root Directory `apps/web`; framework Next.js; Ignored Build Step `npx turbo-ignore` | `app.thebingofi.xyz` (alias `thebingofi.vercel.app` kept while metadata images point at it) |
-| `apps/landing` | Vercel project `thebingofi-landing` (Phase 3) | Root Directory `apps/landing`; Ignored Build Step `npx turbo-ignore` | `thebingofi.xyz`, `www` → apex |
+| `apps/landing` | Vercel project `thebingofi-landing` (Phase 3) | Root Directory `apps/landing`; enable "Include source files outside of the Root Directory"; Ignored Build Step `npx turbo-ignore` | `thebingofi.xyz`, `www` → apex |
 | `apps/server` | Railway service `server` | repository root; build `pnpm install --prod=false --frozen-lockfile && pnpm --filter @thebingofi/server build`; start `pnpm --filter @thebingofi/server start` (`railway.json`) | `server-production-623e.up.railway.app` |
 
 ## Environment
@@ -14,13 +14,23 @@ Three deployables, one repository. Vercel projects use the Git integration with 
 | --- | --- | --- |
 | `NEXT_PUBLIC_SERVER_URL` | web | Railway server URL. Required in production. |
 | `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_*_ADDRESS` | web | Optional overrides; defaults come from `@thebingofi/chain`. |
-| `NEXT_PUBLIC_LANDING_URL` | web | Optional; header logo target (Phase 3 — not read by any code yet). |
+| `NEXT_PUBLIC_LANDING_URL` | web | Optional; header logo target, read by `apps/web/src/components/Header.tsx`. Unset → the logo stays an internal `/` link. |
 | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SITE_URL` | landing | Required (Phase 3). |
 | `PORT`, `RPC_URL`, `REGISTRY_ADDRESS`, `COLLECTION_ADDRESS`, `MARKETPLACE_ADDRESS`, `DATABASE_URL`, `ASSET_BASE_URL` | server | All optional; see `apps/server/README.md`. |
 
 `REGISTRY_ADDRESS` and `COLLECTION_ADDRESS` are an all-or-nothing pair: the env override applies only when **both** are set. Setting one alone leaves both ignored and the server falls back to the deployment committed in `@thebingofi/chain`.
 
 Local dev ports: web `3000`, server `3001`, landing `3002` (from Phase 3).
+
+## Landing: local dev and e2e
+
+```bash
+pnpm --filter @thebingofi/landing dev                          # :3002, falls back to local env defaults
+NEXT_PUBLIC_APP_URL=http://localhost:3000 \
+NEXT_PUBLIC_SITE_URL=http://localhost:3002 \
+  pnpm --filter @thebingofi/landing build                      # production build; both vars required
+pnpm --filter @thebingofi/landing test:e2e                     # Playwright smoke suite, runs against that build
+```
 
 ## Vercel: switching the existing project to `apps/web`
 

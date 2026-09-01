@@ -64,6 +64,7 @@ export function OnChain({ locale }: OnChainProps) {
                     href={row.explorerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-label={`${row.name} · ${t.onchain.viewOnExplorer}`}
                     className="text-glacier transition-colors hover:text-frost"
                   >
                     {t.onchain.viewOnExplorer}
