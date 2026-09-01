@@ -1,0 +1,406 @@
+import { brandVocabulary, modesVocabulary, skillEffectNames } from "@thebingofi/i18n";
+
+/**
+ * English UI copy - the base dictionary. Its shape (via `typeof en` in
+ * ./index.ts) is the contract every other locale must satisfy, so add a key
+ * here first and the parity test will tell you what Korean still owes.
+ *
+ * Copy that is shared with surfaces outside this app (skill names/effects,
+ * the four mode cards, the product name and tagline) is composed from
+ * @thebingofi/i18n's vocabulary rather than retyped, so a wording change lands
+ * in one place. Anything screen-specific lives here.
+ */
+export const en = {
+  common: {
+    loading: "Loading...",
+    copy: "Copy",
+    copied: "Copied",
+    back: "Back to home",
+    dismiss: "Dismiss",
+    close: "Close",
+  },
+  nav: {
+    home: "Home",
+    play: "Play",
+    daily: "Daily Challenge",
+    quests: "Quests",
+    market: "Marketplace",
+    plaza: "Plaza",
+    profile: "My Profile",
+    // langToggle/langFlag = the language CURRENTLY active (an indicator, not a
+    // target). What clicking does is spelled out by langSwitch in aria-label/title
+    // - and it names the other language IN that language first, so a Korean
+    // speaker stuck on the English build can still find the switch.
+    langToggle: "EN",
+    langFlag: "🇬🇧",
+    langSwitch: "한국어로 전환 (Switch to Korean)",
+  },
+  wallet: {
+    connect: "Connect Wallet",
+    connecting: "Connecting...",
+    disconnect: "Disconnect",
+    notInstalled: "No wallet extension detected (install MetaMask or similar)",
+    switchNetwork: "Switch to GIWA Sepolia",
+    switching: "Switching network...",
+  },
+  landing: {
+    title: brandVocabulary.en.productName,
+    tagline: brandVocabulary.en.tagline,
+    /** Hero card art at the top of the page (big headline + one-line pitch). */
+    heroTitle: "Draft Your Board, Claim the BINGO",
+    heroSubtitle: "Turn-based bingo. Strategy, not luck.",
+    nicknameLabel: "Nickname",
+    nicknameRequiredHint: "Enter a nickname first to pick a game mode",
+    nicknamePlaceholder: "Your nickname",
+    joinCodeLabel: "Room Code",
+    joinRoom: "Join",
+    /** "Join via code" row under the mode cards. */
+    joinPrompt: "Got a room code?",
+    /** Primary action under the selected mode card. */
+    playNow: "Play Now",
+    /** a11y label for the row of mode cards (radiogroup). */
+    modePickerLabel: "Pick a game mode",
+    dailyLink: "Daily Challenge",
+    questsLink: "Quests",
+    marketLink: "Marketplace",
+    /** Quick Match (VS Player) card - CONCEPT.md §2b. */
+    quickMatch: {
+      ...modesVocabulary.en.quickMatch,
+      sizeLabel: "Player count",
+    },
+    /** Room Browser card (room:list). */
+    roomBrowser: {
+      ...modesVocabulary.en.roomBrowser,
+      refresh: "Refresh",
+      loading: "Loading rooms...",
+      error: "Failed to load room list",
+      empty: "No open rooms yet. Create one or try Quick Match.",
+      join: "Join",
+      modeCasual: "Casual",
+      modeStandard: "Standard",
+    },
+    /** Manual "Create Room" card (room:create with maxPlayers/isPublic). */
+    createRoom: {
+      ...modesVocabulary.en.createRoom,
+      targetPlayersLabel: "Target players",
+      modeLabel: "Room Mode",
+      modeCasual: "Casual (no skills)",
+      modeStandard: "Standard (uses skill NFTs)",
+      modeStandardHint: "Needs a linked wallet to set a loadout. You can still play without one, no skills.",
+      visibilityLabel: "Visibility",
+      visibilityPublic: "Public (shown in Open Rooms)",
+      visibilityPrivate: "Private (code only)",
+      submit: "Create Room",
+    },
+    /** VS Bot card (room:createBot). */
+    vsBot: {
+      ...modesVocabulary.en.vsBot,
+      levelLabel: "Bot Level",
+      levelHint: "Lv1 easygoing → Lv10 brutal",
+      questHint: "Beat Lv1/3/5/7/10 for seasonal quest rewards",
+    },
+  },
+  play: {
+    title: "Room",
+    connecting: "Connecting to room...",
+    leaveRoom: "Leave",
+    roomCodeLabel: "Room Code",
+    // Template for lib/playerName.ts's displayName(): {level} is replaced with
+    // LobbyPlayerView/MatchPlayerPublicView's `botLevel` (1-10). Renders instead
+    // of the server's raw nickname wherever a bot's name is shown.
+    botLabel: "Bot Lv{level}",
+    lobby: {
+      title: "Lobby",
+      playersTitle: "Players",
+      host: "Host",
+      connected: "Connected",
+      disconnected: "Disconnected",
+      submitted: "Board ready",
+      waiting: "Drafting board",
+      startDraft: "Start Draft",
+      needMorePlayers: "Need at least 2 players to start the draft",
+      loadoutTitle: "Your Loadout",
+      walletLabel: "Wallet",
+      walletNotLinked: "Wallet not linked",
+      loadoutLabel: "Skill ids",
+      loadoutNote: "Players without a loadout can still play, no skills, no disadvantage.",
+      linkWallet: "Link Wallet to Room",
+      linkWalletPending: "Linking wallet...",
+      walletLinked: "Wallet linked",
+      connectFirst: "Connect a wallet via the header button first, then link it to this room.",
+      loadoutPickerTitle: "Pick Loadout (max 2)",
+      loadoutSave: "Save Loadout",
+      loadoutSaving: "Saving...",
+      loadoutSaved: "Loadout saved",
+      loadoutNoneOwned: "You don't own any skill NFTs yet. Buy some on the Marketplace, or play without skills.",
+      loadoutCatalogLoading: "Loading skill catalog...",
+      loadoutCatalogError: "Failed to load skill catalog",
+      loadoutPlayersTitle: "Everyone's Loadout",
+      loadoutNone: "no skills",
+      roomCodeCopy: "Copy Code",
+      roomCodeCopied: "Code copied",
+      // `{count}`/`{max}` templates (see play.botLabel): a count and its
+      // counter word are one string per locale, never a number and a suffix
+      // glued together with a space in JSX - Korean writes "3/5명", no space.
+      playersCount: "{count}/{max} players",
+      visibilityPublic: "Public",
+      visibilityPrivate: "Private",
+      waitingForPlayers: "Waiting for players",
+      autoStartNote: "match starts automatically once full",
+      botBadge: "BOT",
+    },
+    draft: {
+      title: "Arrange Board",
+      instructions: "Click two cells or drag & drop to swap their positions.",
+      shuffle: "Shuffle",
+      lockBoard: "Lock Board",
+      locked: "Board locked, waiting for other players...",
+      skinLabel: "Skin",
+    },
+    match: {
+      title: "Playing",
+      calledNumbers: "Called Numbers",
+      noCallsYet: "No numbers called yet",
+      yourTurn: "Your turn, pick a number",
+      waitingTurn: "Waiting for other players",
+      callNumber: "Call Number",
+      callHint: "Your turn. Click an unmarked number on your board to call it.",
+      playersTitle: "Players",
+      lines: "Lines",
+      skinLabel: "Skin",
+    },
+    result: {
+      title: "Finished",
+      winner: "Winner",
+      noWinner: "No winner",
+      reasonPlayerLeft: "A player left the room",
+      reasonPlayerDisconnected: "A player disconnected",
+      playAgain: "Play Again",
+      shareToPlaza: "Share to Plaza",
+      sharingToPlaza: "Sharing...",
+      shareToPlazaError: "Failed to share to Plaza",
+      shareText: "Just played a round of BINGO on TheBingoFi!",
+    },
+    quests: {
+      title: "Quests Completed",
+      empty: "No quests completed this session yet",
+    },
+    skills: {
+      title: "Skills",
+      yourSkills: "Your Skills",
+      use: "Use",
+      chargesLeft: "{count} charges left",
+      selectPrompt: {
+        WILD_DAUB: "Pick 1 cell on your board to daub",
+        CELL_SWAP: "Pick 2 cells on your board to swap",
+      },
+      cancelSelection: "Cancel",
+      // Split around the number of calls granted: prefix + count + suffix.
+      armedDoublePrefix: "Double Call armed, call ",
+      armedDoubleSuffix: " numbers this turn",
+      armedGhost: "Ghost Call armed, your next call only marks your own board",
+      pendingLabel: "Awaiting a Nullify decision",
+      nullify: "Nullify",
+      pass: "Pass",
+      historyTitle: "Skill History",
+      wasNullified: "Nullified",
+      wasResolved: "resolved",
+      effectNames: skillEffectNames.en,
+    },
+  },
+  daily: {
+    title: "Daily Challenge",
+    subtitle: "One puzzle a day, same for every player. Fewer calls to 5 lines means a higher score.",
+    challengeNumber: "Challenge",
+    nicknameLabel: "Nickname",
+    play: "Play",
+    result: {
+      title: "Result",
+      score: "Score",
+      callsToBingo: "Calls to Bingo",
+      // Result card meant to be screenshotted / shared.
+      shareHint: "Screenshot this card, or share it with the buttons below.",
+      shareX: "Share on X",
+      shareTelegram: "Telegram",
+      copyText: "Copy text",
+      // Template for lib/dailyShare.ts's buildShareCard(): {n} and {calls}
+      // are replaced with the challenge number and callsToBingo.
+      shareHeadline: "TheBingoFi #{n} — 5 lines in {calls} calls",
+    },
+    leaderboard: {
+      title: "Leaderboard",
+      rank: "#",
+      nickname: "Nickname",
+      score: "Score",
+      callsToBingo: "Calls",
+      empty: "No scores today yet",
+    },
+  },
+  quests: {
+    title: "Quests",
+    loading: "Loading quests...",
+    noPlayerYet: "Play a room first to see your quest progress.",
+    table: {
+      reward: "XP",
+      progress: "Progress",
+    },
+    // Group labels per quest window (the window data itself comes from the server).
+    windowDaily: "Daily",
+    windowWeekly: "Weekly",
+    windowSeason: "Season",
+    done: "Done",
+    // "System window" style panel (see components/QuestList.tsx).
+    panelTitle: "Quest Info",
+    intro: "[Today's quests have arrived.]",
+    warning: "Daily quests reset at midnight UTC. Unfinished progress is lost.",
+  },
+  market: {
+    title: "Marketplace",
+    subtitle: "Buy Skill & Skin NFTs. Cosmetics & in-match actions, not pay-to-win.",
+    heroTitle: "Collect skill, not luck",
+    heroCta: "Browse collection",
+    spotlightLabel: "Spotlight",
+    spotlightNote: "The tightest supply in the catalog.",
+    catalogTitle: "Skill Collection",
+    viewDetails: "View details",
+    detailsTitle: "Skill details",
+    viewOnExplorer: "View contract on explorer",
+    connectPrompt: "Connect a wallet to buy. The catalog is viewable without one.",
+    loading: "Loading catalog...",
+    error: "Failed to load marketplace data",
+    empty: "No skills listed yet",
+    price: "Price",
+    stock: "Stock",
+    yourBalance: "You own",
+    amountLabel: "Amount",
+    buy: "Buy",
+    buying: "Waiting for wallet...",
+    confirming: "Waiting for tx confirmation...",
+    buySuccess: "Purchase successful",
+    buyError: "Purchase failed",
+    viewTx: "View transaction",
+    soldOut: "Sold out",
+    inactive: "Not for sale",
+    rarity: "Rarity",
+    charges: "Charges/match",
+    maxPerLoadout: "Max per loadout",
+    cooldown: "Cooldown",
+    refundNote: "Sends a bit extra (2% buffer), any overpayment is auto-refunded by the contract.",
+    tierCommon: "Common",
+    tierUncommon: "Uncommon",
+    tierRare: "Rare",
+    tierSuperRare: "Super Rare",
+  },
+  plaza: {
+    title: "Plaza",
+    subtitle: "Global social hub. Talk strategy, find opponents, show off & promote your collection.",
+    nicknamePrompt: "Set a nickname first to start chatting in the Plaza",
+    nicknameLabel: "Nickname",
+    nicknameSave: "Save",
+    composerPlaceholder: 'Chat, show off, or sell your collection... e.g. "selling a rare Wild Daub, check my profile"',
+    send: "Send",
+    attachSkillLabel: "Attach a skill",
+    attachSkillNone: "No skill",
+    attachBoardLabel: "Attach board",
+    attachBoardActive: "Board attached",
+    removeAttachment: "Remove attachment",
+    connectForSkills: "Connect a wallet to attach a skill you own to a message. Text chat still works without one.",
+    noSkillsOwned: "You don't own any skill NFTs to attach yet. Buy some on the Marketplace, or just chat.",
+    emptyFeedTitle: "The Plaza is quiet",
+    emptyHistory: "No messages yet. Be the first to say hi!",
+    viewInMarket: "view in Market",
+    resultWon: "Won",
+    resultLost: "Lost",
+    resultCalls: "{count} calls",
+    resultOpponentPrefix: "Opponent: ",
+    boardAttachmentLabel: "Board",
+    replyPlaceholder: "Write a reply...",
+    replyAction: "Reply",
+    replyNicknamePrompt: "Set a nickname above first to reply.",
+    cancelReply: "Cancel",
+    // Split around the reply count: prefix + count + suffix.
+    viewMoreRepliesPrefix: "View ",
+    viewMoreRepliesSuffix: " more replies",
+    hideReplies: "Hide replies",
+    timeJustNow: "Just now",
+    timeMinuteSuffix: "m",
+    timeHourSuffix: "h",
+    timeYesterday: "yesterday",
+    timeDaySuffix: "d",
+  },
+  profile: {
+    heading: "Skill Collection",
+    totalItemsLabel: "Total items",
+    loading: "Loading collection...",
+    error: "Failed to load collection",
+    empty: "No skill/skin NFTs yet",
+    copyLink: "Copy Link",
+    linkCopied: "Link copied",
+    shareX: "Share on X",
+    shareTelegram: "Share on Telegram",
+    shareText: "Check out my TheBingoFi skill collection",
+  },
+  /**
+   * One player-facing sentence per `ErrorCode` on the wire (see
+   * @thebingofi/protocol's errors.ts). The server's `error` field stays an
+   * English developer diagnostic and is NEVER shown as-is when a `code` is
+   * present - i18n/errors.ts's `errorMessage` looks the code up here first.
+   *
+   * Keys must stay exactly the ErrorCode union: errors.test.ts iterates
+   * ALL_ERROR_CODES against both dictionaries, so a new code is a failing
+   * test until it is spelled out in en AND ko.
+   *
+   * INVALID_PAYLOAD and INTERNAL are deliberately identical and vague: both
+   * mean "a bug or something unexpected", and neither has anything useful
+   * (or safe) to tell a player.
+   */
+  errors: {
+    // -- engine ----------------------------------------------------------
+    INVALID_BOARD: "That board isn't valid - it needs 25 different numbers from 1 to 25.",
+    INVALID_PLAYER_COUNT: "A match needs between 2 and 5 players.",
+    UNKNOWN_PLAYER: "We couldn't find you in this match. Try joining the room again.",
+    NOT_YOUR_TURN: "It's not your turn yet.",
+    INVALID_NUMBER: "Numbers must be between 1 and 25.",
+    NUMBER_ALREADY_CALLED: "That number has already been called.",
+    MATCH_FINISHED: "This match is already over.",
+    MATCH_NOT_STARTED: "This match hasn't started yet.",
+    SKILL_PENDING: "Wait for the skill in progress to resolve first.",
+    SKILL_NOT_AVAILABLE: "That skill isn't in your loadout, or it's out of charges.",
+    SKILL_ALREADY_USED_THIS_TURN: "You've already used a skill this turn.",
+    SKILL_INVALID_TARGET: "That isn't a valid target for this skill.",
+    NOT_AWAITING_RESPONSE: "There's no skill waiting for your answer.",
+    INTERNAL: "Something went wrong - please try again.",
+    // -- room lifecycle ---------------------------------------------------
+    ROOM_NOT_FOUND: "No room found with that code.",
+    ROOM_FULL: "That room is already full.",
+    ROOM_ALREADY_STARTED: "That match has already started.",
+    ROOM_MODE_UNAVAILABLE: "That game mode isn't available right now.",
+    NOT_IN_ROOM: "You're not in a room.",
+    NOT_HOST: "Only the host can do that.",
+    NOT_ENOUGH_PLAYERS: "You need at least 2 players to start.",
+    WRONG_PHASE: "You can't do that at this point in the match.",
+    // -- payload / form validation ----------------------------------------
+    INVALID_NICKNAME: "Pick a nickname between 1 and 24 characters.",
+    INVALID_ROOM_CODE: "That room code doesn't look right.",
+    INVALID_BOT_LEVEL: "Pick a bot difficulty from 1 to 10.",
+    INVALID_PAYLOAD: "Something went wrong - please try again.",
+    // -- wallet link -------------------------------------------------------
+    WALLET_NOT_LINKED: "Link your wallet first.",
+    WALLET_NONCE_MISSING: "No signing request is open. Start the wallet link again.",
+    WALLET_NONCE_EXPIRED: "That signing request expired. Try linking your wallet again.",
+    WALLET_SIGNATURE_INVALID: "That signature doesn't match your wallet address.",
+    WALLET_ALREADY_LINKED: "That wallet is already linked to another account.",
+    // -- loadout ------------------------------------------------------------
+    LOADOUT_INVALID: "That loadout isn't valid for this wallet.",
+    LOADOUT_NOT_OWNED: "You don't own one of those skills.",
+    // -- plaza chat ----------------------------------------------------------
+    RATE_LIMITED: "You're sending messages too fast - wait a moment.",
+    MESSAGE_EMPTY: "Write something first.",
+    MESSAGE_TOO_LONG: "That message is too long.",
+    INVALID_ATTACHMENT: "That attachment isn't valid.",
+    REPLY_TARGET_NOT_FOUND: "The message you're replying to is gone.",
+    REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
+    // -- infrastructure --------------------------------------------------------
+    CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",
+  },
+} as const;

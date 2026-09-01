@@ -12,10 +12,11 @@ import { createServer, type Server as NodeHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import type { SkillDef } from "../chain/reader.ts";
-import { BOARD_SIZE } from "@thebingofi/engine";
+import { BOARD_SIZE, type Board } from "@thebingofi/engine";
+import { playChallenge } from "@thebingofi/engine/daily";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 
-type Envelope = { ok: true; data: unknown } | { ok: false; error: string };
+type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
 
 let httpServer: NodeHttpServer;
 let baseUrl: string;
@@ -117,9 +118,11 @@ test("POST /daily/play with a valid board returns a full result and never leaks 
   assert.ok(Array.isArray(data.linesPerCall));
   assert.equal(typeof data.score, "number");
   assert.ok(Array.isArray(data.markedAtBingo));
-  assert.equal(typeof data.shareCard, "string");
-  assert.equal(typeof data.shareCardEn, "string");
-  assert.match(data.shareCard as string, /TheBingoFi #1/);
+  // Share card rendering moved client-side (Phase 2 i18n Task 6): the
+  // server response is the raw ChallengeResult only, see
+  // apps/web/src/lib/dailyShare.ts.
+  assert.equal(data.shareCard, undefined);
+  assert.equal(data.shareCardEn, undefined);
 });
 
 test("POST /daily/play submits the score to the leaderboard for that date", async () => {
@@ -160,12 +163,26 @@ test("POST /daily/play rejects an invalid board with 400", async () => {
   const { status, body } = await post("/daily/play", { nickname: "Tester", board: [1, 2, 3] });
   assert.equal(status, 400);
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_BOARD");
 });
 
 test("POST /daily/play rejects a missing nickname with 400", async () => {
   const { status, body } = await post("/daily/play", { board: identityBoard() });
   assert.equal(status, 400);
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_NICKNAME");
+});
+
+test("POST /daily/play rejects a bad nickname with a stable code: INVALID_NICKNAME in the envelope", async () => {
+  const { status, body } = await post("/daily/play", { nickname: "   ", board: identityBoard() });
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_NICKNAME");
+  // `error` stays the same English diagnostic - `code` is additive.
+  assert.match(body.error, /nickname/i);
 });
 
 test("POST /daily/play with invalid JSON body is a 400, not a crash", async () => {
@@ -177,6 +194,17 @@ test("POST /daily/play with invalid JSON body is a 400, not a crash", async () =
   assert.equal(res.status, 400);
   const body = (await res.json()) as Envelope;
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_PAYLOAD");
+});
+
+test("a failure with nothing a client could branch on omits `code` entirely (unknown route)", async () => {
+  const { status, body } = await get("/no-such-route");
+  assert.equal(status, 404);
+  assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, undefined);
+  assert.equal("code" in body, false, "`code` must be omitted, not sent as null/undefined");
 });
 
 test("POST /daily/play with an oversized body is a 400, not a crash", async () => {
@@ -335,6 +363,9 @@ test("GET /metadata/:id.json is a 503 when chain isn't configured", async () => 
   const { status, body } = await get("/metadata/1.json");
   assert.equal(status, 503);
   assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "CHAIN_UNAVAILABLE");
+  assert.equal(body.error, "Chain not configured - metadata unavailable");
 });
 
 test("GET /metadata/:id.json caches per id within the TTL (resolveSkill called once)", async () => {
@@ -367,4 +398,70 @@ test("an unknown path returns 404, not a crash", async () => {
 test("GET on a POST-only route returns 404", async () => {
   const { status } = await get("/daily/play");
   assert.equal(status, 404);
+});
+
+// -- unexpected failures ---------------------------------------------------
+
+test("an unexpected throw inside a handler is a 500 INTERNAL that leaks nothing", async () => {
+  // Injected through resolveSkill (the one handler dependency a test can
+  // control) - it stands in for any bug: a dropped DB connection, a library
+  // throwing, a typo. The message must never reach the client, because it
+  // routinely carries connection strings, file paths and stack context.
+  const secret = "postgres://user:hunter2@db.internal:5432/bingo exploded";
+  const originalConsoleError = console.error;
+  const logged: unknown[][] = [];
+  console.error = (...args: unknown[]) => {
+    logged.push(args);
+  };
+  try {
+    await withHandler(
+      {
+        resolveSkill: () => {
+          throw new Error(secret);
+        },
+      },
+      async (baseUrl) => {
+        const res = await fetch(`${baseUrl}/metadata/1.json`);
+        const body = (await res.json()) as Envelope;
+        assert.equal(res.status, 500);
+        assert.equal(body.ok, false);
+        if (!body.ok) {
+          assert.equal(body.code, "INTERNAL");
+          assert.equal(body.error, "Internal server error");
+          assert.ok(!body.error.includes("hunter2"), "the internal message leaked to the client");
+        }
+      },
+    );
+  } finally {
+    console.error = originalConsoleError;
+  }
+  // Swallowing it silently would be worse than leaking it - the operator
+  // still has to be able to find the bug.
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0]?.[0], "[http] unhandled error:");
+  assert.equal((logged[0]?.[1] as Error).message, secret);
+});
+
+test("POST /daily/play propagates the engine's own error code rather than a hardcoded one", async () => {
+  // A 3-number array clears validateBoardNumbers (it IS an array of numbers)
+  // and then fails inside the engine - so the code on the wire has to be the
+  // one the EngineError carried, whatever the engine decides that is.
+  const shortBoard = [1, 2, 3];
+  let engineCode: unknown;
+  let engineMessage: unknown;
+  try {
+    playChallenge(shortBoard as unknown as Board, "2026-08-01");
+    assert.fail("playChallenge should have rejected a 3-cell board");
+  } catch (err) {
+    engineCode = (err as { code?: string }).code;
+    engineMessage = (err as Error).message;
+  }
+
+  const { status, body } = await post("/daily/play", { nickname: "Tester", board: shortBoard });
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  if (!body.ok) {
+    assert.equal(body.code, engineCode);
+    assert.equal(body.error, engineMessage);
+  }
 });

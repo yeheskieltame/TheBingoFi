@@ -37,6 +37,7 @@ export function lobbyView(room: Room): LobbyView {
       wallet: player.wallet,
       loadout: player.loadout,
       isBot: room.bot?.playerId === player.playerId,
+      botLevel: room.bot?.playerId === player.playerId ? room.bot.level : undefined,
     })),
   };
 }
@@ -80,11 +81,14 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
   const players = match.players.map((matchPlayer) => {
     const roomPlayer = room.players.find((p) => p.playerId === matchPlayer.id);
     const ghostSet = new Set(matchPlayer.ghostNumbers ?? []);
+    const isBot = room.bot?.playerId === matchPlayer.id;
     return {
       playerId: matchPlayer.id,
       nickname: roomPlayer?.nickname ?? "",
       connected: roomPlayer?.connected ?? false,
       lineCount: countCompletedLinesForPlayer(matchPlayer.board, calledSet, ghostSet, matchPlayer.daubedCells ?? []),
+      isBot,
+      botLevel: isBot ? room.bot!.level : undefined,
     };
   });
 

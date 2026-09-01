@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type {
+  ErrorCode,
   LobbyView,
   MatchEndedPayload,
   MatchView,
@@ -11,6 +12,7 @@ import type {
 } from "@thebingofi/protocol";
 import type { SkillArgs } from "@thebingofi/engine";
 
+import type { UiError } from "@/i18n/errors";
 import { ensureIdentity } from "@/lib/identity";
 import { deriveRoomPhase, type RoomUiPhase } from "@/lib/roomPhase";
 import { getSocket } from "@/lib/socket";
@@ -55,7 +57,13 @@ export interface RoomState {
   readonly skillSelection: SkillSelectionState | null;
   /** How this room was entered - see RoomEntryKind. Null until a room:create/join/quick/createBot ack lands. */
   readonly entryKind: RoomEntryKind | null;
-  readonly error: string | null;
+  /**
+   * The last failure, kept as `{ message, code }` rather than a rendered
+   * sentence: the reducer has no locale, and the banner has to re-render in
+   * the new language when the player flips the switch. i18n/errors.ts's
+   * `errorMessage` turns it into copy at render time.
+   */
+  readonly error: UiError | null;
   readonly pending: boolean;
 }
 
@@ -75,7 +83,7 @@ type Action =
   | { readonly type: "armSkillSelection"; readonly effectType: string; readonly cellsNeeded: number }
   | { readonly type: "cancelSkillSelection" }
   | { readonly type: "selectSkillCell"; readonly index: number }
-  | { readonly type: "error"; readonly message: string }
+  | { readonly type: "error"; readonly message: string; readonly code?: ErrorCode }
   | { readonly type: "clearError" }
   | { readonly type: "pending"; readonly value: boolean }
   | { readonly type: "reset" };
@@ -131,7 +139,7 @@ function reducer(state: RoomState, action: Action): RoomState {
           }
         : state;
     case "error":
-      return { ...state, error: action.message, pending: false };
+      return { ...state, error: { message: action.message, code: action.code }, pending: false };
     case "clearError":
       return { ...state, error: null };
     case "pending":
@@ -204,7 +212,7 @@ export function useRoom() {
           { nickname, mode, maxPlayers: options?.maxPlayers, isPublic: options?.isPublic },
           (res) => {
             if (!res.ok) {
-              dispatch({ type: "error", message: res.error });
+              dispatch({ type: "error", message: res.error, code: res.code });
               return;
             }
             setStoredPlayerId(res.playerId);
@@ -222,7 +230,7 @@ export function useRoom() {
       withIdentity(() => {
         socketRef.current.emit("room:join", { code, nickname }, (res) => {
           if (!res.ok) {
-            dispatch({ type: "error", message: res.error });
+            dispatch({ type: "error", message: res.error, code: res.code });
             return;
           }
           setStoredPlayerId(res.playerId);
@@ -240,7 +248,7 @@ export function useRoom() {
       withIdentity(() => {
         socketRef.current.emit("room:quick", { nickname, size }, (res) => {
           if (!res.ok) {
-            dispatch({ type: "error", message: res.error });
+            dispatch({ type: "error", message: res.error, code: res.code });
             return;
           }
           setStoredPlayerId(res.playerId);
@@ -258,7 +266,7 @@ export function useRoom() {
       withIdentity(() => {
         socketRef.current.emit("room:createBot", { nickname, level }, (res) => {
           if (!res.ok) {
-            dispatch({ type: "error", message: res.error });
+            dispatch({ type: "error", message: res.error, code: res.code });
             return;
           }
           setStoredPlayerId(res.playerId);
@@ -297,7 +305,7 @@ export function useRoom() {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("draft:start", {}, (res) => {
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
         return;
       }
       dispatch({ type: "lobby", view: res.view });
@@ -308,7 +316,7 @@ export function useRoom() {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("draft:submit", { numbers }, (res) => {
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
         return;
       }
       dispatch({ type: "lobby", view: res.view });
@@ -319,7 +327,7 @@ export function useRoom() {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("match:call", { number }, (res) => {
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
         return;
       }
       dispatch({ type: "match", view: res.view });
@@ -331,7 +339,7 @@ export function useRoom() {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("skill:use", { effectType, args }, (res) => {
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
         return;
       }
       dispatch({ type: "match", view: res.view });
@@ -343,7 +351,7 @@ export function useRoom() {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("skill:respond", { nullify }, (res) => {
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
         return;
       }
       dispatch({ type: "match", view: res.view });
@@ -364,14 +372,14 @@ export function useRoom() {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("wallet:nonce", {}, (nonceRes) => {
       if (!nonceRes.ok) {
-        dispatch({ type: "error", message: nonceRes.error });
+        dispatch({ type: "error", message: nonceRes.error, code: nonceRes.code });
         return;
       }
       signMessage(nonceRes.message)
         .then((signature) => {
           socketRef.current.emit("wallet:link", { address, signature }, (linkRes) => {
             if (!linkRes.ok) {
-              dispatch({ type: "error", message: linkRes.error });
+              dispatch({ type: "error", message: linkRes.error, code: linkRes.code });
               return;
             }
             dispatch({ type: "pending", value: false });
@@ -388,7 +396,7 @@ export function useRoom() {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("loadout:set", { skillIds }, (res) => {
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
         return;
       }
       dispatch({ type: "lobby", view: res.view });

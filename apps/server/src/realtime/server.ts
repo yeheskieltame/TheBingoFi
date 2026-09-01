@@ -23,12 +23,15 @@ import type {
   ClientToServerEvents,
   DraftSubmitPayload,
   EmptyAckData,
+  ErrorCode,
   IdentityHelloAckData,
   IdentityHelloPayload,
+  LoadoutFailureCode,
   LoadoutSetPayload,
   LobbyAckData,
   MatchCallAckData,
   MatchCallPayload,
+  MatchEndReason,
   PlazaHistoryAckData,
   PlazaSendAckData,
   PlazaSendPayload,
@@ -48,12 +51,14 @@ import type {
 import { recordEvent } from "../api/questStore.ts";
 import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
 import {
+  EngineError,
   MIN_PLAYERS,
   type MatchState,
   type PendingSkill,
   type SkillArgs,
   type SkillInstance,
 } from "@thebingofi/engine";
+import { serverError } from "../errors.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
@@ -96,18 +101,23 @@ const DEFAULT_BOT_DELAY_MS = 700;
  * tests inject a mock; production wiring - reading env/deployments and
  * building a real viem client - lives in chain/defaultVerifier.ts and is
  * wired in from index.ts). Structurally compatible with chain/reader.ts's
- * `verifyLoadout` return shape, so a real one can be passed in as-is.
+ * `verifyLoadout` return shape, so a real one can be passed in as-is - which
+ * is also why the failure branch carries the ack's `code` itself: the
+ * verifier, not its caller, knows whether a loadout was rejected for
+ * ownership or for another rule.
  */
 export type LoadoutVerifier = (
   owner: string,
   skillIds: readonly number[],
-) => Promise<{ readonly valid: boolean; readonly reason?: string }>;
+) => Promise<
+  { readonly valid: true } | { readonly valid: false; readonly code: LoadoutFailureCode; readonly reason: string }
+>;
 
 export interface RealtimeServerOptions {
   /**
    * Verifies a candidate loadout against on-chain ownership. When absent,
    * "standard" mode rooms (which require it) are rejected at room:create
-   * with a clear "chain belum dikonfigurasi" error - see index.ts for the
+   * with a clear CHAIN_UNAVAILABLE error - see index.ts for the
    * production default (chain/defaultVerifier.ts).
    */
   readonly verifyLoadout?: LoadoutVerifier;
@@ -191,29 +201,29 @@ type RealtimeSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<
 // does it and returns clear error messages.
 
 function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw new Error("nickname must be a string");
+  if (typeof value !== "string") throw serverError("INVALID_NICKNAME", "nickname must be a string");
   const trimmed = value.trim();
-  if (trimmed.length === 0) throw new Error("nickname must not be empty");
+  if (trimmed.length === 0) throw serverError("INVALID_NICKNAME", "nickname must not be empty");
   if (trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw new Error(`nickname must be at most ${MAX_NICKNAME_LENGTH} characters`);
+    throw serverError("INVALID_NICKNAME", `nickname must be at most ${MAX_NICKNAME_LENGTH} characters`);
   }
   return trimmed;
 }
 
 function validateRoomCode(value: unknown): string {
-  if (typeof value !== "string") throw new Error("code must be a string");
+  if (typeof value !== "string") throw serverError("INVALID_ROOM_CODE", "code must be a string");
   const trimmed = value.trim().toUpperCase();
   if (trimmed.length === 0 || trimmed.length > MAX_ROOM_CODE_LENGTH) {
-    throw new Error("code is not a valid room code");
+    throw serverError("INVALID_ROOM_CODE", "code is not a valid room code");
   }
   return trimmed;
 }
 
 function validateNumbersArray(value: unknown): number[] {
-  if (!Array.isArray(value)) throw new Error("numbers must be an array");
+  if (!Array.isArray(value)) throw serverError("INVALID_PAYLOAD", "numbers must be an array");
   const numbers: number[] = [];
   for (const entry of value) {
-    if (typeof entry !== "number") throw new Error("numbers must contain only numbers");
+    if (typeof entry !== "number") throw serverError("INVALID_PAYLOAD", "numbers must contain only numbers");
     numbers.push(entry);
   }
   return numbers;
@@ -221,7 +231,7 @@ function validateNumbersArray(value: unknown): number[] {
 
 function validateCalledNumber(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new Error("number must be a finite number");
+    throw serverError("INVALID_PAYLOAD", "number must be a finite number");
   }
   return value;
 }
@@ -229,35 +239,35 @@ function validateCalledNumber(value: unknown): number {
 function validateRoomMode(value: unknown): RoomMode {
   if (value === undefined) return "casual";
   if (value === "casual" || value === "standard") return value;
-  throw new Error('mode must be "casual" or "standard"');
+  throw serverError("INVALID_PAYLOAD", 'mode must be "casual" or "standard"');
 }
 
 /** room:create's optional maxPlayers - undefined means "use rooms.ts's default (5)", anything else must be 2-5 (rooms.ts re-validates too, but a boundary check here gives a clearer error message than letting the shape through). */
 function validateOptionalMaxPlayers(value: unknown): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isInteger(value) || value < MIN_PLAYERS || value > MAX_PLAYERS) {
-    throw new Error(`maxPlayers must be an integer between ${MIN_PLAYERS} and ${MAX_PLAYERS}`);
+    throw serverError("INVALID_PAYLOAD", `maxPlayers must be an integer between ${MIN_PLAYERS} and ${MAX_PLAYERS}`);
   }
   return value;
 }
 
 function validateIsPublicFlag(value: unknown): boolean {
   if (value === undefined) return false;
-  if (typeof value !== "boolean") throw new Error("isPublic must be a boolean");
+  if (typeof value !== "boolean") throw serverError("INVALID_PAYLOAD", "isPublic must be a boolean");
   return value;
 }
 
 /** room:quick's target size - required (unlike room:create's optional maxPlayers), 2-5. */
 function validateRoomSize(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < MIN_PLAYERS || value > MAX_PLAYERS) {
-    throw new Error(`size must be an integer between ${MIN_PLAYERS} and ${MAX_PLAYERS}`);
+    throw serverError("INVALID_PAYLOAD", `size must be an integer between ${MIN_PLAYERS} and ${MAX_PLAYERS}`);
   }
   return value;
 }
 
 function validateBotLevel(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < MIN_BOT_LEVEL || value > MAX_BOT_LEVEL) {
-    throw new Error(`level must be an integer between ${MIN_BOT_LEVEL} and ${MAX_BOT_LEVEL}`);
+    throw serverError("INVALID_BOT_LEVEL", `level must be an integer between ${MIN_BOT_LEVEL} and ${MAX_BOT_LEVEL}`);
   }
   return value;
 }
@@ -267,31 +277,31 @@ const HEX_RE = /^0x[0-9a-fA-F]+$/;
 
 function validateWalletAddress(value: unknown): Address {
   if (typeof value !== "string" || !ADDRESS_RE.test(value)) {
-    throw new Error("address must be a 0x-prefixed 20-byte hex address");
+    throw serverError("INVALID_PAYLOAD", "address must be a 0x-prefixed 20-byte hex address");
   }
   return value as Address;
 }
 
 function validateSignature(value: unknown): Hex {
   if (typeof value !== "string" || !HEX_RE.test(value)) {
-    throw new Error("signature must be a 0x-prefixed hex string");
+    throw serverError("INVALID_PAYLOAD", "signature must be a 0x-prefixed hex string");
   }
   return value as Hex;
 }
 
 /** array of 0..MAX_LOADOUT_SIZE unique positive integers - shape-level only, ownership/active checks happen on-chain. */
 function validateSkillIdsArray(value: unknown): number[] {
-  if (!Array.isArray(value)) throw new Error("skillIds must be an array");
+  if (!Array.isArray(value)) throw serverError("INVALID_PAYLOAD", "skillIds must be an array");
   if (value.length > MAX_LOADOUT_SIZE) {
-    throw new Error(`skillIds must contain at most ${MAX_LOADOUT_SIZE} entries`);
+    throw serverError("INVALID_PAYLOAD", `skillIds must contain at most ${MAX_LOADOUT_SIZE} entries`);
   }
   const seen = new Set<number>();
   const skillIds: number[] = [];
   for (const entry of value) {
     if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1) {
-      throw new Error("skillIds must contain only positive integers");
+      throw serverError("INVALID_PAYLOAD", "skillIds must contain only positive integers");
     }
-    if (seen.has(entry)) throw new Error("skillIds must not contain duplicates");
+    if (seen.has(entry)) throw serverError("INVALID_PAYLOAD", "skillIds must not contain duplicates");
     seen.add(entry);
     skillIds.push(entry);
   }
@@ -300,7 +310,7 @@ function validateSkillIdsArray(value: unknown): number[] {
 
 function validateEffectType(value: unknown): string {
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw new Error("effectType must be a non-empty string");
+    throw serverError("INVALID_PAYLOAD", "effectType must be a non-empty string");
   }
   return value;
 }
@@ -309,20 +319,20 @@ function validateEffectType(value: unknown): string {
 function validateSkillArgsPayload(value: unknown): SkillArgs {
   if (value === undefined) return {};
   if (typeof value !== "object" || value === null) {
-    throw new Error("args must be an object");
+    throw serverError("INVALID_PAYLOAD", "args must be an object");
   }
   const raw = value as Record<string, unknown>;
   const args: { cellIndex?: number; a?: number; b?: number } = {};
   for (const key of ["cellIndex", "a", "b"] as const) {
     if (raw[key] === undefined) continue;
-    if (typeof raw[key] !== "number") throw new Error(`args.${key} must be a number`);
+    if (typeof raw[key] !== "number") throw serverError("INVALID_PAYLOAD", `args.${key} must be a number`);
     args[key] = raw[key];
   }
   return args;
 }
 
 function validateNullifyFlag(value: unknown): boolean {
-  if (typeof value !== "boolean") throw new Error("nullify must be a boolean");
+  if (typeof value !== "boolean") throw serverError("INVALID_PAYLOAD", "nullify must be a boolean");
   return value;
 }
 
@@ -330,11 +340,20 @@ function validateNullifyFlag(value: unknown): boolean {
  * Wraps a handler so a bad/unexpected payload (wrong shape despite what the
  * protocol type promises, missing ack, or a thrown Error / rejected Promise
  * from downstream logic - including async ones like the chain-backed
- * loadout:set) always turns into `ack({ ok: false, error })` instead of an
- * uncaught exception - Socket.IO event listeners don't catch throws (sync
- * or async) for you, and one bad payload should never take the whole server
- * down. `P`/`R` tie this to the exact payload/ack-data types protocol.ts
- * declares for the event being wrapped.
+ * loadout:set) always turns into `ack({ ok: false, error, code })` instead
+ * of an uncaught exception - Socket.IO event listeners don't catch throws
+ * (sync or async) for you, and one bad payload should never take the whole
+ * server down. `P`/`R` tie this to the exact payload/ack-data types
+ * protocol.ts declares for the event being wrapped.
+ *
+ * Two distinct outcomes, deliberately:
+ *  - an `EngineError` (every INTENTIONAL failure - see ../errors.ts's
+ *    `serverError` and the engine's own throws) is a rule the caller broke,
+ *    so its message AND its stable `code` go straight to the client.
+ *  - anything else is a bug on our side. The client gets a generic
+ *    "Internal server error" + `INTERNAL` - internals (stack-derived
+ *    messages, driver errors, library internals) must never leak onto the
+ *    wire - and the ORIGINAL is logged here so it isn't silently swallowed.
  */
 function safeHandler<P, R>(
   handler: (payload: P, ack: Ack<R>) => void | Promise<void>,
@@ -344,7 +363,12 @@ function safeHandler<P, R>(
     Promise.resolve()
       .then(() => handler(payload, send))
       .catch((err: unknown) => {
-        send({ ok: false, error: err instanceof Error ? err.message : "Unexpected server error" });
+        if (err instanceof EngineError) {
+          send({ ok: false, error: err.message, code: err.code as ErrorCode });
+          return;
+        }
+        console.error("[realtime] unhandled error:", err);
+        send({ ok: false, error: "Internal server error", code: "INTERNAL" });
       });
   };
 }
@@ -397,7 +421,7 @@ function clearSocketRoom(socket: RealtimeSocket): void {
 
 function requireSocketRoom(socket: RealtimeSocket): { roomCode: string; playerId: string } {
   const { roomCode, playerId } = socket.data;
-  if (!roomCode || !playerId) throw new Error("Not currently in a room");
+  if (!roomCode || !playerId) throw serverError("NOT_IN_ROOM", "Not currently in a room");
   return { roomCode, playerId };
 }
 
@@ -432,7 +456,7 @@ function applyExitResult(
   io: RealtimeServer,
   roomCode: string,
   result: { room: Room | undefined; matchAborted: boolean },
-  reason: string,
+  reason: MatchEndReason,
 ): void {
   if (result.matchAborted) {
     io.to(roomChannel(roomCode)).emit("match:ended", { winnerId: null, reason });
@@ -700,7 +724,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const nickname = validateNickname(payload?.nickname);
         const mode = validateRoomMode(payload?.mode);
         if (mode === "standard" && !verifyLoadout) {
-          throw new Error('Chain belum dikonfigurasi - mode "standard" tidak tersedia');
+          throw serverError("CHAIN_UNAVAILABLE", 'Chain not configured - "standard" mode unavailable');
         }
         const maxPlayers = validateOptionalMaxPlayers(payload?.maxPlayers);
         const visibility = validateIsPublicFlag(payload?.isPublic) ? "public" : "private";
@@ -783,14 +807,28 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const signature = validateSignature(payload?.signature);
 
         const pending = socket.data.walletNonce;
-        if (!pending) throw new Error("No nonce requested yet - call wallet:nonce first");
+        if (!pending) throw serverError("WALLET_NONCE_MISSING", "No nonce requested yet - call wallet:nonce first");
         if (Date.now() - pending.issuedAt > WALLET_NONCE_TTL_MS) {
           socket.data.walletNonce = undefined;
-          throw new Error("Nonce expired - call wallet:nonce again");
+          throw serverError("WALLET_NONCE_EXPIRED", "Nonce expired - call wallet:nonce again");
         }
 
-        const isValid = await verifyMessage({ address, message: pending.message, signature });
-        if (!isValid) throw new Error("Signature does not match address for the issued nonce");
+        // viem's `verifyMessage` (the pure utility, no RPC) answers `false`
+        // for a well-formed signature that recovers to a different address,
+        // but THROWS for a malformed one (e.g. "Invalid yParityOrV value" on
+        // a corrupted byte). Both are the same thing to a caller - the
+        // signature didn't verify - so a throw is folded into `false` here
+        // rather than escaping to safeHandler, which would report the
+        // client a bare INTERNAL and leak a viem-internal message. It is
+        // still logged: a viem upgrade that starts throwing on signatures it
+        // used to accept would otherwise look exactly like users mistyping.
+        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch((err: unknown) => {
+          console.error("[realtime] verifyMessage threw:", err);
+          return false;
+        });
+        if (!isValid) {
+          throw serverError("WALLET_SIGNATURE_INVALID", "Signature does not match address for the issued nonce");
+        }
 
         // Single-use: only consumed on success, so a failed attempt (e.g. a
         // typo'd signature) can be retried against the same nonce - see
@@ -828,16 +866,16 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const skillIds = validateSkillIdsArray(payload?.skillIds);
 
         const room = getRoom(ctx.roomCode);
-        if (!room) throw new Error(`Room ${ctx.roomCode} not found`);
+        if (!room) throw serverError("ROOM_NOT_FOUND", `Room ${ctx.roomCode} not found`);
 
         const player = assertCanSetLoadout(room, ctx.playerId);
         if (!verifyLoadout) {
-          throw new Error('Chain belum dikonfigurasi - mode "standard" tidak tersedia');
+          throw serverError("CHAIN_UNAVAILABLE", 'Chain not configured - "standard" mode unavailable');
         }
 
         const verification = await verifyLoadout(player.wallet!, skillIds);
         if (!verification.valid) {
-          ack({ ok: false, error: verification.reason ?? "Loadout is not valid for this wallet" });
+          ack({ ok: false, error: verification.reason, code: verification.code });
           return;
         }
 
@@ -892,12 +930,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const number = validateCalledNumber(payload?.number);
 
         const room = getRoom(ctx.roomCode);
-        if (!room) throw new Error(`Room ${ctx.roomCode} not found`);
+        if (!room) throw serverError("ROOM_NOT_FOUND", `Room ${ctx.roomCode} not found`);
         const prevMatch = room.match;
 
         const result = callNumberInRoom(ctx.roomCode, ctx.playerId, number);
         if (!result.ok || !result.room) {
-          ack({ ok: false, error: result.error ?? "Unknown error" });
+          ack({ ok: false, error: result.error ?? "Unknown error", code: result.code ?? "INTERNAL" });
           return;
         }
 
@@ -907,7 +945,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           // Unreachable in practice: callNumberInRoom only succeeds when
           // updatedRoom has a match and ctx.playerId is one of its players,
           // which is exactly what matchViewFor needs to return a view.
-          ack({ ok: false, error: "Match state unavailable" });
+          ack({ ok: false, error: "Match state unavailable", code: "INTERNAL" });
           return;
         }
         ack({ ok: true, view });
@@ -933,12 +971,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const args = validateSkillArgsPayload(payload?.args);
 
         const room = getRoom(ctx.roomCode);
-        if (!room) throw new Error(`Room ${ctx.roomCode} not found`);
+        if (!room) throw serverError("ROOM_NOT_FOUND", `Room ${ctx.roomCode} not found`);
         const prevMatch = room.match;
 
         const result = useSkillInRoom(ctx.roomCode, ctx.playerId, effectType, args);
         if (!result.ok || !result.room) {
-          ack({ ok: false, error: result.error ?? "Unknown error" });
+          ack({ ok: false, error: result.error ?? "Unknown error", code: result.code ?? "INTERNAL" });
           return;
         }
 
@@ -946,7 +984,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const view = matchViewFor(updatedRoom, ctx.playerId);
         if (!view) {
           // Unreachable in practice - see match:call's identical guard above.
-          ack({ ok: false, error: "Match state unavailable" });
+          ack({ ok: false, error: "Match state unavailable", code: "INTERNAL" });
           return;
         }
         ack({ ok: true, view });
@@ -981,13 +1019,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const nullify = validateNullifyFlag(payload?.nullify);
 
         const room = getRoom(ctx.roomCode);
-        if (!room) throw new Error(`Room ${ctx.roomCode} not found`);
+        if (!room) throw serverError("ROOM_NOT_FOUND", `Room ${ctx.roomCode} not found`);
         const prevMatch = room.match;
         const pending = prevMatch?.pendingSkill;
 
         const result = respondToSkillInRoom(ctx.roomCode, ctx.playerId, nullify);
         if (!result.ok || !result.room) {
-          ack({ ok: false, error: result.error ?? "Unknown error" });
+          ack({ ok: false, error: result.error ?? "Unknown error", code: result.code ?? "INTERNAL" });
           return;
         }
 
@@ -995,7 +1033,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const view = matchViewFor(updatedRoom, ctx.playerId);
         if (!view) {
           // Unreachable in practice - see match:call's identical guard above.
-          ack({ ok: false, error: "Match state unavailable" });
+          ack({ ok: false, error: "Match state unavailable", code: "INTERNAL" });
           return;
         }
         ack({ ok: true, view });

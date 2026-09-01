@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { getQuestProgress, getQuests, type QuestDef, type QuestProgress } from "@/lib/api";
+import type { UiError } from "@/i18n/errors";
 import { useStoredAccountId } from "@/hooks/useStoredAccountId";
 
 /**
@@ -21,14 +22,16 @@ import { useStoredAccountId } from "@/hooks/useStoredAccountId";
 export function useQuests() {
   const [quests, setQuests] = useState<readonly QuestDef[] | null>(null);
   const [progress, setProgress] = useState<readonly QuestProgress[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // `{ message, code }`, not a rendered sentence - localized at render time
+  // by i18n/errors.ts's `errorMessage` (see hooks/useRoom.ts).
+  const [error, setError] = useState<UiError | null>(null);
   const accountId = useStoredAccountId();
 
   useEffect(() => {
     (async () => {
       const res = await getQuests();
       if (res.ok) setQuests(res.data);
-      else setError(res.error);
+      else setError({ message: res.error, code: res.code });
     })();
   }, []);
 
@@ -37,7 +40,7 @@ export function useQuests() {
     (async () => {
       const res = await getQuestProgress(accountId);
       if (res.ok) setProgress(res.data);
-      else setError(res.error);
+      else setError({ message: res.error, code: res.code });
     })();
   }, [accountId]);
 

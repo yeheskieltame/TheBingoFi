@@ -1,0 +1,213 @@
+import { expect, test } from "@playwright/test";
+
+import { en } from "../src/i18n/en.ts";
+import { ko } from "../src/i18n/ko.ts";
+import { normalizeOrigin } from "../src/lib/env.ts";
+
+/**
+ * Same env fallbacks and trailing-slash normalisation the app itself uses
+ * (`src/lib/env.ts`) so the assertions below track whatever origins the build
+ * was made with, rather than hard-coding the local dev values.
+ */
+const APP_URL = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000");
+const SITE_URL = normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3002");
+
+const SECTION_IDS = ["how-to-play", "modes", "skills", "social", "onchain"] as const;
+
+test.describe("English page (/en)", () => {
+  test("renders the hero, every section, and the Launch App CTA", async ({ page }) => {
+    const response = await page.goto("/en");
+    expect(response?.status()).toBe(200);
+
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator("h1")).toHaveText(en.hero.headline);
+
+    for (const id of SECTION_IDS) {
+      await expect(page.locator(`#${id}`)).toBeVisible();
+    }
+
+    await expect(page.getByTestId("launch-app")).toHaveAttribute("href", APP_URL);
+  });
+});
+
+test.describe("Korean page (/ko)", () => {
+  test("renders Korean copy, every section, and Latin skill names", async ({ page }) => {
+    const response = await page.goto("/ko");
+    expect(response?.status()).toBe(200);
+
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+    await expect(page.locator("h1")).toHaveText(ko.hero.headline);
+
+    for (const id of SECTION_IDS) {
+      await expect(page.locator(`#${id}`)).toBeVisible();
+    }
+
+    // Skill names stay Latin in every locale (packages/i18n/src/vocabulary/skills.ts).
+    await expect(page.getByText("Wild Daub")).toBeVisible();
+  });
+});
+
+test.describe("locale negotiation on /", () => {
+  test("Korean Accept-Language redirects to /ko", async ({ request }) => {
+    const response = await request.get("/", {
+      headers: { "accept-language": "ko-KR,ko;q=0.9" },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toMatch(/\/ko$/);
+  });
+
+  test("English Accept-Language redirects to /en", async ({ request }) => {
+    const response = await request.get("/", {
+      headers: { "accept-language": "en-US" },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toMatch(/\/en$/);
+  });
+
+  test("no Accept-Language header redirects to /en", async ({ request }) => {
+    const response = await request.get("/", { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toMatch(/\/en$/);
+  });
+
+  test("the NEXT_LOCALE cookie wins over Accept-Language", async ({ request }) => {
+    const response = await request.get("/", {
+      headers: { cookie: "NEXT_LOCALE=ko", "accept-language": "en-US" },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toMatch(/\/ko$/);
+  });
+});
+
+test.describe("locale cookie", () => {
+  test("visiting /ko sets NEXT_LOCALE=ko", async ({ page, context }) => {
+    await page.goto("/ko");
+    const cookies = await context.cookies();
+    const localeCookie = cookies.find((cookie) => cookie.name === "NEXT_LOCALE");
+    expect(localeCookie?.value).toBe("ko");
+  });
+});
+
+test.describe("legacy app path redirects", () => {
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    ["/play?code=ABCD", `${APP_URL}/play?code=ABCD`],
+    ["/profile/0xabc?tab=skills", `${APP_URL}/profile/0xabc?tab=skills`],
+    ["/market", `${APP_URL}/market`],
+    ["/daily", `${APP_URL}/daily`],
+    ["/quests", `${APP_URL}/quests`],
+    ["/plaza", `${APP_URL}/plaza`],
+  ];
+
+  for (const [path, destination] of cases) {
+    test(`${path} redirects to the app`, async ({ request }) => {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status()).toBe(307);
+      expect(response.headers().location).toBe(destination);
+    });
+  }
+});
+
+test.describe("SEO metadata", () => {
+  test("/en carries canonical, hreflang, and Open Graph tags", async ({ page }) => {
+    await page.goto("/en");
+
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `${SITE_URL}/en`);
+    await expect(page.locator('link[rel="alternate"][hreflang="ko"]')).toHaveAttribute("href", `${SITE_URL}/ko`);
+    await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute("href", `${SITE_URL}/en`);
+
+    const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+    expect(ogImage?.startsWith(SITE_URL)).toBe(true);
+    await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", "en_US");
+  });
+
+  test("/ko carries its own canonical and Open Graph locale", async ({ page }) => {
+    await page.goto("/ko");
+
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `${SITE_URL}/ko`);
+    await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", "ko_KR");
+  });
+});
+
+test.describe("sitemap and robots", () => {
+  test("/sitemap.xml lists both locales", async ({ request }) => {
+    const response = await request.get("/sitemap.xml");
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    expect(body).toContain(`${SITE_URL}/en`);
+    expect(body).toContain(`${SITE_URL}/ko`);
+  });
+
+  test("/robots.txt points at the sitemap", async ({ request }) => {
+    const response = await request.get("/robots.txt");
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    expect(body).toContain(`Sitemap: ${SITE_URL}/sitemap.xml`);
+  });
+});
+
+test.describe("Open Graph image", () => {
+  test("/en/opengraph-image renders a PNG", async ({ request }) => {
+    const response = await request.get("/en/opengraph-image");
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toMatch(/^image\/png/);
+  });
+});
+
+test.describe("404 handling", () => {
+  test("an unknown path under /en 404s with a not-found message", async ({ page }) => {
+    const response = await page.goto("/en/does-not-exist");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByText("Page not found")).toBeVisible();
+  });
+});
+
+test.describe("locale switcher", () => {
+  test("links to /ko and navigates there on click", async ({ page }) => {
+    await page.goto("/en");
+    // Both the header and footer render a LocaleSwitcher; the header's is the primary one.
+    const koLink = page.locator('header a[hreflang="ko"]');
+    await expect(koLink).toHaveAttribute("href", "/ko");
+
+    await koLink.click();
+    await expect(page).toHaveURL(/\/ko$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+  });
+});
+
+test.describe("deep links into the app", () => {
+  test("every mode card's Play now link targets the app root", async ({ page }) => {
+    await page.goto("/en");
+    const modeLinks = page.locator("#modes a[href]");
+    await expect(modeLinks).toHaveCount(4);
+    for (const href of await modeLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")))) {
+      expect(href).toBe(APP_URL);
+    }
+  });
+
+  test("the five community tiles deep link to their app surfaces", async ({ page }) => {
+    await page.goto("/en");
+    const tileLinks = page.locator("#social a[href]");
+    await expect(tileLinks).toHaveCount(5);
+    const hrefs = await tileLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")));
+    expect(hrefs.slice(0, 4)).toEqual([
+      `${APP_URL}/daily`,
+      `${APP_URL}/quests`,
+      `${APP_URL}/plaza`,
+      `${APP_URL}/market`,
+    ]);
+    // The profiles tile showcases the treasury's own profile, so only its shape is fixed.
+    expect(hrefs[4]?.startsWith(`${APP_URL}/profile/`)).toBe(true);
+    expect(hrefs[4]).toMatch(/\/profile\/0x[0-9a-fA-F]{40}$/);
+  });
+});
+
+test.describe("on-chain contract table", () => {
+  test("lists four GIWA Sepolia explorer links", async ({ page }) => {
+    await page.goto("/en");
+    const explorerLinks = page.locator('a[href^="https://sepolia-explorer.giwa.io/address/0x"]');
+    await expect(explorerLinks).toHaveCount(4);
+  });
+});

@@ -3,7 +3,7 @@ import Link from "next/link";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import type { SkillTier } from "@/lib/skillTier";
 
 export interface PlazaSkillAttachmentProps {

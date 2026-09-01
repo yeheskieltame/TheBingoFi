@@ -5,7 +5,7 @@ import Image from "next/image";
 import { LuSparkle } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import type { BoardSkin } from "@/lib/boardSkins";
 
 export interface DraftBoardProps {

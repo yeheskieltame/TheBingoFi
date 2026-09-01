@@ -1,6 +1,6 @@
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 
 const MAX_LOADOUT_SIZE = 2;
 

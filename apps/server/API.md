@@ -49,16 +49,33 @@ berikut, tidak pernah diam saja.
 
 ```ts
 type Ack<T> = (
-  response: ({ ok: true } & T) | { ok: false; error: string }
+  response: ({ ok: true } & T) | { ok: false; error: string; code?: ErrorCode }
 ) => void;
 ```
+
+On failure the ack carries two fields, and they are **not** interchangeable:
+
+- `error` — an English diagnostic for logs and developers. Its wording is
+  NOT a stable API and may change at any time. Never string-match it.
+- `code` — the stable, machine-readable reason (see
+  [section 6, Error codes](#6-error-codes)). This is what a client branches
+  on and what it maps to a localized message.
+
+> **Awas, `code` menempel di DUA arti.** Di ack SUKSES
+> `room:create`/`room:join`/`room:quick`/`room:createBot`
+> (`RoomJoinedAckData`), `code` adalah KODE ROOM (mis. `"7KQ2"`); di cabang
+> gagal, `code` adalah `ErrorCode` (mis. `"ROOM_FULL"`). Cek `res.ok` dulu —
+> TypeScript menyempitkan union-nya untukmu, jangan pernah baca `res.code`
+> sebelum itu.
 
 Contoh generik pemakaian:
 
 ```ts
 socket.emit("room:create", { nickname: "Alice" }, (res) => {
   if (!res.ok) {
-    console.error(res.error);
+    // Branch on `code`, show a localized string; log `error` for developers.
+    if (res.code === "INVALID_NICKNAME") showNicknameFieldError();
+    console.error(res.code, res.error);
     return;
   }
   console.log(res.code, res.playerId, res.view);
@@ -93,8 +110,8 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 |---|---|---|
 | `room:state` | `LobbyView` | Broadcast ke semua socket di room setiap kali state lobby/draft berubah (join, start draft, submit board, wallet:link, loadout:set). `room:quick`/`room:createBot` yang MEMBUAT room baru sendirian TIDAK memicu broadcast ini (tidak ada orang lain untuk diberi tahu, sama seperti `room:create`) — hanya sisi yang benar-benar JOIN (termasuk `room:quick` yang menemukan room match) yang memicunya, sama seperti `room:join`. |
 | `match:state` | `MatchView` | Broadcast **per-viewer** (lihat di bawah) setiap kali ada `match:call`/`skill:use`/`skill:respond` sukses (termasuk giliran bot yang dijalankan otomatis), dan sekali saat room baru pindah ke `playing`. |
-| `match:ended` | `{ winnerId: string \| null, reason?: string }` | Match selesai — baik karena menang (`winnerId` terisi, termasuk menang lewat efek skill ATAU menang lewat giliran bot) maupun aborted karena pemain keluar/disconnect (`winnerId: null`, `reason: "player_left" \| "player_disconnected"`). |
-| `quest:completed` | `{ questId: string, title: string }` | Dikirim ke **socket milik pemain itu saja** (bukan broadcast room) setiap kali quest pemain itu baru saja selesai — termasuk quest bertipe `skill_used` dan quest bot ladder (`minBotLevel`, lihat "Quest bot ladder" di bawah). Ditarget lewat `accountId` stabil (lihat "Identity" di atas) — transparan buat FE (socket yang sama tetap menerimanya), tapi ini artinya progress-nya sendiri kini konsisten lintas match/reconnect, bukan reset tiap match seperti sebelumnya. |
+| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason }` | Match selesai — baik karena menang (`winnerId` terisi, termasuk menang lewat efek skill ATAU menang lewat giliran bot) maupun aborted karena pemain keluar/disconnect (`winnerId: null`, `reason` terisi). `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union — `"player_left" \| "player_disconnected"`, not a free `string` — so a client can map each case to a localized sentence and the compiler catches one it forgot. |
+| `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Dikirim ke **socket milik pemain itu saja** (bukan broadcast room) setiap kali quest pemain itu baru saja selesai — termasuk quest bertipe `skill_used` dan quest bot ladder (`minBotLevel`, lihat "Quest bot ladder" di bawah). Ditarget lewat `accountId` stabil (lihat "Identity" di atas) — transparan buat FE (socket yang sama tetap menerimanya), tapi ini artinya progress-nya sendiri kini konsisten lintas match/reconnect, bukan reset tiap match seperti sebelumnya. `title` adalah `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — objek `{ en, ko }`, BUKAN string tunggal; client memilih bahasa lewat `pickText(title, locale)`, server tidak pernah memutuskan bahasa. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast ke room saat sebuah skill use membuka window Nullify (sekali, saat window terbuka — lihat "Skill in-match" di bawah). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast ke room saat skill yang pending selesai — dibatalkan (`nullified: true`, `nullifiedBy` terisi) atau berhasil (`nullified: false`), termasuk saat window 15 detik habis tanpa jawaban. |
 | `plaza:message` | `PlazaMessage` | Broadcast ke **SEMUA socket yang connect** (`io.emit`, bukan cuma satu room) setiap kali `plaza:send` sukses — termasuk ke pengirim sendiri. Selalu SATU pesan (post atau balasan, bentuknya sama — cek `replyTo` untuk beda-in), client yang menyusun. Lihat "Plaza chat" di bawah. |
@@ -116,7 +133,8 @@ interface LobbyView {
     hasSubmittedBoard: boolean;
     wallet?: string;          // address ter-link, lowercase — lihat "Wallet link" di bawah
     loadout?: number[];       // skill id terverifikasi on-chain — PUBLIC, lihat "Mode room & Loadout" di bawah
-    isBot: boolean;           // true untuk slot VS Bot (lihat "VS Bot" di bawah) — levelnya sudah legible dari nickname ("Bot Lv3")
+    isBot: boolean;           // true untuk slot VS Bot (lihat "VS Bot" di bawah)
+    botLevel?: number;        // HANYA terisi untuk slot bot (1-10) — dipakai FE untuk render label "Bot Lv{level}" sendiri, tanpa parsing nickname
   }[];
 }
 ```
@@ -146,6 +164,8 @@ interface MatchView {
     nickname: string;
     connected: boolean;
     lineCount: number;      // jumlah garis selesai (ghost+daub VIEWER itu sendiri ikut kehitung), TANPA bocorkan board-nya
+    isBot: boolean;          // sama seperti LobbyView.players[].isBot
+    botLevel?: number;       // sama seperti LobbyView.players[].botLevel — HANYA terisi untuk slot bot
   }[];
 
   // -- skill state, lihat "Skill in-match" di bawah --
@@ -260,7 +280,8 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   // 7) Match selesai
   socket.on("match:ended", ({ winnerId, reason }) => { /* ... */ });
 
-  // Quest (opsional, per pemain)
+  // Quest (opsional, per pemain) — title: { en, ko } (LocalizedText), pilih
+  // bahasa di client lewat pickText(title, locale).
   socket.on("quest:completed", ({ questId, title }) => { /* toast, dll */ });
 });
 ```
@@ -427,9 +448,14 @@ socket.emit("wallet:nonce", {}, async (res) => {
   dan socket harus sudah `wallet:link`. Server memanggil
   `chain/reader.ts`'s `verifyLoadout(walletAddress, skillIds)` (kepemilikan
   + `active` + `maxPerLoadout` on-chain) — kalau valid, loadout tersimpan di
-  `RoomPlayer` dan `room:state` di-broadcast; kalau tidak, ack error dengan
-  `reason` dari `verifyLoadout` apa adanya (mis. "Skill 3 is not owned by
-  this address").
+  `RoomPlayer` dan `room:state` di-broadcast; otherwise the ack is an error
+  whose `code` AND `reason` BOTH come from the verifier itself: `code` is
+  `LOADOUT_NOT_OWNED` (the wallet does not hold that skill) or
+  `LOADOUT_INVALID` (any other rule: the skill is unregistered or not
+  `active`, `maxPerLoadout` exceeded), and `reason` is the raw English
+  diagnostic (e.g. "Skill 3 is not owned by this address"). As everywhere in
+  this API, `reason`/`error` is NOT a stable API — clients always branch on
+  `code`, and the server never parses the sentence.
 - Pemain yang TIDAK set loadout tetap boleh `draft:submit`/main seperti
   biasa — free player tetap kompetitif (CLAUDE.md), main "polos" tanpa
   skill.
@@ -581,7 +607,7 @@ type PlazaAttachment =
     yang sama dengan `replyTo`.
   - Gagal validasi ATAU kena rate limit → ack `{ ok: false, error }` dengan
     pesan jelas, mis.:
-    - `"Rate limited - tunggu 1230ms lagi sebelum kirim pesan lagi"`
+    - `"You're sending messages too fast - wait a moment (1230ms left)"`
     - `"Parent message not found"` — `replyTo` menunjuk id yang tidak ada
       (tidak pernah ada, atau sudah tergeser keluar ring buffer in-memory —
       lihat "Balasan" di bawah).
@@ -715,8 +741,14 @@ Semua response berbentuk amplop JSON seragam:
 
 ```json
 { "ok": true, "data": ... }
-{ "ok": false, "error": "pesan error" }
+{ "ok": false, "error": "diagnostic message", "code": "INVALID_NICKNAME" }
 ```
+
+`code` follows exactly the same contract as the realtime ack's: `error` is
+a mutable English diagnostic, `code` is the stable thing to branch on (see
+[section 6, Error codes](#6-error-codes)). It is omitted entirely — not
+sent as `null` — for the handful of failures with nothing a client would
+branch on (unknown route, unregistered token id).
 
 **Kecuali** `GET /metadata/:id.json` (lihat di bawah) — endpoint itu balas
 metadata ERC-1155 mentah, TANPA amplop, karena dipakai langsung sebagai
@@ -771,6 +803,13 @@ efeknya cuma ke leaderboard: lihat "Persistence" (§5) di bawah untuk
 penjelasan lengkap kenapa mengirim `accountId` penting untuk deduplikasi
 skor per akun di mode Postgres.
 
+Response = `ChallengeResult` mentah, TANPA share card. Share card (headline
++ grid emoji 5x5) sengaja TIDAK dibangun di server — server cuma bisa
+memilih satu bahasa di depan, jadi kartunya dirender di klien dari
+dictionary locale aktif (lihat `apps/web/src/lib/dailyShare.ts`), supaya
+selalu cocok dengan pilihan pemain termasuk kalau locale di-switch setelah
+result datang.
+
 ```bash
 curl -X POST http://localhost:3001/daily/play \
   -H "Content-Type: application/json" \
@@ -785,9 +824,7 @@ curl -X POST http://localhost:3001/daily/play \
     "callsToBingo": 18,
     "linesPerCall": [0,0,0,...],
     "score": 800,
-    "markedAtBingo": [true,false,...25 bool...],
-    "shareCard": "TheBingoFi #1 — 5 garis, call ke-18\n🟩🟩⬜⬜🟩\n...",
-    "shareCardEn": "TheBingoFi #1 — 5 lines in 18 calls\n🟩🟩⬜⬜🟩\n..."
+    "markedAtBingo": [true,false,...25 bool...]
   }
 }
 ```
@@ -807,14 +844,14 @@ curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
 
 ### `GET /quests`
 
-Katalog quest aktif (`QuestDef[]`, lihat `packages/engine/src/quest/quest.ts`).
+Katalog quest aktif (`QuestDef[]`, lihat `packages/engine/src/quest/quest.ts`). `title` (dan `description` opsional, belum diisi di `exampleQuests`) adalah `LocalizedText` (`{ en, ko }`, `@thebingofi/i18n`) — client pilih bahasa lewat `pickText(title, locale)`, bukan string tunggal.
 
 ```bash
 curl http://localhost:3001/quests
 ```
 
 ```json
-{ "ok": true, "data": [ { "id": "daily_win_1_match", "title": "Menang 1x", "eventType": "match_won", "target": 1, "window": "daily", "reward": { "xp": 100, "seasonPoints": 20 } }, ... ] }
+{ "ok": true, "data": [ { "id": "daily_win_1_match", "title": { "en": "Win a match", "ko": "매치 1회 승리" }, "eventType": "match_won", "target": 1, "window": "daily", "reward": { "xp": 100, "seasonPoints": 20 } }, ... ] }
 ```
 
 **Quest bot ladder** (CONCEPT.md §2b) — 5 quest musiman (`window: "season"`)
@@ -966,9 +1003,10 @@ sungguhan.
     perlu tarik seluruh katalog untuk satu skill.
   - `getOwnedSkillIds(client, collectionAddress, owner, skillIds)` → subset
     yang `balance > 0`.
-  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid, reason? }`:
-    maks 2 skill, semua owned, semua `active` di registry, hormati
-    `maxPerLoadout` per skill.
+  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid: true }` or
+    `{ valid: false, code, reason }` (`code` = `LOADOUT_NOT_OWNED` |
+    `LOADOUT_INVALID`): maks 2 skill, semua owned, semua `active` di
+    registry, hormati `maxPerLoadout` per skill.
   - `verifyLoadoutPure(...)` — logic murni tanpa network, dipakai
     `verifyLoadout` di baliknya, gampang ditest.
 - `defaultVerifier.ts` — SATU-SATUNYA tempat di `apps/server/` yang membangun
@@ -996,9 +1034,10 @@ sungguhan.
 (`ChainReadClient`, cuma butuh `readContract`) — sebuah viem `PublicClient`
 sungguhan (`createChainClient`) memenuhinya, begitu juga mock di unit test.
 Demikian juga `realtime/server.ts`'s `LoadoutVerifier` — interface tipis
-`(owner, skillIds) => Promise<{ valid, reason? }>` yang cocok secara
-struktural dengan `verifyLoadout`, jadi bisa di-mock total di test tanpa
-menyentuh chain sama sekali (lihat `realtime.test.ts`/`http.test.ts`).
+`(owner, skillIds) => Promise<{ valid: true } | { valid: false, code, reason }>`
+yang cocok secara struktural dengan `verifyLoadout`, jadi bisa di-mock total
+di test tanpa menyentuh chain sama sekali (lihat
+`realtime.test.ts`/`http.test.ts`).
 
 **`resolveLoadout`** (skillIds → charge nyata saat match mulai, lihat
 "Skill in-match" di atas) adalah DI terpisah dengan pola yang sama:
@@ -1136,3 +1175,90 @@ itu wajib, bukan opsional. Test yang benar-benar menyentuh Postgres ada di
 RUN_DB_TESTS=1 DATABASE_URL=postgres://user@localhost:5432/thebingofi_test \
   pnpm test:db
 ```
+
+---
+
+## 6. Error codes
+
+Every failing ack (`{ ok: false, ... }`) and every failing HTTP envelope
+carries a stable `code` alongside its English `error`. `code` is the
+contract; `error` is a diagnostic whose wording can change without notice.
+The union lives in `packages/protocol/src/errors.ts` (`ErrorCode`) and is
+shared verbatim by server and clients; the engine's own codes
+(`EngineErrorCode`) are part of it, so an engine rule violation reaches the
+wire with exactly the code the engine threw.
+
+### Match / engine rules
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_BOARD` | Board isn't 25 unique numbers 1-25 (draft, daily play, board attachment). |
+| `INVALID_PLAYER_COUNT` | Match built with a player count outside 2-5. |
+| `UNKNOWN_PLAYER` | That player id isn't in this room/match/account store. |
+| `NOT_YOUR_TURN` | It's someone else's turn. |
+| `INVALID_NUMBER` | Called number is outside 1-25. |
+| `NUMBER_ALREADY_CALLED` | That number was already called this match. |
+| `MATCH_FINISHED` | The match is over; no further actions accepted. |
+| `MATCH_NOT_STARTED` | The room has no match in progress yet. |
+| `SKILL_PENDING` | A Nullify window is still open; wait for it to resolve. |
+| `SKILL_NOT_AVAILABLE` | Not in your loadout, or no charge left. |
+| `SKILL_ALREADY_USED_THIS_TURN` | One skill per turn. |
+| `SKILL_INVALID_TARGET` | `args` don't fit the effect (bad cell index, missing `a`/`b`). |
+| `NOT_AWAITING_RESPONSE` | `skill:respond` from someone not in the pending skill's `awaiting`. |
+| `INTERNAL` | Unexpected server-side failure. `error` is always the generic "Internal server error"; the real one is server-side only. |
+
+### Room lifecycle
+
+| Code | Meaning |
+| --- | --- |
+| `ROOM_NOT_FOUND` | No room with that code (or it was deleted). |
+| `ROOM_FULL` | The room is already at `maxPlayers`. |
+| `ROOM_ALREADY_STARTED` | Can't join: the match is already in progress. |
+| `ROOM_MODE_UNAVAILABLE` | Action needs a `"standard"` room (e.g. `loadout:set` in a casual room). |
+| `NOT_IN_ROOM` | This socket never joined a room. |
+| `NOT_HOST` | Host-only action (`draft:start`) attempted by a non-host. |
+| `NOT_ENOUGH_PLAYERS` | Draft needs at least 2 players. |
+| `WRONG_PHASE` | Action isn't legal in the room's current phase. |
+
+### Payload / form validation
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_NICKNAME` | Nickname missing, empty, not a string, or over 24 chars. |
+| `INVALID_ROOM_CODE` | Room code missing, not a string, or malformed. |
+| `INVALID_BOT_LEVEL` | Bot level outside 1-10. |
+| `INVALID_PAYLOAD` | Any other shape/type violation (`maxPlayers`, `size`, `mode`, `args.*`, `skillIds`, body size, malformed JSON, bad date, ...). |
+
+### Wallet link
+
+| Code | Meaning |
+| --- | --- |
+| `WALLET_NOT_LINKED` | Action needs `wallet:link` first. |
+| `WALLET_NONCE_MISSING` | No nonce issued yet (or it was already consumed) — call `wallet:nonce`. |
+| `WALLET_NONCE_EXPIRED` | Nonce older than ~5 minutes — request a new one. |
+| `WALLET_SIGNATURE_INVALID` | Signature doesn't verify against the address for the issued nonce (malformed signatures land here too). |
+| `WALLET_ALREADY_LINKED` | That address already belongs to a different account ("satu wallet = satu akun"). |
+
+### Loadout
+
+| Code | Meaning |
+| --- | --- |
+| `LOADOUT_NOT_OWNED` | The wallet doesn't own one of the requested skills. |
+| `LOADOUT_INVALID` | On-chain verification rejected the loadout for another reason (unknown/inactive skill, `maxPerLoadout` exceeded). |
+
+### Plaza chat
+
+| Code | Meaning |
+| --- | --- |
+| `RATE_LIMITED` | Faster than 1 message per 2s from this socket. |
+| `MESSAGE_EMPTY` | `text` is empty/whitespace-only. |
+| `MESSAGE_TOO_LONG` | `text` is over 280 chars. |
+| `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
+| `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
+| `REPLY_DEPTH_EXCEEDED` | Can't reply to a reply — max thread depth is 1. |
+
+### Infrastructure
+
+| Code | Meaning |
+| --- | --- |
+| `CHAIN_UNAVAILABLE` | The server has no chain configured, so `"standard"` mode / skill metadata are unavailable. |

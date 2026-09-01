@@ -1,0 +1,49 @@
+import path from "node:path";
+import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+
+import { normalizeOrigin } from "./src/lib/env.ts";
+
+const DEV_APP_URL = "http://localhost:3000";
+const DEV_SITE_URL = "http://localhost:3002";
+
+/** Paths that used to be the game app on the apex domain (spec §9.3). */
+const APP_PATHS = ["/play", "/daily", "/quests", "/market", "/plaza", "/profile/:path*"] as const;
+
+/**
+ * Production builds must know both origins; development falls back to the
+ * local ports so `next dev` works without a .env file.
+ */
+function requireEnv(name: string, phase: string, devFallback: string): string {
+  const value = process.env[name];
+  if (value) return value;
+  if (phase === PHASE_PRODUCTION_BUILD) {
+    throw new Error(
+      `${name} is required to build @thebingofi/landing (e.g. ${devFallback} locally). See DEPLOYMENT.md for production values.`,
+    );
+  }
+  console.warn(`[landing] ${name} is not set; using ${devFallback} for development.`);
+  process.env[name] = devFallback;
+  return devFallback;
+}
+
+export default function config(phase: string): NextConfig {
+  const appUrl = normalizeOrigin(requireEnv("NEXT_PUBLIC_APP_URL", phase, DEV_APP_URL));
+  requireEnv("NEXT_PUBLIC_SITE_URL", phase, DEV_SITE_URL);
+
+  return {
+    // Workspace packages ship TypeScript source; Next compiles them.
+    transpilePackages: ["@thebingofi/chain", "@thebingofi/i18n", "@thebingofi/ui"],
+    turbopack: {
+      // Monorepo root, so module resolution covers packages/* (spec §6).
+      root: path.join(__dirname, "../.."),
+    },
+    async redirects() {
+      return APP_PATHS.map((source) => ({
+        source,
+        destination: `${appUrl}${source}`,
+        permanent: false,
+      }));
+    },
+  };
+}

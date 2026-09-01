@@ -2,6 +2,7 @@
 
 Pure, dependency-free TypeScript: the authoritative bingo rules and the helpers built on them.
 Every function is a pure transformation over plain immutable values; nothing here performs I/O.
+Depends only on `@thebingofi/i18n` for the `LocalizedText` type - equally pure.
 
 | Export | Contents |
 | --- | --- |

@@ -8,8 +8,9 @@ import { LuSparkle } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillSelectionState } from "@/hooks/useRoom";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import type { BoardSkin } from "@/lib/boardSkins";
+import { displayName } from "@/lib/playerName";
 import BingoLetters from "@/components/BingoLetters";
 
 export interface MatchBoardProps {
@@ -48,7 +49,8 @@ export default function MatchBoard({
   skins,
 }: MatchBoardProps) {
   const locale = useLocale();
-  const t = strings[locale].play.match;
+  const dict = strings[locale];
+  const t = dict.play.match;
   const calledSet = new Set(view.calledNumbers);
   const isMyTurn = view.status === "in_progress" && view.currentTurnPlayerId === playerId;
   const currentTurnPlayer = view.players.find((p) => p.playerId === view.currentTurnPlayerId);
@@ -82,7 +84,9 @@ export default function MatchBoard({
                 : "border border-white/15 bg-night/50 text-ice/70"
             }`}
           >
-            {isMyTurn ? t.yourTurn : `${t.waitingTurn}: ${currentTurnPlayer?.nickname ?? ""}`}
+            {isMyTurn
+              ? t.yourTurn
+              : `${t.waitingTurn}: ${currentTurnPlayer ? displayName(currentTurnPlayer, dict) : ""}`}
           </p>
         )}
       </div>
@@ -263,7 +267,9 @@ export default function MatchBoard({
                       ▶
                     </span>
                   )}
-                  <span className="truncate font-display text-sm font-bold text-frost">{player.nickname}</span>
+                  <span className="truncate font-display text-sm font-bold text-frost">
+                    {displayName(player, dict)}
+                  </span>
                 </span>
                 <BingoLetters count={player.lineCount} compact />
               </li>

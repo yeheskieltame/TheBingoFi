@@ -11,7 +11,8 @@ import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillMetadata } from "@/hooks/useSkillMetadata";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
+import { errorMessage } from "@/i18n/errors";
 import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
 import { getStoredLastBoard, getStoredNickname, setStoredNickname } from "@/lib/storage";
 
@@ -97,7 +98,7 @@ export default function PlazaPage() {
           role="alert"
           className="flex items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
         >
-          <span>{plaza.error}</span>
+          <span>{errorMessage(strings[locale], plaza.error.code, plaza.error.message)}</span>
           <button
             type="button"
             onClick={plaza.clearError}

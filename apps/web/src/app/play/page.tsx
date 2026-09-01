@@ -20,7 +20,8 @@ import { useRoom } from "@/hooks/useRoom";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
+import { errorMessage } from "@/i18n/errors";
 import { boardAttachmentFrom } from "@/lib/matchShare";
 import { getStoredNickname, setStoredLastBoard } from "@/lib/storage";
 
@@ -236,7 +237,7 @@ function PlayScreen() {
           role="alert"
           className="flex items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
         >
-          <span>{room.state.error}</span>
+          <span>{errorMessage(strings[locale], room.state.error.code, room.state.error.message)}</span>
           <button
             type="button"
             onClick={room.clearError}

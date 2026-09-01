@@ -10,6 +10,7 @@ import {
   type DailyPlayResult,
   type DailyToday,
 } from "@/lib/api";
+import type { UiError } from "@/i18n/errors";
 import { getStoredAccountId } from "@/lib/storage";
 
 /**
@@ -31,13 +32,15 @@ export function useDailyChallenge() {
   const [today, setToday] = useState<DailyToday | null>(null);
   const [result, setResult] = useState<DailyPlayResult | null>(null);
   const [leaderboard, setLeaderboard] = useState<readonly DailyLeaderboardEntry[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // `{ message, code }`, not a rendered sentence: the page localizes it at
+  // render time via i18n/errors.ts's `errorMessage` (see hooks/useRoom.ts).
+  const [error, setError] = useState<UiError | null>(null);
   const [pending, setPending] = useState(false);
 
   const loadLeaderboard = useCallback(async () => {
     const res = await getDailyLeaderboard();
     if (res.ok) setLeaderboard(res.data);
-    else setError(res.error);
+    else setError({ message: res.error, code: res.code });
   }, []);
 
   // Inlined (rather than calling loadLeaderboard()) so both mount-time
@@ -47,12 +50,12 @@ export function useDailyChallenge() {
     (async () => {
       const res = await getDailyToday();
       if (res.ok) setToday(res.data);
-      else setError(res.error);
+      else setError({ message: res.error, code: res.code });
     })();
     (async () => {
       const res = await getDailyLeaderboard();
       if (res.ok) setLeaderboard(res.data);
-      else setError(res.error);
+      else setError({ message: res.error, code: res.code });
     })();
   }, []);
 
@@ -64,7 +67,7 @@ export function useDailyChallenge() {
       const res = await postDailyPlay({ nickname, board, accountId });
       setPending(false);
       if (!res.ok) {
-        setError(res.error);
+        setError({ message: res.error, code: res.code });
         return;
       }
       setResult(res.data);

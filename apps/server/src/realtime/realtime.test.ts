@@ -18,9 +18,10 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import { getProgress } from "../api/questStore.ts";
 import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
+import type { QuestCompletedPayload } from "@thebingofi/protocol";
 import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
 
-type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string };
+type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
 
 /** 1..25 in row-major order. */
 function identityBoard(): number[] {
@@ -263,6 +264,26 @@ test("calling out of turn returns an ack error, not a crash", async () => {
   assert.match(result.error, /turn/i);
 });
 
+test("an in-room action from a socket that never joined one acks NOT_IN_ROOM", async () => {
+  const stray = await connectClient();
+
+  for (const event of ["draft:start", "room:leave"]) {
+    const res = await emit(stray, event, {});
+    assert.equal(res.ok, false, `${event} should be rejected`);
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.code, "NOT_IN_ROOM");
+  }
+});
+
+test("calling out of turn acks a stable code: NOT_YOUR_TURN (engine code, surfaced through the room wrapper)", async () => {
+  const { guest } = await setupTwoPlayerMatch();
+
+  const result = await emit(guest, "match:call", { number: 7 });
+  assert.equal(result.ok, false);
+  if (result.ok) throw new Error("unreachable");
+  assert.equal(result.code, "NOT_YOUR_TURN");
+});
+
 test("calling an already-called number returns an ack error", async () => {
   const { host, guest } = await setupTwoPlayerMatch();
 
@@ -273,6 +294,7 @@ test("calling an already-called number returns an ack error", async () => {
   assert.equal(duplicate.ok, false);
   if (duplicate.ok) throw new Error("unreachable");
   assert.match(duplicate.error, /already/i);
+  assert.equal(duplicate.code, "NUMBER_ALREADY_CALLED");
 });
 
 test("joining a room with a nonexistent code returns an ack error", async () => {
@@ -282,6 +304,7 @@ test("joining a room with a nonexistent code returns an ack error", async () => 
   assert.equal(result.ok, false);
   if (result.ok) throw new Error("unreachable");
   assert.match(result.error, /not found/i);
+  assert.equal(result.code, "ROOM_NOT_FOUND");
 });
 
 test("a 6th join to an already-full (default 5-player) room returns an ack error", async () => {
@@ -302,6 +325,25 @@ test("a 6th join to an already-full (default 5-player) room returns an ack error
   const result = await emit(overflow, "room:join", { code, nickname: "OneTooMany" });
   assert.equal(result.ok, false);
   if (result.ok) throw new Error("unreachable");
+  assert.match(result.error, /full/i);
+});
+
+test("a join into a full room acks a stable code: ROOM_FULL", async () => {
+  const host = await connectClient();
+  const created = await emit(host, "room:create", { nickname: "Host", maxPlayers: 2 });
+  assert.equal(created.ok, true);
+  if (!created.ok) throw new Error("unreachable");
+  const code = created.code as string;
+
+  const guest = await connectClient();
+  assert.equal((await emit(guest, "room:join", { code, nickname: "Guest" })).ok, true);
+
+  const overflow = await connectClient();
+  const result = await emit(overflow, "room:join", { code, nickname: "OneTooMany" });
+  assert.equal(result.ok, false);
+  if (result.ok) throw new Error("unreachable");
+  assert.equal(result.code, "ROOM_FULL");
+  // `error` stays the same English diagnostic - `code` is additive, never a replacement.
   assert.match(result.error, /full/i);
 });
 
@@ -485,6 +527,45 @@ test("room:createBot: a full game against a Lv10 bot always runs to completion w
   });
 });
 
+test("room:createBot: lobby and match views carry isBot/botLevel for the bot seat only, not the human", async () => {
+  await withServer({ botDelayMs: 0 }, async ({ connect }) => {
+    const human = await connect();
+
+    const created = await emit(human, "room:createBot", { nickname: "Solo", level: 3 });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    const humanId = created.playerId as string;
+    const lobbyView = created.view as {
+      players: { playerId: string; isBot: boolean; botLevel?: number }[];
+    };
+
+    const botLobbyEntry = lobbyView.players.find((p) => p.isBot);
+    assert.ok(botLobbyEntry, "expected a bot seat in the lobby view");
+    assert.equal(botLobbyEntry!.botLevel, 3, "bot seat's lobby view should carry its level");
+
+    const humanLobbyEntry = lobbyView.players.find((p) => p.playerId === humanId);
+    assert.ok(humanLobbyEntry, "expected the human's own seat in the lobby view");
+    assert.equal(humanLobbyEntry!.isBot, false);
+    assert.equal(humanLobbyEntry!.botLevel, undefined, "human seat must not carry botLevel");
+
+    const nextState = eventQueue<{
+      players: { playerId: string; isBot: boolean; botLevel?: number }[];
+    }>(human, "match:state");
+    const submitRes = await emit(human, "draft:submit", { numbers: identityBoard() });
+    assert.equal(submitRes.ok, true, `expected draft:submit to succeed: ${JSON.stringify(submitRes)}`);
+
+    const matchState = await nextState();
+    const botMatchEntry = matchState.players.find((p) => p.isBot);
+    assert.ok(botMatchEntry, "expected a bot seat in the match view");
+    assert.equal(botMatchEntry!.botLevel, 3, "bot seat's match view should carry its level");
+
+    const humanMatchEntry = matchState.players.find((p) => p.playerId === humanId);
+    assert.ok(humanMatchEntry, "expected the human's own seat in the match view");
+    assert.equal(humanMatchEntry!.isBot, false);
+    assert.equal(humanMatchEntry!.botLevel, undefined, "human seat must not carry botLevel");
+  });
+});
+
 test("room:leave from a VS Bot room deletes the room outright - no zombie room left with just the bot in it", async () => {
   await withServer({ botDelayMs: 0 }, async ({ connect }) => {
     const human = await connect();
@@ -554,8 +635,8 @@ test("the winner receives quest:completed for the daily win-1-match quest", asyn
   // event, so quest:completed may fire more than once here - collect
   // everything and look for the win quest specifically, rather than
   // assuming it's the first one emitted.
-  const questsCompleted: { questId: string; title: string }[] = [];
-  host.on("quest:completed", (payload: { questId: string; title: string }) => questsCompleted.push(payload));
+  const questsCompleted: QuestCompletedPayload[] = [];
+  host.on("quest:completed", (payload: QuestCompletedPayload) => questsCompleted.push(payload));
 
   const matchEnded = waitForEvent(host, "match:ended");
   const finalCall = await emit(host, "match:call", { number: 21 });
@@ -573,7 +654,16 @@ test("the winner receives quest:completed for the daily win-1-match quest", asyn
     winQuestPayload,
     `expected a quest:completed for ${dailyWinQuest!.id}, got: ${JSON.stringify(questsCompleted)}`,
   );
-  assert.equal(winQuestPayload.title, dailyWinQuest!.title);
+  // title travels over the wire as an object now (LocalizedText), not a bare
+  // string - assert.equal is strict (=== under node:assert/strict), which
+  // would fail on two structurally-equal-but-distinct objects, so this needs
+  // deepEqual; also assert both languages actually arrived, not just "some
+  // object".
+  assert.deepEqual(winQuestPayload.title, dailyWinQuest!.title);
+  assert.equal(winQuestPayload.title.en, dailyWinQuest!.title.en);
+  assert.ok(winQuestPayload.title.en.length > 0, "en title present");
+  assert.equal(winQuestPayload.title.ko, dailyWinQuest!.title.ko);
+  assert.ok(winQuestPayload.title.ko.length > 0, "ko title present");
 });
 
 // -- identity (server/API.md's "Identity" section) -------------------------
@@ -640,6 +730,7 @@ test("wallet:link rejects a wallet already linked to a DIFFERENT account (satu w
   assert.equal(linkB.ok, false);
   if (linkB.ok) throw new Error("unreachable");
   assert.match(linkB.error, /wallet|account/i);
+  assert.equal(linkB.code, "WALLET_ALREADY_LINKED");
 });
 
 test("quest progress accumulates across separate matches for the SAME identified account, even across a full disconnect/reconnect - the bug this task fixes", async () => {
@@ -759,6 +850,7 @@ test("wallet:link rejects a signature from a different key than the claimed addr
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /signature/i);
+  assert.equal(linkRes.code, "WALLET_SIGNATURE_INVALID");
 });
 
 test("wallet:link rejects a corrupted signature", async () => {
@@ -777,6 +869,12 @@ test("wallet:link rejects a corrupted signature", async () => {
 
   const linkRes = await emit(socket, "wallet:link", { address: account.address, signature: corruptedSignature });
   assert.equal(linkRes.ok, false);
+  if (linkRes.ok) throw new Error("unreachable");
+  // viem THROWS (rather than returning false) on a corrupted signature - that
+  // throw must still surface as a signature failure, never a bare INTERNAL
+  // with a viem-internal message on the wire.
+  assert.equal(linkRes.code, "WALLET_SIGNATURE_INVALID");
+  assert.match(linkRes.error, /signature/i);
 });
 
 test("wallet:link without a prior wallet:nonce is rejected", async () => {
@@ -788,6 +886,7 @@ test("wallet:link without a prior wallet:nonce is rejected", async () => {
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /nonce/i);
+  assert.equal(linkRes.code, "WALLET_NONCE_MISSING");
 });
 
 test("a nonce cannot be replayed: a second wallet:link after a successful one fails", async () => {
@@ -808,6 +907,7 @@ test("a nonce cannot be replayed: a second wallet:link after a successful one fa
   assert.equal(replay.ok, false);
   if (replay.ok) throw new Error("unreachable");
   assert.match(replay.error, /nonce/i);
+  assert.equal(replay.code, "WALLET_NONCE_MISSING");
 });
 
 test("wallet:link before room:create carries the wallet into the new room's LobbyView", async () => {
@@ -866,6 +966,7 @@ test('room:create with mode "standard" is rejected when no verifyLoadout is conf
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /chain/i);
+    assert.equal(res.code, "CHAIN_UNAVAILABLE");
   });
 });
 
@@ -937,6 +1038,7 @@ test("loadout:set is rejected in a casual room", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /standard/i);
+    assert.equal(res.code, "ROOM_MODE_UNAVAILABLE");
   });
 });
 
@@ -950,6 +1052,7 @@ test("loadout:set is rejected without a linked wallet", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /wallet/i);
+    assert.equal(res.code, "WALLET_NOT_LINKED");
   });
 });
 
@@ -965,11 +1068,16 @@ test("loadout:set is rejected with more than 2 skillIds", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /at most 2/i);
+    assert.equal(res.code, "INVALID_PAYLOAD");
   });
 });
 
 test("loadout:set surfaces the chain verifier's rejection reason", async () => {
-  const verifyLoadout: LoadoutVerifier = async () => ({ valid: false, reason: "Skill 9 is not owned by this address" });
+  const verifyLoadout: LoadoutVerifier = async () => ({
+    valid: false,
+    code: "LOADOUT_NOT_OWNED",
+    reason: "Skill 9 is not owned by this address",
+  });
   await withServer({ verifyLoadout }, async ({ connect }) => {
     const socket = await connect();
     const account = privateKeyToAccount(generatePrivateKey());
@@ -980,6 +1088,32 @@ test("loadout:set surfaces the chain verifier's rejection reason", async () => {
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.equal(res.error, "Skill 9 is not owned by this address");
+    assert.equal(res.code, "LOADOUT_NOT_OWNED");
+  });
+});
+
+// The verifier's `reason` is a developer diagnostic, never something the
+// server parses: the ack's code has to come from the verifier's own `code`
+// even when the wording carries no recognizable keyword at all. This is the
+// regression test for the old `/is not owned by/i` sniffing, which would
+// have downgraded this to LOADOUT_INVALID.
+test("loadout:set takes its code from the verifier, not from the wording of its reason", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({
+    valid: false,
+    code: "LOADOUT_NOT_OWNED",
+    reason: "arbitrary text with no keywords",
+  });
+  await withServer({ verifyLoadout }, async ({ connect }) => {
+    const socket = await connect();
+    const account = privateKeyToAccount(generatePrivateKey());
+    await linkWallet(socket, account);
+    await emit(socket, "room:create", { nickname: "Host", mode: "standard" });
+
+    const res = await emit(socket, "loadout:set", { skillIds: [9] });
+    assert.equal(res.ok, false);
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.error, "arbitrary text with no keywords");
+    assert.equal(res.code, "LOADOUT_NOT_OWNED");
   });
 });
 
@@ -1006,6 +1140,7 @@ test("loadout:set is rejected once the match has started (playing phase)", async
     assert.equal(res.ok, false);
     if (res.ok) throw new Error("unreachable");
     assert.match(res.error, /phase/i);
+    assert.equal(res.code, "WRONG_PHASE");
   });
 });
 
@@ -1289,8 +1424,8 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
       assert.equal(result.ok, true, `call ${n} should succeed`);
     }
 
-    const questsCompleted: { questId: string; title: string }[] = [];
-    host.on("quest:completed", (payload: { questId: string; title: string }) => questsCompleted.push(payload));
+    const questsCompleted: QuestCompletedPayload[] = [];
+    host.on("quest:completed", (payload: QuestCompletedPayload) => questsCompleted.push(payload));
 
     const matchEnded = waitForEvent<{ winnerId: string | null }>(host, "match:ended");
     const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 20 } });
@@ -1308,6 +1443,9 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
       winQuestPayload,
       `expected a quest:completed for ${dailyWinQuest!.id}, got: ${JSON.stringify(questsCompleted)}`,
     );
+    assert.deepEqual(winQuestPayload.title, dailyWinQuest!.title);
+    assert.ok(winQuestPayload.title.en.length > 0, "en title present");
+    assert.ok(winQuestPayload.title.ko.length > 0, "ko title present");
   });
 });
 
@@ -1365,24 +1503,32 @@ test("plaza:send rejects an empty text", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "Alice", text: "" });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "MESSAGE_EMPTY");
 });
 
 test("plaza:send rejects text longer than 280 characters", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "Alice", text: "x".repeat(281) });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "MESSAGE_TOO_LONG");
 });
 
 test("plaza:send rejects a nickname longer than 24 characters", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "x".repeat(25), text: "hi" });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "INVALID_NICKNAME");
 });
 
 test("plaza:send rejects an invalid skillId", async () => {
   const a = await connectClient();
   const res = await emit(a, "plaza:send", { nickname: "Alice", text: "hi", skillId: -1 });
   assert.equal(res.ok, false);
+  if (res.ok) throw new Error("unreachable");
+  assert.equal(res.code, "INVALID_ATTACHMENT");
 });
 
 test("plaza:send is rate limited to 1 message per 2s per socket", async () => {
@@ -1393,7 +1539,7 @@ test("plaza:send is rate limited to 1 message per 2s per socket", async () => {
   const second = await emit(a, "plaza:send", { nickname: "Alice", text: "two" });
   assert.equal(second.ok, false);
   if (second.ok) throw new Error("unreachable");
-  assert.match(second.error, /rate limit/i);
+  assert.equal(second.code, "RATE_LIMITED");
 });
 
 test("plaza:send rate limit is per socket, not global", async () => {
@@ -1442,6 +1588,7 @@ test("plaza:send rejects a replyTo pointing at a message id that does not exist"
   assert.equal(res.ok, false);
   if (res.ok) throw new Error("unreachable");
   assert.match(res.error, /parent message not found/i);
+  assert.equal(res.code, "REPLY_TARGET_NOT_FOUND");
 });
 
 test("plaza:send rejects replying to a message that is itself a reply (max depth 1)", async () => {
@@ -1463,6 +1610,7 @@ test("plaza:send rejects replying to a message that is itself a reply (max depth
   assert.equal(nestedRes.ok, false);
   if (nestedRes.ok) throw new Error("unreachable");
   assert.match(nestedRes.error, /max thread depth is 1/i);
+  assert.equal(nestedRes.code, "REPLY_DEPTH_EXCEEDED");
 });
 
 test("plaza:history returns posts and replies together, flat and chronological", async () => {
@@ -1509,5 +1657,5 @@ test("plaza:send rate limit applies to replies just like top-level posts", async
   const secondReply = await emit(b, "plaza:send", { nickname: "Bob", text: "reply two", replyTo: parentId });
   assert.equal(secondReply.ok, false);
   if (secondReply.ok) throw new Error("unreachable");
-  assert.match(secondReply.error, /rate limit/i);
+  assert.equal(secondReply.code, "RATE_LIMITED");
 });

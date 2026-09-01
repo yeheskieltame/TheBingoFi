@@ -8,6 +8,13 @@
  * skill actually is beyond the event shape.
  */
 
+// Imports from the "./text" subpath, not the package root: the root index
+// also re-exports store.ts (browser localStorage access, typed against the
+// "dom" lib), which this package's node.json tsconfig (no "dom" lib -
+// engine must stay usable outside a browser) can't typecheck. "./text" is
+// DOM-free (locale.ts + text.ts only), so it's safe here.
+import type { LocalizedText } from "@thebingofi/i18n/text";
+
 import type { GameEvent } from "./events.ts";
 
 export type QuestWindow = "daily" | "weekly" | "season";
@@ -38,7 +45,15 @@ export interface QuestReward {
 
 export interface QuestDef {
   readonly id: string;
-  readonly title: string;
+  /** Player-facing quest name, in every supported locale (CLAUDE.md i18n - never a bare string). */
+  readonly title: LocalizedText;
+  /**
+   * Longer player-facing copy, in every supported locale. Optional because
+   * exampleQuests below is reference/test data, not live-ops content - real
+   * catalog entries (a future admin tool or seed data) are expected to set
+   * it, a short title alone rarely explains a quest's condition in full.
+   */
+  readonly description?: LocalizedText;
   readonly eventType: GameEvent["type"];
   /** Number of matching events required to complete the quest. */
   readonly target: number;
@@ -198,7 +213,7 @@ export function applyEvent(
 export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_play_3_matches",
-    title: "Main 3 match",
+    title: { en: "Play 3 matches", ko: "매치 3회 플레이" },
     eventType: "match_played",
     target: 3,
     window: "daily",
@@ -206,7 +221,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "daily_win_1_match",
-    title: "Menang 1x",
+    title: { en: "Win a match", ko: "매치 1회 승리" },
     eventType: "match_won",
     target: 1,
     window: "daily",
@@ -214,7 +229,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "daily_complete_diagonal",
-    title: "Selesaikan garis diagonal",
+    title: { en: "Complete a diagonal line", ko: "대각선 라인 완성" },
     eventType: "line_completed",
     target: 1,
     window: "daily",
@@ -223,7 +238,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "weekly_win_10_matches",
-    title: "Menang 10 match",
+    title: { en: "Win 10 matches", ko: "매치 10회 승리" },
     eventType: "match_won",
     target: 10,
     window: "weekly",
@@ -231,7 +246,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "weekly_invite_1_friend",
-    title: "Undang 1 teman",
+    title: { en: "Invite a friend", ko: "친구 1명 초대" },
     eventType: "friend_invited",
     target: 1,
     window: "weekly",
@@ -239,7 +254,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "season_beat_bot_lv1",
-    title: "Kalahkan Bot Lv1",
+    title: { en: "Beat Bot Lv1", ko: "봇 Lv1 격파" },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -248,7 +263,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "season_beat_bot_lv3",
-    title: "Kalahkan Bot Lv3",
+    title: { en: "Beat Bot Lv3", ko: "봇 Lv3 격파" },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -257,7 +272,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "season_beat_bot_lv5",
-    title: "Kalahkan Bot Lv5",
+    title: { en: "Beat Bot Lv5", ko: "봇 Lv5 격파" },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -266,7 +281,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "season_beat_bot_lv7",
-    title: "Kalahkan Bot Lv7",
+    title: { en: "Beat Bot Lv7", ko: "봇 Lv7 격파" },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -275,7 +290,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "season_beat_bot_lv10",
-    title: "Kalahkan Bot Lv10",
+    title: { en: "Beat Bot Lv10", ko: "봇 Lv10 격파" },
     eventType: "match_won",
     target: 1,
     window: "season",

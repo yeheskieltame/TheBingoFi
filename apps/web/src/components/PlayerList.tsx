@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
+import { displayName } from "@/lib/playerName";
 
 export interface PlayerListProps {
   readonly players: readonly LobbyPlayerView[];
@@ -20,7 +21,8 @@ export interface PlayerListProps {
  */
 export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
   const locale = useLocale();
-  const t = strings[locale].play.lobby;
+  const dict = strings[locale];
+  const t = dict.play.lobby;
   const showLoadout = mode === "standard";
 
   return (
@@ -56,10 +58,10 @@ export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
               <td className="py-2 pr-2 font-display font-bold text-frost">
                 {player.wallet ? (
                   <Link href={`/profile/${player.wallet}`} className="hover:underline">
-                    {player.nickname}
+                    {displayName(player, dict)}
                   </Link>
                 ) : (
-                  player.nickname
+                  displayName(player, dict)
                 )}
                 {player.isBot && (
                   <span className="ml-1.5 rounded-full border border-amber-300/60 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-amber-200">

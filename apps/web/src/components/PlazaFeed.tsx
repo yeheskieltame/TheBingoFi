@@ -3,7 +3,7 @@ import { LuMessagesSquare } from "react-icons/lu";
 
 import PlazaPost from "@/components/PlazaPost";
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import type { PlazaThread } from "@/lib/plazaThreads";
 import type { SkillTier } from "@/lib/skillTier";
 

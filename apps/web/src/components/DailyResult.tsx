@@ -4,13 +4,13 @@ import { LuCheck, LuCopy, LuSend } from "react-icons/lu";
 import { FaXTwitter } from "react-icons/fa6";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 
 export interface DailyResultProps {
   readonly number: number;
   readonly score: number;
   readonly callsToBingo: number;
-  /** Teks share ala Wordle dari server (headline + grid emoji) - dipakai untuk salin & share. */
+  /** Wordle-style share text (headline + emoji grid), built client-side from the active dictionary by lib/dailyShare.ts - used for copy & share. */
   readonly shareCard: string;
   /** 25 sel, true = ter-mark saat BINGO tercapai. Sumber grid visual di kartu. */
   readonly markedAtBingo: readonly boolean[];

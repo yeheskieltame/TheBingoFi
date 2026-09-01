@@ -19,14 +19,29 @@
  */
 
 import type { SkillArgs } from "@thebingofi/engine";
+// "./text" subpath, not the package root - see engine/src/quest/quest.ts's
+// doc on the same import for why (root pulls in a "dom"-lib-only file that
+// this package's node.json tsconfig can't typecheck).
+import type { LocalizedText } from "@thebingofi/i18n/text";
+import type { ErrorCode } from "./errors.ts";
 import type { LobbyView, MatchView, RoomSummary } from "./views.ts";
 import type { PlazaAttachment, PlazaMessage } from "./plaza.ts";
+import type { MatchEndReason } from "./room.ts";
 
 /**
  * Every client->server event acks with this shape: a definite
  * success-with-data or failure-with-reason, never silence.
+ *
+ * On failure, `error` is an English diagnostic (for logs/devs, NOT a stable
+ * API - its wording can change at any time) and `code` is the stable,
+ * machine-readable reason a client branches/localizes on (see ErrorCode).
+ * `code` is optional only because it is additive: every failure the server
+ * currently produces sets it - see realtime/server.ts's safeHandler, which
+ * falls back to "INTERNAL" for anything unexpected.
  */
-export type Ack<T> = (response: ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string }) => void;
+export type Ack<T> = (
+  response: ({ readonly ok: true } & T) | { readonly ok: false; readonly error: string; readonly code?: ErrorCode },
+) => void;
 
 /** Ack success payload carrying no extra fields (e.g. room:leave). */
 export type EmptyAckData = Record<never, never>;
@@ -186,6 +201,12 @@ export interface IdentityHelloAckData {
   readonly token: string;
 }
 
+/**
+ * Success ack for room:create/join/quick/createBot. `code` here is the ROOM
+ * CODE, NOT an `ErrorCode` - the failure branch of the same `Ack` uses the
+ * same field name for the error reason (see errors.ts). Branch on `ok`
+ * first and let the union narrow; never read `code` before that.
+ */
 export interface RoomJoinedAckData {
   readonly code: string;
   readonly playerId: string;
@@ -261,12 +282,13 @@ export interface ClientToServerEvents {
 
 export interface MatchEndedPayload {
   readonly winnerId: string | null;
-  readonly reason?: string;
+  /** Present only when the match was aborted (`winnerId: null`) - see MatchEndReason. */
+  readonly reason?: MatchEndReason;
 }
 
 export interface QuestCompletedPayload {
   readonly questId: string;
-  readonly title: string;
+  readonly title: LocalizedText;
 }
 
 /**
@@ -321,8 +343,14 @@ import type { LeaderboardEntry } from "./leaderboard.ts";
 export type { ChallengeResult };
 export type { QuestDef, QuestFilter, QuestProgress, QuestReward, QuestWindow } from "@thebingofi/engine/quest";
 
-/** Amplop semua response HTTP: { ok: true, data } | { ok: false, error }. */
-export type ApiEnvelope<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string };
+/**
+ * Amplop semua response HTTP: { ok: true, data } | { ok: false, error, code? }.
+ * `error`/`code` follow exactly the same contract as `Ack<T>`'s failure
+ * branch above - `error` is a mutable English diagnostic, `code` is the
+ * stable one to branch on.
+ */
+export type ApiEnvelope<T> =
+  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: string; readonly code?: ErrorCode };
 
 /** GET /daily/today */
 export interface DailyTodayResponse {
@@ -330,11 +358,14 @@ export interface DailyTodayResponse {
   readonly date: string;
 }
 
-/** POST /daily/play — hasil challenge + share card dua bahasa. */
-export type DailyPlayResponse = ChallengeResult & {
-  readonly shareCard: string;
-  readonly shareCardEn: string;
-};
+/**
+ * POST /daily/play — hasil challenge saja. Share card SENGAJA tidak
+ * dikirim server: server cuma bisa memilih satu bahasa di depan, jadi kartu
+ * dirender di klien dari dictionary locale aktif (lihat
+ * apps/web/src/lib/dailyShare.ts) supaya selalu cocok dengan pilihan
+ * pemain, termasuk saat locale di-switch setelah result datang.
+ */
+export type DailyPlayResponse = ChallengeResult;
 
 /** GET /daily/leaderboard */
 export type DailyLeaderboardResponse = readonly LeaderboardEntry[];

@@ -19,11 +19,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { SkillDef } from "../chain/reader.ts";
-import { challengeNumber, playChallenge, shareCard } from "@thebingofi/engine/daily";
-import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
+import { challengeNumber, playChallenge } from "@thebingofi/engine/daily";
+import { CELL_SWAP, DOUBLE_CALL, EngineError, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { getLeaderboard, submitScore } from "./dailyLeaderboard.ts";
-import type { DailyPlayResponse, DailyTodayResponse, SkillMetadataResponse } from "@thebingofi/protocol";
+import type { DailyPlayResponse, DailyTodayResponse, ErrorCode, SkillMetadataResponse } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
@@ -135,13 +135,26 @@ function parseMetadataId(raw: string): number | undefined {
   return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
-/** An error with an HTTP status attached - thrown by validators, caught once at the top of handleRequest. */
+/**
+ * An error with an HTTP status attached - thrown by validators, caught once
+ * at the top of handleRequest. `code` is the stable, machine-readable
+ * reason that goes out in the envelope next to `message` (see
+ * @thebingofi/protocol's ErrorCode and `fail` below); it's optional because
+ * a handful of failures genuinely have nothing a client would branch on
+ * (an unknown route, an unregistered token id) - those stay code-less
+ * rather than getting a made-up one.
+ *
+ * Fields are declared + assigned in the constructor body, not as parameter
+ * properties: `erasableSyntaxOnly` is on for this package.
+ */
 class HttpError extends Error {
   readonly status: number;
+  readonly code?: ErrorCode;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: ErrorCode) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -153,26 +166,26 @@ function todayISO(): string {
 function parseDateParam(value: string | null): string {
   if (value === null || value === "") return todayISO();
   if (!DATE_RE.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
-    throw new HttpError(400, `Invalid date "${value}", expected YYYY-MM-DD`);
+    throw new HttpError(400, `Invalid date "${value}", expected YYYY-MM-DD`, "INVALID_PAYLOAD");
   }
   return value;
 }
 
 function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw new HttpError(400, "nickname must be a string");
+  if (typeof value !== "string") throw new HttpError(400, "nickname must be a string", "INVALID_NICKNAME");
   const trimmed = value.trim();
-  if (trimmed.length === 0) throw new HttpError(400, "nickname must not be empty");
+  if (trimmed.length === 0) throw new HttpError(400, "nickname must not be empty", "INVALID_NICKNAME");
   if (trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw new HttpError(400, `nickname must be at most ${MAX_NICKNAME_LENGTH} characters`);
+    throw new HttpError(400, `nickname must be at most ${MAX_NICKNAME_LENGTH} characters`, "INVALID_NICKNAME");
   }
   return trimmed;
 }
 
 function validateBoardNumbers(value: unknown): number[] {
-  if (!Array.isArray(value)) throw new HttpError(400, "board must be an array");
+  if (!Array.isArray(value)) throw new HttpError(400, "board must be an array", "INVALID_BOARD");
   const numbers: number[] = [];
   for (const entry of value) {
-    if (typeof entry !== "number") throw new HttpError(400, "board must contain only numbers");
+    if (typeof entry !== "number") throw new HttpError(400, "board must contain only numbers", "INVALID_BOARD");
     numbers.push(entry);
   }
   return numbers;
@@ -209,7 +222,7 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
 
     req.on("end", () => {
       if (tooLarge) {
-        reject(new HttpError(400, `Request body exceeds ${MAX_BODY_BYTES} bytes`));
+        reject(new HttpError(400, `Request body exceeds ${MAX_BODY_BYTES} bytes`, "INVALID_PAYLOAD"));
         return;
       }
       if (chunks.length === 0) {
@@ -219,7 +232,7 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       } catch {
-        reject(new HttpError(400, "Invalid JSON body"));
+        reject(new HttpError(400, "Invalid JSON body", "INVALID_PAYLOAD"));
       }
     });
 
@@ -243,8 +256,9 @@ function ok(res: ServerResponse, data: unknown): void {
   sendJson(res, 200, { ok: true, data });
 }
 
-function fail(res: ServerResponse, status: number, error: string): void {
-  sendJson(res, status, { ok: false, error });
+/** Writes the `{ ok: false, error, code? }` envelope - `code` is omitted entirely when the failure has none (see HttpError). */
+function fail(res: ServerResponse, status: number, error: string, code?: ErrorCode): void {
+  sendJson(res, status, { ok: false, error, ...(code === undefined ? {} : { code }) });
 }
 
 /** Like sendJson, but for GET /metadata/:id.json's raw (non-enveloped) ERC-1155 response, cacheable by clients/CDNs via Cache-Control. */
@@ -322,7 +336,7 @@ async function handleRequest(
     if (method === "POST" && pathname === "/daily/play") {
       const body = await readJsonBody(req);
       if (typeof body !== "object" || body === null) {
-        throw new HttpError(400, "Body must be a JSON object");
+        throw new HttpError(400, "Body must be a JSON object", "INVALID_PAYLOAD");
       }
       const record = body as Record<string, unknown>;
 
@@ -343,20 +357,22 @@ async function handleRequest(
       try {
         result = playChallenge(boardNumbers as Board, date);
       } catch (err) {
-        throw new HttpError(400, err instanceof Error ? err.message : "Invalid board");
+        // The code is the ENGINE's to choose, not ours to hardcode: it
+        // throws INVALID_BOARD today, but a future validation split (say,
+        // "board has duplicates" vs "board is the wrong size") must reach
+        // the client unchanged. `code` is typed `string` on EngineError so
+        // the server's wider union can reuse the class - narrowing back to
+        // ErrorCode here mirrors realtime/server.ts's safeHandler.
+        const code: ErrorCode = err instanceof EngineError ? (err.code as ErrorCode) : "INVALID_BOARD";
+        throw new HttpError(400, err instanceof Error ? err.message : "Invalid board", code);
       }
 
       await submitScore(date, { nickname, score: result.score, callsToBingo: result.callsToBingo, accountId });
 
-      ok(res, {
-        number: result.number,
-        callsToBingo: result.callsToBingo,
-        linesPerCall: result.linesPerCall,
-        score: result.score,
-        markedAtBingo: result.markedAtBingo,
-        shareCard: shareCard(result, "id"),
-        shareCardEn: shareCard(result, "en"),
-      } satisfies DailyPlayResponse);
+      // DailyPlayResponse = ChallengeResult (Phase 2 i18n Task 6): the
+      // share card is no longer built here - it renders client-side, from
+      // the viewer's active locale, in apps/web/src/lib/dailyShare.ts.
+      ok(res, result satisfies DailyPlayResponse);
       return;
     }
 
@@ -377,7 +393,7 @@ async function handleRequest(
       // name for backward compatibility, but it is NOT realtime/rooms.ts's
       // ephemeral per-room playerId.
       const playerId = decodeURIComponent(pathname.slice("/quests/progress/".length));
-      if (playerId.length === 0) throw new HttpError(400, "playerId is required");
+      if (playerId.length === 0) throw new HttpError(400, "playerId is required", "INVALID_PAYLOAD");
       ok(res, await getProgress(playerId));
       return;
     }
@@ -385,8 +401,8 @@ async function handleRequest(
     if (method === "GET" && pathname.startsWith("/metadata/") && pathname.endsWith(".json")) {
       const idPart = pathname.slice("/metadata/".length, -".json".length);
       const skillId = parseMetadataId(idPart);
-      if (skillId === undefined) throw new HttpError(400, `Invalid metadata id "${idPart}"`);
-      if (!resolveSkill) throw new HttpError(503, "Chain belum dikonfigurasi - metadata tidak tersedia");
+      if (skillId === undefined) throw new HttpError(400, `Invalid metadata id "${idPart}"`, "INVALID_PAYLOAD");
+      if (!resolveSkill) throw new HttpError(503, "Chain not configured - metadata unavailable", "CHAIN_UNAVAILABLE");
 
       const now = Date.now();
       const cached = metadataCache.get(skillId);
@@ -407,10 +423,22 @@ async function handleRequest(
     fail(res, 404, `Not found: ${method} ${pathname}`);
   } catch (err) {
     if (err instanceof HttpError) {
-      fail(res, err.status, err.message);
+      fail(res, err.status, err.message, err.code);
       return;
     }
-    fail(res, 400, err instanceof Error ? err.message : "Invalid request");
+    // An EngineError that got this far is still an intentional, client-facing
+    // failure (a caller mistake) carrying a stable code - same deal as
+    // realtime/server.ts's safeHandler, so keep both and map it to 400.
+    if (err instanceof EngineError) {
+      fail(res, 400, err.message, err.code as ErrorCode);
+      return;
+    }
+    // Anything else is a bug on our side. Echoing `err.message` here handed
+    // the caller whatever the failure happened to say - connection strings,
+    // file paths, library internals - for the price of one crafted request.
+    // The client gets INTERNAL and nothing else; the operator gets the log.
+    console.error("[http] unhandled error:", err);
+    fail(res, 500, "Internal server error", "INTERNAL");
   }
 }
 
@@ -425,8 +453,9 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   return (req, res) => {
     handleRequest(req, res, resolveSkill, metadataCache).catch((err: unknown) => {
       try {
+        console.error("[http] unhandled error:", err);
         if (!res.headersSent) {
-          fail(res, 500, err instanceof Error ? err.message : "Unexpected server error");
+          fail(res, 500, "Internal server error", "INTERNAL");
         } else {
           res.end();
         }

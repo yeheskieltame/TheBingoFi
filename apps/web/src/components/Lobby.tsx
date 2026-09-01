@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { truncateAddress } from "@/lib/chain";
 import PlayerList from "@/components/PlayerList";
 
@@ -88,7 +88,7 @@ export default function Lobby({
           {copied ? t.lobby.roomCodeCopied : t.lobby.roomCodeCopy}
         </button>
         <span className="ml-auto rounded-full border border-white/15 px-3 py-1 font-display text-xs font-bold text-frost">
-          {players.length}/{maxPlayers} {t.lobby.playersSuffix}
+          {t.lobby.playersCount.replace("{count}", String(players.length)).replace("{max}", String(maxPlayers))}
         </span>
         <span
           className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${

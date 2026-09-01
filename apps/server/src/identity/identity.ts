@@ -26,6 +26,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
+import { serverError } from "../errors.ts";
 
 export interface IdentityHelloResult {
   readonly playerId: string;
@@ -95,11 +96,11 @@ function createInMemoryIdentityStore(): IdentityStore {
 
     async linkWallet(playerId, wallet) {
       const record = byId.get(playerId);
-      if (!record) throw new Error(`Unknown player ${playerId}`);
+      if (!record) throw serverError("UNKNOWN_PLAYER", `Unknown player ${playerId}`);
 
       const owner = playerIdByWallet.get(wallet);
       if (owner && owner !== playerId) {
-        throw new Error("Wallet is already linked to another account");
+        throw serverError("WALLET_ALREADY_LINKED", "Wallet is already linked to another account");
       }
 
       if (record.wallet && record.wallet !== wallet) playerIdByWallet.delete(record.wallet);
@@ -137,9 +138,10 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
     async linkWallet(playerId, wallet) {
       try {
         const result = await pg.query(`UPDATE players SET wallet = $1 WHERE id = $2`, [wallet, playerId]);
-        if (result.rowCount === 0) throw new Error(`Unknown player ${playerId}`);
+        if (result.rowCount === 0) throw serverError("UNKNOWN_PLAYER", `Unknown player ${playerId}`);
       } catch (err) {
-        if (isUniqueViolation(err)) throw new Error("Wallet is already linked to another account");
+        if (isUniqueViolation(err))
+          throw serverError("WALLET_ALREADY_LINKED", "Wallet is already linked to another account");
         throw err;
       }
     },

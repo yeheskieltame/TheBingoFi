@@ -8,6 +8,7 @@
  */
 
 import { type Board, MAX_NUMBER, MIN_NUMBER, validateBoard } from "../engine/board.ts";
+import { engineError } from "../engine/error.ts";
 import { countCompletedLines } from "../engine/lines.ts";
 import { LINES_TO_WIN } from "../engine/match.ts";
 
@@ -139,7 +140,7 @@ function scoreFor(callsToBingo: number): number {
 export function playChallenge(board: Board, dateISO: string, salt = ""): ChallengeResult {
   const validation = validateBoard(board);
   if (!validation.valid) {
-    throw new Error(`Invalid board for daily challenge: ${validation.error}`);
+    throw engineError("INVALID_BOARD", `Invalid board for daily challenge: ${validation.error}`);
   }
 
   const sequence = callSequence(dateISO, salt);

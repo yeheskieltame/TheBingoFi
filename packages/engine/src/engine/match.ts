@@ -22,6 +22,7 @@
  */
 
 import { type Board, MAX_NUMBER, MIN_NUMBER, validateBoard } from "./board.ts";
+import { engineError } from "./error.ts";
 import { countCompletedLinesForPlayer } from "./lines.ts";
 
 export const MIN_PLAYERS = 2;
@@ -133,19 +134,22 @@ export interface CreateMatchOptions {
  */
 export function createMatch(players: readonly MatchPlayer[], opts: CreateMatchOptions = {}): MatchState {
   if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
-    throw new Error(`A match requires between ${MIN_PLAYERS} and ${MAX_PLAYERS} players, got ${players.length}`);
+    throw engineError(
+      "INVALID_PLAYER_COUNT",
+      `A match requires between ${MIN_PLAYERS} and ${MAX_PLAYERS} players, got ${players.length}`,
+    );
   }
 
   const seenIds = new Set<string>();
   for (const player of players) {
     if (seenIds.has(player.id)) {
-      throw new Error(`Duplicate player id: ${player.id}`);
+      throw engineError("INVALID_PLAYER_COUNT", `Duplicate player id: ${player.id}`);
     }
     seenIds.add(player.id);
 
     const result = validateBoard(player.board);
     if (!result.valid) {
-      throw new Error(`Invalid board for player ${player.id}: ${result.error}`);
+      throw engineError("INVALID_BOARD", `Invalid board for player ${player.id}: ${result.error}`);
     }
   }
 
@@ -205,7 +209,7 @@ export function checkForWinner(state: MatchState, actingPlayerId: string): Match
 
   const actingIndex = state.players.findIndex((player) => player.id === actingPlayerId);
   if (actingIndex === -1) {
-    throw new Error(`Unknown player id: ${actingPlayerId}`);
+    throw engineError("UNKNOWN_PLAYER", `Unknown player id: ${actingPlayerId}`);
   }
 
   const calledSet = new Set(state.calledNumbers);
@@ -237,26 +241,32 @@ export function checkForWinner(state: MatchState, actingPlayerId: string): Match
  */
 export function callNumber(state: MatchState, playerId: string, calledNumber: number): MatchState {
   if (state.status === "finished") {
-    throw new Error("Match has already finished, no more numbers can be called");
+    throw engineError("MATCH_FINISHED", "Match has already finished, no more numbers can be called");
   }
   if (state.pendingSkill) {
-    throw new Error("A skill is pending a Nullify decision, no numbers can be called until it resolves");
+    throw engineError(
+      "SKILL_PENDING",
+      "A skill is pending a Nullify decision, no numbers can be called until it resolves",
+    );
   }
 
   const callerIndex = state.players.findIndex((player) => player.id === playerId);
   if (callerIndex === -1) {
-    throw new Error(`Unknown player id: ${playerId}`);
+    throw engineError("UNKNOWN_PLAYER", `Unknown player id: ${playerId}`);
   }
   if (callerIndex !== state.currentTurnIndex) {
     const expectedId = state.players[state.currentTurnIndex]!.id;
-    throw new Error(`It is not ${playerId}'s turn, expected ${expectedId}`);
+    throw engineError("NOT_YOUR_TURN", `It is not ${playerId}'s turn, expected ${expectedId}`);
   }
 
   if (!Number.isInteger(calledNumber) || calledNumber < MIN_NUMBER || calledNumber > MAX_NUMBER) {
-    throw new Error(`Called number must be an integer between ${MIN_NUMBER} and ${MAX_NUMBER}, got ${calledNumber}`);
+    throw engineError(
+      "INVALID_NUMBER",
+      `Called number must be an integer between ${MIN_NUMBER} and ${MAX_NUMBER}, got ${calledNumber}`,
+    );
   }
   if (state.calledNumbers.includes(calledNumber)) {
-    throw new Error(`Number ${calledNumber} has already been called`);
+    throw engineError("NUMBER_ALREADY_CALLED", `Number ${calledNumber} has already been called`);
   }
 
   const armed = state.armed?.playerId === playerId ? state.armed : undefined;
@@ -265,7 +275,10 @@ export function callNumber(state: MatchState, playerId: string, calledNumber: nu
   if (armed?.ghost) {
     const player = state.players[callerIndex]!;
     if ((player.ghostNumbers ?? []).includes(calledNumber)) {
-      throw new Error(`Number ${calledNumber} is already one of ${playerId}'s ghost numbers`);
+      throw engineError(
+        "NUMBER_ALREADY_CALLED",
+        `Number ${calledNumber} is already one of ${playerId}'s ghost numbers`,
+      );
     }
 
     const players = state.players.map((p, i) =>

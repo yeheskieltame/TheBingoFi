@@ -22,6 +22,8 @@ jobs:
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       # Build-time public config so `next build` has deterministic inputs.
       NEXT_PUBLIC_SERVER_URL: https://server-production-623e.up.railway.app
+      NEXT_PUBLIC_APP_URL: https://app.thebingofi.xyz
+      NEXT_PUBLIC_SITE_URL: https://thebingofi.xyz
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,3 +45,35 @@ jobs:
             pnpm turbo run lint typecheck test build
           fi
       - run: pnpm format:check
+
+  landing-e2e:
+    name: landing e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: true
+      NEXT_PUBLIC_APP_URL: https://app.thebingofi.xyz
+      NEXT_PUBLIC_SITE_URL: https://thebingofi.xyz
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@thebingofi/landing
+      - run: pnpm --filter @thebingofi/landing exec playwright install --with-deps chromium
+      - run: pnpm --filter @thebingofi/landing test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: landing-playwright-report
+          # The HTML report explains the failure; test-results/ carries the traces.
+          path: |
+            apps/landing/playwright-report
+            apps/landing/test-results
+          if-no-files-found: ignore
+          retention-days: 7

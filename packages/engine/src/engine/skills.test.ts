@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE } from "./board.ts";
+import { EngineError } from "./error.ts";
 import { countCompletedLinesForPlayer, markedCellsFor } from "./lines.ts";
 import { callNumber, createMatch, type MatchPlayer, type MatchState, type SkillInstance } from "./match.ts";
 import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, respondToSkill, useSkill, WILD_DAUB } from "./skills.ts";
@@ -135,6 +136,10 @@ test("useSkill rejects a player without an available charge for that effectType"
     { id: "p2", board: safeOpponentBoard() },
   ]);
   assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }), /no available charge/);
+  assert.throws(
+    () => useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }),
+    (err: unknown) => err instanceof EngineError && err.code === "SKILL_NOT_AVAILABLE",
+  );
 });
 
 test("useSkill rejects a skill the player holds but with 0 charges left", () => {
@@ -165,6 +170,10 @@ test("useSkill rejects a second skill in the same turn (max 1 skill per turn)", 
   const afterFirst = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
   assert.equal(afterFirst.skillUsedThisTurn, true);
   assert.throws(() => useSkill(afterFirst, "p1", CELL_SWAP, { a: 1, b: 2 }), /already used a skill this turn/);
+  assert.throws(
+    () => useSkill(afterFirst, "p1", CELL_SWAP, { a: 1, b: 2 }),
+    (err: unknown) => err instanceof EngineError && err.code === "SKILL_ALREADY_USED_THIS_TURN",
+  );
 });
 
 test("useSkill rejects NULLIFY - it can only be used to respond to a pending skill", () => {
@@ -192,6 +201,10 @@ test("useSkill and callNumber are both rejected while a skill is pending a Nulli
   assert.deepEqual(pending.pendingSkill?.awaiting, ["p2"]);
   assert.throws(() => callNumber(pending, "p1", 1), /pending a Nullify decision/);
   assert.throws(() => useSkill(pending, "p1", CELL_SWAP, { a: 1, b: 2 }), /already pending/);
+  assert.throws(
+    () => useSkill(pending, "p1", CELL_SWAP, { a: 1, b: 2 }),
+    (err: unknown) => err instanceof EngineError && err.code === "SKILL_PENDING",
+  );
 });
 
 // -- WILD_DAUB -----------------------------------------------------------
@@ -218,6 +231,10 @@ test("useSkill WILD_DAUB rejects an out-of-range or non-integer cellIndex", () =
   assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 25 }), /between 0 and 24/);
   assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 1.5 }), /between 0 and 24/);
   assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /between 0 and 24/);
+  assert.throws(
+    () => useSkill(state, "p1", WILD_DAUB, { cellIndex: -1 }),
+    (err: unknown) => err instanceof EngineError && err.code === "SKILL_INVALID_TARGET",
+  );
 });
 
 test("useSkill WILD_DAUB rejects a cell that's already marked (called publicly)", () => {
@@ -575,6 +592,10 @@ test("respondToSkill rejects when nothing is pending", () => {
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
   ]);
   assert.throws(() => respondToSkill(state, "p2", false), /no skill is pending/i);
+  assert.throws(
+    () => respondToSkill(state, "p2", false),
+    (err: unknown) => err instanceof EngineError && err.code === "NOT_AWAITING_RESPONSE",
+  );
 });
 
 test("respondToSkill rejects a player who is not in the pending skill's awaiting list", () => {

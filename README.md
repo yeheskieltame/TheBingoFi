@@ -81,7 +81,7 @@ unit @0.01 ETH (Nullify, super rare). Machine-readable: `contracts/deployments/9
 
 ```
 apps/
-  landing/     Marketing site (Next.js) — thebingofi.xyz            [Phase 3]
+  landing/     Marketing site (Next.js) — thebingofi.xyz
   web/         Game app (Next.js) — app.thebingofi.xyz
   server/      Authoritative game server (Node 24, Socket.IO, HTTP JSON API) — Railway
 packages/
@@ -103,9 +103,10 @@ Apps depend only on `@thebingofi/*` packages — never on each other. Packages e
 
 ```bash
 pnpm install
-pnpm dev                                  # web :3000 + server :3001 via Turborepo
+pnpm dev                                  # web :3000 + server :3001 + landing :3002 via Turborepo
 pnpm --filter @thebingofi/server dev      # or individually
 pnpm --filter @thebingofi/web dev
+pnpm --filter @thebingofi/landing dev
 ```
 
 ## Verify
@@ -115,9 +116,10 @@ pnpm turbo run lint typecheck test build   # everything CI runs
 pnpm format:check
 pnpm test:contracts                        # forge test
 ./contracts/export-artifacts.sh            # regenerate packages/chain after a contract change
+pnpm --filter @thebingofi/landing test:e2e # Playwright smoke suite (separate CI job, needs a build)
 ```
 
-Test totals: server 157 (plus 2 opt-in suites — chain integration and Postgres), engine 107, chain 5, i18n 4, contracts 52 (coverage 100%).
+Test totals: server 168 (plus 2 opt-in suites — chain integration and Postgres), engine 104, web 53, landing 14 unit + 23 Playwright, i18n 12, chain 5, contracts 52 (coverage 100%).
 
 ## API untuk FE
 

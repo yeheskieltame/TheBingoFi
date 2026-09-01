@@ -7,7 +7,7 @@ import { LuChevronDown, LuLogOut, LuUser } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import { useWallet } from "@/hooks/useWallet";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { setLocale } from "@thebingofi/i18n";
 import { Logo } from "@thebingofi/ui";
 import { truncateAddress } from "@/lib/chain";
@@ -41,6 +41,11 @@ export default function Header() {
   const wallet = useWallet();
   const pathname = usePathname();
 
+  /** Landing site origin (see apps/web/.env.example). Set → the logo is a
+   *  plain external link to the marketing site; unset → it stays an internal
+   *  "/" link, so the header keeps working before the landing app exists. */
+  const landingUrl = process.env.NEXT_PUBLIC_LANDING_URL;
+
   /** Menu wallet (profil + putuskan). Dulu address dan Disconnect dua pill
    *  terpisah; digabung supaya bar kanan tidak sesak dan aksinya terkelompok. */
   /** Menyimpan pathname saat menu dibuka; menu dianggap tertutup begitu
@@ -67,7 +72,7 @@ export default function Header() {
   }, [walletMenuOpen, setWalletMenuOpen]);
 
   function toggleLocale() {
-    setLocale(locale === "id" ? "en" : "id");
+    setLocale(locale === "en" ? "ko" : "en");
   }
 
   return (
@@ -79,15 +84,27 @@ export default function Header() {
       <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-x-2 gap-y-2 px-3 py-2.5 sm:px-6 md:grid-cols-[1fr_auto_1fr] md:gap-4 md:py-3">
         {/* Logo tetap link Home, tanpa indikator aktif - entri nav "Play" yang
             menandai "/" supaya tidak ada dua penanda menyala bersamaan. */}
-        <Link
-          href="/"
-          title={t.nav.home}
-          className="flex items-center gap-2 justify-self-start font-display text-xl font-bold tracking-tight text-frost transition-opacity hover:opacity-80 sm:text-2xl"
-        >
-          {/* Mark dekoratif: wordmark di sebelahnya sudah jadi nama aksesibel link. */}
-          <Logo className="size-7" />
-          {t.landing.title}
-        </Link>
+        {landingUrl ? (
+          <a
+            href={landingUrl}
+            title={t.nav.home}
+            className="flex items-center gap-2 justify-self-start font-display text-xl font-bold tracking-tight text-frost transition-opacity hover:opacity-80 sm:text-2xl"
+          >
+            {/* Mark dekoratif: wordmark di sebelahnya sudah jadi nama aksesibel link. */}
+            <Logo className="size-7" />
+            {t.landing.title}
+          </a>
+        ) : (
+          <Link
+            href="/"
+            title={t.nav.home}
+            className="flex items-center gap-2 justify-self-start font-display text-xl font-bold tracking-tight text-frost transition-opacity hover:opacity-80 sm:text-2xl"
+          >
+            {/* Mark dekoratif: wordmark di sebelahnya sudah jadi nama aksesibel link. */}
+            <Logo className="size-7" />
+            {t.landing.title}
+          </Link>
+        )}
 
         <nav
           aria-label={t.nav.home}
@@ -128,7 +145,7 @@ export default function Header() {
           >
             {/* Menandakan bahasa yang SEDANG aktif; aksinya ("ganti ke ...") ada di
                 aria-label/title. Flag emoji tidak dirender di Windows Chrome (jadi
-                huruf "GB"/"ID"), makanya kode bahasa tetap ditampilkan di sebelahnya. */}
+                huruf "GB"/"KR"), makanya kode bahasa tetap ditampilkan di sebelahnya. */}
             <span aria-hidden className="text-base leading-none">
               {t.nav.langFlag}
             </span>

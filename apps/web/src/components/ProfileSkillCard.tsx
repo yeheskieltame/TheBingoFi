@@ -2,7 +2,7 @@ import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import type { SkillTier } from "@/lib/skillTier";
 
 export interface ProfileSkillCardProps {

@@ -1,9 +1,9 @@
-/** i18n strings a caller must supply - see i18n/strings.ts's `plaza` block (id/en). */
+/** i18n strings a caller must supply - see i18n/{en,ko}.ts's `plaza` block. */
 export interface RelativeTimeStrings {
   readonly justNow: string;
   /** Appended directly after a minute count, e.g. "2" + "m" -> "2m". */
   readonly minuteSuffix: string;
-  /** Appended directly after an hour count, e.g. "1" + "j" -> "1j" (id). */
+  /** Appended directly after an hour count, e.g. "1" + "h" -> "1h". */
   readonly hourSuffix: string;
   readonly yesterday: string;
   /** Appended directly after a day count (2+ days ago, not "yesterday"). */
@@ -12,7 +12,7 @@ export interface RelativeTimeStrings {
 
 /**
  * Formats a `PlazaMessage.at` timestamp (epoch ms) as a short relative
- * label - "2m", "1j"/"1h", "kemarin"/"yesterday", "3h"/"3d" - matching the
+ * label - "2m"/"2분", "1h"/"1시간", "yesterday"/"어제", "3d"/"3일" - matching the
  * compact style used across X-like feeds. Pure function: `now` defaults to
  * `Date.now()` but is overridable so callers (and any future tests) don't
  * depend on the wall clock.

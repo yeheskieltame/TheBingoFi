@@ -3,7 +3,7 @@ import type { MatchView, SkillResolvedPayload } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillSelectionState } from "@/hooks/useRoom";
-import { strings, type LocaleStrings } from "@/i18n/strings";
+import { strings, type LocaleStrings } from "@/i18n";
 
 export interface SkillPanelProps {
   readonly view: MatchView;
@@ -49,6 +49,11 @@ export default function SkillPanel({
 }: SkillPanelProps) {
   const locale = useLocale();
   const t: LocaleStrings["play"]["skills"] = strings[locale].play.skills;
+  // Both are indexed by a runtime effectType, so they need the string index
+  // signature the dictionary's literal shape does not carry on its own (same
+  // pattern as LoadoutPicker/SkillMarketCard).
+  const effectNames: Record<string, string> = t.effectNames;
+  const selectPrompt: Record<string, string> = t.selectPrompt;
   const loadout = view.loadout ?? [];
   const isMyTurn = view.status === "in_progress" && view.currentTurnPlayerId === viewerPlayerId;
   const iAmAwaiting = view.pendingSkill?.awaiting.includes(viewerPlayerId) ?? false;
@@ -101,7 +106,8 @@ export default function SkillPanel({
                 className="flex items-center gap-2 rounded-full border border-white/12 bg-white/6 py-1 pl-3 pr-1 text-sm text-frost/85"
               >
                 <span>
-                  {t.effectNames[instance.effectType] ?? instance.effectType} ({instance.chargesLeft} {t.chargesLeft})
+                  {effectNames[instance.effectType] ?? instance.effectType} (
+                  {t.chargesLeft.replace("{count}", String(instance.chargesLeft))})
                 </span>
                 <button
                   type="button"
@@ -119,8 +125,8 @@ export default function SkillPanel({
 
       {selection && (
         <p className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-sm text-amber-200">
-          {t.selectPrompt[selection.effectType] ?? selection.effectType} ({selection.cells.length}/
-          {selection.cellsNeeded})
+          {selectPrompt[selection.effectType] ?? selection.effectType} ({selection.cells.length}/{selection.cellsNeeded}
+          )
           <button
             type="button"
             onClick={onCancelSelection}
@@ -150,7 +156,7 @@ export default function SkillPanel({
           className="animate-pulse-slow space-y-3 rounded-2xl border-2 border-amber-400/70 bg-amber-500/15 p-4 text-center shadow-[0_0_30px_-5px_rgba(251,191,36,0.45)]"
         >
           <p className="font-display text-base font-bold text-amber-200">
-            {t.pendingLabel}: {t.effectNames[view.pendingSkill.effectType] ?? view.pendingSkill.effectType}
+            {t.pendingLabel}: {effectNames[view.pendingSkill.effectType] ?? view.pendingSkill.effectType}
             {secondsLeft !== null && (
               <span className="ml-2 inline-flex size-8 items-center justify-center rounded-full bg-amber-400 font-display text-sm font-bold text-glacier-ink">
                 {secondsLeft}
@@ -186,7 +192,7 @@ export default function SkillPanel({
           <ul className="space-y-0.5 text-xs text-ice/55">
             {resolutions.map((resolution, index) => (
               <li key={index}>
-                {t.effectNames[resolution.effectType] ?? resolution.effectType} ·{" "}
+                {effectNames[resolution.effectType] ?? resolution.effectType} ·{" "}
                 {resolution.nullified ? t.wasNullified : t.wasResolved}
               </li>
             ))}

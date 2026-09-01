@@ -20,6 +20,7 @@
 import type { Address } from "viem";
 
 import { skillCollectionAbi, skillRegistryAbi } from "@thebingofi/chain";
+import type { LoadoutFailureCode } from "@thebingofi/protocol";
 
 /** Max skills allowed in a loadout - CLAUDE.md "Max 2 skill per loadout". */
 export const MAX_LOADOUT_SIZE = 2;
@@ -153,10 +154,17 @@ export async function getOwnedSkillIds(
   return skillIds.filter((_, index) => BigInt(balances[index] ?? 0) > 0n);
 }
 
-export interface LoadoutVerification {
-  readonly valid: boolean;
-  readonly reason?: string;
-}
+/**
+ * Outcome of a loadout check. The failure branch carries a stable
+ * `LoadoutFailureCode` next to the English `reason`, so callers
+ * (realtime/server.ts's loadout:set) branch on the code and never on the
+ * wording - `reason` is a developer/log diagnostic and explicitly NOT a
+ * stable API (see packages/protocol/src/errors.ts). Not-owned is the one
+ * failure a player acts on differently ("go get that skill"), so it gets
+ * LOADOUT_NOT_OWNED; every other rule violation is LOADOUT_INVALID.
+ */
+export type LoadoutVerification =
+  { readonly valid: true } | { readonly valid: false; readonly code: LoadoutFailureCode; readonly reason: string };
 
 /**
  * Pure loadout validation given an already-fetched catalog + owned-id set:
@@ -175,6 +183,7 @@ export function verifyLoadoutPure(
   if (loadout.length > MAX_LOADOUT_SIZE) {
     return {
       valid: false,
+      code: "LOADOUT_INVALID",
       reason: `Loadout can contain at most ${MAX_LOADOUT_SIZE} skills, got ${loadout.length}`,
     };
   }
@@ -184,12 +193,15 @@ export function verifyLoadoutPure(
 
   for (const [id, count] of counts) {
     const def = catalogById.get(id);
-    if (!def) return { valid: false, reason: `Skill ${id} does not exist in the registry` };
-    if (!def.active) return { valid: false, reason: `Skill ${id} is not active` };
-    if (!ownedIds.has(id)) return { valid: false, reason: `Skill ${id} is not owned by this address` };
+    if (!def) return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} does not exist in the registry` };
+    if (!def.active) return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} is not active` };
+    if (!ownedIds.has(id)) {
+      return { valid: false, code: "LOADOUT_NOT_OWNED", reason: `Skill ${id} is not owned by this address` };
+    }
     if (count > def.maxPerLoadout) {
       return {
         valid: false,
+        code: "LOADOUT_INVALID",
         reason: `Skill ${id} appears ${count}x, exceeding its maxPerLoadout (${def.maxPerLoadout})`,
       };
     }

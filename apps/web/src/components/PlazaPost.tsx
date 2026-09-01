@@ -9,7 +9,7 @@ import PlazaAvatar from "@/components/PlazaAvatar";
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaReply from "@/components/PlazaReply";
 import { useLocale } from "@thebingofi/i18n/react";
-import { strings } from "@/i18n/strings";
+import { strings } from "@/i18n";
 import { relativeTime } from "@/lib/relativeTime";
 import type { SkillTier } from "@/lib/skillTier";
 

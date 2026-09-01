@@ -67,6 +67,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
+import { serverError } from "../errors.ts";
 import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
 import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 
@@ -124,19 +125,24 @@ export interface PlazaStore {
 }
 
 function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw new Error("nickname must be a string");
+  if (typeof value !== "string") throw serverError("INVALID_NICKNAME", "nickname must be a string");
   const trimmed = value.trim();
   if (trimmed.length < 1 || trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw new Error(`nickname must be 1-${MAX_NICKNAME_LENGTH} characters`);
+    throw serverError("INVALID_NICKNAME", `nickname must be 1-${MAX_NICKNAME_LENGTH} characters`);
   }
   return trimmed;
 }
 
 function validateText(value: unknown): string {
-  if (typeof value !== "string") throw new Error("text must be a string");
+  if (typeof value !== "string") throw serverError("INVALID_PAYLOAD", "text must be a string");
   const trimmed = value.trim();
   if (trimmed.length < 1 || trimmed.length > MAX_TEXT_LENGTH) {
-    throw new Error(`text must be 1-${MAX_TEXT_LENGTH} characters`);
+    // Same diagnostic either way, two distinct codes: FE shows "say
+    // something" vs "that's too long" without parsing English.
+    throw serverError(
+      trimmed.length < 1 ? "MESSAGE_EMPTY" : "MESSAGE_TOO_LONG",
+      `text must be 1-${MAX_TEXT_LENGTH} characters`,
+    );
   }
   return trimmed;
 }
@@ -144,7 +150,7 @@ function validateText(value: unknown): string {
 function validateSkillId(value: unknown): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new Error("skillId must be a positive integer");
+    throw serverError("INVALID_ATTACHMENT", "skillId must be a positive integer");
   }
   return value;
 }
@@ -153,7 +159,7 @@ function validateSkillId(value: unknown): number | undefined {
 function validateReplyTo(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw new Error("replyTo must be a non-empty string");
+    throw serverError("INVALID_PAYLOAD", "replyTo must be a non-empty string");
   }
   return value;
 }
@@ -168,30 +174,35 @@ function validateReplyTo(value: unknown): string | undefined {
 
 function validatePositiveInteger(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new Error(`${field} must be a positive integer`);
+    throw serverError("INVALID_ATTACHMENT", `${field} must be a positive integer`);
   }
   return value;
 }
 
 function validateIntegerInRange(value: unknown, field: string, min: number, max: number): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
-    throw new Error(`${field} must be an integer between ${min} and ${max}`);
+    throw serverError("INVALID_ATTACHMENT", `${field} must be an integer between ${min} and ${max}`);
   }
   return value;
 }
 
 /** `{ kind: "result", won, lines, calls, opponent? }` - a match result card, CONCEPT.md §7.4b's "pamer hasil match". */
 function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment {
-  if (typeof raw.won !== "boolean") throw new Error("attachment.won must be a boolean");
+  if (typeof raw.won !== "boolean") throw serverError("INVALID_ATTACHMENT", "attachment.won must be a boolean");
   const lines = validateIntegerInRange(raw.lines, "attachment.lines", MIN_ATTACHMENT_LINES, MAX_ATTACHMENT_LINES);
   const calls = validateIntegerInRange(raw.calls, "attachment.calls", MIN_ATTACHMENT_CALLS, MAX_ATTACHMENT_CALLS);
 
   let opponent: string | undefined;
   if (raw.opponent !== undefined) {
-    if (typeof raw.opponent !== "string") throw new Error("attachment.opponent must be a string");
+    if (typeof raw.opponent !== "string") {
+      throw serverError("INVALID_ATTACHMENT", "attachment.opponent must be a string");
+    }
     opponent = raw.opponent.trim();
     if (opponent.length > MAX_ATTACHMENT_OPPONENT_LENGTH) {
-      throw new Error(`attachment.opponent must be at most ${MAX_ATTACHMENT_OPPONENT_LENGTH} characters`);
+      throw serverError(
+        "INVALID_ATTACHMENT",
+        `attachment.opponent must be at most ${MAX_ATTACHMENT_OPPONENT_LENGTH} characters`,
+      );
     }
   }
 
@@ -206,17 +217,22 @@ function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment
  */
 function validateMarkedCells(value: unknown): number[] | undefined {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value)) throw new Error("attachment.marked must be an array");
+  if (!Array.isArray(value)) throw serverError("INVALID_ATTACHMENT", "attachment.marked must be an array");
   if (value.length > BOARD_SIZE) {
-    throw new Error(`attachment.marked must contain at most ${BOARD_SIZE} entries`);
+    throw serverError("INVALID_ATTACHMENT", `attachment.marked must contain at most ${BOARD_SIZE} entries`);
   }
   const seen = new Set<number>();
   const marked: number[] = [];
   for (const entry of value) {
     if (typeof entry !== "number" || !Number.isInteger(entry) || entry < MIN_NUMBER || entry > MAX_NUMBER) {
-      throw new Error(`attachment.marked must contain only integers between ${MIN_NUMBER} and ${MAX_NUMBER}`);
+      throw serverError(
+        "INVALID_ATTACHMENT",
+        `attachment.marked must contain only integers between ${MIN_NUMBER} and ${MAX_NUMBER}`,
+      );
     }
-    if (seen.has(entry)) throw new Error("attachment.marked must not contain duplicate numbers");
+    if (seen.has(entry)) {
+      throw serverError("INVALID_ATTACHMENT", "attachment.marked must not contain duplicate numbers");
+    }
     seen.add(entry);
     marked.push(entry);
   }
@@ -225,9 +241,9 @@ function validateMarkedCells(value: unknown): number[] | undefined {
 
 /** `{ kind: "board", numbers, marked? }` - a board snapshot. `numbers` reuses engine/board.ts's validateBoard (the SAME rule a draft:submit board must pass), so a shown-off board is always a structurally legal one. */
 function validateBoardAttachment(raw: Record<string, unknown>): PlazaAttachment {
-  if (!Array.isArray(raw.numbers)) throw new Error("attachment.numbers must be an array");
+  if (!Array.isArray(raw.numbers)) throw serverError("INVALID_ATTACHMENT", "attachment.numbers must be an array");
   const validation = validateBoard(raw.numbers as number[]);
-  if (!validation.valid) throw new Error(`attachment.numbers: ${validation.error}`);
+  if (!validation.valid) throw serverError("INVALID_ATTACHMENT", `attachment.numbers: ${validation.error}`);
 
   const marked = validateMarkedCells(raw.marked);
   return { kind: "board", numbers: raw.numbers as number[], ...(marked !== undefined ? { marked } : {}) };
@@ -245,7 +261,7 @@ function validateBoardAttachment(raw: Record<string, unknown>): PlazaAttachment 
 function validateAttachment(value: unknown): PlazaAttachment | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("attachment must be an object");
+    throw serverError("INVALID_ATTACHMENT", "attachment must be an object");
   }
   const raw = value as Record<string, unknown>;
   switch (raw.kind) {
@@ -256,7 +272,7 @@ function validateAttachment(value: unknown): PlazaAttachment | undefined {
     case "board":
       return validateBoardAttachment(raw);
     default:
-      throw new Error('attachment.kind must be "skill", "result", or "board"');
+      throw serverError("INVALID_ATTACHMENT", 'attachment.kind must be "skill", "result", or "board"');
   }
 }
 
@@ -407,7 +423,10 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
     async addMessage(socketId, input, now = Date.now(), accountId) {
       const last = lastSentAt.get(socketId);
       if (last !== undefined && now - last < PLAZA_RATE_LIMIT_MS) {
-        throw new Error(`Rate limited - tunggu ${PLAZA_RATE_LIMIT_MS - (now - last)}ms lagi sebelum kirim pesan lagi`);
+        throw serverError(
+          "RATE_LIMITED",
+          `You're sending messages too fast - wait a moment (${PLAZA_RATE_LIMIT_MS - (now - last)}ms left)`,
+        );
       }
 
       const raw = (input ?? {}) as Record<string, unknown>;
@@ -419,8 +438,10 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
 
       if (replyTo !== undefined) {
         const parent = await backend.findById(replyTo);
-        if (!parent) throw new Error("Parent message not found");
-        if (parent.replyTo !== undefined) throw new Error("Cannot reply to a reply - max thread depth is 1");
+        if (!parent) throw serverError("REPLY_TARGET_NOT_FOUND", "Parent message not found");
+        if (parent.replyTo !== undefined) {
+          throw serverError("REPLY_DEPTH_EXCEEDED", "Cannot reply to a reply - max thread depth is 1");
+        }
       }
 
       const message: PlazaMessage = { id: randomUUID(), nickname, text, skillId, replyTo, attachment, at: now };

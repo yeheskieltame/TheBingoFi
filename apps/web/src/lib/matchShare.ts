@@ -1,7 +1,7 @@
 import { markedCellsFor } from "@thebingofi/engine";
 import type { MatchView } from "@thebingofi/protocol";
 
-import type { StoredBoard } from "@/lib/storage";
+import type { StoredBoard } from "./storage.ts";
 
 /**
  * Derives {numbers, marked} for the CALLER'S OWN board from a MatchView -

@@ -1,22 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
-import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
+import type { ErrorCode, PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 
+import type { UiError } from "@/i18n/errors";
 import { ensureIdentity } from "@/lib/identity";
 import { groupPlazaThreads, type PlazaThread } from "@/lib/plazaThreads";
 import { getSocket } from "@/lib/socket";
 
 export interface PlazaState {
   readonly messages: readonly PlazaMessage[];
-  readonly error: string | null;
+  /** Last failure as `{ message, code }` - localized at render time by i18n/errors.ts's `errorMessage`, same as hooks/useRoom.ts. */
+  readonly error: UiError | null;
   readonly sending: boolean;
 }
 
 type Action =
   | { readonly type: "history"; readonly messages: readonly PlazaMessage[] }
   | { readonly type: "message"; readonly message: PlazaMessage }
-  | { readonly type: "error"; readonly message: string }
+  | { readonly type: "error"; readonly message: string; readonly code?: ErrorCode }
   | { readonly type: "clearError" }
   | { readonly type: "sending"; readonly value: boolean };
 
@@ -29,7 +31,7 @@ function reducer(state: PlazaState, action: Action): PlazaState {
     case "message":
       return { ...state, messages: [...state.messages, action.message] };
     case "error":
-      return { ...state, error: action.message, sending: false };
+      return { ...state, error: { message: action.message, code: action.code }, sending: false };
     case "clearError":
       return { ...state, error: null };
     case "sending":
@@ -86,7 +88,7 @@ export function usePlaza() {
     socketRef.current.emit("plaza:send", { nickname, text, attachment }, (res) => {
       dispatch({ type: "sending", value: false });
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
       }
     });
   }, []);
@@ -102,7 +104,7 @@ export function usePlaza() {
     socketRef.current.emit("plaza:send", { nickname, text, attachment, replyTo: parentId }, (res) => {
       dispatch({ type: "sending", value: false });
       if (!res.ok) {
-        dispatch({ type: "error", message: res.error });
+        dispatch({ type: "error", message: res.error, code: res.code });
       }
     });
   }, []);

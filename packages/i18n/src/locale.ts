@@ -1,8 +1,10 @@
 /**
- * Supported UI locales. Phase 1 keeps the pre-existing pair so the app is
- * unchanged; Phase 2 replaces "id" with "ko" (design spec §8).
+ * Supported UI locales. English is the default (and the SSR snapshot);
+ * Korean is the market language for the GIWA launch (design spec §8).
+ * Indonesian was dropped in Phase 2 - a stored "id" preference is rejected by
+ * isLocale, so it falls back to English rather than crashing a lookup.
  */
-export const LOCALES = ["id", "en"] as const;
+export const LOCALES = ["en", "ko"] as const;
 
 export type Locale = (typeof LOCALES)[number];
 
