@@ -52,6 +52,29 @@ export const ko: LandingDictionary = {
       chain: "GIWA Sepolia에서 운영 중",
     },
   },
+  stage: {
+    eyebrowScroll: "스크롤해서 한 차례씩 플레이하세요",
+    tickerIdle: "첫 숫자를 기다리는 중",
+    tickerCall: "{n}번째 부름 · 숫자 {value}",
+    status: "라인 {lines}/5 · 부른 숫자 {called}/25",
+    bingo: "BINGO — 라인 5개 완성. 이제 여러분 차례입니다.",
+    replay: "다시 보기",
+    sideWords: ["드래프트", "숫자 부르기", "마킹", "라인", "스킬", "차지", "Nullify", "승리"],
+    reducedMotionNote: "애니메이션이 꺼져 있습니다 — 라인 5개를 완성하고 B-I-N-G-O가 모두 켜진 최종 보드입니다.",
+  },
+  marquee: {
+    words: [
+      "내 보드 드래프트하기",
+      "차례대로 숫자 부르기",
+      "모든 보드에 마킹",
+      "라인 5개면 승리",
+      "로드아웃당 스킬 2개",
+      "매치당 차지 1회",
+      "Nullify 대응 시간 15초",
+      "무료 플레이",
+      "웹3 소유권",
+    ],
+  },
   howToPlay: {
     title: "게임 방법",
     steps: [

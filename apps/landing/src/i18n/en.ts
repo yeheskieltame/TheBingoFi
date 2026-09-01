@@ -46,6 +46,36 @@ export const en = {
       chain: "Live on GIWA Sepolia",
     },
   },
+  /**
+   * The hero's playable board: the scroll-driven simulation's own labels. The
+   * ticker and status strings are templates - {n}, {value}, {lines} and
+   * {called} are filled in by the client island, which is why they are one
+   * string here rather than concatenated fragments.
+   */
+  stage: {
+    eyebrowScroll: "Scroll to play a turn",
+    tickerIdle: "Waiting for the first call",
+    tickerCall: "Call {n} · number {value}",
+    status: "{lines}/5 lines · {called} of 25 numbers called",
+    bingo: "BINGO — five lines. Your turn now.",
+    replay: "Replay",
+    sideWords: ["draft", "call", "mark", "line", "skill", "charge", "nullify", "win"],
+    reducedMotionNote: "Animation is off — this is the finished board: five lines, B-I-N-G-O lit.",
+  },
+  /** The glossary strip under the hero - the whole game in nine fragments. */
+  marquee: {
+    words: [
+      "draft your board",
+      "call in turns",
+      "mark every board",
+      "five lines win",
+      "two skills per loadout",
+      "one charge per match",
+      "nullify window 15 s",
+      "free to play",
+      "web3 ownership",
+    ],
+  },
   howToPlay: {
     title: "How to play",
     steps: [

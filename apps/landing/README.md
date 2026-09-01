@@ -52,8 +52,8 @@ pnpm --filter @thebingofi/landing test
 ```
 
 `node --test` over `src/**/*.test.ts`: dictionary key parity and leftover-Latin guards (`src/i18n`), contract
-row ordering, locale-path helpers, and the locale-routing decision behind `proxy.ts` (`src/lib`). 14 tests,
-no browser required.
+row ordering, locale-path helpers, the locale-routing decision behind `proxy.ts`, and the hero's demo-board
+rules (`src/lib`). 22 tests, no browser required.
 
 ## End-to-end tests
 
@@ -97,9 +97,30 @@ src/
     links.test.ts              locale-path helpers
     localeRouting.ts           the locale-routing decision behind proxy.ts
     localeRouting.test.ts      locale-routing decision coverage
+    demoBoard.ts               the hero simulation's rules (12 lines, seeded board + call order)
+    demoBoard.test.ts          demo-board rules coverage
+  components/motion/           the "use client" motion islands (see below)
 e2e/
   landing.spec.ts             Playwright smoke suite (see above)
 ```
+
+## Motion islands
+
+The page stays a Server Component tree: content, metadata, and locale never move to the client. Everything
+that animates is an isolated `"use client"` leaf under `src/components/motion/`, and each island receives
+fully-resolved strings and data as props from its server parent — an island never reads a dictionary or a
+locale store, so adding motion cannot pull `getDictionary` into the bundle.
+
+The animation vocabulary is shared, not per-island: design tokens, keyframes (`daub-pop`, `letter-pop`,
+`marquee-scroll`, `lantern-burst`) and the `.glass` / `.grain` / `.stack-letter` / `.marquee-track` classes
+live once in `src/app/globals.css`, and the hero's simulation rules live in `src/lib/demoBoard.ts` — pure,
+dependency-free, and unit-tested, so the board the visitor plays follows the same 12-line geometry as a real
+match.
+
+Everything degrades. With no JavaScript the islands render their static first frame. Under
+`prefers-reduced-motion: reduce` a single block in `globals.css` stops every keyframe animation and removes
+the grain, and the hero shows the finished board — five lines completed, B-I-N-G-O lit — with no scroll
+binding, described by `stage.reducedMotionNote`.
 
 ## How copy is organised
 

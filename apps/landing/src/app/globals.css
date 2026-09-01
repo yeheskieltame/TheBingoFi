@@ -1,3 +1,189 @@
 @import "tailwindcss";
 @import "@thebingofi/ui/styles/theme.css";
 @source "../../../../packages/ui/src";
+
+/*
+ * Landing motion foundation (Phase 6). The shared snow palette lives in
+ * @thebingofi/ui's theme.css; only the landing's own hot accent and the
+ * motion/surface vocabulary are defined here.
+ *
+ * Layering: the classes sit in `components` so a Tailwind utility written on
+ * the same element still wins (a card can be `.glass bg-lantern/5`). The
+ * reduced-motion block at the bottom stays unlayered, so it overrides all of
+ * them regardless of specificity.
+ */
+
+/* The one hot accent: a letter the instant it lights, the cell that just
+   daubed, the winning burst - and nowhere else. */
+@theme {
+  --color-lantern: #ffb547;
+}
+
+/* ---------------------------------------------------------------- keyframes */
+
+/* A cell marks. Copied from apps/web so the landing moves like the game. */
+@keyframes daub-pop {
+  0% {
+    transform: scale(0.82);
+    box-shadow: 0 0 0 0 rgba(248, 251, 255, 0.65);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 14px rgba(248, 251, 255, 0);
+  }
+}
+
+/* A B-I-N-G-O letter lights. Also copied from apps/web. */
+@keyframes letter-pop {
+  0% {
+    transform: scale(0.5) rotate(-8deg);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.25) rotate(3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+/* The glossary marquee. -50% because the track renders its word list twice. */
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* The winning burst behind the fifth line. */
+@keyframes lantern-burst {
+  from {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------------- components */
+
+@layer components {
+  .animate-daub {
+    animation: daub-pop 0.45s ease-out;
+  }
+
+  .animate-letter {
+    animation: letter-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .animate-burst {
+    animation: lantern-burst 0.7s ease-out forwards;
+  }
+
+  .marquee-track {
+    animation: marquee-scroll 26s linear infinite;
+    /* The track is wider than the viewport by design; keep it on one line. */
+    display: flex;
+    width: max-content;
+  }
+
+  /*
+   * "Liquid glass" panel: a barely-there tinted pane over the night
+   * background, lifted by an inset highlight and a hairline ring.
+   */
+  .glass {
+    position: relative;
+    isolation: isolate;
+    border-radius: var(--radius-2xl);
+    background-color: rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(12px);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+      inset 0 1px 1px rgba(255, 255, 255, 0.1);
+  }
+
+  /*
+   * The gradient border. A 1px padding ring is painted with the gradient, then
+   * the fill is masked away (content-box XOR border-box), leaving only the
+   * edge - so the border can be a gradient rather than a flat colour.
+   */
+  .glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(
+      140deg,
+      rgba(255, 255, 255, 0.3),
+      rgba(255, 255, 255, 0.04) 45%,
+      rgba(58, 124, 184, 0.35)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  /*
+   * Film grain over the whole page. An inline feTurbulence SVG rather than an
+   * image file: no extra request, and it scales to any viewport.
+   */
+  .grain {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0.25;
+    mix-blend-mode: soft-light;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  }
+
+  /* The giant B-I-N-G-O letters stacked behind the board. */
+  .stack-letter {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(6rem, 24vw, 22rem);
+    line-height: 0.85;
+    letter-spacing: -0.025em;
+  }
+}
+
+/* ------------------------------------------------------------ reduced motion */
+
+/*
+ * One switch for the whole file: every keyframe animation stops on its final
+ * frame, the marquee holds still, and the grain is removed (a static noise
+ * field is a migraine trigger for some readers). Unlayered so it wins over
+ * every rule above.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .animate-daub,
+  .animate-letter,
+  .animate-burst,
+  .marquee-track {
+    animation: none;
+  }
+
+  .animate-burst {
+    opacity: 0;
+  }
+
+  .grain {
+    display: none;
+  }
+}
