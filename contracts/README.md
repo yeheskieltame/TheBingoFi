@@ -1,28 +1,29 @@
 # contracts/ — TheBingoFi
 
-Kontrak Solidity (Foundry) untuk **ownership & katalog** Skill/Skin NFT
-TheBingoFi. Sesuai prinsip arsitektur di root `CLAUDE.md`: **on-chain = ownership
-& katalog; off-chain = seluruh gameplay**. Tidak ada mekanik taruhan/pot/stake
-apa pun di sini — hanya primary sale NFT.
+The Solidity (Foundry) contracts for **ownership & catalog** of TheBingoFi's
+Skill/Skin NFTs. In line with the architecture principle in the root
+`CLAUDE.md`: **on-chain = ownership & catalog; off-chain = all gameplay**.
+There is no betting/pot/stake mechanic of any kind here — only the primary NFT
+sale.
 
-## Peta Arsitektur & Interaksi
+## Architecture & Interaction Map
 
-Siapa boleh manggil apa, dan ke mana alurnya:
+Who is allowed to call what, and where it flows:
 
 ```mermaid
 flowchart TB
     Platform(["Platform admin<br/>(CREATOR_ROLE)"])
-    Buyer(["Pembeli<br/>(siapa saja, wallet)"])
-    Treasury(["Treasury<br/>(penampung revenue)"])
+    Buyer(["Buyer<br/>(anyone, wallet)"])
+    Treasury(["Treasury<br/>(revenue sink)"])
 
     subgraph OnChain["GIWA L2 (on-chain)"]
-        Factory["SkillFactory<br/><i>entry point rilis skill</i>"]
-        Registry["SkillRegistry<br/><i>katalog SkillDef</i>"]
+        Factory["SkillFactory<br/><i>skill release entry point</i>"]
+        Registry["SkillRegistry<br/><i>SkillDef catalog</i>"]
         Market["Marketplace<br/><i>primary sale</i>"]
-        Collection["SkillCollection<br/><i>ERC-1155 + royalti 5%</i>"]
+        Collection["SkillCollection<br/><i>ERC-1155 + 5% royalty</i>"]
     end
 
-    subgraph OffChain["Off-chain (read-only ke chain)"]
+    subgraph OffChain["Off-chain (read-only against the chain)"]
         Server["Game Server"]
         FE["Web FE (wagmi/viem)"]
     end
@@ -34,18 +35,18 @@ flowchart TB
     Market -- "mint(buyer, id, amount)<br/>[MINTER_ROLE]" --> Collection
     Market -- "withdraw()" --> Treasury
 
-    Server -. "getSkill / balanceOfBatch<br/>(verifikasi loadout)" .-> Registry
+    Server -. "getSkill / balanceOfBatch<br/>(loadout verification)" .-> Registry
     Server -.-> Collection
-    FE -. "priceOf (quote) / sales (stok)" .-> Market
+    FE -. "priceOf (quote) / sales (stock)" .-> Market
     FE -.-> Collection
 ```
 
-Garis putus-putus = **read-only** (tidak pernah ada tx dari server/FE saat gameplay).
-Setiap panah penuh dijaga role — tidak ada jalur lain: satu-satunya cara token
-tercetak adalah pembelian lewat Marketplace, dan satu-satunya cara skill masuk
-katalog adalah `createSkill` di Factory.
+Dashed lines = **read-only** (the server/FE never send a tx during gameplay).
+Every solid arrow is role-guarded, and there is no other path: the only way a
+token is minted is a purchase through the Marketplace, and the only way a skill
+enters the catalog is `createSkill` on the Factory.
 
-### Alur rilis skill baru (platform, 1 transaksi)
+### Releasing a new skill (platform, 1 transaction)
 
 ```mermaid
 sequenceDiagram
@@ -56,177 +57,182 @@ sequenceDiagram
 
     P->>F: createSkill(def, maxSupply, basePrice)
     F->>R: register(def) [REGISTRAR_ROLE]
-    R->>R: skillId = nextSkillId++<br/>simpan SkillDef
+    R->>R: skillId = nextSkillId++<br/>store SkillDef
     R-->>F: skillId
     R-->>R: emit SkillRegistered
     F->>M: createSale(skillId, basePrice, maxSupply) [LISTER_ROLE]
-    M->>M: sales[skillId] = Sale(aktif, lastPurchaseAt=now)
+    M->>M: sales[skillId] = Sale(active, lastPurchaseAt=now)
     M-->>M: emit SaleCreated
     F-->>F: emit SkillCreated
     F-->>P: skillId
-    Note over R,M: Skill terdaftar DAN sale terbuka<br/>dalam satu tx — tanpa deploy kontrak baru
+    Note over R,M: The skill is registered AND the sale is open<br/>in one tx — with no new contract deploy
 ```
 
-### Alur pembelian (user)
+### Purchase flow (user)
 
 ```mermaid
 sequenceDiagram
-    actor B as Pembeli
+    actor B as Buyer
     participant M as Marketplace
     participant C as SkillCollection
     participant I as Indexer / Game Server
 
-    B->>M: priceOf(skillId) — quote harga saat ini (call, gratis)
+    B->>M: priceOf(skillId) — quote the current price (call, free)
     B->>M: buy(skillId, amount) + msg.value ≥ quote × amount
-    M->>M: cek: sale ada? aktif? stok cukup?<br/>unitPrice = priceOf() (sekali, dari state saat ini)<br/>msg.value cukup? (revert kalau tidak)
-    M->>M: minted += amount, lastPurchaseAt = now<br/>(efek dulu — CEI)
+    M->>M: check: sale exists? active? enough stock?<br/>unitPrice = priceOf() (once, from the current state)<br/>msg.value enough? (revert otherwise)
+    M->>M: minted += amount, lastPurchaseAt = now<br/>(effects first — CEI)
     M->>C: mint(buyer, skillId, amount) [MINTER_ROLE]
     C-->>I: emit TransferSingle (mint)
     M-->>I: emit Purchased(skillId, buyer, amount, paid, unitPrice)
-    M->>B: refund (msg.value − cost), kalau ada<br/>(setelah mint — gagal refund → revert)
-    Note over I: server refresh entitlement wallet →<br/>skill langsung bisa dipakai di loadout
-    Note over M: ETH tertahan di kontrak sampai<br/>withdraw() → treasury (siapa pun boleh trigger)
+    M->>B: refund (msg.value − cost), if any<br/>(after the mint — a failed refund reverts)
+    Note over I: the server refreshes the wallet's entitlement →<br/>the skill is immediately usable in a loadout
+    Note over M: ETH stays in the contract until<br/>withdraw() → treasury (anyone may trigger it)
 ```
 
-## Ringkasan 4 Kontrak
+## The 4 Contracts at a Glance
 
-| Kontrak | Peran |
+| Contract | Role |
 |---|---|
-| **SkillRegistry** | Katalog `SkillDef` (skillId, effectType, charges, cooldown, maxPerLoadout, rarity, active, metadataURI). `effectType` (bytes32, mis. `"WILD_DAUB"`) hanyalah identifier — **tidak dieksekusi on-chain**, di-mapping ke logic di game server. Hanya `REGISTRAR_ROLE` (dipegang SkillFactory) yang boleh `register()`. |
-| **SkillFactory** | Entry point tunggal platform (`CREATOR_ROLE`) untuk merilis skill baru: `createSkill(SkillDef, maxSupply, price)` sekali panggil mendaftarkan ke Registry **dan** langsung membuka sale di Marketplace. Tidak ada deploy kontrak baru per skill. |
-| **SkillCollection** | Satu ERC-1155 untuk seluruh Skill & Skin. `tokenId == skillId` dari SkillRegistry. Mint hanya lewat `MINTER_ROLE` (dipegang Marketplace). Mengimplementasikan **EIP-2981** royalti default 5% (500 basis points). |
-| **Marketplace** | Primary sale dengan **dynamic pricing** — `buy(skillId, amount)` payable, mint langsung ke pembeli, checks-effects-interactions, kelebihan bayar auto-refund. Revenue mengalir ke `treasury` platform via `withdraw()`. |
+| **SkillRegistry** | The `SkillDef` catalog (skillId, effectType, charges, cooldown, maxPerLoadout, rarity, active, metadataURI). `effectType` (bytes32, e.g. `"WILD_DAUB"`) is only an identifier — **it is never executed on-chain**, it is mapped to logic in the game server. Only `REGISTRAR_ROLE` (held by SkillFactory) may `register()`. |
+| **SkillFactory** | The platform's single entry point (`CREATOR_ROLE`) for releasing a new skill: one `createSkill(SkillDef, maxSupply, price)` call registers it in the Registry **and** opens the sale on the Marketplace right away. No new contract is deployed per skill. |
+| **SkillCollection** | One ERC-1155 for all Skills & Skins. `tokenId == skillId` from SkillRegistry. Minting only through `MINTER_ROLE` (held by the Marketplace). Implements **EIP-2981** with a 5% default royalty (500 basis points). |
+| **Marketplace** | The primary sale with **dynamic pricing** — `buy(skillId, amount)` is payable, mints straight to the buyer, follows checks-effects-interactions, and auto-refunds any overpayment. Revenue flows to the platform `treasury` via `withdraw()`. |
 
-Wiring role (dari `script/Deploy.s.sol`):
-- `SkillFactory` → `REGISTRAR_ROLE` di SkillRegistry & `LISTER_ROLE` di Marketplace.
-- `Marketplace` → `MINTER_ROLE` di SkillCollection.
+Role wiring (from `script/Deploy.s.sol`):
+- `SkillFactory` → `REGISTRAR_ROLE` on SkillRegistry & `LISTER_ROLE` on Marketplace.
+- `Marketplace` → `MINTER_ROLE` on SkillCollection.
 
 ## Dynamic Pricing (Marketplace v2)
 
-Implementasi on-chain dari model ekonomi di `CONCEPT.md` §4: harga primary
-sale bukan angka statis, tapi **scarcity ramp + demand decay** yang dihitung
-tiap saat dari `Marketplace.priceOf(skillId)`.
+The on-chain implementation of the economic model in `CONCEPT.md` §4: the
+primary sale price is not a static number but a **scarcity ramp + demand
+decay**, computed on the fly by `Marketplace.priceOf(skillId)`.
 
-- **Scarcity ramp** — makin dekat sold-out, makin mahal (linear sampai
-  `scarcityBps` di `minted == maxSupply`, default `10000` = **+100%**):
+- **Scarcity ramp** — the closer to sold out, the more expensive (linear up to
+  `scarcityBps` at `minted == maxSupply`, default `10000` = **+100%**):
 
   ```
   scarcityPremium = basePrice * scarcityBps * minted / maxSupply / 10000
   ```
 
-- **Demand decay** — tiap `decayInterval` penuh (default `1 days`) tanpa
-  pembelian menambah `decayStepBps` diskon (default `500` = 5%), dibatasi
-  `maxDiscountBps` (default `5000` = 50%). Diskon **reset ke 0** begitu ada
-  pembelian baru (`lastPurchaseAt` di-update):
+- **Demand decay** — every full `decayInterval` (default `1 days`) without a
+  purchase adds another `decayStepBps` of discount (default `500` = 5%), capped
+  at `maxDiscountBps` (default `5000` = 50%). The discount **resets to 0** as
+  soon as a new purchase happens (`lastPurchaseAt` is updated):
 
   ```
   discountBps = min(maxDiscountBps, (block.timestamp - lastPurchaseAt) / decayInterval * decayStepBps)
   ```
 
-- **Harga unit final**:
+- **Final unit price**:
 
   ```
   priceOf(skillId) = (basePrice + scarcityPremium) * (10000 - discountBps) / 10000
   ```
 
-- Parameter di atas (`scarcityBps`, `decayInterval`, `decayStepBps`,
-  `maxDiscountBps`) adalah **satu set global** untuk semua sale, disimpan di
-  `Marketplace.pricingParams()` dan di-tuning kapan saja lewat
-  `setPricingParams(...)` (`DEFAULT_ADMIN_ROLE`) — **tanpa redeploy kontrak**.
-- `buy(skillId, amount)` menghitung `unitPrice` **sekali** dari state saat tx
-  dieksekusi (bukan naik di tengah pembelian multi-unit), lalu
-  `cost = unitPrice * amount`. `msg.value` harus `>= cost` (kurang → revert
-  `InsufficientPayment(cost, msg.value)`); kelebihan di-refund ke pembeli
-  **setelah** mint (CEI) — kalau refund gagal (mis. pembeli kontrak tanpa
-  `receive`), seluruh tx revert `RefundFailed` (dana pembeli aman, tidak ada
-  state yang nyangkut setengah).
-- `priceOf(skillId)` tetap bisa di-query walau sale sudah sold-out (berguna
-  untuk UI "harga terakhir" / referensi); yang revert kalau sold-out hanya
-  `buy()` (`SoldOut`).
+- The parameters above (`scarcityBps`, `decayInterval`, `decayStepBps`,
+  `maxDiscountBps`) are **one global set** shared by every sale, stored in
+  `Marketplace.pricingParams()` and tunable at any time through
+  `setPricingParams(...)` (`DEFAULT_ADMIN_ROLE`) — **without redeploying the
+  contract**.
+- `buy(skillId, amount)` computes `unitPrice` **once** from the state at the
+  moment the tx executes (it does not climb midway through a multi-unit
+  purchase), then `cost = unitPrice * amount`. `msg.value` must be `>= cost`
+  (less → revert `InsufficientPayment(cost, msg.value)`); the excess is
+  refunded to the buyer **after** the mint (CEI) — if the refund fails (e.g. a
+  contract buyer with no `receive`), the whole tx reverts with `RefundFailed`
+  (the buyer's funds are safe, no state is left half-applied).
+- `priceOf(skillId)` can still be queried after a sale is sold out (useful for
+  a "last price" / reference UI); only `buy()` reverts when sold out
+  (`SoldOut`).
 
-## Fungsi yang Dipanggil Frontend (wagmi/viem)
+## Functions the Frontend Calls (wagmi/viem)
 
-- **Quote harga (WAJIB sebelum beli)**: `Marketplace.priceOf(skillId)` — view,
-  mengembalikan harga unit **saat ini** (sudah termasuk scarcity premium +
-  demand-decay discount, lihat bagian Dynamic Pricing di bawah). **FE HARUS
-  quote lewat `priceOf`, jangan pernah hitung harga manual dari
-  `basePrice`** — harga berubah setiap ada pembelian (minted naik) dan
-  setiap saat karena decay (waktu berjalan), jadi nilai `basePrice` di
-  `sales(skillId)` saja tidak cukup untuk menampilkan harga beli yang benar.
-- **Beli skill/skin**: `Marketplace.buy(skillId, amount)` — `payable`,
-  kirim `msg.value = priceOf(skillId) * amount` (quote dulu lewat `priceOf`
-  tepat sebelum submit tx untuk minimalkan selisih akibat harga bergerak).
-  `msg.value` boleh lebih besar dari cost aktual (harga dihitung sekali dari
-  state saat tx dieksekusi) — **kelebihan otomatis di-refund** ke pembeli
-  dalam transaksi yang sama, jadi FE bisa kirim quote + small buffer untuk
-  jaga-jaga tanpa takut dana nyangkut. `msg.value` yang kurang dari cost akan
-  revert `InsufficientPayment(expected, actual)`.
-- **Stok & harga dasar**: `Marketplace.sales(skillId)` → `(basePrice,
-  maxSupply, minted, active, lastPurchaseAt)`. Dipakai FE HANYA untuk stok
-  ("tersisa X dari Y"), tier kelangkaan, dan badge diskon (bandingkan dengan
-  `priceOf`) — **bukan** untuk menghitung harga beli.
-- **Cek kepemilikan**: `SkillCollection.balanceOfBatch(owners, skillIds)` —
-  dipakai server saat matchmaking untuk verifikasi loadout, dan FE untuk
-  inventory/koleksi (satu call untuk banyak id; `balanceOf` single tidak
-  dipakai).
-- **Katalog skill**: `SkillRegistry.nextSkillId()` lalu
-  `SkillRegistry.getSkill(skillId)` 1..n — ambil `SkillDef` lengkap untuk
-  aturan main (`charges`/`cooldown`/`maxPerLoadout`) dan `rarity`.
+- **Price quote (REQUIRED before buying)**: `Marketplace.priceOf(skillId)` — a
+  view returning the **current** unit price (scarcity premium + demand-decay
+  discount already included, see the Dynamic Pricing section above). **The FE
+  MUST quote through `priceOf` and never compute the price by hand from
+  `basePrice`** — the price changes on every purchase (minted goes up) and
+  continuously through decay (time passes), so the `basePrice` in
+  `sales(skillId)` alone is not enough to display the correct purchase price.
+- **Buying a skill/skin**: `Marketplace.buy(skillId, amount)` — `payable`,
+  send `msg.value = priceOf(skillId) * amount` (quote through `priceOf` right
+  before submitting the tx to minimize the gap caused by a moving price).
+  `msg.value` may exceed the actual cost (the price is computed once from the
+  state at execution time) — **the excess is refunded automatically** to the
+  buyer in the same transaction, so the FE can send the quote + a small buffer
+  as insurance without any risk of stuck funds. A `msg.value` below the cost
+  reverts with `InsufficientPayment(expected, actual)`.
+- **Stock & base price**: `Marketplace.sales(skillId)` → `(basePrice,
+  maxSupply, minted, active, lastPurchaseAt)`. The FE uses it ONLY for stock
+  ("X of Y left"), the rarity tier, and the discount badge (compared against
+  `priceOf`) — **never** to compute the purchase price.
+- **Ownership check**: `SkillCollection.balanceOfBatch(owners, skillIds)` —
+  used by the server during matchmaking to verify a loadout, and by the FE for
+  inventory/collection (one call for many ids; the single `balanceOf` is not
+  used).
+- **Skill catalog**: `SkillRegistry.nextSkillId()` then
+  `SkillRegistry.getSkill(skillId)` for 1..n — fetches the full `SkillDef` for
+  the game rules (`charges`/`cooldown`/`maxPerLoadout`) and `rarity`.
 
-### Yang TIDAK dipanggil aplikasi (sengaja)
+### What the app deliberately does NOT call
 
-- **`SkillCollection.uri(skillId)` dan field `SkillDef.metadataURI`** — nama,
-  deskripsi, dan asset skill di-render dari endpoint game server
-  (`GET /metadata/{id}.json`, lihat `apps/server/API.md`), yang membangun JSON
-  dari `effectType`/`rarity` on-chain. Artinya **sumber kebenaran metadata
-  untuk UI adalah server, bukan `uri()` on-chain** — mengubah base URI atau
-  `metadataURI` di chain TIDAK akan mengubah tampilan di app (tapi tetap
-  dipakai wallet/marketplace pihak ketiga yang membaca standar ERC-1155).
-- **`SkillCollection.royaltyInfo(tokenId, salePrice)`** (EIP-2981, 5%) —
-  dibaca marketplace sekunder pihak ketiga secara mandiri saat transfer;
-  tidak ada alasan UI TheBingoFi memanggilnya sendiri.
-- **`Marketplace.pricingParams()`** — badge diskon/laris cukup dihitung dari
-  selisih `priceOf` vs `basePrice`, tidak perlu parameter mentahnya.
-- **Semua fungsi write admin** (`createSkill`, `setActive`, `createSale`,
+- **`SkillCollection.uri(skillId)` and the `SkillDef.metadataURI` field** — a
+  skill's name, description, and assets are rendered from the game server
+  endpoint (`GET /metadata/{id}.json`, see `apps/server/API.md`), which builds
+  the JSON from the on-chain `effectType`/`rarity`. That means **the source of
+  truth for UI metadata is the server, not the on-chain `uri()`** — changing
+  the base URI or `metadataURI` on chain will NOT change what the app shows
+  (it is still used by third-party wallets/marketplaces that read the ERC-1155
+  standard).
+- **`SkillCollection.royaltyInfo(tokenId, salePrice)`** (EIP-2981, 5%) — read
+  independently by third-party secondary marketplaces on transfer; TheBingoFi's
+  UI has no reason to call it itself.
+- **`Marketplace.pricingParams()`** — the discount/hot badge can be derived
+  from the gap between `priceOf` and `basePrice`, the raw parameters are not
+  needed.
+- **Every admin write function** (`createSkill`, `setActive`, `createSale`,
   `setPricingParams`, `setTreasury`, `setURI`, `setDefaultRoyalty`, `mint`,
-  role management) — operasional platform via `forge script`/explorer, bukan
-  UI. `mint` hanya boleh dipanggil Marketplace (`MINTER_ROLE`).
-- **`withdraw()`** — permissionless (dana hanya bisa mengalir ke `treasury`),
-  dipicu manual saat sweep revenue; belum ada script/cron otomatis.
-- **Transfer sekunder** (`setApprovalForAll`/`safeTransferFrom`) — marketplace
-  P2P antar-user belum masuk scope (lihat `BRIEF.md`).
+  role management) — platform operations happen through `forge
+  script`/explorer, not the UI. `mint` may only be called by the Marketplace
+  (`MINTER_ROLE`).
+- **`withdraw()`** — permissionless (funds can only flow to `treasury`),
+  triggered by hand when sweeping revenue; there is no automated script/cron
+  yet.
+- **Secondary transfers** (`setApprovalForAll`/`safeTransferFrom`) — a P2P
+  user-to-user marketplace is not in scope yet (see `BRIEF.md`).
 
-## Events untuk Indexer / Server
+## Events for the Indexer / Server
 
-> **Status saat ini: belum ada indexer/event listener.** Server memakai
-> *live read per request* (`balanceOfBatch` fresh saat `loadout:set`) dan FE
-> me-refresh setelah tx confirm — entitlement selalu akurat tanpa risiko lag
-> indexer. Tabel di bawah adalah rujukan kalau nanti butuh riwayat/analytics
-> (mis. "skill terlaris", notifikasi pembelian di Plaza), bukan deskripsi
-> sesuatu yang sudah berjalan.
+> **Current status: there is no indexer/event listener yet.** The server uses a
+> *live read per request* (a fresh `balanceOfBatch` on `loadout:set`) and the FE
+> refreshes after a tx confirms — entitlements are always accurate with no risk
+> of indexer lag. The table below is a reference for when history/analytics are
+> needed (e.g. "best-selling skill", purchase notifications in the Plaza), not a
+> description of something already running.
 
-| Event | Kontrak | Kegunaan |
+| Event | Contract | Purpose |
 |---|---|---|
-| `SkillCreated(skillId, effectType, maxSupply, price)` | SkillFactory | Skill baru dirilis — server sync katalog & mapping `effectType` ke logic engine. |
-| `SkillRegistered(skillId, effectType)` | SkillRegistry | Redundan dengan `SkillCreated` tapi berguna kalau ada jalur registrasi lain. |
-| `SaleCreated(skillId, basePrice, maxSupply)` / `SaleActiveSet(skillId, active)` | Marketplace | Status sale untuk katalog toko FE. |
-| `Purchased(skillId, buyer, amount, paid, unitPrice)` | Marketplace | Trigger utama indexer — user beli skill, server refresh entitlement wallet tsb. `unitPrice` = harga per unit saat tx (untuk histori harga/analytics), `paid` = total cost aktual (net, di luar refund). |
-| `PricingParamsUpdated(scarcityBps, decayInterval, decayStepBps, maxDiscountBps)` | Marketplace | Admin tuning parameter dynamic pricing global — FE bisa refresh kalkulasi/kurva harga yang ditampilkan. |
-| `TransferSingle(operator, from, to, id, value)` / `TransferBatch(...)` | SkillCollection (ERC-1155 standard) | Transfer/mint/burn token — dasar indexer inventory & ownership real-time (termasuk transfer di marketplace sekunder). |
+| `SkillCreated(skillId, effectType, maxSupply, price)` | SkillFactory | A new skill was released — the server syncs its catalog & the `effectType` → engine logic mapping. |
+| `SkillRegistered(skillId, effectType)` | SkillRegistry | Redundant with `SkillCreated`, but useful should another registration path appear. |
+| `SaleCreated(skillId, basePrice, maxSupply)` / `SaleActiveSet(skillId, active)` | Marketplace | Sale status for the FE store catalog. |
+| `Purchased(skillId, buyer, amount, paid, unitPrice)` | Marketplace | The main indexer trigger — a user bought a skill, the server refreshes that wallet's entitlements. `unitPrice` = the per-unit price at tx time (for price history/analytics), `paid` = the actual total cost (net, refund excluded). |
+| `PricingParamsUpdated(scarcityBps, decayInterval, decayStepBps, maxDiscountBps)` | Marketplace | Admin tuning of the global dynamic-pricing parameters — the FE can refresh the price calculation/curve it displays. |
+| `TransferSingle(operator, from, to, id, value)` / `TransferBatch(...)` | SkillCollection (ERC-1155 standard) | Token transfer/mint/burn — the basis for a real-time inventory & ownership indexer (secondary-marketplace transfers included). |
 
-## Live di GIWA Sepolia (chain 91342) — deployed & verified
+## Live on GIWA Sepolia (chain 91342) — deployed & verified
 
-| Kontrak | Address |
+| Contract | Address |
 |---|---|
 | SkillRegistry | [`0x453Ea80704A0d28c6a174c2eDACf49762813f308`](https://sepolia-explorer.giwa.io/address/0x453Ea80704A0d28c6a174c2eDACf49762813f308) |
 | SkillFactory | [`0x1923eBbDd522c7FAd8BfCD8741372bff62109871`](https://sepolia-explorer.giwa.io/address/0x1923eBbDd522c7FAd8BfCD8741372bff62109871) |
 | SkillCollection | [`0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077`](https://sepolia-explorer.giwa.io/address/0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077) |
 | Marketplace | [`0xb3f468350c16906AA4E201CE4f7D464e0fb46D48`](https://sepolia-explorer.giwa.io/address/0xb3f468350c16906AA4E201CE4f7D464e0fb46D48) |
 
-Semua ter-verify di Blockscout (redeploy — Marketplace v2 dynamic pricing,
-2026-07-30). Katalog sudah di-seed 5 skill awal lewat `script/SeedSkills.s.sol`
-dengan **supply & basePrice bertingkat** untuk mendemokan scarcity tier dari
-dynamic pricing (lihat bagian Dynamic Pricing di atas):
+All verified on Blockscout (a redeploy — Marketplace v2 dynamic pricing,
+2026-07-30). The catalog has been seeded with the 5 initial skills through
+`script/SeedSkills.s.sol`, using **tiered supply & basePrice** to demonstrate
+the scarcity tiers of dynamic pricing (see the Dynamic Pricing section above):
 
 | id | Skill | maxSupply | basePrice |
 |---|---|---|---|
@@ -236,39 +242,41 @@ dynamic pricing (lihat bagian Dynamic Pricing di atas):
 | 4 | CELL_SWAP | 100 | 0.002 ETH |
 | 5 | NULLIFY | 10 | 0.01 ETH (super rare) |
 
-Supply makin kecil → basePrice makin tinggi sejak rilis, dan makin cepat
-mencapai premium scarcity penuh (+100%) karena `minted/maxSupply` naik lebih
-cepat per unit terjual. Address juga tersedia machine-readable di
+The smaller the supply, the higher the basePrice from release, and the faster
+it reaches the full scarcity premium (+100%) because `minted/maxSupply` climbs
+faster per unit sold. The addresses are also available machine-readable in
 `deployments/91342.json`.
 
-## Deploy ke GIWA Sepolia
+## Deploying to GIWA Sepolia
 
-1. Copy env: dari root repo, isi `.env` berdasar `.env.example` (`PRIVATE_KEY`,
-   `TREASURY_ADDRESS` opsional — default ke address deployer, `COLLECTION_URI`
-   opsional).
-2. Dari folder `contracts/`:
+1. Copy the env: from the repo root, fill in `.env` based on `.env.example`
+   (`PRIVATE_KEY`, `TREASURY_ADDRESS` optional — defaults to the deployer
+   address, `COLLECTION_URI` optional).
+2. From the `contracts/` folder:
 
    ```bash
    forge script script/Deploy.s.sol --rpc-url giwa_sepolia --broadcast \
      --verify --verifier blockscout --verifier-url https://sepolia-explorer.giwa.io/api
    ```
 
-   (`giwa_sepolia` sudah didefinisikan di `foundry.toml` → `https://sepolia-rpc.giwa.io/`,
-   rate-limited, jangan untuk production traffic tinggi.)
+   (`giwa_sepolia` is already defined in `foundry.toml` → `https://sepolia-rpc.giwa.io/`,
+   rate-limited, do not use it for high production traffic.)
 
-   **Verifikasi**: GIWA Sepolia (chain 91342) belum terdaftar di Etherscan API v2
-   (cek `https://api.etherscan.io/v2/chainlist`), explorer-nya adalah **Blockscout**
-   — jadi verify lewat Blockscout API seperti flag di atas, tanpa API key. Kalau
-   deploy sudah terlanjur tanpa `--verify`, susulkan per kontrak dengan
+   **Verification**: GIWA Sepolia (chain 91342) is not registered with the
+   Etherscan API v2 yet (check `https://api.etherscan.io/v2/chainlist`); its
+   explorer is **Blockscout** — so verify through the Blockscout API as in the
+   flags above, with no API key. If a deploy already went out without
+   `--verify`, follow up per contract with
    `forge verify-contract <address> <Contract> --verifier blockscout --verifier-url
    https://sepolia-explorer.giwa.io/api --chain 91342`.
 
-3. Setelah broadcast sukses, script otomatis menulis
-   `deployments/91342.json` (chain ID GIWA Sepolia) berisi address ke-4
-   kontrak — lihat `deployments/README.md`.
-4. Verifikasi kontrak di explorer (opsional): `https://sepolia-explorer.giwa.io`.
+3. Once the broadcast succeeds, the script automatically writes
+   `deployments/91342.json` (the GIWA Sepolia chain ID) holding all four
+   contract addresses — see `deployments/README.md`.
+4. Verify the contracts on the explorer (optional):
+   `https://sepolia-explorer.giwa.io`.
 
-Jangan pernah commit private key. `.env` sudah ada di `.gitignore` root.
+Never commit a private key. `.env` is already in the root `.gitignore`.
 
 ### Exporting artifacts for the apps
 
@@ -278,25 +286,25 @@ Jangan pernah commit private key. `.env` sudah ada di `.gitignore` root.
 
 Runs `forge build`, then writes `packages/chain/abi/<Contract>.ts` (`export const <name>Abi = [...] as const`, full viem type inference) for the four contracts and `packages/chain/deployments/<chainId>.ts` for every committed `contracts/deployments/<chainId>.json` (anvil's 31337 is skipped). Server and web import these through `@thebingofi/chain`; never hand-edit them. CI re-runs the script and fails if the committed output differs.
 
-## Lokasi Address Hasil Deploy
+## Where Deployed Addresses Live
 
-`deployments/<chainId>.json` — ditulis otomatis oleh `script/Deploy.s.sol`
-setiap `--broadcast`. FE dan server TIDAK membaca file ini langsung: jalankan
-`./contracts/export-artifacts.sh` setelah deploy, lalu keduanya meng-import
-address (dan ABI) dari `@thebingofi/chain`. Jangan hardcode address di kode
-aplikasi. Detail format ada di `deployments/README.md`.
+`deployments/<chainId>.json` — written automatically by `script/Deploy.s.sol`
+on every `--broadcast`. The FE and the server do NOT read this file directly:
+run `./contracts/export-artifacts.sh` after a deploy, and both then import the
+addresses (and ABIs) from `@thebingofi/chain`. Never hardcode an address in
+application code. The format is documented in `deployments/README.md`.
 
 ## Development
 
 ```bash
 forge build   # compile
-forge test    # unit test (52 test, wajib hijau semua sebelum ubah src/)
-forge coverage --no-match-coverage script   # coverage (wajib 100% semua kolom)
+forge test    # unit tests (52 tests, all must be green before touching src/)
+forge coverage --no-match-coverage script   # coverage (100% in every column is required)
 forge fmt     # format
 ```
 
-Test wajib mencakup: win-independent unit test tiap kontrak (Registry role
-guard, Factory wiring, Collection mint/royalti, Marketplace buy/sale
-lifecycle + dynamic pricing: scarcity ramp, demand decay, refund, validasi
-`setPricingParams`). Jangan ubah logic di `src/` tanpa memastikan `forge
-test` tetap hijau dan coverage tetap 100%.
+The tests must cover: win-independent unit tests for each contract (Registry
+role guards, Factory wiring, Collection mint/royalty, Marketplace buy/sale
+lifecycle + dynamic pricing: scarcity ramp, demand decay, refund,
+`setPricingParams` validation). Do not change logic in `src/` without making
+sure `forge test` stays green and coverage stays at 100%.

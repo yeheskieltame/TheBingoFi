@@ -1,68 +1,74 @@
-# video/ — Film perkenalan TheBingoFi
+# video/ — TheBingoFi intro film
 
-Video perkenalan 63 detik (1920x1080, 30fps) yang dibangun dengan
-[Remotion](https://remotion.dev): React yang dirender jadi frame, jadi seluruh
-filmnya adalah kode, bukan file proyek editor yang cuma bisa dibuka satu orang.
+A 63-second intro film (1920x1080, 30fps) built with
+[Remotion](https://remotion.dev): React rendered into frames, so the whole film
+is code rather than an editor project file only one person can open.
 
-Sengaja BERDIRI SENDIRI, di luar pnpm workspace (`pnpm-workspace.yaml` hanya
-memuat `server` dan `web`). Alasannya praktis: Railway menjalankan
-`pnpm install --frozen-lockfile` dan akan gagal kalau lockfile menyebut paket
-yang tidak ikut ter-upload. Folder ini punya `node_modules/` dan
-`package-lock.json` sendiri, dan sudah dikecualikan lewat `.railwayignore`.
+Deliberately STANDALONE, outside the pnpm workspace (`pnpm-workspace.yaml`
+only covers `apps/*` and `packages/*`). The reason is practical: Railway runs
+`pnpm install --frozen-lockfile` and would fail if the lockfile mentioned a
+package that is not part of the upload. This folder has its own
+`node_modules/` and `package-lock.json`, and is already excluded through
+`.railwayignore`.
 
-## Jalankan
+## Running it
 
 ```bash
 cd video
 npm install
 
-npm run dev        # buka Remotion Studio (preview + scrub timeline)
-npm run render     # -> out/thebingofi-intro.mp4  (~2 menit, ~65 MB)
-npm run still -- --frame=518   # satu frame saja, untuk cek cepat
+npm run dev        # opens Remotion Studio (preview + timeline scrubbing)
+npm run render     # -> out/thebingofi-intro.mp4  (~2 minutes, ~65 MB)
+npm run still -- --frame=518   # a single frame, for a quick check
 npm run typecheck
 ```
 
-Hasil render pakai CRF 20: aman untuk diputar di layar besar saat pitch dan
-untuk diunggah ke YouTube/Drive. Kalau butuh salinan yang cukup kecil untuk
-dikirim lewat chat, kompres terpisah, jangan turunkan kualitas master:
+The render uses CRF 20: safe to play on a big screen during a pitch and to
+upload to YouTube/Drive. If you need a copy small enough to send over chat,
+compress it separately instead of lowering the quality of the master:
 
 ```bash
 ffmpeg -i out/thebingofi-intro.mp4 -crf 27 -preset slow out/share.mp4
 ```
 
-> **Node 22 atau 24, jangan Node 25+.** Bundler Remotion memuat `typescript`
-> lewat CommonJS, dan TypeScript 7 sudah tidak mengekspor `typescript.sys` di
-> jalur itu, sehingga bundling gagal sebelum satu frame pun dirender. Karena
-> itu `typescript` di sini di-pin ke `^5`. Kalau ada yang menaikkannya ke 7,
-> render akan mati dengan `Cannot read properties of undefined (reading 'readFile')`.
+> **Node 22 or 24, not Node 25+.** Remotion's bundler loads `typescript`
+> through CommonJS, and TypeScript 7 no longer exports `typescript.sys` on that
+> path, so bundling fails before a single frame is rendered. That is why
+> `typescript` here is pinned to `^5`. If someone bumps it to 7, the render
+> dies with `Cannot read properties of undefined (reading 'readFile')`.
 
-## Aset
+## Assets
 
-Tidak ada aset gambar yang disimpan di folder ini. `npm run assets` (jalan
-otomatis sebelum `dev` dan `render`) menyalinnya dari sumber aslinya:
+No image assets are stored in this folder. `npm run assets` (which runs
+automatically before `dev` and `render`) copies them from their original
+sources:
 
-| Sumber | Tujuan | Isi |
+| Source | Destination | Contents |
 | --- | --- | --- |
-| `apps/web/public/assets/skills/` | `public/skills/` | artwork NFT 5 skill |
-| `apps/web/public/images/background/bg.webp` | `public/bg.webp` | art latar aplikasi |
-| `docs/images/` | `public/shots/` | screenshot produk |
-| `assets/logo.png` | `public/logo.png` | logo |
-| `video/assets/soundtrack.m4a` | `public/soundtrack.m4a` | musik latar (65 detik) |
+| `apps/web/public/assets/skills/` | `public/skills/` | the NFT artwork of the 5 skills |
+| `apps/web/public/images/background/bg.webp` | `public/bg.webp` | the app background art |
+| `apps/web/public/images/card/` | `public/cards/` | the mode card art |
+| `docs/images/` | `public/shots/` | product screenshots |
+| `assets/logo.png` | `public/logo.png` | the logo |
+| `video/assets/soundtrack.m4a` | `public/soundtrack.m4a` | the background music (65 seconds) |
 
-Jadi kalau artwork atau screenshot diperbarui, film ikut terbarui tanpa perlu
-menyunting apa pun di `src/`. `public/` dan `out/` ada di `.gitignore`.
+So when the artwork or the screenshots are updated, the film updates with them
+without editing anything in `src/`. `public/` and `out/` are in `.gitignore`.
 
-Alamat kontrak TIDAK ditulis ulang di sini: `scenes/ChainScene.tsx` meng-import
-`contracts/deployments/91342.json` langsung, file yang sama yang dibaca server
-dan frontend. Redeploy kontrak, alamat di video ikut benar sendiri.
+Contract addresses are NOT restated here: `scenes/ChainScene.tsx` imports
+`contracts/deployments/91342.json` directly, the same file the server and the
+frontend read. Redeploy the contracts and the addresses in the video are
+correct by themselves.
 
-Warna dan font di `src/theme.ts` menyalin `apps/web/src/app/globals.css` dan
-`apps/web/src/app/layout.tsx`. Kalau tema web berubah, ubah di sini juga.
+The colors and fonts in `src/theme.ts` copy `apps/web/src/app/globals.css` and
+`apps/web/src/app/layout.tsx`. When the web theme changes, change them here
+too.
 
-## Cara filmnya disusun
+## How the film is put together
 
-Bukan potongan-potongan yang disambung. Semua bab (selain hook dan penutup)
-hidup berdampingan di SATU kanvas 8400x4200, dan yang berpindah adalah kamera.
+It is not a set of clips stitched end to end. Every chapter (apart from the
+hook and the closing card) lives side by side on ONE 8400x4200 canvas, and
+what moves is the camera.
 
 ```
                         [ Title ]
@@ -72,52 +78,54 @@ hidup berdampingan di SATU kanvas 8400x4200, dan yang berpindah adalah kamera.
                         [ Social ]
 ```
 
-- `timeline.ts` — satu-satunya sumber waktu dan koordinat. Jendela frame tiap
-  bab dan titik pusat tiap stasiun ada di sini.
-- `camera/path.ts` — jalur kamera, dibangun DARI angka di `timeline.ts`. Kalau
-  satu bab diperpanjang, kamera ikut bergeser sendiri.
-- `camera/Camera.tsx` — menggeser dan menskalakan dunia. Skalanya diinterpolasi
-  di ruang logaritmik; kalau linier, zoom terasa melesat di awal lalu
-  tersangkut di akhir.
-- `Intro.tsx` — merakit semuanya. Tiap stasiun dipasang dari frame mulainya
-  sampai film habis (bukan sampai babnya selesai), supaya shot mundur di detik
-  ke-53 memperlihatkan seluruh peta, bukan panggung kosong.
+- `timeline.ts` — the single source of timing and coordinates. Each chapter's
+  frame window and each station's center point live here.
+- `camera/path.ts` — the camera path, built FROM the numbers in `timeline.ts`.
+  Stretch one chapter and the camera shifts along with it.
+- `camera/Camera.tsx` — pans and scales the world. The scale is interpolated in
+  logarithmic space; linear interpolation makes the zoom feel like it shoots
+  off at the start and then gets stuck at the end.
+- `Intro.tsx` — assembles everything. Each station is mounted from its start
+  frame until the end of the film (not until its chapter ends), so that the
+  pull-back shot at second 53 reveals the whole map instead of an empty stage.
 
-Konsekuensi yang perlu diingat saat menyunting: **tata letak stasiun dan jalur
-kamera saling terikat.** Melebarkan konten sebuah stasiun bisa membuatnya
-terpotong tepi frame di titik kamera berhenti. Kalau mengubah salah satu, render
-satu frame di titik henti terkait dan lihat hasilnya.
+A consequence worth remembering while editing: **the station layout and the
+camera path are tied to each other.** Widening a station's content can push it
+past the edge of the frame at the point where the camera stops. If you change
+one of them, render a single frame at the related stop and look at the result.
 
-## Dua bahasa visual, dan kenapa dipisah
+## Two visual languages, and why they stay apart
 
-Film ini memakai DUA gaya yang sengaja tidak dicampur:
+The film uses TWO styles that are deliberately never mixed:
 
-- **Chrome naratif** (stempel, tag bab, kotak narasi, panel anotasi) bergaya
-  komik/game: sudut terpotong, garis tinta tebal, bayangan keras tanpa blur,
-  raster titik, huruf papan nama. Semuanya di `components/Comic.tsx`.
-- **Elemen produk** (board, pil giliran, kartu NFT, screenshot) TIDAK digayakan.
-  Semua itu menampilkan aplikasi yang sungguhan ada dan bisa dibuka penonton.
+- **Narrative chrome** (stamps, chapter tags, narration boxes, annotation
+  panels) is comic/game styled: clipped corners, thick ink lines, hard
+  shadows with no blur, dot rasters, signboard lettering. All of it lives in
+  `components/Comic.tsx`.
+- **Product elements** (the board, the turn pill, the NFT cards, the
+  screenshots) are NOT styled. They all show an app that really exists and
+  that the viewer can open.
 
-Aturannya satu kalimat: kalau penonton bisa menemukannya di
-thebingofi.vercel.app, ia tampil apa adanya. Kalau ia narasi tentang produk, ia
-bergaya komik. Menggayakan yang pertama berarti menjanjikan tampilan yang tidak
-akan ditemukan penonton saat membuka situsnya.
+The rule in one sentence: if the viewer can find it on thebingofi.vercel.app,
+it appears as it is. If it is narration about the product, it is comic styled.
+Styling the former would promise a look the viewer will not find when they
+open the site.
 
-Versi pertama memakai pil membulat dengan bayangan lembut untuk chrome-nya, dan
-itu keliru: bentuk itu bahasa komponen web, dan di dalam video ia langsung
-terbaca sebagai template generik.
+The first version used rounded pills with soft shadows for its chrome, and
+that was wrong: that shape is the language of web components, and inside a
+video it reads immediately as a generic template.
 
-## Musik
+## Music
 
-`assets/soundtrack.m4a`, 65 detik, dibuat dengan Higgsfield (Sonilo Music) untuk
-proyek ini. Ia satu-satunya aset milik film ini sendiri, jadi ia ikut di-commit -
-tidak ada sumber lain di repo yang bisa jadi asalnya, dan generate ulang tidak
-akan menghasilkan trek yang sama.
+`assets/soundtrack.m4a`, 65 seconds, made with Higgsfield (Sonilo Music) for
+this project. It is the only asset the film owns itself, so it is committed —
+no other source in the repo could produce it, and regenerating would not yield
+the same track.
 
-Volumenya dikurvakan di `Intro.tsx`, bukan dipasang rata: naik dari nol,
-mereda ke 0.42 saat kartu penutup, lalu nol tepat sebelum frame terakhir. Trek
-sengaja 2 detik lebih panjang dari filmnya supaya bisa DIMUDARKAN, bukan
-dipotong di tengah nada.
+Its volume is curved in `Intro.tsx` rather than set flat: it rises from zero,
+settles to 0.42 over the closing card, then hits zero right before the last
+frame. The track is deliberately 2 seconds longer than the film so it can be
+FADED OUT instead of cut mid-note.
 
-Kalau mau menggantinya, timpa file itu (65 detik atau lebih) lalu
+To replace it, overwrite that file (65 seconds or longer) and run
 `npm run assets && npm run render`.
