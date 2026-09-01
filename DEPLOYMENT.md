@@ -43,7 +43,7 @@ Rollback: Vercel → Deployments → "Instant Rollback" to the last good deploym
 
 ## Production cutover (Phase 5)
 
-Phase 5 turns the target domains in the tables above into live domains. Steps 2–4 and 6 are human-only —
+Phase 5 turns the target domains in the tables above into live domains. Steps 2–6 are human-only —
 CI cannot perform them; the Vercel/Railway/GitHub dashboards are the source of truth if this document and
 a screen disagree.
 
