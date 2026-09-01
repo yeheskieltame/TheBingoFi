@@ -55,7 +55,7 @@ export const ko: LandingDictionary = {
   stage: {
     eyebrowScroll: "스크롤해서 한 차례씩 플레이하세요",
     tickerIdle: "첫 숫자를 기다리는 중",
-    tickerCall: "{n}번째 부름 · 숫자 {value}",
+    tickerCall: "{n}번째 콜 · 숫자 {value}",
     status: "라인 {lines}/5 · 부른 숫자 {called}/25",
     bingo: "BINGO — 라인 5개 완성. 이제 여러분 차례입니다.",
     replay: "다시 보기",
