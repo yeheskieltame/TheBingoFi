@@ -43,6 +43,7 @@ The user supplied the full OBSIDIAN prompt (MotionSites). It is the design sourc
 7. **Same-origin video proxy** for the frame bank: `next.config.ts` `rewrites: [{ source: "/hero/scrub.mp4", destination: <VIDEO_URL> }]`; `<video src>` keeps the exact CDN URL; the frame bank fetches `/hero/scrub.mp4` and, if that response is not `ok`, retries the CDN URL once (which then fails CORS → revert). Documented in the README as a temporary bridge until the Remotion asset lands.
 8. **Contrast.** Reference opacities stay wherever text is decorative or duplicated (copyright, labels beside a value). If Lighthouse `color-contrast` drags a11y under 100, raise only the failing utilities one step (`/30` → `/50`, `/20` → `/40`) and record each in the report.
 9. **Reduced motion** also stills the curtain, hamburger, and canvas fade (`transition-duration: 0.01ms`), not just the video.
+10. **Single download (decided in the Task 2 review, 2026-09-01).** The `<video>` renders with `preload="metadata"`, not the reference's `preload="auto"`: the frame bank fetches the full file once through the proxy, and the element is switched to `preload="auto"` only when the bank is skipped (reduced motion, no `VideoDecoder`) or reverts — so a visit transfers the 11.7 MB film once, not twice. Frame stills are stored at the canvas size (1280×720); decode backpressure counts stored frames; a reverted build stops.
 
 ## Copy (en; ko is written in the tasks, following the glossary: 콜, 마킹, 라인, 스킬, 차지, Nullify/BINGO Latin)
 
