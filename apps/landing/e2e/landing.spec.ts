@@ -352,7 +352,7 @@ test.describe("scroll video hero", () => {
     // "the bank has not taken the canvas yet" into "it never will", which is
     // what lets the rewind below assert the exact thing for the layer that
     // actually owns the picture instead of accepting either.
-    let bankGaveUp = false;
+    let bankGaveUp: boolean = false;
     page.on("console", (message) => {
       if (message.type() === "warning" && message.text().includes("frame bank unavailable")) bankGaveUp = true;
     });
@@ -418,8 +418,9 @@ test.describe("scroll video hero", () => {
       expect((await sampleFilm(page)).canvasOpacity).toBe("1");
     } else if (bankGaveUp) {
       // The bank reverted: its one warning fired, so the native <video>
-      // element is doing the scrubbing — already proved by the poll above.
-      expect(bankGaveUp).toBe(true);
+      // element must be doing the scrubbing — assert that directly instead
+      // of restating the branch condition (which TypeScript narrows away).
+      expect((await sampleFilm(page)).currentTime).toBeGreaterThan(3);
     } else {
       // Still building at the deadline. Not a failure by itself — native
       // seeking already proved scrubbing works (poll above) — so record the
