@@ -8,24 +8,27 @@ gameplay.
 
 > **Phase 7 in progress — "OBSIDIAN".** The page is being rebuilt as a light `#DADADA` editorial layout:
 > a fixed `mix-blend-difference` bar with a clip-path curtain menu, and a 500vh pinned hero whose fullscreen
-> video is scrubbed by scroll under a giant black wordmark. **Task 1 (this commit) ships the chrome and the
-> hero *still*** — every layer, class and word of the hero is final, but nothing scrolls yet: the video holds
-> frame 0 and the four editorial beats rest below the fold at `opacity: 0`. Task 2 adds the scrub engine and
-> the WebCodecs frame bank; Task 3 restyles the five content sections and replaces the footer with a black
+> video is scrubbed by scroll under a giant black wordmark. Task 1 shipped the chrome and the hero still;
+> **Task 2 (this commit) makes it move** — the passive scroll listener, the rAF scrub loop, the four
+> editorial beats travelling through the pin, and the WebCodecs frame bank with its fallback to native
+> `currentTime` seeking. Task 3 restyles the five content sections and replaces the footer with a black
 > closing section; Task 4 documents the finished page here. Until Task 3 those five sections render with
 > their old Phase 6 class names, held on a temporary `bg-night` wrapper in `page.tsx` — but not their old
 > styles: `.glass` was deleted from `globals.css` this task, so their card surfaces are gone, and
 > `font-mono` lost its Geist Mono value when the font left the layout, so `OnChain.tsx`'s contract-address
 > column falls back to Inter Tight. `src/lib/demoBoard.ts` and `motion/useHydrated.ts` are kept but
-> temporarily unconsumed — Task 3's static board and Task 2's scrub engine consume them respectively.
+> unconsumed — Task 3's static board uses the first, and the scrub engine reads reduced motion through
+> `motion/useReducedMotionFlag.ts` (a live `matchMedia` store) rather than a plain hydration flag.
 
 ## The hero's assets (temporary)
 
 The film and the cut-out overlay are the OBSIDIAN reference's own assets, hotlinked from `src/lib/hero.ts`
-while the design is reviewed; a Remotion-rendered brand asset replaces both afterwards. The CDN sends no
-CORS headers, so `next.config.ts` rewrites `/hero/scrub.mp4` to the CDN URL: the `<video>` element loads the
-CDN URL directly (a media element needs no CORS) and Task 2's frame bank `fetch`es the same-origin path.
-That rewrite is a bridge for the hotlink and goes away with it.
+while the design is reviewed; a Remotion-rendered brand asset replaces both afterwards. `next.config.ts`
+rewrites `/hero/scrub.mp4` to the CDN URL: the `<video>` element loads the CDN URL directly (a media element
+needs no CORS) and the frame bank `fetch`es the same-origin path, because a `fetch` does need CORS. That
+CDN happens to send `Access-Control-Allow-Origin: *` today, so the bank's one retry against the CDN URL
+also works — but the same-origin path is what it asks for first, and it is the only rung that survives the
+host tightening its headers. The rewrite is a bridge for the hotlink and goes away with it.
 
 ## Routes
 
@@ -74,9 +77,9 @@ pnpm --filter @thebingofi/landing test
 
 `node --test` over `src/**/*.test.ts`: dictionary key parity and leftover-Latin guards (`src/i18n`), contract
 row ordering and address truncation, locale-path helpers, the locale-routing decision behind `proxy.ts`, the
-demo board's rules and pacing, and the skill deck's poses (`src/lib`). 34 tests, no browser required.
-(Phase 6's `stageGeometry` module and its 7 tests went with the hero stage; Task 2 adds `src/lib/scrub.ts`
-and its own unit tests in their place.)
+demo board's rules and pacing, the skill deck's poses, and the hero's scrub arithmetic — progress, the
+wordmark fade, the overlay fade, each beat's position, the smoothing factor, the frame lookup and the LRU
+plan (`src/lib/scrub.ts`). 47 tests, no browser required.
 
 ## End-to-end tests
 
@@ -88,14 +91,16 @@ pnpm --filter @thebingofi/landing build
 pnpm --filter @thebingofi/landing test:e2e
 ```
 
-28 tests, chromium-only, and not part of `pnpm test` — it needs a build and a browser, so it runs as its
+30 tests, chromium-only, and not part of `pnpm test` — it needs a build and a browser, so it runs as its
 own `landing-e2e` job in CI. 23 of them are the contract suite (locale routing and the cookie, canonical /
 hreflang / OG, the single `<h1>`, the section `id`s, the `launch-app` CTA, the mode and community link
 counts, the four explorer links, the redirects, 404) and are byte-identical across the redesign; the
-remaining five are the `scroll video hero` block — the hero section owns exactly five viewports of scroll
-and loads the reference film, and at scroll 0 the wordmark, the Launch App link and the locale pair are all
-on screen with `documentElement.scrollWidth === innerWidth`, at 390×844 and 1440×900 on both locales. Task 2
-adds two more (scrubbing, and the reduced-motion pin).
+remaining seven are the `scroll video hero` block — the hero section owns exactly five viewports of scroll
+and loads the reference film; at scroll 0 the wordmark, the Launch App link and the locale pair are all on
+screen with `documentElement.scrollWidth === innerWidth`, at 390×844 and 1440×900 on both locales;
+scrubbing to the middle of the pin fades the wordmark out, brings the `Premise` beat up (visible,
+interactive, and the only one exposed to assistive tech) and moves the film, reversibly; and under
+`prefers-reduced-motion` the film stays on frame 0 with no frame bank while the beats still travel.
 
 `playwright.config.ts` loads `apps/landing/.env` if it exists, so the suite
 asserts against the same `NEXT_PUBLIC_*` origins the build used; variables already set in the environment
@@ -132,7 +137,10 @@ src/
     localeRouting.test.ts      locale-routing decision coverage
     demoBoard.ts               the demo match's rules (12 lines, seeded board + call order, DEMO_SEED)
     demoBoard.test.ts          rules, the 16-marked-cells floor, and the pinned pacing schedule
-    hero.ts                    the hero film + overlay URLs, the /hero/scrub.mp4 proxy path, 500vh
+    hero.ts                    the hero film + overlay URLs, the /hero/scrub.mp4 proxy path, 500vh,
+                               and the scrub engine's constants (LERP_TAU, SNAP, LRU_MAX, LEAD, WATCHDOG_MS)
+    scrub.ts                   the scroll-scrub arithmetic, DOM-free (reference §5b-§5c)
+    scrub.test.ts              progress, the two fades, beat positions, smoothing, frame lookup, LRU plan
     carousel.ts                the skill deck's poses, ring wrap-around, counter wording
     carousel.test.ts           poses, wrap-around, mirroring, the opacity contrast floor
   components/motion/           the "use client" motion islands (see Motion below)
@@ -151,7 +159,9 @@ all — the OBSIDIAN hero is hand-written plain TypeScript, and the curtain is C
 | File | What it does |
 | --- | --- |
 | `Navbar.tsx` | The chrome: the fixed `mix-blend-difference` bar (wordmark, `SEASON 01 / MMXXVI`, `FREE TO PLAY / NOTHING TO WAGER`, the `EN`/`KO` pair, Launch App, the hamburger) and the fullscreen menu it opens as a `clip-path` curtain — five links on an 80–400 ms stagger, the bottom row at 450 ms, `cubic-bezier(0.76,0,0.24,1)` throughout. Locks `body` scroll while open; `Escape` closes and returns focus to the hamburger. The curtain is a **sibling** of the bar, never a child: `mix-blend-difference` would invert the black scrim with it. |
-| `ScrollVideoHero.tsx` | The 500vh pinned hero: `<video>`, the frame bank's `<canvas>`, the cut-out overlay, the `<h1>` wordmark at `text-[17vw]`, the caption, and the four editorial beats. **Task 1 ships the still** — the scroll listener, the rAF loop and the frame bank land in Task 2. |
+| `ScrollVideoHero.tsx` | The 500vh pinned hero: `<video>`, the frame bank's `<canvas>`, the cut-out overlay, the `<h1>` wordmark at `text-[17vw]`, the caption, and the four editorial beats. A passive `scroll` listener and one rAF loop write `opacity`/`transform`/`pointer-events` straight to refs — **zero React state, zero re-renders per frame** — using the pure functions in `src/lib/scrub.ts`. Playback time chases the scroll target exponentially (`LERP_TAU = 10`, snapping within `SNAP`). Each beat is `aria-hidden` unless it is inside the frame. |
+| `frameBank.ts` | The WebCodecs scrub engine: fetch the MP4 same-origin, demux with MP4Box (a lazy `<script>` from jsdelivr, never an npm dependency), decode every sample with `VideoDecoder` under a `LEAD = 20` backpressure window, store each frame as a WebP blob, and blit `ImageBitmap`s from a 28-entry LRU onto the canvas. Every failure — no WebCodecs, no bytes, a decoder that refuses twice (hardware, then `prefer-software`), a short decode, or a 45 s watchdog — reverts to the `<video>` element's own seeking with one `console.warn`. |
+| `useReducedMotionFlag.ts` | `prefers-reduced-motion` as a live `useSyncExternalStore` subscription with a `false` server snapshot: never read during render, and a visitor who changes the setting mid-session gets the new behaviour without a reload. |
 | `SkillCarousel.tsx` | Phase 6's skill deck, markup unchanged but rendering without `.glass`'s card surface (deleted this task); Task 3 replaces it with a static editorial list. |
 | `TiltCard.tsx` | A plain wrapper now. Its pointer parallax was the last use of `motion`; the component survives only because `Modes`, `Social` and `SkillCarousel` still mount it, and Task 3 deletes all four together. |
 | `useHydrated.ts` | The shared "are we hydrated yet" flag, via `useSyncExternalStore` with a server snapshot — `window` is never read during render, and the usual `useEffect(() => setMounted(true))` (which `react-hooks/set-state-in-effect` rejects) is not needed. |
@@ -174,8 +184,9 @@ deck in Task 3.
 
 One `@media (prefers-reduced-motion: reduce)` block at the bottom of `globals.css` takes every animation and
 transition on the page to 0.01 ms — the curtain, the hamburger and the canvas fade included, so the menu
-snaps open instead of sweeping. Task 2 adds the hero's own check: the video is pinned to frame 0 and no
-frame bank is built.
+snaps open instead of sweeping. The hero checks the query itself as well: the film is pinned to frame 0, the
+rAF loop never starts, and no frame bank is built. The beats still travel with the scroll — they are the
+page's content, and only the video is stilled.
 
 With JavaScript disabled the page still renders completely: the bar (minus the menu), the wordmark, the
 caption and every section are server HTML.

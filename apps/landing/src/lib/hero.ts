@@ -31,3 +31,25 @@ export const OVERLAY_URL =
  * the progress into fifths on exactly this assumption).
  */
 export const HERO_HEIGHT_VH = 500;
+
+/* ------------------------------------------------------------ scrub engine */
+
+/**
+ * The time constant of the playback-time smoothing, in reciprocal seconds
+ * (reference §5b). `current` closes `1 − e^(−dt × 10)` of the remaining gap to
+ * the scroll target every frame: ~15 % at 60 Hz, i.e. a ~100 ms tail that reads
+ * as weight rather than lag, and framerate-independent by construction.
+ */
+export const LERP_TAU = 10;
+
+/** Below this gap (seconds) the smoothing is over and `current` snaps to the target. */
+export const SNAP = 0.002;
+
+/** How many decoded frames the bank keeps as live `ImageBitmap`s at once. */
+export const LRU_MAX = 28;
+
+/** How many encoded chunks may be in flight ahead of the decoder's completed outputs. */
+export const LEAD = 20;
+
+/** The whole bank build has this long (ms) to reach `ready` before the hero reverts to native seeking. */
+export const WATCHDOG_MS = 45_000;

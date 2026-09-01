@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { en } from "../src/i18n/en.ts";
 import { ko } from "../src/i18n/ko.ts";
@@ -261,4 +261,123 @@ test.describe("scroll video hero", () => {
       });
     }
   }
+
+  /**
+   * The pin's scroll range, as the engine measures it (`src/lib/scrub.ts`):
+   * everything between the section's top and its last screen. Scrolling to a
+   * fraction of it is the only way to drive the hero from the outside — nothing
+   * about the scrub reaches React state, so there is no other handle.
+   */
+  async function scrollToProgress(page: Page, fraction: number): Promise<void> {
+    await page.locator("section:has(video)").evaluate((section, ratio) => {
+      const start = window.scrollY + section.getBoundingClientRect().top;
+      const end = start + (section as HTMLElement).offsetHeight - window.innerHeight;
+      window.scrollTo(0, start + (end - start) * ratio);
+    }, fraction);
+    // Long enough for the exponential smoothing to settle (tau = 10/s) and for
+    // a seek to land.
+    await page.waitForTimeout(500);
+  }
+
+  /**
+   * What the hero is currently showing, whichever layer owns it: the video
+   * element's playback position, plus a cheap hash of the canvas the WebCodecs
+   * frame bank paints when it is available. One of the two always moves with
+   * the scroll, and the test must not care which.
+   */
+  async function sampleFilm(page: Page) {
+    return page.evaluate(() => {
+      const video = document.querySelector("video");
+      const canvas = document.querySelector("canvas");
+      let canvasHash = "none";
+      const context = canvas?.getContext("2d");
+      if (canvas && context && getComputedStyle(canvas).opacity === "1") {
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        let hash = 0;
+        for (let i = 0; i < data.length; i += 4093) hash = (hash * 31 + (data[i] ?? 0)) >>> 0;
+        canvasHash = String(hash);
+      }
+      return {
+        currentTime: video?.currentTime ?? -1,
+        canvasOpacity: canvas ? getComputedStyle(canvas).opacity : "0",
+        canvasHash,
+      };
+    });
+  }
+
+  test("scrubbing the pin fades the wordmark, raises the beat, and moves the film", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/en");
+
+    const wordmark = page.locator('[data-hero-layer="wordmark"]');
+    const origin = page.locator('[data-beat="origin"]');
+    const premise = page.locator('[data-beat="premise"]');
+
+    await scrollToProgress(page, 0.5);
+
+    // Halfway through the pin: the wordmark is long gone (it fades out over the
+    // first eighth) and the second beat owns the frame.
+    await expect(wordmark).toHaveCSS("opacity", "0");
+    await expect(premise).toHaveCSS("opacity", "1");
+    await expect(premise).toHaveCSS("pointer-events", "auto");
+    expect(await premise.getAttribute("aria-hidden")).toBeNull();
+    await expect(origin).toHaveAttribute("aria-hidden", "true");
+
+    // Either proves the film is being scrubbed: the video element has seeked
+    // into the middle of the clip, or the frame bank has taken the canvas.
+    // Polled rather than asserted once — a seek across a 12MB remote file is
+    // not instant, and the bank may still be decoding.
+    await expect
+      .poll(
+        async () => {
+          const film = await sampleFilm(page);
+          return film.currentTime > 3 || film.canvasOpacity === "1";
+        },
+        { message: "the film should have moved into the middle of the clip" },
+      )
+      .toBe(true);
+    const middle = await sampleFilm(page);
+
+    // And it is reversible. Which layer rewinds depends on whether the frame
+    // bank finished building: while the video element is scrubbing, its
+    // playback position goes back to the first frame; once the bank owns the
+    // canvas the element is left where it was and the painted picture is what
+    // changes. Both are proof, neither is guaranteed, so accept either.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(wordmark).toHaveCSS("opacity", "1");
+    await expect
+      .poll(
+        async () => {
+          const film = await sampleFilm(page);
+          return film.currentTime < 0.2 || (film.canvasOpacity === "1" && film.canvasHash !== middle.canvasHash);
+        },
+        { message: "the film should have returned to its first frame" },
+      )
+      .toBe(true);
+  });
+
+  test.describe("with reduced motion", () => {
+    // Playwright 1.62 no longer exposes `reducedMotion` as a standalone test
+    // option; it is a context option now.
+    test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+    test("pins the film to frame 0 and builds no frame bank, but still moves the beats", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/en");
+
+      await scrollToProgress(page, 0.5);
+
+      const state = await page.evaluate(() => ({
+        currentTime: document.querySelector("video")?.currentTime ?? -1,
+        canvasOpacities: [...document.querySelectorAll("canvas")].map((canvas) => getComputedStyle(canvas).opacity),
+      }));
+      expect(state.currentTime).toBe(0);
+      expect(state.canvasOpacities).not.toContain("1");
+
+      // Only the video is stilled: the beats are the page's content, and they
+      // still travel with the scroll.
+      await expect(page.locator('[data-beat="premise"]')).toHaveCSS("opacity", "1");
+      await expect(page.locator('[data-hero-layer="wordmark"]')).toHaveCSS("opacity", "0");
+    });
+  });
 });
