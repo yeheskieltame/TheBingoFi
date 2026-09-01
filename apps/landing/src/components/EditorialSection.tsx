@@ -31,7 +31,7 @@ export function EditorialSection({ id, label, title, children }: EditorialSectio
       <p className="microlabel mb-5 text-[11px] uppercase tracking-[0.25em] text-black/60">{label}</p>
       <h2
         id={`${id}-title`}
-        className="max-w-5xl text-[9vw] font-black uppercase leading-[0.9] tracking-[-0.03em] text-black md:text-[5vw]"
+        className="display-heading max-w-5xl text-[9vw] font-black uppercase leading-[0.9] tracking-[-0.03em] text-black md:text-[5vw]"
       >
         {title}
       </h2>

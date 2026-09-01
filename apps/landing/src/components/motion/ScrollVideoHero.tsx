@@ -511,7 +511,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
         </div>
 
         <div ref={findRef} data-beat="find" aria-hidden className={`${BEAT_LAYER} flex items-center`} style={BEAT_REST}>
-          <h2 className="select-none pl-6 text-[20vw] font-black uppercase leading-[0.82] tracking-[-0.03em] text-neutral-900 md:pl-12 md:text-[15vw] lg:pl-16">
+          <h2 className="display-heading select-none pl-6 text-[20vw] font-black uppercase leading-[0.82] tracking-[-0.03em] text-neutral-900 md:pl-12 md:text-[15vw] lg:pl-16">
             {beats.find.map((line, index) => (
               <span key={line}>
                 {line}

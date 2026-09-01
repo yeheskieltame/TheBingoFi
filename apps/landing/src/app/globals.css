@@ -89,6 +89,23 @@
   letter-spacing: 0.08em;
 }
 
+/* ----------------------------------------------------------- display leading */
+
+/*
+ * `.display-heading` marks the two headings set at sub-1 leading — the beat-5
+ * headline at `leading-[0.82]` and every section title at `leading-[0.9]`.
+ * Those values are tuned for Latin capitals, whose ink sits well inside the em
+ * box. A Hangul syllable fills almost all of it, so at 0.82 the second line's
+ * initial consonant lands inside the first line's final one and the headline
+ * reads as two words printed on top of each other. `1` is the tightest leading
+ * Hangul takes without collision, and it is still tighter than any body text on
+ * the page. Unlayered, so it beats the `leading-[…]` utility; scoped to
+ * `:lang(ko)`, so the English page keeps the reference's values exactly.
+ */
+:lang(ko) .display-heading {
+  line-height: 1;
+}
+
 /* ------------------------------------------------------------ reduced motion */
 
 /*
@@ -96,12 +113,20 @@
  * fade and every hover transition finish within a frame. `0.01ms` rather than
  * `0` so a `transitionend` listener still fires. Unlayered, so it wins over
  * everything above and over every utility.
+ *
+ * The delays go with the durations, or the menu is not actually still: the
+ * curtain would snap down and then deal its five links out over 400ms with
+ * the bottom row 450ms behind them, which is the staged reveal a
+ * reduced-motion visitor asked not to be shown. `Navbar` writes those delays
+ * as inline styles, so `!important` is what reaches them.
  */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
   }
 }
