@@ -7,20 +7,22 @@ import { C, FONT, alpha } from "../theme";
 import { DURATION, S } from "../timeline";
 
 /*
- * Lapisan layar (bukan lapisan dunia): merek, narasi, dan bar progres.
+ * Screen layer (not world layer): brand, captions, and the progress bar.
  *
- * Sengaja TIDAK ikut kamera. Kalimat penjelas yang ditaruh di dunia akan
- * terpotong tiap kali kamera menekan masuk - dan itu selalu terjadi tepat di
- * momen paling penting, karena di situlah kamera menekan masuk. Di lapisan
- * layar, kalimatnya selalu utuh dan terbaca berapa pun zoom-nya.
+ * Deliberately does NOT follow the camera. Explanatory copy placed in the
+ * world would get cropped every time the camera pushes in - and that
+ * always happens at exactly the most important moment, because that's when
+ * the camera pushes in. In the screen layer, the copy always stays whole
+ * and legible no matter the zoom.
  */
 
 /**
- * Narasi per bab. Satu kalimat, satu gagasan.
+ * Per-chapter captions. One sentence, one idea.
  *
- * Semuanya dijaga muat SATU BARIS. Bukan soal selera: kotak dua baris tumbuh
- * ke atas dan mulai menutupi konten di bawah tiap stasiun (nama kartu skill,
- * chip fitur), dan penonton kehilangan justru bagian yang sedang dinarasikan.
+ * All of them are kept to fit on ONE LINE. Not a matter of taste: a
+ * two-line box grows upward and starts covering content below at each
+ * station (skill card names, feature chips), and the viewer loses exactly
+ * the part being narrated.
  */
 const CAPTIONS: readonly { from: number; to: number; text: string }[] = [
   { from: S.turn.from + 20, to: S.turn.to - 10, text: "Players call the numbers in turns. No server RNG." },
@@ -31,7 +33,7 @@ const CAPTIONS: readonly { from: number; to: number; text: string }[] = [
 
 export const Hud: React.FC = () => {
   const frame = useCurrentFrame();
-  /* HUD menepi saat hook dan penutup: dua momen yang harus penuh layar. */
+  /* The HUD steps aside during the hook and the closing: two moments that need to fill the screen. */
   const on = interpolate(frame, [S.hook.to - 20, S.hook.to + 10, S.reveal.to - 30, S.reveal.to], [0, 1, 1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -40,9 +42,9 @@ export const Hud: React.FC = () => {
 
   return (
     <div style={{ position: "absolute", inset: 0, opacity: on, pointerEvents: "none" }}>
-      {/* Merek duduk di KANAN atas. Kiri atas sudah dipakai judul tiap stasiun
-          di dunia, dan keduanya bertabrakan tiap kali kamera berhenti tepat di
-          tengah sebuah stasiun. */}
+      {/* The brand sits in the TOP RIGHT. The top left is already used by each
+          station's title in the world, and the two would collide every time
+          the camera stops right in the center of a station. */}
       <div style={{ position: "absolute", right: 64, top: 56, display: "flex", alignItems: "center", gap: 16 }}>
         <LogoMark size={40} glow={0} />
         <span style={{ fontFamily: FONT.display, fontSize: 30, fontWeight: 800, color: alpha(C.frost, 0.9) }}>
@@ -54,8 +56,8 @@ export const Hud: React.FC = () => {
         <Caption key={c.from} {...c} />
       ))}
 
-      {/* Bar progres tipis: memberi tahu penonton video ini pendek, dan itu
-          menaikkan peluang mereka bertahan sampai ajakan di akhir. */}
+      {/* A thin progress bar: tells the viewer this video is short, which
+          raises the odds they stick around for the call to action at the end. */}
       <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 5, background: alpha(C.frost, 0.08) }}>
         <div
           style={{
@@ -92,10 +94,10 @@ const Caption: React.FC<{ readonly from: number; readonly to: number; readonly t
       }}
     >
       {/*
-        Panel padat bergaris tinta, bukan kaca buram. `backdrop-filter: blur`
-        adalah glassmorphism - penanda antarmuka web, dan justru itu yang bikin
-        versi sebelumnya terlihat seperti template. Isi padat juga lebih mudah
-        dibaca di atas board dan artwork yang ramai.
+        A solid panel with an ink border, not frosted glass. `backdrop-filter:
+        blur` is glassmorphism - a web-interface tell, and exactly what made
+        the earlier version look like a template. A solid fill is also easier
+        to read over a busy board or artwork.
       */}
       <ComicPanel accent={C.glacier} style={{ maxWidth: 1180 }}>
         <div

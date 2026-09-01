@@ -4,7 +4,7 @@ import { Easing, interpolate, useCurrentFrame } from "remotion";
 import { HEIGHT, WIDTH, WORLD } from "../timeline";
 import { CAMERA, type CamKey } from "./path";
 
-/** Ease standar film ini: berangkat dan mendarat pelan, cepat di tengah. */
+/** This film's standard ease: slow to start and land, fast in the middle. */
 const EASE = Easing.bezier(0.62, 0, 0.32, 1);
 
 interface CamState {
@@ -14,18 +14,19 @@ interface CamState {
 }
 
 /**
- * Mencari posisi kamera di frame tertentu.
+ * Finds the camera position at a given frame.
  *
- * Yang penting di sini: SKALA diinterpolasi di ruang logaritmik, bukan linier.
- * Zoom itu perkalian, bukan penjumlahan - perjalanan 0.25 -> 1.0 yang
- * diinterpolasi linier menghabiskan separuh durasinya di antara 0.6 dan 1.0,
- * jadi awalnya terasa melesat lalu mendadak seperti tersangkut. Di ruang log,
- * "menggandakan ukuran" makan waktu sama di mana pun rentangnya, dan itulah
- * yang dibaca mata sebagai kecepatan zoom yang tetap.
+ * What matters here: SCALE is interpolated in logarithmic space, not
+ * linear. Zoom is multiplicative, not additive - a 0.25 -> 1.0 journey
+ * interpolated linearly spends half its duration between 0.6 and 1.0, so
+ * it starts feeling like it's racing then suddenly feels stuck. In log
+ * space, "doubling in size" takes the same amount of time no matter where
+ * in the range it falls, and that's what the eye reads as constant zoom
+ * speed.
  */
 export const cameraAt = (frame: number, keys: readonly CamKey[] = CAMERA): CamState => {
   const first = keys[0];
-  if (!first) throw new Error("jalur kamera kosong");
+  if (!first) throw new Error("empty camera path");
   if (frame <= first.f) return { x: first.x, y: first.y, s: first.s };
 
   for (let i = 0; i < keys.length - 1; i++) {
@@ -44,27 +45,30 @@ export const cameraAt = (frame: number, keys: readonly CamKey[] = CAMERA): CamSt
   }
 
   const last = keys[keys.length - 1];
-  if (!last) throw new Error("jalur kamera kosong");
+  if (!last) throw new Error("empty camera path");
   return { x: last.x, y: last.y, s: last.s };
 };
 
 /**
- * Kanvas dunia + kamera. Anak-anaknya dipasang pada koordinat dunia absolut
- * (lihat `Station`), dan komponen ini yang menggeser serta menskalakan
- * seluruh dunia supaya titik yang dituju kamera jatuh di tengah frame.
+ * World canvas + camera. Its children are mounted at absolute world
+ * coordinates (see `Station`), and this component is what shifts and
+ * scales the entire world so the point the camera targets lands at the
+ * center of the frame.
  *
- * Urutan transform-nya penting dan tidak boleh dibalik: geser ke tengah layar
- * dulu, baru skala, baru geser ke titik dunia. Kalau skala ditaruh terakhir,
- * ia ikut menskalakan pergeseran dan kamera meleset makin jauh makin dalam.
+ * The order of the transforms matters and must not be reversed: shift to
+ * the center of the screen first, then scale, then shift to the world
+ * point. If the scale were placed last, it would also scale the shift, and
+ * the camera would drift further off target the deeper it goes.
  */
 export const Camera: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const frame = useCurrentFrame();
   const { x, y, s } = cameraAt(frame);
 
   /*
-   * Getar halus ala kamera tangan. Amplitudonya dibagi skala supaya besarnya
-   * tetap sama di layar: tanpa itu, saat kamera mundur jauh getarannya jadi
-   * lompatan ratusan piksel dunia.
+   * A subtle handheld-camera-style shake. Its amplitude is divided by scale
+   * so its size stays constant on screen: without that, when the camera is
+   * pulled far back the shake would turn into jumps of hundreds of world
+   * pixels.
    */
   const driftX = (Math.sin(frame / 57) * 5) / s;
   const driftY = (Math.cos(frame / 41) * 4) / s;
@@ -88,9 +92,9 @@ export const Camera: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 };
 
 /**
- * Menempatkan satu blok konten seukuran layar (1920x1080) berpusat di titik
- * dunia tertentu. Semua scene memakai ini supaya "scale: 1" di jalur kamera
- * benar-benar berarti "pas satu layar penuh".
+ * Places one screen-sized (1920x1080) content block centered on a given
+ * world point. Every scene uses this so "scale: 1" in the camera path
+ * genuinely means "exactly one full screen".
  */
 export const Station: React.FC<{
   at: { x: number; y: number };

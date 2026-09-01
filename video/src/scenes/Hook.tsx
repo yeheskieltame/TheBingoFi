@@ -9,21 +9,23 @@ import { HEIGHT, S, WIDTH } from "../timeline";
 /*
  * HOOK (0 - 6.3s)
  *
- * Satu gagasan visual saja: KEKACAUAN JADI KETERATURAN.
+ * A single visual idea: CHAOS BECOMES ORDER.
  *
- * 75 angka berhamburan acak di layar - itulah bingo seperti yang orang kenal,
- * bola diaduk, tidak ada yang bisa kamu perbuat. Lalu semuanya membeku, dan
- * angka-angka itu ditarik ke sembilan posisi grid logo TheBingoFi.
+ * 75 numbers scattered randomly across the screen - that's bingo as people
+ * know it, balls tumbling, nothing you can do about it. Then everything
+ * freezes, and the numbers get pulled into the nine grid positions of the
+ * TheBingoFi logo.
  *
- * Transisi ini dipilih karena logo kita KEBETULAN grid 3x3 - jadi "angka acak
- * mengendap jadi struktur" bukan metafora yang ditempel, ia memang bentuk
- * mereknya. Penonton belum diberi tahu apa pun tentang produknya, tapi sudah
- * menerima klaim intinya: yang tadinya untung-untungan, sekarang punya bentuk.
+ * This transition was chosen because our logo HAPPENS to be a 3x3 grid - so
+ * "random numbers settling into structure" isn't a metaphor bolted on, it's
+ * literally the brand's shape. The viewer hasn't been told anything about
+ * the product yet, but has already received the core claim: what used to be
+ * chance now has a shape.
  */
 
 const COUNT = 75;
-const FREEZE = 74; // frame saat kekacauan berhenti
-const PULL_END = 138; // frame saat semua angka sudah di posisi logo
+const FREEZE = 74; // frame when the chaos stops
+const PULL_END = 138; // frame when every number is in its logo position
 
 interface Speck {
   readonly n: number;
@@ -35,7 +37,7 @@ interface Speck {
   readonly seed: number;
 }
 
-/** Sembilan titik grid logo, dalam koordinat layar, tempat angka mengendap. */
+/** The logo's nine grid points, in screen coordinates, where the numbers settle. */
 const logoSlots = (): readonly { x: number; y: number }[] => {
   const size = 300;
   const gap = size * 0.055;
@@ -52,9 +54,10 @@ const SLOTS = logoSlots();
 
 const SPECKS: readonly Speck[] = Array.from({ length: COUNT }, (_, i): Speck => {
   /*
-   * `random()` Remotion itu deterministik per-seed - wajib di sini, karena
-   * Math.random() akan menghasilkan tata letak berbeda di tiap frame yang
-   * dirender (dan render terdistribusi bikin frame-nya tidak nyambung).
+   * Remotion's `random()` is deterministic per-seed - mandatory here,
+   * because Math.random() would produce a different layout on every frame
+   * that gets rendered (and distributed rendering would make the frames
+   * not line up).
    */
   const cellPool = LOGO_ON.flatMap((on, idx) => (on ? [idx] : []));
   return {
@@ -71,7 +74,7 @@ const SPECKS: readonly Speck[] = Array.from({ length: COUNT }, (_, i): Speck => 
 export const Hook: React.FC = () => {
   const frame = useCurrentFrame();
 
-  /* Angka ditarik ke logo, lalu logo aslinya mengambil alih. */
+  /* Numbers get pulled into the logo, then the real logo takes over. */
   const pull = interpolate(frame, [FREEZE, PULL_END], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -80,7 +83,7 @@ export const Hook: React.FC = () => {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  /* Hook memudar ke scene judul, bukan cut: kamera sudah bergerak di baliknya. */
+  /* The hook fades into the title scene rather than cutting: the camera is already moving underneath it. */
   const out = interpolate(frame, [S.hook.to - 26, S.hook.to], [1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -92,9 +95,10 @@ export const Hook: React.FC = () => {
         const slot = SLOTS[p.cell] ?? { x: WIDTH / 2, y: HEIGHT / 2 };
 
         /*
-         * Waktu kekacauan BERHENTI di FREEZE. Ini yang bikin "membeku" kebaca:
-         * kalau angka masih melayang sambil ditarik, penonton cuma melihat
-         * satu gerakan berkelanjutan, bukan dua babak - kacau, lalu tertata.
+         * Time itself STOPS chaos at FREEZE. This is what makes "freezing"
+         * read: if the numbers were still drifting while being pulled, the
+         * viewer would just see one continuous motion, not two acts -
+         * chaotic, then ordered.
          */
         const t = Math.min(frame, FREEZE);
         const chaosX = p.x + Math.sin(t / 24 + p.seed * 9) * p.drift * 0.25;
@@ -104,7 +108,7 @@ export const Hook: React.FC = () => {
         const y = interpolate(pull, [0, 1], [chaosY, slot.y]);
         const scale = interpolate(pull, [0, 1], [1, 0.15]);
 
-        /* Kedip acak selama fase kacau; padam total setelah mengendap. */
+        /* Random flicker during the chaotic phase; fully dark once settled. */
         const flicker = 0.25 + Math.abs(Math.sin(t / 9 + p.seed * 20)) * 0.55;
         const opacity = interpolate(pull, [0, 0.75, 1], [flicker, 0.5, 0]);
 
@@ -129,10 +133,10 @@ export const Hook: React.FC = () => {
       })}
 
       {/*
-        Kilat tumbukan + garis kecepatan tepat di detik kekacauan berhenti.
-        Tanpa ini, "membeku" cuma perubahan kecepatan - sesuatu yang mudah
-        terlewat. Dengan tumbukan, penonton merasakan ADA YANG MENGHENTIKANNYA,
-        dan itu bacaan yang benar: seseorang mengambil alih undian.
+        Impact flash + speed lines right at the moment the chaos stops.
+        Without this, "freezing" is just a change of speed - something easy
+        to miss. With the impact, the viewer feels SOMETHING STOPPED IT,
+        and that's the correct reading: someone took control of the draw.
       */}
       <SpeedLines
         progress={interpolate(frame, [FREEZE, FREEZE + 26], [0, 1], {
@@ -152,7 +156,7 @@ export const Hook: React.FC = () => {
         }}
       />
 
-      {/* Logo asli mengambil alih tepat saat angka-angka padam di posisinya. */}
+      {/* The real logo takes over right as the numbers go dark in position. */}
       <div
         style={{
           position: "absolute",
@@ -171,7 +175,7 @@ export const Hook: React.FC = () => {
   );
 };
 
-/** Satu baris kalimat pembuka, di bawah tengah layar. */
+/** One line of the opening copy, at the bottom center of the screen. */
 const Line: React.FC<{
   readonly text: string;
   readonly from: number;
@@ -200,8 +204,8 @@ const Line: React.FC<{
         fontSize: 78,
         letterSpacing: -1,
         color: accent ? C.frost : alpha(C.ice, 0.75),
-        /* Bayangan tinta padat yang meleset, bukan glow lembut: huruf jadi
-           terbaca seperti lettering komik yang dicetak di atas panel. */
+        /* A solid, offset ink shadow rather than a soft glow: the letters
+           read like comic lettering printed on a panel. */
         textShadow: `5px 5px 0 ${C.ink}, 0 12px 60px ${C.night}`,
       }}
     >

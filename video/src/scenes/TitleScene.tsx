@@ -6,11 +6,11 @@ import { Reveal } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 
 /*
- * JUDUL (6.3 - 11.3s)
+ * TITLE (6.3 - 11.3s)
  *
- * Kamera baru saja mundur keluar dari logo, jadi scene ini tidak perlu
- * memperkenalkan apa pun lagi secara visual - ia cuma memberi nama pada apa
- * yang sudah dilihat, lalu menyerahkan panggung ke gameplay.
+ * The camera has just pulled back out of the logo, so this scene doesn't
+ * need to visually introduce anything else - it just names what's already
+ * been seen, then hands the stage over to gameplay.
  */
 export const TitleScene: React.FC = () => (
   <div
@@ -43,9 +43,9 @@ export const TitleScene: React.FC = () => (
       </div>
     </Reveal>
 
-    {/* Sudut miring tiap stempel sengaja berbeda-beda. Tiga stempel dengan
-        kemiringan identik kembali terbaca sebagai deretan tab; yang berbeda
-        terbaca sebagai stiker yang ditempel satu per satu. */}
+    {/* Each stamp's tilt angle is deliberately different. Three stamps with
+        identical tilt read as a row of tabs again; varied tilt reads as
+        stickers slapped on one at a time. */}
     <Reveal delay={26} style={{ display: "flex", alignItems: "center", gap: 26, marginTop: 22 }}>
       <Stamp tilt={-1.8} size={24}>
         Free to play
@@ -53,8 +53,8 @@ export const TitleScene: React.FC = () => (
       <Stamp tone={C.ice} tilt={1} size={24}>
         2 to 5 players
       </Stamp>
-      {/* Ditulis besar-besar sejak awal, bukan disembunyikan di FAQ: game ini
-          bukan judi, dan itu satu-satunya klaim yang harus mustahil salah baca. */}
+      {/* Written large right from the start, not hidden in an FAQ: this game
+          isn't gambling, and that's the one claim that must be impossible to misread. */}
       <Stamp tone={C.amber} tilt={-1.2} size={24}>
         No betting, ever
       </Stamp>

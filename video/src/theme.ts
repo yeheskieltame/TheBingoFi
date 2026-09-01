@@ -1,67 +1,69 @@
 /**
- * Palet film = palet frontend, disalin dari `web/src/app/globals.css`.
- * Kalau tema web berubah, ubah di sini juga supaya video tidak pelan-pelan
- * jadi produk yang kelihatan beda dari aplikasinya.
+ * Film palette = frontend palette, copied from `web/src/app/globals.css`.
+ * If the web theme changes, change it here too so the video doesn't slowly
+ * drift into a product that looks different from the app.
  */
 export const C = {
-  /** Frame malam bersalju, sewarna border art di bg.webp. */
+  /** Snowy night frame, the same color as the art border in bg.webp. */
   night: "#070c14",
   nightSoft: "#0e1520",
 
-  /** Permukaan salju: kartu, sel board, panel. */
+  /** Snow surfaces: cards, board cells, panels. */
   frost: "#f8fbff",
   snow: "#e8f1fb",
   ice: "#cbdff2",
   iceLine: "#b3cfe8",
 
-  /** Aksi & aksen (biru gletser). */
+  /** Action & accent (glacier blue). */
   glacier: "#3a7cb8",
   glacierDeep: "#1d4d7d",
   glacierInk: "#0d2942",
 
-  /** Aksen "interrupt", dipakai persis seperti banner Nullify di web. */
+  /** "Interrupt" accent, used exactly like the Nullify banner on the web. */
   amber: "#fbbf24",
 
   /**
-   * Tinta. Lebih gelap dari `night` dan sengaja bukan hitam murni.
+   * Ink. Darker than `night` and deliberately not pure black.
    *
-   * Dipakai untuk garis tepi dan bayangan keras di elemen bergaya komik
-   * (components/Comic.tsx). Kalau memakai `night`, garisnya lebur dengan latar
-   * dan efek "dicetak di atas halaman" hilang - yang tersisa cuma kartu web
-   * berbayang lembut lagi.
+   * Used for the border and hard shadow on comic-style elements
+   * (components/Comic.tsx). If it used `night`, the line would blend into
+   * the background and the "printed on the page" effect would vanish -
+   * what's left is just another web card with a soft shadow.
    */
   ink: "#03070d",
 } as const;
 
-/** Alpha helper supaya tidak menyebar string rgba() ajaib di seluruh scene. */
+/** Alpha helper so magic rgba() strings don't spread across every scene. */
 export const alpha = (hex: string, a: number): string => {
   const n = Number.parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 };
 
 /*
- * Font yang sama persis dengan yang dimuat `web/src/app/layout.tsx`: Baloo 2
- * untuk display, Nunito untuk teks, Geist Mono untuk yang memang harus
- * monospace (alamat kontrak). Dimuat lewat @remotion/google-fonts, bukan
- * lewat <link>, supaya render tidak pernah mulai sebelum font siap - kalau
- * tidak, beberapa frame pertama keluar dengan font pengganti dan hasilnya
- * kelihatan seperti kedipan di video jadi.
+ * The exact same fonts loaded by `web/src/app/layout.tsx`: Baloo 2 for
+ * display, Nunito for body text, Geist Mono for whatever genuinely needs to
+ * be monospace (contract addresses). Loaded via @remotion/google-fonts,
+ * not via <link>, so rendering never starts before the font is ready -
+ * otherwise the first few frames come out with a fallback font and the
+ * result looks like a flicker in the finished video.
  */
 import { loadFont as loadDisplay } from "@remotion/google-fonts/Baloo2";
 import { loadFont as loadBody } from "@remotion/google-fonts/Nunito";
 import { loadFont as loadMono } from "@remotion/google-fonts/GeistMono";
 /*
- * Bungee tidak ada di web, dan memang tidak seharusnya ada: ia huruf PAPAN
- * NAMA, dibuat untuk dibaca sekilas dalam ukuran kecil dan huruf besar semua.
- * Dipakai HANYA untuk stempel dan tag bergaya komik. Judul, teks, dan seluruh
- * UI produk tetap Baloo 2 / Nunito supaya video dan aplikasi tetap satu merek.
+ * Bungee doesn't exist on the web, and it shouldn't: it's a SIGNAGE
+ * typeface, made to be read at a glance at small size and all caps. Used
+ * ONLY for comic-style stamps and tags. Titles, body text, and the rest of
+ * the product UI stay Baloo 2 / Nunito so the video and the app remain one
+ * brand.
  */
 import { loadFont as loadStamp } from "@remotion/google-fonts/Bungee";
 
 /*
- * Berat dan subset dibatasi ke yang benar-benar dipakai. Tanpa ini, satu font
- * saja menarik 100+ file (semua berat, semua alfabet) di SETIAP frame yang
- * dirender - hanya menambah waktu render, tanpa mengubah satu piksel pun.
+ * Weights and subsets are limited to what's actually used. Without this, a
+ * single font alone pulls in 100+ files (every weight, every alphabet) on
+ * EVERY frame that gets rendered - only adding render time, without
+ * changing a single pixel.
  */
 export const FONT = {
   display: loadDisplay("normal", { weights: ["700", "800"], subsets: ["latin"] }).fontFamily,

@@ -3,34 +3,36 @@ import React from "react";
 import { C, FONT, alpha } from "../theme";
 
 /*
- * Bahasa visual komik/game untuk seluruh CHROME NARATIF film ini: stempel,
- * tag bab, kotak narasi, panel anotasi.
+ * The comic/game visual language for this film's entire NARRATIVE CHROME:
+ * stamps, chapter tags, narration boxes, annotation panels.
  *
- * Kenapa ada file ini sama sekali: versi pertama memakai pil membulat dengan
- * bayangan lembut dan latar semi-transparan. Bentuk itu bahasa WEB - ia sinyal
- * "ini komponen UI" - dan di dalam video ia langsung terbaca sebagai template
- * generik, bukan sebagai game. Tiga hal yang membedakannya:
+ * Why this file exists at all: the first version used rounded pills with
+ * soft shadows and a semi-transparent background. That shape is WEB
+ * language - it signals "this is a UI component" - and inside the video it
+ * immediately reads as a generic template, not as a game. Three things set
+ * it apart:
  *
- *  1. Bayangan KERAS tanpa blur. Blur = elevation CSS. Offset padat = tinta
- *     cetak yang meleset satu lapis, dan itu yang dibaca mata sebagai cetakan.
- *  2. Garis tepi tebal berwarna tinta, bukan border 1px semi-transparan.
- *  3. Sudut TERPOTONG dan bentuk MIRING, bukan radius seragam. Radius seragam
- *     adalah hal pertama yang bikin sesuatu terlihat seperti tombol web.
+ *  1. A HARD shadow with no blur. Blur = CSS elevation. A solid offset =
+ *     print ink misregistered by one layer, and that's what the eye reads
+ *     as print.
+ *  2. A thick ink-colored border, not a semi-transparent 1px border.
+ *  3. CUT corners and a SKEWED shape, not uniform radius. Uniform radius is
+ *     the first thing that makes something look like a web button.
  *
- * Yang TIDAK memakai gaya ini, dan itu disengaja: board, pil giliran, kartu
- * NFT, dan screenshot produk. Semua itu menampilkan aplikasi yang sungguhan
- * ada. Kalau ikut digayakan, video jadi menjanjikan tampilan yang tidak akan
- * ditemukan penonton saat membuka situsnya.
+ * What does NOT use this style, and that's deliberate: the board, the turn
+ * pill, the NFT card, and product screenshots. Those all show the app as it
+ * genuinely exists. If they were stylized too, the video would promise a
+ * look the viewer won't find when they open the site.
  */
 
 /**
- * Permukaan dasar bergaya komik: sudut terpotong, garis tinta, bayangan keras.
+ * Base comic-style surface: cut corners, ink border, hard shadow.
  *
- * Dibuat berlapis dua (tinta di luar, isi di dalam) karena `clip-path` ikut
- * memotong `border`, jadi sudut potongnya akan kehilangan garis tepi. Lapisan
- * luar yang berwarna tinta itulah garis tepinya. Bayangannya pakai
- * `drop-shadow`, bukan `box-shadow`, karena `box-shadow` digambar pada kotak
- * asli dan akan terpotong habis oleh `clip-path`.
+ * Built as two layers (ink outside, fill inside) because `clip-path` also
+ * clips the `border`, so the cut corners would lose their edge. The
+ * ink-colored outer layer is what supplies that border. The shadow uses
+ * `drop-shadow`, not `box-shadow`, because `box-shadow` is drawn on the
+ * original box and would get clipped away entirely by `clip-path`.
  */
 export const ComicSurface: React.FC<{
   readonly fill: string;
@@ -58,8 +60,8 @@ export const ComicSurface: React.FC<{
           clipPath: clip,
           margin: border,
           backgroundColor: fill,
-          /* Raster titik: tekstur cetak, bukan gradien. Sangat samar - ia harus
-             terasa saat dilihat dekat, bukan terlihat sebagai pola. */
+          /* Dot raster: print texture, not a gradient. Very subtle - it should
+             be felt up close, not seen as a pattern. */
           backgroundImage: halftone ? `radial-gradient(${alpha(C.ink, 0.18)} 1.3px, transparent 1.4px)` : undefined,
           backgroundSize: halftone ? "7px 7px" : undefined,
           ...innerStyle,
@@ -72,9 +74,9 @@ export const ComicSurface: React.FC<{
 };
 
 /**
- * Stempel: fakta pendek yang harus tertangkap sekilas ("Free to play",
- * "No betting, ever"). Miring dan dimiringkan sedikit satu per satu supaya
- * deretannya terbaca seperti stiker yang ditempel, bukan seperti tab navigasi.
+ * Stamp: a short fact meant to be caught at a glance ("Free to play",
+ * "No betting, ever"). Skewed and tilted slightly, one by one, so the row
+ * reads like stickers slapped on, not like navigation tabs.
  */
 export const Stamp: React.FC<{
   readonly children: React.ReactNode;
@@ -104,9 +106,9 @@ export const Stamp: React.FC<{
 );
 
 /**
- * Tag bab ("01 / THE TURN"). Menggantikan kicker versi lama yang cuma garis
- * plus teks berwarna: di dalam frame yang ramai, teks tipis berwarna hilang,
- * sementara tag padat tetap terbaca sekejap.
+ * Chapter tag ("01 / THE TURN"). Replaces the old kicker, which was just a
+ * line plus colored text: inside a busy frame, thin colored text disappears,
+ * while a solid tag still reads instantly.
  */
 export const ChapterTag: React.FC<{ readonly children: React.ReactNode }> = ({ children }) => (
   <div style={{ display: "inline-block", transform: "skewX(-9deg)" }}>
@@ -131,16 +133,16 @@ export const ChapterTag: React.FC<{ readonly children: React.ReactNode }> = ({ c
 );
 
 /**
- * Panel: kotak narasi dan anotasi.
+ * Panel: narration and annotation boxes.
  *
- * Isinya TERANG dengan teks tinta, seperti kotak narasi di komik sungguhan -
- * bukan kotak gelap bergaris tinta. Percobaan pertama memakai isi gelap dan
- * hasilnya hilang: garis tintanya lebih gelap daripada latar film, jadi tidak
- * ada tepi yang terlihat dan yang tersisa cuma teks mengambang. Kotak terang
- * juga tetap terbaca di atas board dan artwork NFT yang ramai.
+ * Fill is LIGHT with ink text, like a narration box in an actual comic -
+ * not a dark box with an ink border. The first attempt used a dark fill and
+ * it vanished: the ink border was darker than the film's background, so no
+ * edge was visible and all that was left was floating text. A light box
+ * also stays readable over a busy board or NFT artwork.
  *
- * Tegak, tidak dimiringkan: kemiringan yang bagus untuk stempel tiga kata
- * justru memperlambat membaca satu kalimat penuh.
+ * Upright, not skewed: the tilt that works well for a three-word stamp
+ * actually slows down reading a full sentence.
  */
 export const ComicPanel: React.FC<{
   readonly children: React.ReactNode;
@@ -157,9 +159,9 @@ export const ComicPanel: React.FC<{
 );
 
 /**
- * Bingkai panel komik untuk gambar (screenshot produk). Persegi, tanpa sudut
- * potong: memotong sudut screenshot akan memakan UI aplikasi yang justru
- * sedang dibuktikan keberadaannya.
+ * Comic panel frame for images (product screenshots). Square, no cut
+ * corners: cutting a screenshot's corners would eat into the app UI that is
+ * precisely what's being proven to exist.
  */
 export const ComicFrame: React.FC<{
   readonly children: React.ReactNode;
@@ -179,8 +181,8 @@ export const ComicFrame: React.FC<{
 );
 
 /**
- * Garis kecepatan yang memancar dari tengah: bahasa panel komik untuk
- * "sesuatu baru saja terjadi". Dipakai sekali, di detik angka-angka membeku.
+ * Speed lines radiating from the center: comic-panel language for
+ * "something just happened". Used once, at the moment the numbers freeze.
  */
 export const SpeedLines: React.FC<{
   readonly progress: number;
@@ -200,8 +202,8 @@ export const SpeedLines: React.FC<{
     >
       {Array.from({ length: count }, (_, i) => {
         const angle = (i / count) * 360 + i * 0.7;
-        /* Garis tumbuh KE LUAR dari tengah: pangkalnya mundur seiring waktu,
-           jadi kesannya energi terlempar keluar, bukan gambar yang membesar. */
+        /* Lines grow OUTWARD from the center: their base moves back over time,
+           so it reads as energy being thrown outward, not the image scaling up. */
         const inset = 220 + progress * 620;
         return (
           <div

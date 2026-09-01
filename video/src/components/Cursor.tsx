@@ -10,17 +10,18 @@ export interface CursorStop {
 }
 
 /**
- * Kursor palsu yang benar-benar menggerakkan demo: ia yang memilih sel, dan
- * kamera ikut ke tempat ia mengklik (lihat jalur kamera di camera/path.ts).
+ * The fake cursor that actually drives the demo: it's the one choosing the
+ * cell, and the camera follows to wherever it clicks (see the camera path
+ * in camera/path.ts).
  *
- * Kenapa repot menggambar kursor alih-alih menyalakan sel begitu saja: seluruh
- * pitch game ini adalah "pemainlah yang memanggil angka, bukan server". Sel
- * yang menyala sendiri justru memperlihatkan kebalikannya. Harus ada tangan
- * yang terlihat memilih.
+ * Why bother drawing a cursor instead of just lighting up a cell: the whole
+ * pitch of this game is "the player calls the numbers, not the server". A
+ * cell lighting up on its own actually shows the opposite. There has to be
+ * a visible hand doing the choosing.
  */
 export const Cursor: React.FC<{
   readonly stops: readonly CursorStop[];
-  /** Frame lokal saat klik terjadi; memicu riak dan sedikit tekanan. */
+  /** Local frame when a click happens; triggers the ripple and a slight press. */
   readonly clickAt: readonly number[];
   readonly hideAfter?: number;
 }> = ({ stops, clickAt, hideAfter }) => {
@@ -49,7 +50,7 @@ export const Cursor: React.FC<{
   const visible = firstStop !== undefined && frame >= firstStop.f - 8 && (hideAfter === undefined || frame < hideAfter);
   if (!visible) return null;
 
-  /* Klik terakhir yang sudah lewat: dipakai untuk riak dan tekanan kursor. */
+  /* The most recent click that has already passed: used for the ripple and cursor press. */
   const last = clickAt.filter((c) => frame >= c).at(-1);
   const since = last === undefined ? Infinity : frame - last;
   const press = since < 6 ? interpolate(since, [0, 3, 6], [1, 0.86, 1]) : 1;

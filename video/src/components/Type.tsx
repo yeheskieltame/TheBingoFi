@@ -4,11 +4,12 @@ import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { C, FONT, alpha } from "../theme";
 
 /**
- * Pembungkus "masuk" standar: naik sedikit sambil memudar masuk.
+ * Standard "enter" wrapper: rises slightly while fading in.
  *
- * Pakai spring, bukan interpolate linier, karena teks yang berhenti mendadak
- * terbaca sebagai slide PowerPoint. Damping tinggi (200) sengaja: cukup untuk
- * memberi bobot, tanpa pantulan yang bikin mata mengejar teks yang belum diam.
+ * Uses spring, not linear interpolate, because text that stops abruptly
+ * reads as a PowerPoint slide. High damping (200) is deliberate: enough to
+ * give it weight, without a bounce that makes the eye chase text that hasn't
+ * settled yet.
  */
 export const Reveal: React.FC<{
   delay?: number;
@@ -76,10 +77,10 @@ export const Body: React.FC<{
 );
 
 /*
- * `Kicker` dan `Chip` versi lama dihapus dari sini, bukan diperbaiki.
+ * The old `Kicker` and `Chip` were removed from here rather than fixed.
  *
- * Keduanya pil membulat dengan latar semi-transparan dan garis tepi tipis -
- * bentuk komponen web. Di dalam video ia terbaca sebagai template generik,
- * bukan sebagai game. Penggantinya `ChapterTag` dan `Stamp` di
- * components/Comic.tsx, lengkap dengan alasannya.
+ * Both were rounded pills with a semi-transparent background and a thin
+ * border - a web-component shape. Inside the video it reads as a generic
+ * template, not as a game. Their replacement is `ChapterTag` and `Stamp` in
+ * components/Comic.tsx, complete with the reasoning.
  */
