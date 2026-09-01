@@ -153,6 +153,54 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   }
 
+  /*
+   * The hero stage's vertical budget. Sign, readout, board and prompt all have
+   * to fit one viewport above the copy strip, and the strip's height barely
+   * moves with the viewport - so both big elements are sized from what is
+   * actually left over rather than from the viewport itself. 493px is the
+   * sticky header (61) plus the copy strip (~280) plus the readout, the prompt
+   * row and the gaps between them. The sign claims its share first (capped by
+   * width, because five letters have to fit across), the board takes the rest.
+   * No height media query, and nothing is ever pushed under the strip.
+   */
+  .stage-column {
+    --stage-free: max(0px, calc(100vh - 493px));
+    /* The last term only bites on a short viewport (< ~790px tall): there the
+       board, which is the thing being played, keeps 170px and the sign takes
+       what is left rather than the other way round. */
+    --stage-sign: clamp(2.5rem, min(26vw, calc(var(--stage-free) * 0.42), calc(var(--stage-free) - 170px)), 15rem);
+  }
+
+  .stage-sign .stack-letter {
+    font-size: var(--stage-sign);
+  }
+
+  .stage-board-frame {
+    width: min(72vw, calc(var(--stage-free) - var(--stage-sign) * 0.85), 300px);
+    /* So the digits below can scale with the board instead of the viewport. */
+    container-type: inline-size;
+  }
+
+  /*
+   * The board itself. One gap value drives the 5x5 grid AND the bars drawn
+   * behind a completed line, so a finished row, column or diagonal lines up
+   * with the cells it crosses at any board size. The grid is square (five
+   * `aspect-square` cells plus four gaps), so a percentage resolves to the same
+   * length whether it is read as a width or a height.
+   */
+  .stage-board {
+    --cell-gap: 0.5rem;
+    --cell: calc((100% - 4 * var(--cell-gap)) / 5);
+    gap: var(--cell-gap);
+    font-size: clamp(0.7rem, 7.4cqw, 1.25rem);
+  }
+
+  /* A finished diagonal: a capsule one cell thick, laid corner to corner. */
+  .stage-line-diagonal {
+    height: calc(var(--cell) + 2 * 0.375rem);
+    width: calc(141.4% + var(--cell-gap));
+  }
+
   /* The giant B-I-N-G-O letters stacked behind the board. */
   .stack-letter {
     font-family: var(--font-display);

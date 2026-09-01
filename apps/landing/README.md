@@ -111,6 +111,12 @@ that animates is an isolated `"use client"` leaf under `src/components/motion/`,
 fully-resolved strings and data as props from its server parent — an island never reads a dictionary or a
 locale store, so adding motion cannot pull `getDictionary` into the bundle.
 
+Today there are two islands, both under `src/components/motion/`: `HeroStage` (the scroll-played board —
+it owns the turn number and everything derived from it, and renders the hero's server-rendered copy as
+`children` so the `<h1>` and the Launch App CTA exist with or without hydration) and `StackedLetters` (the
+giant B-I-N-G-O sign it lights). The glossary `Marquee` under the hero is a Server Component: its scroll is
+pure CSS, so the band costs no client JavaScript at all.
+
 The animation vocabulary is shared, not per-island: design tokens, keyframes (`daub-pop`, `letter-pop`,
 `marquee-scroll`, `lantern-burst`) and the `.glass` / `.grain` / `.stack-letter` / `.marquee-track` classes
 live once in `src/app/globals.css`, and the hero's simulation rules live in `src/lib/demoBoard.ts` — pure,
