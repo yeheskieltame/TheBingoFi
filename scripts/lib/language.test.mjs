@@ -36,6 +36,11 @@ test("allowlist parser ignores blank lines and # comments", () => {
   assert.deepEqual(parseAllowlist("# comment\n\nsrc/a.ts:agar\n"), [{ path: "src/a.ts", word: "agar" }]);
 });
 
+test("allowlist parser rejects a rule with an empty word/pattern", () => {
+  assert.throws(() => parseAllowlist("src/a.ts:\n"), /empty word\/pattern/);
+  assert.deepEqual(parseAllowlist("src/a.ts\n"), [{ path: "src/a.ts" }]);
+});
+
 test("the default stop-list contains the spec's words and not the product noun skill", () => {
   for (const w of ["yang", "untuk", "dengan", "tidak", "pemain", "papan", "giliran"])
     assert.ok(DEFAULT_STOP_WORDS.includes(w), w);

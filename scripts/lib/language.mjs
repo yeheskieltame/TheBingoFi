@@ -5,6 +5,8 @@
  * that show up in UI and code comments); an allowlist suppresses genuine false
  * positives. Every entry is a word with no English homograph, so a match is
  * always Indonesian text rather than an English word that merely looks alike.
+ * That rule keeps two of the most frequent Indonesian words permanently OUT of
+ * the list: `di` (English: dependency injection) and `dan` (a given name).
  */
 
 export const DEFAULT_STOP_WORDS = Object.freeze(
@@ -176,6 +178,37 @@ export const DEFAULT_STOP_WORDS = Object.freeze(
     "tiga",
     "empat",
     "lima",
+    "seperti",
+    "jika",
+    "bila",
+    "maka",
+    "saja",
+    "sebuah",
+    "dapat",
+    "sampai",
+    "hingga",
+    "tapi",
+    "namun",
+    "bahwa",
+    "antara",
+    "ke",
+    "bagikan",
+    "lampirkan",
+    "tautan",
+    "kontrak",
+    "judul",
+    "lokal",
+    "dompet",
+    "skrip",
+    "artefak",
+    "salinan",
+    "keduanya",
+    "dibuat",
+    "ulang",
+    "integrasi",
+    "sejajar",
+    "katalog",
+    "etalase",
   ].filter((w, i, a) => a.indexOf(w) === i),
 );
 
@@ -194,6 +227,8 @@ export const TEXT_EXTENSIONS = Object.freeze([
   ".yaml",
   ".sh",
   ".toml",
+  ".sql",
+  ".txt",
 ]);
 
 /** Path prefixes never scanned (generated, vendored, binary-heavy). */
@@ -223,6 +258,14 @@ export function parseAllowlist(text) {
     }
     const path = line.slice(0, idx);
     const rest = line.slice(idx + 1);
+    // `path:` with nothing after it would build a rule whose word is the empty
+    // string — it can never match a flagged word, so it silently allows
+    // nothing while reading like a real exemption. Reject it at parse time.
+    if (rest === "")
+      throw new Error(
+        `check-language.allow: rule "${line}" has an empty word/pattern. ` +
+          `Use "${path}" to allow the whole file, "${path}:<word>", or "${path}:/<line regex>/".`,
+      );
     if (rest.startsWith("/") && rest.endsWith("/") && rest.length > 1)
       rules.push({ path, pattern: new RegExp(rest.slice(1, -1)) });
     else rules.push({ path, word: rest.toLowerCase() });
