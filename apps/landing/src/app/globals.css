@@ -22,7 +22,7 @@
    * page needs and `font-display` correctly becomes a no-op.
    */
   --font-display: initial;
-  --font-sans: var(--font-display), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: var(--font-display, "Helvetica Neue"), "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 /*
@@ -49,7 +49,7 @@
   }
 
   body {
-    font-family: var(--font-display), "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-family: var(--font-display, "Helvetica Neue"), "Helvetica Neue", Helvetica, Arial, sans-serif;
     background: #dadada;
     color: #ffffff;
     overflow-x: hidden;

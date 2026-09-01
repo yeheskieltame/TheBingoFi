@@ -63,7 +63,6 @@ export const en = {
     headline: "THEBINGOFI",
     /** The bottom-left caption, one array entry per printed line. */
     caption: ["STRATEGY REFINED:", "DRAFT THE BOARD, CALL THE NUMBER,", "TAKE THE LINE."],
-    ctaPrimary: brand.launchApp,
   },
   /**
    * The four editorial beats that travel through the pinned hero, one per

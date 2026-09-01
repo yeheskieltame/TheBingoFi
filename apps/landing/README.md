@@ -12,8 +12,12 @@ gameplay.
 > hero *still*** — every layer, class and word of the hero is final, but nothing scrolls yet: the video holds
 > frame 0 and the four editorial beats rest below the fold at `opacity: 0`. Task 2 adds the scrub engine and
 > the WebCodecs frame bank; Task 3 restyles the five content sections and replaces the footer with a black
-> closing section; Task 4 documents the finished page here. Until Task 3 those five sections are still
-> Phase 6's dark components, held on a temporary `bg-night` wrapper in `page.tsx`.
+> closing section; Task 4 documents the finished page here. Until Task 3 those five sections render with
+> their old Phase 6 class names, held on a temporary `bg-night` wrapper in `page.tsx` — but not their old
+> styles: `.glass` was deleted from `globals.css` this task, so their card surfaces are gone, and
+> `font-mono` lost its Geist Mono value when the font left the layout, so `OnChain.tsx`'s contract-address
+> column falls back to Inter Tight. `src/lib/demoBoard.ts` and `motion/useHydrated.ts` are kept but
+> temporarily unconsumed — Task 3's static board and Task 2's scrub engine consume them respectively.
 
 ## The hero's assets (temporary)
 
@@ -148,7 +152,7 @@ all — the OBSIDIAN hero is hand-written plain TypeScript, and the curtain is C
 | --- | --- |
 | `Navbar.tsx` | The chrome: the fixed `mix-blend-difference` bar (wordmark, `SEASON 01 / MMXXVI`, `FREE TO PLAY / NOTHING TO WAGER`, the `EN`/`KO` pair, Launch App, the hamburger) and the fullscreen menu it opens as a `clip-path` curtain — five links on an 80–400 ms stagger, the bottom row at 450 ms, `cubic-bezier(0.76,0,0.24,1)` throughout. Locks `body` scroll while open; `Escape` closes and returns focus to the hamburger. The curtain is a **sibling** of the bar, never a child: `mix-blend-difference` would invert the black scrim with it. |
 | `ScrollVideoHero.tsx` | The 500vh pinned hero: `<video>`, the frame bank's `<canvas>`, the cut-out overlay, the `<h1>` wordmark at `text-[17vw]`, the caption, and the four editorial beats. **Task 1 ships the still** — the scroll listener, the rAF loop and the frame bank land in Task 2. |
-| `SkillCarousel.tsx` | Phase 6's skill deck, unchanged; Task 3 replaces it with a static editorial list. |
+| `SkillCarousel.tsx` | Phase 6's skill deck, markup unchanged but rendering without `.glass`'s card surface (deleted this task); Task 3 replaces it with a static editorial list. |
 | `TiltCard.tsx` | A plain wrapper now. Its pointer parallax was the last use of `motion`; the component survives only because `Modes`, `Social` and `SkillCarousel` still mount it, and Task 3 deletes all four together. |
 | `useHydrated.ts` | The shared "are we hydrated yet" flag, via `useSyncExternalStore` with a server snapshot — `window` is never read during render, and the usual `useEffect(() => setMounted(true))` (which `react-hooks/set-state-in-effect` rejects) is not needed. |
 

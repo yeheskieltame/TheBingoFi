@@ -24,7 +24,7 @@ export function SiteFooter({ locale }: SiteFooterProps) {
   const copyright = t.footer.copyright.replace("{year}", String(new Date().getFullYear()));
 
   return (
-    <footer className="glass mt-auto rounded-none border-t border-white/5 bg-night/60 py-10">
+    <footer className="glass rounded-none border-t border-white/5 bg-night/60 py-10">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <a href={WHITEPAPER_URL} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>

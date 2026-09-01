@@ -224,7 +224,7 @@ test.describe("scroll video hero", () => {
   test("the hero section pins for five viewports and loads the reference film", async ({ page }) => {
     await page.goto("/en");
 
-    const hero = page.locator("section:has(> div > video)");
+    const hero = page.locator("section:has(video)");
     await expect(hero.locator("video")).toHaveAttribute("src", VIDEO_URL);
 
     const { sectionHeight, viewportHeight } = await hero.evaluate((section) => ({

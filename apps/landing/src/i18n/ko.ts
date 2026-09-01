@@ -57,7 +57,6 @@ export const ko: LandingDictionary = {
   hero: {
     headline: "THEBINGOFI",
     caption: ["전략의 정수:", "보드를 드래프트하고, 숫자를 콜하고,", "라인을 가져가세요."],
-    ctaPrimary: brandVocabulary.ko.launchApp,
   },
   beats: {
     origin: {
@@ -70,7 +69,7 @@ export const ko: LandingDictionary = {
     },
     skills: {
       aside:
-        "스타터 스킬 5종 — 무료 마킹, 더블 콜, 히든 콜, 셀 교체, 그리고 카운터 — 은 GIWA에서 소유하고 게임 서버에서 처리되며, 매치 중에 온체인에서 실행되지 않습니다.",
+        "스타터 스킬 5종(무료 마킹, 더블 콜, 히든 콜, 셀 교체, 카운터)은 GIWA에서 소유하고, 게임 서버에서 처리되며, 매치 중에는 온체인에서 실행되지 않습니다.",
       label: "진행",
       body: "의도를 담아 드래프트하세요. 타이밍을 재서 콜하세요. 판이 뒤집히는 순간에 차지 2회를 쓰거나, 상대가 스킬을 꺼내는 순간을 위해 Nullify를 아껴 두세요.",
     },
