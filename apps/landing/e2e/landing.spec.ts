@@ -226,6 +226,10 @@ test.describe("scroll video hero", () => {
 
     const hero = page.locator("section:has(video)");
     await expect(hero.locator("video")).toHaveAttribute("src", VIDEO_URL);
+    // Adaptation 10: the element must not compete with the bank's own fetch
+    // for the same 11.7MB file. Asserted before any scrolling, so a later
+    // revert (which promotes this to "auto") cannot race the check (N-6).
+    await expect(hero.locator("video")).toHaveAttribute("preload", "metadata");
 
     const { sectionHeight, viewportHeight } = await hero.evaluate((section) => ({
       sectionHeight: (section as HTMLElement).offsetHeight,
@@ -381,6 +385,10 @@ test.describe("scroll video hero", () => {
       bankOwnsPicture = (await sampleFilm(page)).canvasOpacity === "1";
       if (!bankOwnsPicture) await page.waitForTimeout(250);
     }
+    // The deadline passing silently downgraded this test to the native-path
+    // assertions below, so a bank that regressed to a slow build was tested
+    // as if WebCodecs were absent. Either the bank settled or it said so (N-5).
+    expect(bankOwnsPicture || bankGaveUp).toBe(true);
 
     // Back to the top of the pin: the wordmark returns and the film rewinds.
     await scrollToProgress(page, 0);

@@ -207,6 +207,21 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
   const { canvas, signal } = options;
 
   /**
+   * The host's `signal` covers only the unmount case (I-4). A watchdog or
+   * error revert has to stop the in-flight `fetch` too, or the abandoned
+   * request keeps streaming the 11.7MB file to nowhere and the visit pays
+   * for it twice — on exactly the connections Adaptation 10 exists to
+   * protect (N-1). This controller is the one thing both `revert()` and the
+   * host's own signal can abort; `loadBytes` reads only this one, and
+   * aborting it also aborts an in-progress `response.arrayBuffer()` read,
+   * not just the request (the Fetch spec ties body consumption to the same
+   * signal).
+   */
+  const internal = new AbortController();
+  if (signal.aborted) internal.abort();
+  else signal.addEventListener("abort", () => internal.abort(), { once: true });
+
+  /**
    * Every still is stored at the size it will be painted at — the hero canvas's
    * own — and never at the film's. A 1920×1080 still is 2.25× the pixels of
    * anything that can ever be seen: 2.25× the WebP bytes held for the page's
@@ -268,6 +283,10 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
     reverted = true;
     ready = false;
     clearTimeout(watchdog);
+    // Stop the bytes first, before `onRevert()` promotes the element to
+    // `preload="auto"` below — otherwise the element's fresh download and
+    // the bank's abandoned one overlap on the wire (N-1).
+    internal.abort();
     // A pass parked on its backpressure gate would otherwise wait for outputs
     // that are no longer wanted, holding the decoder and its frames for as long
     // as the page lives. Unwinding it lets `build()` reach its next checkpoint
@@ -285,16 +304,16 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
 
   async function loadBytes(): Promise<ArrayBuffer> {
     try {
-      const response = await fetch(options.fetchUrl, { signal });
+      const response = await fetch(options.fetchUrl, { signal: internal.signal });
       if (response.ok) return await response.arrayBuffer();
     } catch (error) {
-      if (signal.aborted) throw error;
+      if (internal.signal.aborted) throw error;
       // The proxy is unreachable rather than unhappy; the CDN is still worth a try.
     }
     // One retry against the origin. It is cross-origin, so it only works while
     // that host chooses to send `Access-Control-Allow-Origin` (today's CDN
     // does); when it stops, this throws and the ladder ends in `revert()`.
-    const direct = await fetch(options.fallbackUrl, { signal });
+    const direct = await fetch(options.fallbackUrl, { signal: internal.signal });
     if (!direct.ok) throw new Error(`fallback responded ${direct.status}`);
     return await direct.arrayBuffer();
   }
@@ -313,16 +332,19 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
       frame.close();
       return;
     }
-    // Source rectangle: the *visible* picture only. A 1080p h264 frame is coded
-    // at 1920×1088 — macroblocks are 16 rows tall and 1080 is not a multiple of
-    // 16 — and `drawImage` paints a VideoFrame at its *display* size, so those
-    // last 8 rows are padding. Taking `displayHeight` rows crops them; sizing
-    // the canvas to the coded height instead left them unpainted, and every
-    // stored still carried a black band the hero stretched to ~7px.
+    // Source rectangle: display-space coordinates throughout, because that is
+    // what it *is* — the visible picture, not a crop of one. A 1080p h264
+    // frame is coded at 1920×1088 (macroblocks are 16 rows tall and 1080 is
+    // not a multiple of 16), but a VideoFrame's intrinsic size for `drawImage`
+    // is its *display* size, which already excludes that padding. Mixing
+    // `codedWidth` in for the width (as an earlier version did) happened to
+    // work only because 1920 is itself a multiple of 16; any asset whose
+    // coded width exceeds its display width would over-read into padding and
+    // letterbox the still.
     //
     // Destination: the hero canvas's own size, so nothing is stored that the
     // blit would only throw away again.
-    const sourceWidth = frame.codedWidth || FALLBACK_WIDTH;
+    const sourceWidth = frame.displayWidth || FALLBACK_WIDTH;
     const sourceHeight = frame.displayHeight || FALLBACK_HEIGHT;
     const ts = frame.timestamp;
     try {

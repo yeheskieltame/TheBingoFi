@@ -116,6 +116,15 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
     );
     if (!section || !video || !canvas || !overlay || heroLayers.length !== 2 || beatLayers.length !== 4) return;
 
+    // A fresh run of this effect reuses the same <video> node — only the
+    // effect, not the element, remounts when `reducedMotion` flips — so a
+    // session that turns reduced motion off after turning it on would
+    // otherwise inherit `preload="auto"` from the previous run's
+    // `releaseToElement()`: React does not reapply a JSX attribute to an
+    // already-mounted node whose value it did not change. Set it explicitly
+    // here instead of relying on the attribute (N-2).
+    if (!reducedMotion) video.preload = "metadata";
+
     /** The scroll position where the pin engages, and where it lets go. */
     let start = 0;
     let end = 0;
@@ -249,6 +258,23 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
     let pageLoaded = document.readyState === "complete";
 
     /**
+     * The bank is not always even attempted: a page whose `load` never fires,
+     * or a film whose metadata never arrives, leaves the element sitting on
+     * `preload="metadata"` waiting for something that is not coming. Give that
+     * wait the same bound the bank's own build gets, then hand the picture
+     * back.
+     *
+     * Declared before `buildBank` (N-8): every call site today runs well
+     * after this line, but `buildBank` reads it via `clearTimeout`, and a
+     * `const` read ahead of its own declaration is a TDZ `ReferenceError`
+     * that neither `tsc` nor the rAF path would catch — ordering it this way
+     * makes that mistake impossible to reintroduce.
+     */
+    const startupWatchdog = setTimeout(() => {
+      if (!bank) releaseToElement();
+    }, WATCHDOG_MS);
+
+    /**
      * Build the frame bank once the page has finished loading and the film's
      * duration is known — never before, because it competes with the page's own
      * assets for bandwidth, and never at all when the visitor asked for less
@@ -279,17 +305,6 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       });
     };
 
-    /**
-     * The bank is not always even attempted: a page whose `load` never fires,
-     * or a film whose metadata never arrives, leaves the element sitting on
-     * `preload="metadata"` waiting for something that is not coming. Give that
-     * wait the same bound the bank's own build gets, then hand the picture
-     * back.
-     */
-    const startupWatchdog = setTimeout(() => {
-      if (!bank) releaseToElement();
-    }, WATCHDOG_MS);
-
     const onPageLoad = () => {
       pageLoaded = true;
       // `load` is the last moment layout moves on its own (late fonts, the
@@ -304,7 +319,21 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       buildBank();
       // Metadata is the earliest a seek can be honoured; if the element has
       // already been handed the picture, this is when it can paint one.
-      if (elementOwnsPicture) demandFrame();
+      if (elementOwnsPicture) {
+        demandFrame();
+      } else if (video.readyState < HAVE_CURRENT_DATA) {
+        // Nothing else seeks the element while the bank builds — `paint`'s
+        // epsilon guard is exactly zero at the top of the pin — so a UA that
+        // honours `preload="metadata"` strictly never decodes a frame on its
+        // own, and the pinned top shows the flat background for the whole
+        // build window instead of frame 0. One explicit seek forces a
+        // byte-range fetch and a decode without downloading the file (N-3).
+        try {
+          video.currentTime = 0;
+        } catch {
+          // Not seekable yet; nothing else can be done here.
+        }
+      }
     };
 
     measure();
