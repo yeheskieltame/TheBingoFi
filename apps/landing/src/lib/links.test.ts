@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { APP_URL } from "./env.ts";
 import { appPath, explorerAddressUrl, localePath } from "./links.ts";
 
 test("appPath joins the app origin with a path and keeps the query", () => {
-  assert.equal(appPath("/play?code=ABCD"), "http://localhost:3000/play?code=ABCD");
-  assert.equal(appPath("/"), "http://localhost:3000/");
+  assert.equal(appPath("/play?code=ABCD"), `${APP_URL}/play?code=ABCD`);
+  assert.equal(appPath("/"), `${APP_URL}/`);
 });
 
 test("localePath prefixes the locale and normalises the root", () => {
