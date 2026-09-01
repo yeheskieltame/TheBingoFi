@@ -16,7 +16,7 @@ export interface ShareResultInput {
 }
 
 /**
- * One-shot "Bagikan ke Plaza" action for /play's finished screen
+ * One-shot "Share to Plaza" action for /play's finished screen
  * (components/MatchResult.tsx) - emits a single `plaza:send` carrying a
  * `result` PlazaAttachment (server/API.md's Plaza chat section) built from
  * real match data (see app/play/page.tsx's handleShareToPlaza).

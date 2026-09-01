@@ -8,7 +8,7 @@ import type { StoredBoard } from "./storage.ts";
  * pure, so it's testable/reusable independent of the socket/transport. Used
  * by /play's page.tsx to persist "last board" (lib/storage.ts's
  * setStoredLastBoard) once a match finishes, which is what powers /plaza's
- * composer "lampirkan Board" option (CONCEPT.md §7.4b).
+ * composer "Attach board" option (CONCEPT.md §7.4b).
  *
  * `marked` holds actual NUMBERS (not cell indices) - matches the `board`
  * PlazaAttachment's wire shape (server/API.md's Plaza chat section) and is

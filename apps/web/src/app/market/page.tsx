@@ -166,7 +166,7 @@ export default function MarketPage() {
         </section>
       </div>
 
-      {/* Judul katalog + tautan kontrak, sejajar seperti header section etalase. */}
+      {/* Catalog title + contract link, aligned like the storefront section header. */}
       <div id="catalog" className="mt-8 flex items-baseline justify-between gap-3 scroll-mt-24">
         <h2 className="font-display text-xl font-bold uppercase italic tracking-tight text-frost sm:text-3xl">
           {t.catalogTitle}

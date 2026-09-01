@@ -120,7 +120,7 @@ function skillMetadata(def: SkillDef): SkillMetadataResponse {
 /**
  * Parses a GET /metadata/:id.json path segment (with the ".json" suffix
  * already stripped): either a plain decimal skillId ("1") or a 64-hex-digit
- * lowercase zero-padded id ala the ERC-1155 metadata URI {id} substitution
+ * lowercase zero-padded id like the ERC-1155 metadata URI {id} substitution
  * ("000...0001") - both resolve to the same skillId. undefined for anything
  * else, or a non-positive/unsafe result.
  */

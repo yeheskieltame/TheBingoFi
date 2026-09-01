@@ -25,7 +25,7 @@ export interface MatchResultProps {
   readonly onBackToLanding: () => void;
   readonly onPlayAgain?: () => void;
   /**
-   * "Bagikan ke Plaza" (CONCEPT.md §7.4b) - present only when the caller has
+   * "Share to Plaza" (CONCEPT.md §7.4b) - present only when the caller has
    * real match data to build a `result` PlazaAttachment from (see
    * app/play/page.tsx's handleShareToPlaza: winnerId must be non-null, i.e.
    * an organically completed match, not a cancelled one). Omitted entirely

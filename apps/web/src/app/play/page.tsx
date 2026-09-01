@@ -151,7 +151,7 @@ function PlayScreen() {
   }
 
   /**
-   * "Bagikan ke Plaza" (CONCEPT.md §7.4b): builds a `result` PlazaAttachment
+   * "Share to Plaza" (CONCEPT.md §7.4b): builds a `result` PlazaAttachment
    * from real state already held by this room session (hooks/useRoom.ts's
    * `state.match`/`state.matchEnded`) - never invented numbers, matching the
    * task brief. `won`/`lines`/`calls` read straight off the viewer's own

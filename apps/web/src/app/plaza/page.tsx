@@ -34,8 +34,8 @@ export default function PlazaPage() {
   const [nickname, setNickname] = useState(() => getStoredNickname());
   const [nicknameDraft, setNicknameDraft] = useState(() => getStoredNickname());
   // Last-played board, if any (lib/storage.ts, saved by /play once a match
-  // finishes - see lib/matchShare.ts) - powers the composer's "lampirkan
-  // Board" option below. Same lazy-useState-from-localStorage pattern as
+  // finishes - see lib/matchShare.ts) - powers the composer's "Attach
+  // board" option below. Same lazy-useState-from-localStorage pattern as
   // `nickname` above.
   const [lastBoard] = useState(() => getStoredLastBoard());
 
