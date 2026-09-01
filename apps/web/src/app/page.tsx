@@ -277,7 +277,7 @@ export default function Home() {
             <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-ice/45">
               {t.vsBot.levelLabel}
             </legend>
-            {/* Tangga kesulitan: makin tinggi level makin "panas" latarnya. */}
+            {/* Difficulty ladder: the higher the level, the "hotter" its background. */}
             <div className="grid grid-cols-5 gap-1.5">
               {BOT_LEVELS.map((level) => (
                 <button

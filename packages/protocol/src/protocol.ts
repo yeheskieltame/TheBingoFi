@@ -165,7 +165,7 @@ export interface SkillRespondPayload {
  * Sends a message to the global Plaza chat - CONCEPT.md §7.4b, not scoped
  * to any room (works for guests too, no room/wallet required). `skillId`
  * optionally attaches a skill the sender owns so FE can render it as a
- * card ("pamer skill") - ownership itself is never checked here, only
+ * card ("Show off your skills") - ownership itself is never checked here, only
  * shape (see plaza/plaza.ts's validateSkillId). `skillId` is a LEGACY
  * field, still fully accepted - `attachment` is the richer successor
  * (skill card / match result card / board snapshot, see PlazaAttachment),
@@ -380,7 +380,7 @@ export interface SkillMetadataAttribute {
  * GET /metadata/:id.json — standard ERC-1155 token metadata, returned
  * DIRECTLY (no `{ ok, data }` envelope, unlike every other HTTP endpoint
  * here) since this is what `SkillCollection.uri()` points wallets/
- * marketplaces at (CONCEPT.md §3's "identitas premium" metadata slots).
+ * marketplaces at (CONCEPT.md §3's "A premium identity per skill" metadata slots).
  * `image` points at the web app's /public/assets/skills (override the host
  * with ASSET_BASE_URL). `animation_url` is optional and currently omitted:
  * there are no video assets yet, and pointing wallets at a 404 is worse

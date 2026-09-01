@@ -209,7 +209,7 @@ export interface JoinRoomOptions {
  * players (lobby or draft) and not yet full (room.maxPlayers). If this join
  * fills an autoStart room (CONCEPT.md §2b's Quick Match) while it's still
  * in "lobby", the room advances straight into "draft" - no host action
- * needed, matching room:quick's "auto-mulai draft begitu penuh".
+ * needed, matching room:quick's "start the draft as soon as they fill".
  * `accountId` - see createRoom's doc.
  */
 export function joinRoom(
@@ -306,7 +306,7 @@ export interface CreateBotRoomOptions {
  * as the human host plus one bot player (id `bot:<uuid>`, nickname
  * `Bot Lv<level>`) at the given difficulty (1-10, see bot/bot.ts's
  * MIN_BOT_LEVEL/MAX_BOT_LEVEL). Skips the lobby entirely - the room starts
- * straight in "draft" ("match mulai instan") and the bot immediately
+ * straight in "draft" ("the match starts instantly") and the bot immediately
  * "submits" a random board via submitBoard (bot/bot.ts's arrangeBoard),
  * same path a human's draft:submit takes. The match itself only actually
  * starts once the human ALSO submits a board (submitBoard's usual "every

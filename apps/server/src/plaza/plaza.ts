@@ -1,6 +1,6 @@
 /**
  * Plaza chat: validation/rate-limiting logic behind the global (not
- * per-room) social chat channel - CONCEPT.md §7.4b "Plaza — Ruang Sosial &
+ * per-room) social chat channel - CONCEPT.md §7.4b "Plaza — Social Space &
  * Showcase". Kept separate from realtime/server.ts's socket wiring so it
  * can be unit tested without a socket at all (see plaza.test.ts) -
  * server.ts only forwards raw payloads in and broadcasts whatever comes
@@ -186,7 +186,7 @@ function validateIntegerInRange(value: unknown, field: string, min: number, max:
   return value;
 }
 
-/** `{ kind: "result", won, lines, calls, opponent? }` - a match result card, CONCEPT.md §7.4b's "pamer hasil match". */
+/** `{ kind: "result", won, lines, calls, opponent? }` - a match result card ("show off your match result", CONCEPT.md §7.4b). */
 function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment {
   if (typeof raw.won !== "boolean") throw serverError("INVALID_ATTACHMENT", "attachment.won must be a boolean");
   const lines = validateIntegerInRange(raw.lines, "attachment.lines", MIN_ATTACHMENT_LINES, MAX_ATTACHMENT_LINES);

@@ -37,7 +37,7 @@ const SKIN_TEXT_SHADOW = "[text-shadow:0_1px_2px_rgba(0,0,0,0.85),0_0_6px_rgba(0
  * board contains all 25 numbers, so on your turn you call by clicking an
  * unmarked cell of your own board (no separate 1-25 grid; calling an
  * already-marked-for-you number is never beneficial anyway). Line progress
- * renders as B-I-N-G-O letters (1 garis = B ... 5 = BINGO).
+ * renders as B-I-N-G-O letters (1 line = B ... 5 = BINGO).
  */
 export default function MatchBoard({
   view,

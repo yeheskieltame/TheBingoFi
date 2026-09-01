@@ -25,7 +25,7 @@ import { contractAddresses, explorerAddressUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
 /**
- * Primary-sale storefront (contracts/README.md's "Alur pembelian (user)"):
+ * Primary-sale storefront (contracts/README.md's "Purchase flow (user)"):
  * on-chain catalog (SkillRegistry) + dynamic price (Marketplace.priceOf,
  * refreshed periodically - hooks/useSkillPrices.ts) + stock (Marketplace.
  * sales) + your balance (SkillCollection.balanceOfBatch) + off-chain

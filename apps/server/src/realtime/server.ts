@@ -183,7 +183,8 @@ interface SocketData {
    * identity:hello call, OR lazily by ensureAccountId the first time some
    * other handler needs one (room:create/join/quick/createBot,
    * wallet:link) for a socket that never called identity:hello explicitly
-   * ("guest lama/edge case" - see server/API.md's "Identity" section).
+   * ("a guest who never calls identity:hello at all" - see server/API.md's
+   * "Identity" section).
    * Unlike roomCode/playerId, this is NOT cleared on room:leave/disconnect
    * from a room - it's tied to the socket's connection lifetime, not room
    * membership.
@@ -392,7 +393,8 @@ function accountChannel(accountId: string): string {
  * Resolves this socket's stable accountId, creating one via `identity`'s
  * anonymous-hello path the first time it's needed if the client never
  * called identity:hello explicitly - see SocketData.accountId's doc and
- * server/API.md's "Identity" section ("guest lama/edge case"). Joins the
+ * server/API.md's "Identity" section ("a guest who never calls
+ * identity:hello at all"). Joins the
  * socket to its account channel (see accountChannel) exactly once, the
  * first time an accountId is established for it.
  */

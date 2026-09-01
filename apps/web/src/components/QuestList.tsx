@@ -51,7 +51,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
 
         return (
           <section key={window} className="space-y-3">
-            {/* Sub-judul bergaris bawah pendek, seperti "GOAL" di panel misi game. */}
+            {/* Short underlined sub-heading, like a game quest panel's "GOAL" label. */}
             <div className="flex items-baseline justify-center gap-2">
               <h2 className="border-b border-glacier/60 pb-1.5 font-display text-sm font-bold uppercase tracking-[0.18em] text-frost sm:text-base sm:tracking-[0.25em]">
                 {windowLabel[window] ?? window}

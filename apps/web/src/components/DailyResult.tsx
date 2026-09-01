@@ -58,7 +58,7 @@ export default function DailyResult({
 
   return (
     <div className="space-y-4">
-      {/* Kartu share: satu blok utuh, aman di-crop screenshot apa pun. */}
+      {/* Share card: one solid block, safe to crop in any screenshot. */}
       <section className="mx-auto max-w-xs overflow-hidden rounded-3xl bg-gradient-to-b from-glacier-deep/60 to-night p-5 text-center ring-1 ring-frost/25">
         <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-frost/70">{brand}</p>
         <p className="mt-0.5 font-display text-lg font-bold text-frost">#{number}</p>

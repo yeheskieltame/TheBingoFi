@@ -34,8 +34,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Where skill artwork lives: the web app's /public (CONCEPT.md §3's
- * "identitas premium" slots). Override with ASSET_BASE_URL when the web app
- * moves to another domain - the on-chain metadataURI never has to change.
+ * "A premium identity per skill" slots). Override with ASSET_BASE_URL when the
+ * web app moves to another domain - the on-chain metadataURI never has to change.
  */
 const METADATA_ASSET_BASE_URL = process.env.ASSET_BASE_URL ?? "https://thebingofi.vercel.app/assets/skills";
 const METADATA_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -93,7 +93,7 @@ function slugifyEffectType(effectType: string): string {
   return effectType.toLowerCase().replace(/_/g, "-");
 }
 
-/** Builds the ERC-1155 metadata JSON for one skill (CONCEPT.md §3's "identitas premium" metadata slots). */
+/** Builds the ERC-1155 metadata JSON for one skill (CONCEPT.md §3's "A premium identity per skill" metadata slots). */
 function skillMetadata(def: SkillDef): SkillMetadataResponse {
   const effectType = decodeEffectType(def.effectType);
   const slug = slugifyEffectType(effectType);

@@ -6,7 +6,7 @@ import "./globals.css";
 import Header from "@/components/Header";
 import Providers from "@/components/Providers";
 
-/** Display: rounded & chunky ala game casual - judul, tombol, nav, chip (utility `font-display`). */
+/** Display: rounded & chunky, casual-game feel - headings, buttons, nav, chips (utility `font-display`). */
 const baloo = Baloo_2({
   variable: "--font-baloo",
   subsets: ["latin"],
