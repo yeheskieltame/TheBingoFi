@@ -1,3 +1,9 @@
 # Genuine false positives only — one rule per line: <path> | <path>:<word> | <path>:/<line regex>/
 # The spec documents the stop-list itself.
 engineering/specs/2026-08-31-monorepo-fe-split-design.md:/stop-list of/
+# The checker's own source: the stop-list data and the detector's test fixtures
+# are the canonical, intentional occurrences of these Indonesian words, not text
+# that needs translating — whole-file rules, not an EXCLUDED_PREFIXES change, so
+# the exemption stays auditable here alongside every other allowlist entry.
+scripts/lib/language.mjs
+scripts/lib/language.test.mjs
