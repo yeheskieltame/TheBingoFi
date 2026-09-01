@@ -16,7 +16,3 @@ export function appPath(path: string): string {
 export function localePath(locale: Locale, path = "/"): string {
   return path === "/" ? `/${locale}` : `/${locale}${path}`;
 }
-
-export function explorerAddressUrl(address: string): string {
-  return `${EXPLORER_URL}/address/${address}`;
-}

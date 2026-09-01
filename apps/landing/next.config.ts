@@ -2,6 +2,8 @@ import path from "node:path";
 import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
+import { normalizeOrigin } from "./src/lib/env.ts";
+
 const DEV_APP_URL = "http://localhost:3000";
 const DEV_SITE_URL = "http://localhost:3002";
 
@@ -26,7 +28,7 @@ function requireEnv(name: string, phase: string, devFallback: string): string {
 }
 
 export default function config(phase: string): NextConfig {
-  const appUrl = requireEnv("NEXT_PUBLIC_APP_URL", phase, DEV_APP_URL);
+  const appUrl = normalizeOrigin(requireEnv("NEXT_PUBLIC_APP_URL", phase, DEV_APP_URL));
   requireEnv("NEXT_PUBLIC_SITE_URL", phase, DEV_SITE_URL);
 
   return {

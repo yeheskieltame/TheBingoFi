@@ -1,6 +1,4 @@
-import { DEFAULT_CHAIN_ID, getDeployment, type ContractName } from "@thebingofi/chain";
-
-import { explorerAddressUrl } from "./links.ts";
+import { DEFAULT_CHAIN_ID, explorerAddressUrl, getDeployment, type ContractName } from "@thebingofi/chain";
 
 /** Catalog order the on-chain section's table renders in (spec §6.1). */
 const CONTRACT_ORDER: readonly ContractName[] = ["SkillRegistry", "SkillFactory", "SkillCollection", "Marketplace"];
