@@ -9,7 +9,7 @@ import { LuX } from "react-icons/lu";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 
-/** Mount-state tidak pernah berubah setelah hydrate, jadi tidak perlu subscribe apa pun. */
+/** Mount-state never changes after hydrate, so there is nothing that needs subscribing. */
 const subscribeNoop = () => () => {};
 
 export interface DialogProps {
@@ -17,34 +17,36 @@ export interface DialogProps {
   readonly title: string;
   readonly description?: string;
   readonly onClose: () => void;
-  /** "md" (default) untuk panel opsi, "lg" untuk konten dengan art/statistik. */
+  /** "md" (default) for option panels, "lg" for content with art/stats. */
   readonly size?: "md" | "lg";
   /**
-   * Art panel (opsional). Kalau diisi, modal memakai layout dua kolom: art
-   * memenuhi kolom kiri, judul/opsi/aksi di kolom kanan - memberi konteks
-   * visual "ini mode apa" alih-alih panel gelap polos. Di layar sempit art
-   * turun jadi strip atas supaya kolom kanan tetap lega.
+   * Art panel (optional). When set, the modal uses a two-column layout: art
+   * fills the left column, title/options/actions sit in the right column -
+   * giving visual context for "what mode is this" instead of a plain dark
+   * panel. On narrow screens the art drops down into a top strip so the
+   * right column stays roomy.
    */
   readonly artImage?: string;
   readonly children: ReactNode;
 }
 
 /**
- * Dumb: modal serbaguna. Dipakai untuk opsi mode main (/), leaderboard harian
- * (/daily), dan detail skill (/market) - konten sekunder yang kalau dirender
- * inline malah mendorong halaman dan menutupi art.
+ * Dumb: general-purpose modal. Used for game mode options (/), the daily
+ * leaderboard (/daily), and skill detail (/market) - secondary content that
+ * would push the page around and cover the art if rendered inline.
  *
- * Animasi: overlay fade + panel spring (motion). Esc dan klik overlay menutup;
- * `overflow-hidden` di <body> dipasang selama terbuka supaya latar tidak ikut
- * ter-scroll di belakang modal. Di-portal ke <body> karena beberapa halaman
- * membungkus isinya dalam elemen ber-transform, yang akan mengurung `fixed`.
+ * Animation: overlay fade + panel spring (motion). Esc and clicking the
+ * overlay close it; `overflow-hidden` on <body> is set while open so the
+ * background doesn't scroll behind the modal. Portaled to <body> because
+ * some pages wrap their content in a transformed element, which would
+ * contain `fixed`.
  */
 export default function Dialog({ open, title, description, onClose, size = "md", artImage, children }: DialogProps) {
   const locale = useLocale();
   const t = strings[locale].common;
-  // Portal baru dipasang setelah mount supaya markup server dan klien cocok.
-  // useSyncExternalStore, bukan setState-di-effect: snapshot server selalu
-  // false, snapshot klien selalu true — tanpa render bertingkat.
+  // The portal is only mounted after mount so server and client markup match.
+  // useSyncExternalStore, not setState-in-effect: the server snapshot is
+  // always false, the client snapshot is always true — no double render.
   const mounted = useSyncExternalStore(
     subscribeNoop,
     () => true,
@@ -118,14 +120,14 @@ export default function Dialog({ open, title, description, onClose, size = "md",
               <LuX aria-hidden className="size-5" />
             </button>
 
-            {/* Layout split: grid-rows [auto, minmax(0,1fr)] wajib - tanpa baris
-                ber-min-height 0, kolom aksi di mobile tumbuh melewati max-h panel
-                dan bagian bawahnya terpotong (panel `overflow-hidden`) alih-alih
-                ter-scroll. */}
+            {/* Split layout: grid-rows [auto, minmax(0,1fr)] is required - without
+                a min-height-0 row, the mobile action column grows past the
+                panel's max-h and its bottom gets clipped (the panel is
+                `overflow-hidden`) instead of scrolling. */}
             {split ? (
               <div className="grid max-h-[88vh] grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,40%)_minmax(0,1fr)] sm:grid-rows-1">
-                {/* Kolom art: penuh tinggi di desktop, strip di mobile supaya
-                    kolom aksi tidak terdorong keluar layar. */}
+                {/* Art column: full height on desktop, a strip on mobile so
+                    the action column isn't pushed off screen. */}
                 <div className="relative h-28 sm:h-auto">
                   <Image
                     src={artImage}

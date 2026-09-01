@@ -27,8 +27,8 @@ export interface MatchBoardProps {
 
 /**
  * Keeps skinned-cell numbers legible over arbitrary artwork regardless of the
- * per-state scrim color below (task brief's "keterbacaan angka adalah inti
- * permainan"): a dark drop shadow plus a wider soft glow behind the glyph.
+ * per-state scrim color below (task brief's "number legibility is the core
+ * of the game"): a dark drop shadow plus a wider soft glow behind the glyph.
  */
 const SKIN_TEXT_SHADOW = "[text-shadow:0_1px_2px_rgba(0,0,0,0.85),0_0_6px_rgba(0,0,0,0.6)]";
 
@@ -60,9 +60,9 @@ export default function MatchBoard({
   const marks = view.board
     ? markedCellsFor(view.board, calledSet, new Set(view.ghostNumbers ?? []), view.daubedCells ?? [])
     : [];
-  // Sel mana yang BARU ter-mark pada render ini - dipakai untuk animasi daub,
-  // momen paling sering terjadi di game (BRIEF.md §4). Dibandingkan saat render
-  // (bukan lewat effect) supaya animasinya jalan di frame yang sama.
+  // Which cells were JUST marked on this render - used for the daub animation,
+  // the most frequent moment in the game (BRIEF.md §4). Compared during render
+  // (not via an effect) so the animation runs on the same frame.
   const marksKey = marks.map((m) => (m ? "1" : "0")).join("");
   const [prevMarksKey, setPrevMarksKey] = useState(marksKey);
   if (prevMarksKey !== marksKey) setPrevMarksKey(marksKey);
@@ -71,7 +71,7 @@ export default function MatchBoard({
 
   return (
     <section className="space-y-5 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
-      {/* Progres BINGO = kepala layar: paling besar, paling atas. */}
+      {/* BINGO progress = the top of the screen: biggest, highest up. */}
       <div className="flex flex-col items-center gap-3">
         <BingoLetters count={me?.lineCount ?? 0} />
 
@@ -91,14 +91,14 @@ export default function MatchBoard({
         )}
       </div>
 
-      {/* Board sendiri = tempat memanggil angka. Empat status sel dibedakan
-          jelas: ter-mark (putih solid), bisa diklik saat giliranku (biru
-          gletser + hover naik), target skill (kuning), dan diam (kaca). */}
+      {/* Own board = where numbers are called. Four cell states are clearly
+          distinguished: marked (solid white), clickable on my turn (glacier
+          blue + hover lift), skill target (yellow), and idle (glass). */}
       <div className="flex flex-col items-center gap-2">
         {canCall && <p className="font-display text-xs font-semibold text-glacier">{t.callHint}</p>}
-        {/* Lebar papan mengikuti lebar tersedia (sel `aspect-square`, bukan
-            `size-*` tetap) - dengan ukuran tetap, 5 sel + gap melebihi layar
-            HP kecil dan papan terpotong. */}
+        {/* Board width follows available width (cells are `aspect-square`,
+            not fixed `size-*`) - with a fixed size, 5 cells + gap exceed
+            small phone screens and the board gets clipped. */}
         {view.board && (
           <div className="w-full max-w-[21rem] rounded-3xl bg-night/40 p-2 ring-1 ring-white/10 sm:max-w-[24rem] sm:p-2.5">
             <div className="grid grid-cols-5 gap-1 sm:gap-1.5">

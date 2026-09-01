@@ -12,11 +12,11 @@ export interface ProfileSkillCardProps {
 }
 
 /**
- * Dumb: satu skill milik sebuah profil publik (CONCEPT.md §7.4b "profil publik
- * shareable ... koleksi skill on-chain") - art, nama, tier, jumlah dimiliki.
+ * Dumb: one skill owned by a public profile (CONCEPT.md §7.4b "shareable
+ * public profile ... on-chain skill collection") - art, name, tier, amount owned.
  *
- * Dirender sebagai kartu ber-art (bukan baris teks) karena halaman ini yang
- * dibagikan keluar: koleksi harus terlihat seperti koleksi, bukan tabel.
+ * Rendered as an art card (not a text row) because this page gets shared
+ * outward: the collection needs to look like a collection, not a table.
  */
 export default function ProfileSkillCard({ entry, balance, tier }: ProfileSkillCardProps) {
   const locale = useLocale();

@@ -11,8 +11,8 @@ const REFRESH_INTERVAL_MS = 30_000;
  * Reads Marketplace.priceOf(skillId) - the CURRENT dynamic price (scarcity
  * ramp + demand decay already applied), for each id in `skillIds`.
  * contracts/README.md is explicit that this is the ONLY correct quote
- * source: "FE HARUS quote lewat priceOf, jangan pernah hitung harga manual
- * dari basePrice" - price moves both with purchases (minted rising) and
+ * source: "the FE MUST quote through priceOf, never compute the price manually
+ * from basePrice" - price moves both with purchases (minted rising) and
  * with elapsed time (decay), so a one-time read of `sales(skillId).basePrice`
  * is never enough.
  *

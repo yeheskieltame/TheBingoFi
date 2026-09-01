@@ -9,7 +9,7 @@ export interface BoardSkin {
 /**
  * Board-number -> skin map, for MatchBoard/DraftBoard to paint a cell with
  * the owning player's skill artwork instead of a plain number (task brief:
- * "sel board pakai artwork NFT skill yang DIMILIKI pemain, sebagai skin").
+ * "board cell uses the artwork of the skill NFT OWNED by the player, as a skin").
  *
  * Pure - takes exactly what it needs and nothing more:
  * - `metadata`: GET /metadata/:id.json per skillId (hooks/useSkillMetadata.ts).

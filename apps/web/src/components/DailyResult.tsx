@@ -12,20 +12,22 @@ export interface DailyResultProps {
   readonly callsToBingo: number;
   /** Wordle-style share text (headline + emoji grid), built client-side from the active dictionary by lib/dailyShare.ts - used for copy & share. */
   readonly shareCard: string;
-  /** 25 sel, true = ter-mark saat BINGO tercapai. Sumber grid visual di kartu. */
+  /** 25 cells, true = marked when BINGO was reached. Source of the visual grid on the card. */
   readonly markedAtBingo: readonly boolean[];
   readonly copied: boolean;
   readonly onCopy: () => void;
 }
 
 /**
- * Dumb: hasil Daily Challenge sebagai KARTU VISUAL yang layak di-screenshot
- * (BRIEF.md §4: share card = deliverable utama halaman ini). Grid 5x5-nya
- * memakai warna, bukan emoji - versi emoji tetap dipakai untuk teks yang
- * disalin/di-share, karena itu yang bisa ditempel ke mana saja.
+ * Dumb: renders the Daily Challenge result as a VISUAL CARD worth
+ * screenshotting (BRIEF.md §4: the share card is this page's main
+ * deliverable). The 5x5 grid uses color, not emoji - the emoji version is
+ * still used for the text that gets copied/shared, since that's what can be
+ * pasted anywhere.
  *
- * Board angkanya sendiri sengaja TIDAK ditampilkan: sama seperti Wordle, hasil
- * boleh dipamerkan tanpa membocorkan jawaban ke yang belum main hari ini.
+ * The number board itself is deliberately NOT shown: just like Wordle, the
+ * result can be shown off without leaking the answer to anyone who hasn't
+ * played today yet.
  */
 export default function DailyResult({
   number,

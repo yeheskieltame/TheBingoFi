@@ -22,7 +22,7 @@ export interface SaleInfo {
 /**
  * Reads Marketplace.sales(skillId) for each id in `skillIds` - stock
  * (maxSupply/minted) + base listing price for /market (contracts/README.md's
- * "Fungsi yang Dipanggil Frontend"). The public getter returns a positional
+ * "Functions Called by Frontend"). The public getter returns a positional
  * tuple (basePrice, maxSupply, minted, active, lastPurchaseAt), not a named
  * struct - see the generated packages/chain/abi/Marketplace.ts and
  * contracts/src/Marketplace.sol.

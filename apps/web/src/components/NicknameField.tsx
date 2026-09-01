@@ -10,11 +10,12 @@ export interface NicknameFieldProps {
 }
 
 /**
- * Dumb: input nickname + hint "isi dulu". Dulu berdiri sendiri di hero landing,
- * padahal nickname baru dibutuhkan tepat sebelum masuk match - jadi sekarang
- * ikut di dalam tiap modal mode (dan baris gabung-via-kode), di sebelah tombol
- * yang membutuhkannya. Nilainya tetap satu sumber di lib/storage.ts, jadi cukup
- * diisi sekali.
+ * Dumb: nickname input + "fill this in first" hint. Used to stand alone in the
+ * landing hero, even though the nickname is only actually needed right before
+ * entering a match - so now it lives inside each mode modal (and the
+ * join-via-code row), next to the button that needs it. Its value stays a
+ * single source of truth in lib/storage.ts, so it only needs to be filled in
+ * once.
  */
 export default function NicknameField({ id, value, onChange }: NicknameFieldProps) {
   const locale = useLocale();

@@ -9,7 +9,7 @@ import { contractAddresses, marketplaceAbi, publicClient } from "@/lib/chain";
  * Buffer sent on top of the quoted unit price. The contract computes the
  * real `unitPrice` once from on-chain state at execution and auto-refunds
  * whatever of `msg.value` wasn't needed (CEI, see contracts/README.md's
- * "Alur pembelian"), so overpaying here is always safe, never lost.
+ * "Purchase Flow"), so overpaying here is always safe, never lost.
  *
  * 10% and not 2%: the dominant source of drift is NOT the scarcity ramp
  * (which moves a fraction of a percent per unit on a 1000-supply drop) but
@@ -26,7 +26,7 @@ const BPS_DENOMINATOR = 10_000n;
  * Wraps Marketplace.buy(skillId, amount) - payable, `msg.value` should be
  * `priceOf(skillId) * amount` plus a small buffer (see BUY_BUFFER_BPS
  * above); `priceWei` here MUST come from `priceOf`, never `sales().basePrice`
- * (contracts/README.md's "Fungsi yang Dipanggil Frontend"). Exposes the
+ * (contracts/README.md's "Functions Called by the Frontend"). Exposes the
  * wagmi write + receipt-wait lifecycle as one simple status so /market
  * doesn't need to juggle two hooks' worth of pending/success/error state.
  */
@@ -40,12 +40,12 @@ export function useBuySkill() {
 
   const buy = useCallback(
     async (skillId: number, amount: number, quotedUnitPriceWei: bigint) => {
-      // Quote ulang tepat sebelum kirim. Harga di layar bisa berumur sampai
-      // 30 detik (useSkillPrices refetch), dan satu pembelian orang lain di
-      // sela itu sudah cukup membuatnya basi (lihat catatan buffer di atas).
-      // Kalau pembacaan gagal, pakai harga di layar: buffer masih menutupi
-      // kasus umum, dan menggagalkan pembelian karena satu RPC meleset itu
-      // lebih buruk daripada mencoba.
+      // Re-quote right before sending. The price on screen can be up to
+      // 30 seconds old (useSkillPrices refetch), and one other purchase in
+      // that gap is already enough to make it stale (see the buffer note above).
+      // If the read fails, fall back to the price on screen: the buffer still
+      // covers the common case, and failing the purchase because one RPC call
+      // misfired is worse than just trying.
       let unitPrice = quotedUnitPriceWei;
       try {
         unitPrice = (await publicClient.readContract({
@@ -55,7 +55,7 @@ export function useBuySkill() {
           args: [BigInt(skillId)],
         })) as bigint;
       } catch {
-        // biarkan pakai quote dari layar
+        // fall back to the quote already on screen
       }
       const value = (unitPrice * BigInt(amount) * BUY_BUFFER_BPS) / BPS_DENOMINATOR;
       await writeContractAsync({

@@ -53,10 +53,10 @@ export default function DraftBoard({
 
   return (
     <div className="flex w-full flex-col items-center gap-3.5">
-      {/* Panel kaca gelap: bikin papan menonjol dan tetap terbaca di atas
-          background art (/daily), tanpa mengganggu latar polos (/play).
-          Lebarnya mengikuti ruang yang ada (sel `aspect-square`) supaya papan
-          tidak melebihi layar HP kecil. */}
+      {/* Dark glass panel: makes the board stand out and stay legible over
+          background art (/daily), without getting in the way of a plain
+          background (/play). Its width follows available space (cells are
+          `aspect-square`) so the board doesn't exceed small phone screens. */}
       <div className="w-full max-w-[20rem] rounded-3xl bg-night/40 p-2 backdrop-blur-md sm:max-w-[21rem] sm:p-2.5">
         <div className="grid grid-cols-5 gap-1 sm:gap-1.5">
           {numbers.map((number, index) => {

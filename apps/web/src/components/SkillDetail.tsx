@@ -31,10 +31,10 @@ export interface SkillDetailProps {
 }
 
 /**
- * Dumb: isi dialog detail satu skill - art besar + SELURUH statistik yang di
- * kartu katalog sengaja disembunyikan (cooldown, rarity, deskripsi metadata,
- * harga dasar vs harga berjalan), plus aksi beli supaya pemain tidak perlu
- * menutup dialog dulu.
+ * Dumb: contents of a single skill's detail dialog - large art + the ENTIRE
+ * set of stats that the catalog card deliberately hides (cooldown, rarity,
+ * metadata description, base price vs. current price), plus the buy action
+ * so the player doesn't need to close the dialog first.
  */
 export default function SkillDetail({
   entry,

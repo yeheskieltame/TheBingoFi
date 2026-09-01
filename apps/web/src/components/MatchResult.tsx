@@ -45,13 +45,14 @@ const REASON_KEY: Record<MatchEndReason, "reasonPlayerLeft" | "reasonPlayerDisco
 };
 
 /**
- * Dumb: layar match:ended - pemenang (atau alasan match dibatalkan), rematch,
- * dan jalan pulang.
+ * Dumb: the match:ended screen - winner (or the reason the match was
+ * cancelled), rematch, and the way back home.
  *
- * Dibuat sebagai momen, bukan sekadar notifikasi (BRIEF.md §4 P1 "layar
- * menang/kalah yang layak di-screenshot"): panel masuk dengan spring, huruf
- * B-I-N-G-O menyala penuh, nama pemenang jadi elemen terbesar. Match yang
- * batal tidak ikut dirayakan - tidak ada yang menang di situ.
+ * Built as a moment, not just a notification (BRIEF.md §4 P1 "a win/loss
+ * screen worth screenshotting"): the panel enters with a spring, the
+ * B-I-N-G-O letters light up in full, the winner's name becomes the biggest
+ * element. A cancelled match doesn't get the celebration treatment - nobody
+ * won there.
  */
 export default function MatchResult({
   winnerId,

@@ -30,8 +30,8 @@ interface RawSkillDef {
 
 /**
  * Reads the full on-chain skill catalog: SkillRegistry.nextSkillId, then
- * getSkill(1..nextSkillId-1) - see contracts/README.md's "Fungsi yang
- * Dipanggil Frontend". Read-only, works without a connected wallet (used by
+ * getSkill(1..nextSkillId-1) - see contracts/README.md's "Functions Called
+ * by Frontend". Read-only, works without a connected wallet (used by
  * both the /play standard-mode loadout picker and /market). Uses the
  * standalone publicClient from lib/chain.ts, not a wagmi hook, so it works
  * identically for guests and connected wallets alike.

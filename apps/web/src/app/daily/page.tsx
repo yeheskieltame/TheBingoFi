@@ -23,7 +23,7 @@ export default function DailyPage() {
   const draft = useDraftBoard();
   const [nickname, setNickname] = useState(() => getStoredNickname());
   const [copied, setCopied] = useState(false);
-  /** Leaderboard jadi modal, bukan kolom di samping: kartu harian tetap satu-satunya fokus di tengah layar. */
+  /** Leaderboard is a modal, not a side column: the daily card stays the sole focus at the center of the screen. */
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
   function handlePlay(event: React.FormEvent<HTMLFormElement>) {
@@ -50,9 +50,9 @@ export default function DailyPage() {
   return (
     <main className="mx-auto max-w-5xl py-4 sm:py-6">
       <div className="mx-auto w-full max-w-md space-y-5 text-center">
-        {/* Kartu utama: art potret jadi latar KARTU (bukan latar halaman).
-          Overlay gelap bergradasi wajib - separuh bawah art itu salju terang,
-          teks frost tidak akan terbaca tanpa itu. */}
+        {/* Main card: the portrait art becomes the CARD's background (not the page's).
+          A dark gradient overlay is required - the lower half of the art is bright
+          snow, and frost-colored text wouldn't be readable without it. */}
         <section className="relative overflow-hidden rounded-3xl">
           <Image
             src="/images/background/potrait-bg.webp"

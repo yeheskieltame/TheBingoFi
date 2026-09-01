@@ -12,10 +12,10 @@ export interface PlazaResultAttachmentProps {
 
 /**
  * Match-result card attached to a Plaza message (CONCEPT.md §7.4b) - built
- * from real /play match data (see components/MatchResult.tsx's "Bagikan ke
+ * from real /play match data (see components/MatchResult.tsx's "Share to
  * Plaza" button, app/play/page.tsx's handleShareToPlaza), never invented
  * numbers. Win/loss status is the biggest, most contrasted element (same
- * "momen, bukan sekadar notifikasi" intent as MatchResult itself); line
+ * "a moment, not just a notification" intent as MatchResult itself); line
  * progress reuses the same B-I-N-G-O letters players already read in-match
  * rather than a bare number, so the card stays legible even out of context.
  */

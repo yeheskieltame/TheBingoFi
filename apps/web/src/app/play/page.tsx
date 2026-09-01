@@ -292,7 +292,7 @@ function PlayScreen() {
             <p className="text-center text-sm text-ice/70">{t.draft.locked}</p>
           ) : (
             <>
-              {/* Heading fase draft: DraftBoard sendiri cuma merender grid-nya. */}
+              {/* Draft phase heading: DraftBoard itself only renders the grid. */}
               <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
               <DraftBoard
                 numbers={draft.numbers}
@@ -356,8 +356,8 @@ function PlayScreen() {
           onPlayAgain={handlePlayAgain}
           // Only offered for an organically completed match (a real
           // winnerId - see handleShareToPlaza's doc) - a cancelled match
-          // (player left/disconnected, no winner) has no honest "menang/
-          // kalah" outcome to share.
+          // (player left/disconnected, no winner) has no honest "won/
+          // lost" outcome to share.
           onShareToPlaza={
             (room.state.matchEnded?.winnerId ?? room.state.match?.winnerId) && room.state.match && room.state.playerId
               ? handleShareToPlaza

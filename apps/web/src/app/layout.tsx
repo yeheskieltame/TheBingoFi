@@ -13,13 +13,13 @@ const baloo = Baloo_2({
   weight: ["500", "600", "700", "800"],
 });
 
-/** Body: rounded juga (bukan grotesk netral) supaya teks kecil tetap satu keluarga rasa dengan display. */
+/** Body: also rounded (not a neutral grotesk) so small text still shares a family feel with the display font. */
 const nunito = Nunito({
   variable: "--font-nunito",
   subsets: ["latin"],
 });
 
-/** Mono dipertahankan untuk yang memang harus monospace: kode room, address wallet. */
+/** Mono is kept for what genuinely must be monospace: room codes, wallet addresses. */
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -38,11 +38,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col overflow-x-clip bg-night font-sans text-slate-100">
-        {/* Latar art untuk SELURUH aplikasi. Dulu tiap halaman memasang sendiri,
-            dan di /market ia terkurung: <main> memakai -translate-x-1/2 untuk
-            full-bleed, dan elemen ber-transform jadi containing block untuk anak
-            `fixed`, jadi latarnya ikut menyempit. Di layout (tanpa transform di
-            atasnya) ia selalu seukuran viewport. */}
+        {/* Background art for the WHOLE app. Each page used to mount its own,
+            and on /market it got trapped: <main> uses -translate-x-1/2 for
+            full-bleed, and a transformed element becomes the containing block for
+            `fixed` children, so the background shrank along with it. In the
+            layout (with no transform above it) it always stays viewport-sized. */}
         <div aria-hidden className="fixed inset-0 -z-10">
           <Image
             src="/images/background/bg.webp"

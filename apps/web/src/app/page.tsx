@@ -14,7 +14,7 @@ import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
-/** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "2-5 pemain". */
+/** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "2-5 players". */
 const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i);
 /** Bot difficulty ladder, 1 (near-random) to 10 (always optimal) - server's bot/bot.ts MIN_BOT_LEVEL/MAX_BOT_LEVEL, mirrored here since that module isn't exported to the client. */
 const BOT_LEVELS = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -22,9 +22,9 @@ const BOT_LEVELS = Array.from({ length: 10 }, (_, i) => i + 1);
 const ROOM_LIST_POLL_MS = 10_000;
 
 /**
- * Kartu mode: art bergaya "mode select" (lihat public/images/card). Judul mode
- * sudah tercetak DI dalam art, jadi label i18n di sini hanya dipakai untuk
- * alt/aria dan judul panel opsi di bawahnya - tidak dirender dua kali.
+ * Mode cards: "mode select"-style art (see public/images/card). The mode
+ * title is already printed INSIDE the art, so the i18n label here is only
+ * used for alt/aria and the options panel title below it - not rendered twice.
  */
 const MODE_CARDS = [
   { id: "quick", image: "/images/card/vs-player.webp", labelKey: "quickMatch" },
@@ -35,7 +35,7 @@ const MODE_CARDS = [
 
 type ModeId = (typeof MODE_CARDS)[number]["id"];
 
-/** Link sekunder di kaki halaman - konten murni presentasional, jadi ikut di file ini. */
+/** Secondary links in the page footer - purely presentational content, so it lives in this file. */
 const FOOTER_LINKS = [
   { href: "/daily", key: "dailyLink" },
   { href: "/quests", key: "questsLink" },
@@ -45,7 +45,7 @@ const FOOTER_LINKS = [
 /**
  * Landing page: pick a nickname, then pick HOW to get into a match - Quick
  * Match (VS Player), an open public room from the browser, a manually
- * configured room, or VS Bot (CONCEPT.md §2b "Masuk Match Tanpa Nunggu").
+ * configured room, or VS Bot (CONCEPT.md §2b "Enter a Match Without Waiting").
  * Every path here only ever navigates to /play with query params (?quick=,
  * ?bot=, ?code=, ?mode=&maxPlayers=&public=) - the actual room:create/
  * room:quick/room:createBot/room:join socket calls happen once on /play's
@@ -70,14 +70,14 @@ export default function Home() {
 
   const [joinCode, setJoinCode] = useState("");
 
-  /** Mode yang modal opsinya sedang terbuka; null = belum ada kartu diklik.
-   *  Opsi tampil sebagai modal (bukan inline di bawah) supaya deretan kartu
-   *  tetap jadi fokus dan halaman tidak melompat panjang saat memilih. */
+  /** The mode whose options modal is currently open; null = no card clicked yet.
+   *  Options are shown as a modal (not inline below) so the row of cards stays
+   *  the focus and the page doesn't jump around while choosing. */
   const [openMode, setOpenMode] = useState<ModeId | null>(null);
-  /** Quick Match & VS Bot sekarang dua langkah (pilih dulu, PLAY kemudian) supaya
-   *  tombol aksi utamanya tunggal dan besar, bukan 10 tombol yang semuanya "start". */
+  /** Quick Match & VS Bot are now two steps (pick first, PLAY afterward) so
+   *  the primary action button is a single large one, not 10 buttons that all say "start". */
   const [quickSize, setQuickSize] = useState<number>(MIN_PLAYERS);
-  /** Art kartu mode yang sedang terbuka, dipakai sebagai latar modalnya. */
+  /** Art of the mode card currently open, used as the modal's background. */
   const modeArt = (id: ModeId) => MODE_CARDS.find((card) => card.id === id)!.image;
   const [botLevel, setBotLevel] = useState<number>(3);
 
@@ -169,18 +169,18 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Pemilih mode ala layar "mode select" game: kartu art besar dipilih dulu,
-          opsinya muncul di panel bawah, lalu SATU tombol aksi utama. */}
-      {/* Di mobile 2x2: empat kartu sebaris butuh minimal ~500px, jadi di HP
-          deretannya keluar layar. Dari sm ke atas kembali satu baris. */}
+      {/* Mode picker in the style of a game "mode select" screen: a big art card is picked first,
+          its options appear in the panel below, then ONE primary action button. */}
+      {/* On mobile 2x2: four cards in a row need at least ~500px, so on phones
+          the row overflows the screen. From sm up it's back to one row. */}
       <section
         aria-label={t.modePickerLabel}
         className="mx-auto grid w-full max-w-sm grid-cols-2 justify-items-center gap-3 px-1 sm:flex sm:max-w-none sm:items-center sm:justify-center sm:gap-4"
       >
         {MODE_CARDS.map((card) => {
           const active = openMode === card.id;
-          // Redup HANYA saat modal mode lain terbuka. Tanpa modal, keempat kartu
-          // tampil penuh - sebelumnya semuanya abu-abu selama belum ada yang dipilih.
+          // Dim ONLY while another mode's modal is open. With no modal, all four cards
+          // show at full brightness - previously they were all grayed out until one was picked.
           const dimmed = openMode !== null && !active;
           const label = t[card.labelKey].title;
           return (
@@ -218,7 +218,7 @@ export default function Home() {
         })}
       </section>
 
-      {/* Opsi tiap mode: modal (motion), muncul saat kartunya diklik. */}
+      {/* Options for each mode: a modal (with motion), shown when its card is clicked. */}
       <Dialog
         open={openMode === "quick"}
         artImage={modeArt("quick")}
@@ -472,8 +472,8 @@ export default function Home() {
         </div>
       </Dialog>
 
-      {/* Gabung via kode: baris tipis, tanpa kartu. Nickname TIDAK diminta di
-          sini - satu-satunya tempat mengisinya adalah modal mode. */}
+      {/* Join by code: a thin row, no card. Nickname is NOT requested
+          here - the only place to fill it in is the mode modal. */}
       <form onSubmit={handleJoinByCode} className="mx-auto flex max-w-md flex-wrap items-center justify-center gap-2">
         <label htmlFor="joinCode" className="shrink-0 font-display text-sm font-medium text-ice/60 sm:text-base">
           {t.joinPrompt}

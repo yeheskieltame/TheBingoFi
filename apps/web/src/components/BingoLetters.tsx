@@ -12,17 +12,17 @@ export interface BingoLettersProps {
 }
 
 /**
- * Dumb: line progress as B-I-N-G-O letters — 1 garis = B, 5 garis = BINGO.
- * Huruf yang menyala pakai putih salju + glow, yang belum tetap kaca gelap:
- * kontrasnya sengaja tajam karena ini indikator "seberapa dekat menang" yang
- * dibaca sekilas di tengah match.
+ * Dumb: line progress as B-I-N-G-O letters — 1 line = B, 5 lines = BINGO.
+ * Lit letters use snow white + glow, unlit ones stay dark glass:
+ * the contrast is deliberately sharp because this is a "how close to winning"
+ * indicator that gets read at a glance mid-match.
  */
 export default function BingoLetters({ count, compact = false }: BingoLettersProps) {
   const lit = Math.min(count, LETTERS.length);
 
   // "Adjust state during render" (react.dev's "You Might Not Need an Effect"):
-  // huruf yang BARU menyala pada render ini dianimasikan sekali. Tanpa ini
-  // seluruh deretan ikut memantul tiap kali komponen render ulang.
+  // the letter that just lit up on this render is animated once. Without this
+  // the whole row would bounce every time the component re-renders.
   const [prevLit, setPrevLit] = useState(lit);
   if (prevLit !== lit) setPrevLit(lit);
   const justLitFrom = prevLit < lit ? prevLit : lit;

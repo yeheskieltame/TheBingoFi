@@ -26,8 +26,8 @@ export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
   const showLoadout = mode === "standard";
 
   return (
-    // Sampai 5 kolom: di HP tabelnya lebih lebar dari layar, jadi dibiarkan
-    // digeser mendatar alih-alih memaksa teksnya menumpuk jadi satu huruf.
+    // Up to 5 columns: on phones the table gets wider than the screen, so it's left
+    // to scroll horizontally instead of forcing its text to stack into single letters.
     <div className="-mx-1 overflow-x-auto px-1">
       <table className="w-full min-w-[20rem] border-collapse text-left text-xs sm:text-sm">
         <caption className="mb-2 text-left text-xs uppercase tracking-wide text-ice/45">{t.playersTitle}</caption>

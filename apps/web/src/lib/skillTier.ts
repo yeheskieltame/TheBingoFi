@@ -21,8 +21,8 @@ export function tierForMaxSupply(maxSupply: bigint): SkillTier {
 }
 
 /**
- * Tailwind classes per tier - deliberately minimal (task brief: "styling
- * tier beda sebagai HOOK premium, tim UI yang mempercantik"). Border goes on
+ * Tailwind classes per tier - deliberately minimal (task brief: "different
+ * tier styling as a premium HOOK, the UI team will make it prettier"). Border goes on
  * the card container, badge on the small tier label - see SkillTierBadge.tsx
  * and each page's skill card component.
  */
