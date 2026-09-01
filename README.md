@@ -131,22 +131,20 @@ Test totals: engine 104, server 170 (168 + 2 opt-in skipped — chain integratio
 
 | Surface | URL |
 |---|---|
-| Web (Vercel) | https://thebingofi.vercel.app |
+| Landing (Vercel) | https://thebingofi.xyz (project `thebingofi-landing`; live after the Phase 5 cutover) |
+| Game app (Vercel) | https://app.thebingofi.xyz (project `thebingofi`; currently also reachable at https://thebingofi.vercel.app) |
 | Docs / Whitepaper (Mintlify) | https://the-bingo-fi-a4951ed8.mintlify.site |
 | Server (Railway) | https://server-production-623e.up.railway.app |
 
-The Vercel project `thebingofi` must be configured to build from the repository
-root with *Root Directory* = `apps/web` and "Include source files outside of the
-Root Directory in the Build Step" enabled — required because `apps/web` imports
-the `@thebingofi/*` workspace packages and resolves them through the root
-`pnpm-lock.yaml`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the switch sequence.
+Both Vercel projects are Git-integrated (deploys on push to `main`, no local `vercel --prod` step). The
+Vercel project `thebingofi` must be configured to build from the repository root with *Root Directory* =
+`apps/web` and "Include source files outside of the Root Directory in the Build Step" enabled — required
+because `apps/web` imports the `@thebingofi/*` workspace packages and resolves them through the root
+`pnpm-lock.yaml`. Project `thebingofi-landing` needs the same Root Directory setting for `apps/landing`.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the switch sequence and the full production cutover runbook.
 
-```bash
-vercel --prod          # from the repository root; .vercel/ lives at the root
-```
-
-Env required on Vercel: `NEXT_PUBLIC_SERVER_URL` = the Railway server URL (not
-localhost).
+Full environment variable matrix for both Vercel projects and Railway: see
+[DEPLOYMENT.md](DEPLOYMENT.md#environment).
 
 ## Deploy the Server (Railway)
 

@@ -29,6 +29,8 @@ extension — those are handled before the proxy runs (Next internals, or the `r
 Both are validated in `next.config.ts`: a production build fails fast with a clear error if either is unset;
 `next dev` falls back to the local values above and only warns. See `.env.example`.
 
+**Production**: Vercel project `thebingofi-landing`, domains `thebingofi.xyz` (primary) and `www.thebingofi.xyz` (308 redirect to the apex), the env values above. Full cutover runbook: [DEPLOYMENT.md](../../DEPLOYMENT.md).
+
 ## Develop
 
 ```bash
