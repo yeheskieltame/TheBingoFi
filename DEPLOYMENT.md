@@ -5,7 +5,7 @@ Three deployables, one repository. Vercel projects use the Git integration with 
 | Deployable | Platform | Root / build | Domain (target) |
 | --- | --- | --- | --- |
 | `apps/web` | Vercel project `thebingofi` | Root Directory `apps/web`; framework Next.js; Ignored Build Step `npx turbo-ignore` | `app.thebingofi.xyz` (alias `thebingofi.vercel.app` kept while metadata images point at it) |
-| `apps/landing` | Vercel project `thebingofi-landing` (Phase 3) | Root Directory `apps/landing`; enable "Include source files outside of the Root Directory"; Ignored Build Step `npx turbo-ignore` | `thebingofi.xyz`, `www` → apex |
+| `apps/landing` | Vercel project `landing` (Phase 3) | Root Directory `apps/landing`; enable "Include source files outside of the Root Directory"; Ignored Build Step `npx turbo-ignore` | `thebingofi.xyz`, `www` → apex |
 | `apps/server` | Railway service `server` | repository root; build `pnpm install --prod=false --frozen-lockfile && pnpm --filter @thebingofi/server build`; start `pnpm --filter @thebingofi/server start` (`railway.json`) | `server-production-623e.up.railway.app` |
 
 ## Environment
@@ -66,7 +66,7 @@ a screen disagree.
      `NEXT_PUBLIC_LANDING_URL=https://thebingofi.xyz`.
    - Domains: add `app.thebingofi.xyz`; keep `thebingofi.vercel.app` until step 5 below is done.
 
-3. **Vercel — new project `thebingofi-landing`.**
+3. **Vercel — new project `landing`.**
    - Import the same GitHub repository as a new Vercel project.
    - Root Directory: `apps/landing`; "Include source files outside of the Root Directory in the Build
      Step": ON; Framework: Next.js (auto-detected).
