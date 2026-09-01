@@ -718,7 +718,7 @@ test("identity persists across a full reconnect: a fresh socket presenting the s
   assert.equal(rehello.playerId, playerId);
 });
 
-test("wallet:link rejects a wallet already linked to a DIFFERENT account (satu wallet = satu akun) - neither socket ever called identity:hello, proving the automatic anonymous fallback also participates in the same uniqueness rule", async () => {
+test("wallet:link rejects a wallet already linked to a DIFFERENT account (one wallet = one account) - neither socket ever called identity:hello, proving the automatic anonymous fallback also participates in the same uniqueness rule", async () => {
   const a = await connectClient();
   const b = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());

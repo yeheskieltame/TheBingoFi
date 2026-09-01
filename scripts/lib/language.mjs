@@ -168,6 +168,14 @@ export const DEFAULT_STOP_WORDS = Object.freeze(
     "muat",
     "tampilkan",
     "sembunyikan",
+    "akun",
+    "stabil",
+    "kalahkan",
+    "satu",
+    "dua",
+    "tiga",
+    "empat",
+    "lima",
   ].filter((w, i, a) => a.indexOf(w) === i),
 );
 
