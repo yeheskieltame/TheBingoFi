@@ -25,8 +25,9 @@ const MENU_LINKS = [
  *
  * The locale pair is printed as its bare code (`EN` / `KO`) because the bar is
  * 10 px tracked capitals and a language's own name does not fit beside the
- * Launch App link on a 390 px screen; the full name rides along as the link's
- * accessible name, so a screen reader still hears "English" and "한국어".
+ * Launch App link on a 390 px screen; the full name rides along behind the code
+ * in the link's accessible name ("KO · 한국어"), so a screen reader still hears
+ * which language it leads to and the visible text stays inside the name.
  */
 export function SiteBar({ locale }: SiteBarProps) {
   const t = getDictionary(locale);

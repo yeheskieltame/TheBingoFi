@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "@thebingofi/ui/styles/theme.css";
-@source "../../../../packages/ui/src";
 
 /*
  * OBSIDIAN — the landing's editorial foundation (Phase 7).
@@ -8,20 +6,19 @@
  * The page is type, one video, hairlines and black on a single flat #DADADA
  * ground. There are no gradients, no glass, no grain and no ambient motion
  * here: everything the page draws is written as a Tailwind utility on the
- * element that needs it, so this file holds only the three things a utility
- * cannot say — the theme's font, the document's own chrome, and the
- * reduced-motion switch.
+ * element that needs it, so this file holds only the four things a utility
+ * cannot say — the theme's font, the document's own chrome, the Korean
+ * micro-label tracking, and the reduced-motion switch.
  */
 
 @theme {
   /*
-   * `--font-display` is unset here so it stops resolving to the game app's
-   * Baloo (@thebingofi/ui's theme.css maps it that way) and is left to the
-   * value `next/font` writes onto <html>: Inter Tight. Everything on the
-   * landing is that one family, so `font-sans` is the only font utility the
-   * page needs and `font-display` correctly becomes a no-op.
+   * `--font-display` is the variable `next/font` writes onto <html>: Inter
+   * Tight. The landing does not import @thebingofi/ui's theme — that palette
+   * is the game app's, and every colour here is written as a literal utility —
+   * so nothing else in the cascade defines this name and the fallback below is
+   * only for the frame before the font file lands.
    */
-  --font-display: initial;
   --font-sans: var(--font-display, "Helvetica Neue"), "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
@@ -71,6 +68,25 @@
     width: 0;
     background: transparent;
   }
+}
+
+/* -------------------------------------------------------------- micro-labels */
+
+/*
+ * `.microlabel` marks the 10/11 px tracked capitals the page uses for its
+ * eyebrows, chips, meta rows and go-links. It carries no styling of its own —
+ * the tracking is still the Tailwind utility on the element — it exists so the
+ * one rule below can find all of them at once.
+ *
+ * Latin capitals want the wide tracking; Hangul does not. Korean syllables are
+ * already square and already spaced, so 0.25em between them reads as broken
+ * word-spacing rather than as micro-type ("게 임  방 법"). 0.08em keeps the
+ * label feeling tracked without pulling the syllables apart. Unlayered, so it
+ * beats the `tracking-[…]` utility it is overriding; scoped to `:lang(ko)`, so
+ * the English page keeps the reference's values exactly.
+ */
+:lang(ko) .microlabel {
+  letter-spacing: 0.08em;
 }
 
 /* ------------------------------------------------------------ reduced motion */

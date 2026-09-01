@@ -5,9 +5,9 @@ import { APP_URL } from "@/lib/env";
 import { EXPLORER_URL, GITHUB_URL, WHITEPAPER_URL } from "@/lib/links";
 
 /** The closing's micro-labels: the quietest type on the page (reference §6). */
-const LABEL = "text-[10px] uppercase tracking-[0.3em] text-white/50";
+const LABEL = "microlabel text-[10px] uppercase tracking-[0.3em] text-white/50";
 /** The off-site links and the copyright, quieter still. */
-const META = "text-[10px] uppercase tracking-[0.2em]";
+const META = "microlabel text-[10px] uppercase tracking-[0.2em]";
 
 export interface ClosingSectionProps {
   readonly locale: Locale;

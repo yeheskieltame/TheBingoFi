@@ -32,7 +32,7 @@ export interface NavbarProps {
 const EASE = "ease-[cubic-bezier(0.76,0,0.24,1)]";
 
 /** Every string in the bar is set the same way (reference §4a). */
-const BAR_TEXT = "text-[10px] md:text-xs tracking-[0.15em] uppercase text-white leading-tight";
+const BAR_TEXT = "microlabel text-[10px] md:text-xs tracking-[0.15em] uppercase text-white leading-tight";
 
 /** A focus ring that survives `mix-blend-difference` and the black curtain alike. */
 const FOCUS_RING = "focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-4";
@@ -110,7 +110,11 @@ export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
               href={locale.href}
               hrefLang={locale.code}
               lang={locale.code}
-              aria-label={locale.label}
+              // The visible "KO" has to be part of the accessible name, or a
+              // voice-control user saying "click KO" hits nothing (WCAG 2.5.3).
+              // The language's own name follows it, so a screen reader still
+              // announces which language the link leads to.
+              aria-label={`${locale.code.toUpperCase()} · ${locale.label}`}
               aria-current={locale.current ? "page" : undefined}
               className={`transition-opacity hover:opacity-100 ${FOCUS_RING} ${locale.current ? "" : "opacity-50"}`}
             >
@@ -202,14 +206,20 @@ export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
             }}
           >
             <div>
-              <p className="mb-1.5 text-[10px] uppercase tracking-[0.25em] text-white/30">{labels.networkLabel}</p>
+              <p className="microlabel mb-1.5 text-[10px] uppercase tracking-[0.25em] text-white/30">
+                {labels.networkLabel}
+              </p>
               <p className="text-xs font-light leading-relaxed text-white/50">{labels.networkValue}</p>
             </div>
             <div>
-              <p className="mb-1.5 text-[10px] uppercase tracking-[0.25em] text-white/30">{labels.playLabel}</p>
+              <p className="microlabel mb-1.5 text-[10px] uppercase tracking-[0.25em] text-white/30">
+                {labels.playLabel}
+              </p>
               <p className="text-xs font-light leading-relaxed text-white/50">{labels.playValue}</p>
             </div>
-            <p className="hidden text-[10px] uppercase tracking-[0.2em] text-white/20 sm:block">{labels.copyright}</p>
+            <p className="microlabel hidden text-[10px] uppercase tracking-[0.2em] text-white/20 sm:block">
+              {labels.copyright}
+            </p>
           </div>
         </div>
       </div>

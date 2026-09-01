@@ -42,10 +42,23 @@ const BEAT_REST = { opacity: 0, pointerEvents: "none", transform: "translateY(10
 const BEAT_LAYER = "absolute inset-0 z-20 will-change-transform";
 
 /** Micro-label above a beat's body, on the light ground and on a dark card. */
-const BEAT_LABEL = "text-[11px] tracking-[0.25em] uppercase";
+const BEAT_LABEL = "microlabel text-[11px] tracking-[0.25em] uppercase";
 
 /** The dark cards beats 3 and 4 print their body on. */
 const BEAT_CARD = "bg-black/85 backdrop-blur-sm px-6 py-5 max-w-[340px] border border-white/5";
+
+/**
+ * Whether the browser has been told to spend as few bytes as it can.
+ *
+ * `NetworkInformation` is not in TypeScript's DOM library and is absent in
+ * Safari and Firefox, so the read is narrowed here rather than declared
+ * globally: an undefined `connection` is simply "not asked for less".
+ * Must never run during render — `navigator` does not exist on the server.
+ */
+function prefersLessData(): boolean {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return connection?.saveData === true;
+}
 
 /**
  * The pinned hero: five viewports of scroll spent on one screen. A fullscreen
@@ -278,10 +291,24 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
      * Build the frame bank once the page has finished loading and the film's
      * duration is known — never before, because it competes with the page's own
      * assets for bandwidth, and never at all when the visitor asked for less
-     * motion or the browser has no WebCodecs.
+     * motion or less data, or the browser has no WebCodecs.
      */
     const buildBank = () => {
       if (bank || reducedMotion) return;
+      if (prefersLessData()) {
+        /*
+         * Data Saver (plan, Adaptation 12). This is the one skip that does NOT
+         * promote the element: `releaseToElement()` would set `preload="auto"`
+         * and pull the whole 11.7MB film down unprompted, which is precisely
+         * what the visitor asked the browser not to do. `preload="metadata"`
+         * plus the seeks `paint` already makes fetches only the byte ranges the
+         * scroll actually visits, so the hero still scrubs — coarser, and for a
+         * fraction of the bytes. Cancel the watchdog too, or it would promote
+         * the element 45s from now for the same reason it exists.
+         */
+        clearTimeout(startupWatchdog);
+        return;
+      }
       if (typeof VideoDecoder === "undefined") {
         // No WebCodecs: there will never be a bank, so the element is it.
         releaseToElement();
@@ -434,7 +461,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
          * `heroScroll` opacity and the same drift to both layers.
          */}
         <div ref={captionRef} data-hero-layer="caption" className="pointer-events-none absolute inset-0 z-40">
-          <p className="absolute bottom-6 left-6 text-[9px] uppercase leading-[1.8] tracking-[0.15em] text-black/80 md:bottom-8 md:left-10 md:text-[10px]">
+          <p className="microlabel absolute bottom-6 left-6 text-[9px] uppercase leading-[1.8] tracking-[0.15em] text-black/80 md:bottom-8 md:left-10 md:text-[10px]">
             {caption.map((line, index) => (
               <span key={line}>
                 {line}

@@ -46,7 +46,7 @@ export function Social({ locale }: SocialProps) {
             <a
               href={hrefs[key]}
               aria-label={`${tiles[key].title} · ${t.social.openInApp}`}
-              className="group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
+              className="microlabel group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
             >
               {t.social.openInApp}
               <span

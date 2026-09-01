@@ -252,3 +252,11 @@ is legitimately identical to the English one (brand/skill names, numbers, templa
 
 Korean copy policy (register, loanwords, what stays in Latin script) is spec'd once and shared across both
 apps: see `engineering/specs/2026-08-31-monorepo-fe-split-design.md` §8.4.
+
+### One thing to do every January
+
+The year is set as a Roman numeral in three places — `bar.year`, `menu.copyright` and `closing.copyright` —
+and each of them is a literal in both `en.ts` and `ko.ts`, so six values in all. The old footer's
+`© {year}` template rolled over on its own; `MMXXVI` does not. Bump it when the year changes:
+`MMXXVI` → `MMXXVII` → `MMXXVIII`. Nothing tests the value, only that `en` and `ko` agree on it
+(`KO_INTENTIONALLY_LATIN`), so a stale year ships quietly.

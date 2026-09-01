@@ -73,7 +73,10 @@ function WonBoard() {
 
       {wonLines.map((line) => {
         // Struck from edge to edge, not centre to centre: half a cell past the
-        // two end centres puts every strike on the board's own boundary.
+        // two end centres puts every strike on or just inside the board's own
+        // boundary — the rows and columns land exactly on it, the diagonal a
+        // little inside each corner, because `reach` is half a cell measured
+        // along the line rather than half a cell per axis.
         const head = centre(line[0] ?? 0);
         const tail = centre(line[line.length - 1] ?? 0);
         const run = Math.hypot(tail.x - head.x, tail.y - head.y);
@@ -137,7 +140,7 @@ export function HowToPlay({ locale }: HowToPlayProps) {
         <ol className="flex flex-col gap-10">
           {t.howToPlay.steps.map((step, index) => (
             <li key={step.title} className="flex flex-col gap-3">
-              <span className="text-[11px] tracking-[0.25em] text-black/60">{`0${index + 1}`}</span>
+              <span className="microlabel text-[11px] tracking-[0.25em] text-black/60">{`0${index + 1}`}</span>
               <h3 className="text-lg font-medium md:text-xl">{step.title}</h3>
               <p className="max-w-md text-sm font-light leading-[1.7] text-black/75 md:text-[15px]">{step.body}</p>
             </li>

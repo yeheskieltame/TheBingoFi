@@ -168,7 +168,8 @@ test.describe("404 handling", () => {
 test.describe("locale switcher", () => {
   test("links to /ko and navigates there on click", async ({ page }) => {
     await page.goto("/en");
-    // Both the header and footer render a LocaleSwitcher; the header's is the primary one.
+    // The locale pair lives in the bar and nowhere else since Phase 7; the
+    // `header` prefix is what pins it there.
     const koLink = page.locator('header a[hreflang="ko"]');
     await expect(koLink).toHaveAttribute("href", "/ko");
 
@@ -415,6 +416,23 @@ test.describe("scroll video hero", () => {
         { message: "the hero should be back on the very frame it started from" },
       )
       .toBe(bankOwnsPicture ? home.canvasHash : "true");
+  });
+
+  test("the curtain menu jumps to a section and gives the page its scroll back", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/en");
+
+    await page.getByRole("button", { name: en.bar.menuOpen }).click();
+    const modesLink = page.locator('#site-menu a[href="#modes"]');
+    await expect(modesLink).toBeVisible();
+    await modesLink.click();
+
+    // The link has to do both halves of its job: land on the section, and undo
+    // the body scroll lock the curtain put on while it was down. A menu that
+    // navigates but leaves `overflow: hidden` behind strands the visitor on
+    // the section it just jumped to.
+    await expect(page.locator("#modes")).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("");
   });
 
   test.describe("with reduced motion", () => {

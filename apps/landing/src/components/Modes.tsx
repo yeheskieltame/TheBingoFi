@@ -55,7 +55,8 @@ export function Modes({ locale }: ModesProps) {
               </div>
               <a
                 href={APP_URL}
-                className="group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
+                aria-label={`${modes[key].title} · ${t.modes.playCta}`}
+                className="microlabel group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
               >
                 {t.modes.playCta}
                 <span

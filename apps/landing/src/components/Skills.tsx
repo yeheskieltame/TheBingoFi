@@ -44,7 +44,7 @@ export function Skills({ locale }: SkillsProps) {
               <p>{skills[effectType].effect}</p>
               <p>{`${t.skills.counterLabel}: ${skills[effectType].counter}`}</p>
             </div>
-            <span className="justify-self-start whitespace-nowrap border border-black/20 px-3 py-1 text-[10px] uppercase tracking-[0.15em] text-black/70">
+            <span className="microlabel justify-self-start whitespace-nowrap border border-black/20 px-3 py-1 text-[10px] uppercase tracking-[0.15em] text-black/70">
               {t.skills.chargeNote}
             </span>
           </li>

@@ -39,18 +39,18 @@ export function OnChain({ locale }: OnChainProps) {
       <dl className="mt-12 grid gap-8 sm:grid-cols-3">
         {facts.map((fact) => (
           <div key={fact.label}>
-            <dt className="text-[11px] uppercase tracking-[0.25em] text-black/60">{fact.label}</dt>
+            <dt className="microlabel text-[11px] uppercase tracking-[0.25em] text-black/60">{fact.label}</dt>
             <dd className="mt-2 text-lg font-medium">{fact.value}</dd>
           </div>
         ))}
       </dl>
 
-      <h3 id="onchain-contracts" className="mt-16 text-[11px] uppercase tracking-[0.25em] text-black/60">
+      <h3 id="onchain-contracts" className="microlabel mt-16 text-[11px] uppercase tracking-[0.25em] text-black/60">
         {t.onchain.contractsTitle}
       </h3>
       <div
         aria-hidden
-        className="mt-5 hidden border-b border-black/10 pb-2 text-[11px] uppercase tracking-[0.25em] text-black/60 sm:grid sm:grid-cols-[10rem_1fr_auto] sm:gap-6"
+        className="microlabel mt-5 hidden border-b border-black/10 pb-2 text-[11px] uppercase tracking-[0.25em] text-black/60 sm:grid sm:grid-cols-[10rem_1fr_auto] sm:gap-6"
       >
         <span>{t.onchain.contractName}</span>
         <span>{t.onchain.contractAddress}</span>
@@ -74,7 +74,7 @@ export function OnChain({ locale }: OnChainProps) {
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`${row.name} · ${t.onchain.viewOnExplorer}`}
-              className="group inline-flex items-center gap-3 justify-self-start whitespace-nowrap text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
+              className="microlabel group inline-flex items-center gap-3 justify-self-start whitespace-nowrap text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
             >
               {t.onchain.viewOnExplorer}
               <span

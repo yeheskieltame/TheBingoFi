@@ -28,7 +28,7 @@ export function EditorialSection({ id, label, title, children }: EditorialSectio
       className="relative scroll-mt-24 bg-[#DADADA] px-6 py-20 text-black md:px-12 md:py-28 lg:px-16"
     >
       <div className="mb-10 h-px w-full bg-black/10" />
-      <p className="mb-5 text-[11px] uppercase tracking-[0.25em] text-black/60">{label}</p>
+      <p className="microlabel mb-5 text-[11px] uppercase tracking-[0.25em] text-black/60">{label}</p>
       <h2
         id={`${id}-title`}
         className="max-w-5xl text-[9vw] font-black uppercase leading-[0.9] tracking-[-0.03em] text-black md:text-[5vw]"
