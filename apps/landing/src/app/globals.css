@@ -55,63 +55,21 @@
     overflow-x: hidden;
   }
 
+  /*
+   * Korean wraps between words, not between syllables. The CJK default breaks
+   * anywhere, which splits a verb ending across two lines (`습니` / `다`) all
+   * over the Korean page; `keep-all` makes the eojeol the unit, which is how
+   * Korean editorial text is set.
+   */
+  :lang(ko) {
+    word-break: keep-all;
+  }
+
   /* No scrollbar anywhere: the hero is a 500vh pin, and a scrollbar rendered
      against it reads as a progress meter for content that is not there. */
   ::-webkit-scrollbar {
     width: 0;
     background: transparent;
-  }
-}
-
-/* ------------------------------------------------ Phase 6 leftovers (temporary) */
-
-/*
- * The skill deck's perspective stage, and nothing else from Phase 6. The five
- * content sections below the hero are still the old dark components until Task
- * 3 restyles them in this grammar; `SkillCarousel` is the only one of them that
- * cannot render at all without CSS of its own (its cards are absolutely
- * positioned against `--card-w`/`--card-h`), so this block stays for exactly
- * one more task and is deleted with the carousel itself.
- */
-@layer components {
-  .deck-fade {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
-    mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-size: 100% 100%;
-    mask-size: 100% 100%;
-  }
-
-  .card-stage {
-    perspective: 1000px;
-  }
-
-  .card-deck {
-    --card-w: clamp(12rem, 60vw, 17rem);
-    --card-h: calc(var(--card-w) * 1.32);
-    --deck-spread: 0.72;
-    height: calc(var(--card-h) * 1.32);
-    transform-style: preserve-3d;
-  }
-
-  @media (min-width: 1024px) {
-    .card-deck {
-      --deck-spread: 1;
-      --card-h: 19rem;
-    }
-  }
-
-  .deck-card {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: var(--card-w);
-    height: var(--card-h);
-    margin: calc(var(--card-h) / -2) 0 0 calc(var(--card-w) / -2);
-    transition:
-      transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.55s ease;
   }
 }
 

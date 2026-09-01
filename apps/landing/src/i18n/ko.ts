@@ -32,9 +32,7 @@ export const ko: LandingDictionary = {
     skills: "스킬",
     social: "커뮤니티",
     onchain: "온체인",
-    whitepaper: "백서",
     primaryLabel: "주 메뉴",
-    languageLabel: "언어",
     languageNames: { en: "English", ko: "한국어" },
   },
   bar: {
@@ -76,7 +74,7 @@ export const ko: LandingDictionary = {
     find: ["당신의", "모드를", "찾으세요"],
   },
   howToPlay: {
-    title: "게임 방법",
+    title: "게임 규칙",
     steps: [
       {
         title: "보드 드래프트하기",
@@ -102,7 +100,6 @@ export const ko: LandingDictionary = {
     subtitle: "매치 도중에 꺼내 쓰는 액티브 카드입니다. 온체인에서 소유하고 스탠다드 방에서 사용하세요.",
     counterLabel: "대응",
     chargeNote: "매치당 차지 1회",
-    carousel: { label: "스킬 덱", prev: "이전 스킬", next: "다음 스킬", cardOf: "스킬 {i}/{n}" },
     loadoutNote:
       "로드아웃에는 스킬을 최대 2개까지 넣을 수 있습니다. 모든 효과는 게임 서버에서 처리되며, 매치 중에 온체인에서 실행되는 것은 없습니다.",
   },
@@ -140,11 +137,25 @@ export const ko: LandingDictionary = {
     viewOnExplorer: "익스플로러에서 보기",
     mainnetNote: "GIWA 메인넷은 아직 열리지 않았습니다. 모든 기능은 GIWA Sepolia 테스트넷에서 동작합니다.",
   },
+  closing: {
+    label: "우리의 신념",
+    statement: {
+      lead: "저희는 운을 팔지 않습니다.",
+      middle: "실력으로 넘어설 가치가 있는 보드를—",
+      close: "콜 하나하나로 쌓아 올립니다.",
+    },
+    subtext:
+      "모든 매치는 드래프트로 시작해 기록으로 끝납니다. 판돈도, 상금도, 지급도 없습니다. 오직 실력이 라인으로 옮겨질 뿐입니다. 온체인에서 소유한 것은 여러분의 것이고, 매치에서 얻는 것은 XP와 시즌 포인트, 코스메틱입니다.",
+    networkLabel: "네트워크",
+    networkValue: ["GIWA Sepolia · chain 91342", "메인넷은 아직 열리지 않았습니다"],
+    ctaLabel: "플레이 시작",
+    cta: "앱 실행하기",
+    copyright: "© THEBINGOFI MMXXVI",
+  },
   footer: {
     whitepaper: "백서",
     github: "GitHub",
     explorer: "블록 익스플로러",
-    copyright: "© {year} TheBingoFi",
     disclaimer:
       "TheBingoFi는 무료 플레이 게임입니다. 베팅도, 상금 지급도 없습니다. 보상은 XP, 시즌 포인트, 코스메틱뿐입니다.",
   },
@@ -174,8 +185,10 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   "menu.copyright",
   // Network name + OP Stack are Latin product nouns (GIWA's own docs print them this way).
   "onchain.facts.networkValue",
-  // A symbol, a placeholder, and the Latin wordmark - nothing to translate.
-  "footer.copyright",
+  // Chain name + chain id again, in the closing's footer row.
+  "closing.networkValue.0",
+  // A symbol, the Latin wordmark, and a Roman numeral.
+  "closing.copyright",
   // GitHub is the platform's brand name, written in Latin in Korean too.
   "footer.github",
 ];

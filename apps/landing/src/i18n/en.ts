@@ -25,9 +25,7 @@ export const en = {
     skills: "Skills",
     social: "Community",
     onchain: "On-chain",
-    whitepaper: "Whitepaper",
     primaryLabel: "Primary",
-    languageLabel: "Language",
     // Each language names itself, so both locales print the same pair.
     languageNames: { en: "English", ko: "한국어" },
   },
@@ -93,7 +91,7 @@ export const en = {
     find: ["FIND", "YOUR", "MODE"],
   },
   howToPlay: {
-    title: "How to play",
+    title: "The rules",
     steps: [
       {
         title: "Draft your board",
@@ -119,8 +117,6 @@ export const en = {
     subtitle: "Active cards you play mid-match. Own them on-chain, use them in Standard rooms.",
     counterLabel: "Counter",
     chargeNote: "1 charge per match",
-    /** The deck's name, its button names, and the position counter template. */
-    carousel: { label: "Skill deck", prev: "Previous skill", next: "Next skill", cardOf: "Skill {i} of {n}" },
     loadoutNote:
       "Up to 2 skills per loadout. Every effect resolves on the game server — nothing is executed on-chain during a match.",
   },
@@ -161,11 +157,32 @@ export const en = {
     viewOnExplorer: "View on explorer",
     mainnetNote: "GIWA mainnet is not live yet — everything runs on the GIWA Sepolia testnet.",
   },
+  /**
+   * The black closing manifesto that ends the page (reference §6): the
+   * project's thesis, then the site's own footer row. The statement is set in
+   * three parts because the middle one is printed a tone quieter than the two
+   * around it; they read as one sentence when the line breaks collapse.
+   */
+  closing: {
+    label: "Convictions",
+    statement: {
+      lead: "We don't sell luck.",
+      middle: "We build a board worth outplaying—",
+      close: "one call at a time.",
+    },
+    subtext:
+      "Every match begins as a draft and ends as a record. No stakes, no pot, no payouts — only skill translated into lines. What you own on-chain is yours; what you win in a match is XP, season points, and cosmetics.",
+    networkLabel: "Network",
+    /** Two printed lines, one array entry each. */
+    networkValue: ["GIWA Sepolia · chain 91342", "Mainnet not live yet"],
+    ctaLabel: "Start playing",
+    cta: "Launch the app",
+    copyright: "© THEBINGOFI MMXXVI",
+  },
   footer: {
     whitepaper: "Whitepaper",
     github: "GitHub",
     explorer: "Block explorer",
-    copyright: "© {year} TheBingoFi",
     disclaimer:
       "TheBingoFi is a free-to-play game. No wagering, no payouts — rewards are XP, season points, and cosmetics.",
   },

@@ -5,7 +5,6 @@ import { isLocale, LOCALES } from "@thebingofi/i18n/locale";
 
 import "../globals.css";
 import { SiteBar } from "@/components/SiteBar";
-import { SiteFooter } from "@/components/SiteFooter";
 import { getDictionary } from "@/i18n";
 import { SITE_URL } from "@/lib/env";
 import { localePath } from "@/lib/links";
@@ -72,10 +71,6 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
       <body className="min-h-full overflow-x-hidden bg-[#DADADA] font-sans text-white" style={{ margin: 0 }}>
         <SiteBar locale={locale} />
         {children}
-        {/* Interim: the footer keeps its dark styling until Task 3 replaces it with ClosingSection. */}
-        <div className="bg-black">
-          <SiteFooter locale={locale} />
-        </div>
       </body>
     </html>
   );
