@@ -61,7 +61,7 @@ export const en = {
     bingo: "BINGO — five lines. Your turn now.",
     replay: "Replay",
     sideWords: ["draft", "call", "mark", "line", "skill", "charge", "nullify", "win"],
-    reducedMotionNote: "Animation is off — this is the finished board: five lines, B-I-N-G-O lit.",
+    reducedMotionNote: "Animation is off — this is the finished board: five lines, B‑I‑N‑G‑O lit.",
   },
   /** The glossary strip under the hero - the whole game in nine fragments. */
   marquee: {
@@ -90,7 +90,7 @@ export const en = {
       },
       {
         title: "First to five lines wins",
-        body: "Rows, columns, or diagonals — each completed line lights a B-I-N-G-O letter. Five letters and the match is yours.",
+        body: "Rows, columns, or diagonals — each completed line lights a B‑I‑N‑G‑O letter. Five letters and the match is yours.",
       },
     ],
   },

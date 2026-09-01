@@ -61,7 +61,7 @@ export const ko: LandingDictionary = {
     bingo: "BINGO — 라인 5개 완성. 이제 여러분 차례입니다.",
     replay: "다시 보기",
     sideWords: ["드래프트", "콜", "마킹", "라인", "스킬", "차지", "Nullify", "승리"],
-    reducedMotionNote: "애니메이션이 꺼져 있습니다 — 라인 5개를 완성하고 B-I-N-G-O가 모두 켜진 최종 보드입니다.",
+    reducedMotionNote: "애니메이션이 꺼져 있습니다 — 라인 5개를 완성하고 B‑I‑N‑G‑O가 모두 켜진 최종 보드입니다.",
   },
   marquee: {
     words: [
@@ -89,7 +89,7 @@ export const ko: LandingDictionary = {
       },
       {
         title: "먼저 라인 5개 완성하기",
-        body: "가로, 세로, 대각선 — 라인을 하나 완성할 때마다 B-I-N-G-O 글자가 하나씩 켜집니다. 다섯 글자를 모두 켜면 매치 승리입니다.",
+        body: "가로, 세로, 대각선 — 라인을 하나 완성할 때마다 B‑I‑N‑G‑O 글자가 하나씩 켜집니다. 다섯 글자를 모두 켜면 매치 승리입니다.",
       },
     ],
   },
