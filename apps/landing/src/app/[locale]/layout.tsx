@@ -6,6 +6,8 @@ import { isLocale, LOCALES } from "@thebingofi/i18n/locale";
 import bg from "@thebingofi/ui/assets/bg.webp";
 
 import "../globals.css";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 import { getDictionary } from "@/i18n";
 import { SITE_URL } from "@/lib/env";
 import { localePath } from "@/lib/links";
@@ -57,7 +59,9 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           <Image src={bg} alt="" fill priority sizes="100vw" className="object-cover object-top" />
           <div className="absolute inset-0 bg-gradient-to-b from-night/45 via-night/80 to-night" />
         </div>
+        <SiteHeader locale={locale} />
         {children}
+        <SiteFooter locale={locale} />
       </body>
     </html>
   );
