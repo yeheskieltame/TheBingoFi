@@ -13,9 +13,10 @@ import type { LandingDictionary } from "./index.ts";
  *   마켓플레이스, 로드아웃, 랭킹, 플라자, 매치, 드래프트.
  * - Polite formal register (-습니다 / -하세요) for sentences; concise noun
  *   phrases for nav items, labels, and buttons, the way Korean games write them.
- * - Glossary: 드래프트(draft) / 숫자 부르기(call) / 마킹(mark) / 라인(line) /
- *   보드(board) / 로드아웃(loadout) / 차지(charge) / 차례(turn) / 상대(opponent) /
- *   지갑(wallet) / 소유권(ownership) / 스킬 NFT(Skill NFT).
+ * - Glossary: 드래프트(draft) / 콜(call, the noun/loanword — "숫자를 부르다" is
+ *   the plain verb phrase for the action and is fine in prose) / 마킹(mark) /
+ *   라인(line) / 보드(board) / 로드아웃(loadout) / 차지(charge) / 차례(turn) /
+ *   상대(opponent) / 지갑(wallet) / 소유권(ownership) / 스킬 NFT(Skill NFT).
  * - Counters attach directly to the numeral (라인 5개, 2~5명, 1회, 1초), and a
  *   numeric range uses the Korean tilde, not an en-dash.
  */

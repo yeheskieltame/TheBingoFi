@@ -482,7 +482,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           style={BEAT_REST}
         >
           <div className="mt-12 max-w-md md:mt-20">
-            <p className={`${BEAT_LABEL} mb-5 text-black/50`}>{beats.origin.label}</p>
+            <p className={`${BEAT_LABEL} mb-5 text-black/60`}>{beats.origin.label}</p>
             <p className="text-base font-light leading-[1.7] text-black/85 md:text-lg">{beats.origin.body}</p>
           </div>
         </div>
@@ -495,7 +495,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           style={BEAT_REST}
         >
           <div className={BEAT_CARD}>
-            <p className={`${BEAT_LABEL} mb-3 text-white/40`}>{beats.premise.label}</p>
+            <p className={`${BEAT_LABEL} mb-3 text-white/50`}>{beats.premise.label}</p>
             <p className="text-sm font-light leading-[1.7] text-white/75 md:text-[15px]">{beats.premise.body}</p>
           </div>
         </div>
@@ -505,7 +505,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
             {beats.skills.aside}
           </p>
           <div className={`absolute bottom-12 left-6 md:bottom-16 md:left-12 lg:left-16 ${BEAT_CARD}`}>
-            <p className={`${BEAT_LABEL} mb-3 text-white/40`}>{beats.skills.label}</p>
+            <p className={`${BEAT_LABEL} mb-3 text-white/50`}>{beats.skills.label}</p>
             <p className="text-sm font-light leading-[1.7] text-white/75 md:text-[15px]">{beats.skills.body}</p>
           </div>
         </div>

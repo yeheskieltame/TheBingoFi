@@ -61,19 +61,42 @@ const MENU_ID = "site-menu";
 export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const curtainRef = useRef<HTMLDivElement>(null);
 
-  // The scroll lock and the Escape key live together: both only exist while the
-  // curtain is down, and both have to be undone if the bar unmounts open.
+  // The scroll lock, Escape, focus-on-open and the Tab trap all live together:
+  // all four only apply while the curtain is down.
   useEffect(() => {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
+    const focusables = () =>
+      Array.from(
+        curtainRef.current?.querySelectorAll<HTMLElement>('a[href], button, [tabindex]:not([tabindex="-1"])') ?? [],
+      );
+    focusables()[0]?.focus();
+
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      // Focus was inside the curtain; hand it back to the control that opened it.
-      toggleRef.current?.focus();
+      if (event.key === "Escape") {
+        setOpen(false);
+        // Focus was inside the curtain; hand it back to the control that opened it.
+        toggleRef.current?.focus();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
+      // Keep Tab/Shift+Tab cycling within the curtain's own links instead of
+      // escaping into the scroll-locked, invisible content behind the scrim.
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
     document.addEventListener("keydown", handleKeyDown);
 
@@ -161,6 +184,7 @@ export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
       {/* The curtain. `clip-path` rather than a transform so the content behind
           it never moves and the reveal reads as a sheet being drawn down. */}
       <div
+        ref={curtainRef}
         id={MENU_ID}
         aria-hidden={!open}
         className={`fixed inset-0 z-[55] transition-all duration-700 ${EASE}`}

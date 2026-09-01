@@ -1,13 +1,14 @@
 /**
- * Rules for the landing hero's playable board - a deterministic 5x5 bingo
- * script the visitor advances by scrolling.
+ * Rules behind the demo match: the seeded 5x5 script whose finished board
+ * `HowToPlay` draws, as a static server-rendered SVG (`WonBoard`,
+ * `src/components/HowToPlay.tsx`) - no animation, no client state.
  *
  * Deliberately NOT an import from @thebingofi/engine: the landing app depends
- * only on @thebingofi/{ui,i18n,chain}, and the hero needs nothing more than
+ * only on @thebingofi/{ui,i18n,chain}, and the board needs nothing more than
  * the 12-line table plus a seeded board and call order. The table is built the
  * same way and in the same order as packages/engine/src/engine/lines.ts
- * (5 rows, 5 columns, main diagonal, anti diagonal), so the animation shows
- * the game's real geometry and line indices stay comparable across the two.
+ * (5 rows, 5 columns, main diagonal, anti diagonal), so the picture shows the
+ * game's real geometry and line indices stay comparable across the two.
  *
  * Pure and relative-import only, so `node --test` runs it without a loader.
  */
@@ -99,19 +100,16 @@ export function callsToWin(script: DemoScript): number {
 }
 
 /**
- * The seed the hero plays. It is chosen for its PACING, not for its speed: the
- * five lines complete on calls 6, 11, 13, 16 and 18, so every B-I-N-G-O letter
- * lights on a turn of its own, the first one lights about a third of the way
- * down the scroll, and the last three arrive as a crescendo. A faster seed is
- * not a better one - the fastest win a 5x5 board admits is 16 calls (see the
- * 16-marked-cells floor in demoBoard.test.ts), but such seeds daub in silence
- * for a dozen turns and then light all five letters at the end, which reads as
- * a stall followed by a flash.
+ * The seed `HowToPlay`'s finished board is drawn from. `WonBoard` renders the
+ * state at `callsToWin(script)`, so the seed decides both the board layout and
+ * how many cells end up marked in that picture. `438411`'s five lines complete
+ * on calls 6, 11, 13, 16 and 18 - close to the 16-call floor a 5x5 board
+ * admits (see the 16-marked-cells floor in demoBoard.test.ts), so the pictured
+ * win reads as a tight one rather than one that has marked most of the board.
  *
- * Picked by scanning seeds 1-3_000_000 in a throwaway script (not shipped),
- * scoring each five-line schedule against evenly spread letter-lighting turns
- * and rejecting any that wins later than call 19 or lights two letters on one
- * turn. demoBoard.test.ts pins the schedule, so a change of seed or of the
- * shuffle cannot quietly re-pace the hero.
+ * Picked by scanning seeds 1-3_000_000 in a throwaway script (not shipped) for
+ * a win at or before call 19. demoBoard.test.ts pins the schedule
+ * (`lineCompletionCalls` and `callsToWin`), so a change of seed or of the
+ * shuffle cannot quietly change the pictured board.
  */
 export const DEMO_SEED = 438411;

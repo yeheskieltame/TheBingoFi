@@ -29,10 +29,15 @@ CDN happens to send `Access-Control-Allow-Origin: *` today, so the bank's one re
 also works — but the same-origin path is what it asks for first, and it is the only rung that survives the
 host tightening its headers. The rewrite is a bridge for the hotlink and goes away with it.
 
+The overlay PNG is **4.24 MB** (1920×1080 RGBA, hotlinked as-is), full-bleed and above the fold on top of
+the 11.7 MB film — it is the subject of Lighthouse's `image-delivery-insight` audit (see Bundle below) and a
+share of `total-byte-weight`/`largest-contentful-paint`, not the film.
+
 Both are placeholders and both go away together. The follow-up is a **Remotion-rendered brand film**
-(the `video/` project at the repo root already renders the intro) plus a cut-out of its own first frame; when
-it lands, `src/lib/hero.ts` points at it, `next.config.ts` loses the rewrite, and this section is deleted.
-Nothing else in the hero changes — the scrub engine only needs a URL and a duration.
+(the `video/` project at the repo root already renders the intro) plus a cut-out of its own first frame,
+delivered as a ≤ 300 KB alpha WebP/AVIF cutout alongside the Remotion asset; when it lands, `src/lib/hero.ts`
+points at it, `next.config.ts` loses the rewrite, and this section is deleted. Nothing else in the hero
+changes — the scrub engine only needs a URL and a duration.
 
 **The film is downloaded once per visit.** The two readers want the same 11.7 MB from two different origins,
 which no HTTP cache can share, so the `<video>` element is rendered `preload="metadata"` — enough for the
@@ -226,25 +231,20 @@ caption and every section are server HTML.
 
 ### Tuning `DEMO_SEED`
 
-`src/lib/demoBoard.ts` exports `DEMO_SEED`, the one number that decides how the hero's match plays. It is
-chosen for **pacing**, not speed:
+`src/lib/demoBoard.ts` exports `DEMO_SEED`, the seed `HowToPlay`'s static SVG draws its finished board
+from (`WonBoard`, `src/components/HowToPlay.tsx`). `buildDemoScript(DEMO_SEED)` fixes the board layout and
+the call order; the board is drawn at `callsToWin(script)` — the first call that reaches five lines — so the
+seed also decides how many cells end up marked in that picture. `438411`'s lines complete on calls **6, 11,
+13, 16 and 18**, close to the 16-call floor a 5×5 board admits (see the 16-marked-cells floor test), so the
+pictured win reads as a tight one rather than one that has marked most of the board.
 
-- five lines that complete on five _distinct_ calls, so exactly one B-I-N-G-O letter lights per turn;
-- the first line no later than call **8**, so the sign starts responding early rather than staying dark for
-  most of the scroll;
-- the win no later than call **19** — the fastest a 5×5 board admits is 16 (see the 16-marked-cells floor
-  test), but the fastest seeds daub in silence for a dozen turns and then flash all five letters at once.
-
-`438411` satisfies all three: its lines complete on calls **6, 11, 13, 16 and 18**. To scan for another,
-write a throwaway script (do not ship it) over the module's own exports — `buildDemoScript(seed)`,
-`markedAfter(script, n)` and `completedLines(marked)` are all pure, so walking `n = 1…25` for each seed and
-recording the call at which the completed-line count first reaches 1, 2, 3, 4 and 5 is a few lines. Score
-each schedule against evenly spread letter turns and reject any that wins later than 19 or lights two
-letters on one turn.
+To pick a different board, write a throwaway script (do not ship it) over the module's own exports —
+`buildDemoScript(seed)`, `markedAfter(script, n)` and `completedLines(marked)` are all pure, so walking
+`n = 1…25` for a candidate seed and checking where `completedLines` first reaches 5 is a few lines.
 
 `demoBoard.test.ts` **pins** the schedule (`deepEqual(lineCompletionCalls(script), [6, 11, 13, 16, 18])`
-plus `callsToWin === 18`), so a change of seed — or of the shuffle it feeds — cannot quietly re-pace the
-hero. Change the seed and that test tells you exactly what the new pacing is.
+plus `callsToWin === 18`), so a change of seed — or of the shuffle it feeds — cannot quietly change the
+pictured board without the test telling you.
 
 ### Bundle
 
@@ -275,10 +275,12 @@ Lighthouse on `next start`, `--only-categories=seo,accessibility,best-practices,
 | `/en` | 99          | **100**       | 100            | 100 |
 | `/ko` | 99          | **100**       | 100            | 100 |
 
-The performance audits that still fail are all the hero's film (`largest-contentful-paint`,
-`total-byte-weight`, `image-delivery-insight`) plus `legacy-javascript-insight` and
-`render-blocking-insight` from the Next runtime. The film is the page; the Remotion replacement is where
-those numbers move.
+The performance audits that still fail split between the hero's two hotlinked assets: the 11.7 MB film
+drives `largest-contentful-paint` and most of `total-byte-weight`, and the 4.24 MB overlay PNG (see "The
+hero's assets" above) is what `image-delivery-insight` is about — it is an image audit, so the film cannot
+be its subject. `legacy-javascript-insight` and `render-blocking-insight` are from the Next runtime. The
+hero's assets are the page; the Remotion replacement plus the ≤ 300 KB overlay cutout is where those
+numbers move.
 
 ## How copy is organised
 

@@ -60,3 +60,18 @@ export const LEAD = 20;
 
 /** The whole bank build has this long (ms) to reach `ready` before the hero reverts to native seeking. */
 export const WATCHDOG_MS = 45_000;
+
+/** The pinned MP4Box build the frame bank loads from jsdelivr — see `MP4BOX_INTEGRITY` below. */
+export const MP4BOX_SRC = "https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js";
+
+/**
+ * Subresource-integrity hash for `MP4BOX_SRC`, so a compromised CDN can't run
+ * arbitrary script on this origin — jsdelivr pins the version but not the
+ * bytes. A hash mismatch fires the frame bank's own `error` listener, which
+ * reverts to native seeking with one `console.warn`; nothing crashes.
+ *
+ * Recompute whenever `MP4BOX_SRC`'s pinned version changes:
+ *   curl -s <MP4BOX_SRC> | openssl dgst -sha384 -binary | openssl base64 -A
+ * then prefix the output with "sha384-".
+ */
+export const MP4BOX_INTEGRITY = "sha384-9oK16t6TCKqCB5OpB/LwRkNa48prlRFQPTYw8tb9uj699JvQ1wjxIq7YO8Z4hn3a";

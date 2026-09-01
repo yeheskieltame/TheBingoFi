@@ -1,6 +1,6 @@
 "use client";
 
-import { LEAD, LRU_MAX, WATCHDOG_MS } from "@/lib/hero";
+import { LEAD, LRU_MAX, MP4BOX_INTEGRITY, MP4BOX_SRC, WATCHDOG_MS } from "@/lib/hero";
 import { lruPlan, nearestIndex } from "@/lib/scrub";
 
 /**
@@ -129,8 +129,6 @@ export interface FrameBank {
   dispose(): void;
 }
 
-const MP4BOX_SRC = "https://cdn.jsdelivr.net/npm/mp4box@0.5.2/dist/mp4box.all.min.js";
-
 /** Fallback frame size when a decoded frame reports none (reference §5e). */
 const FALLBACK_WIDTH = 1280;
 const FALLBACK_HEIGHT = 720;
@@ -157,6 +155,8 @@ function injectMp4Box(): Promise<Mp4boxNamespace> {
     const script = document.createElement("script");
     script.src = MP4BOX_SRC;
     script.async = true;
+    script.integrity = MP4BOX_INTEGRITY;
+    script.crossOrigin = "anonymous"; // required for SRI; jsdelivr sends access-control-allow-origin: *
     script.addEventListener("load", () => {
       const namespace = readGlobals();
       if (namespace) resolve(namespace);

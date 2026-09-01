@@ -49,8 +49,10 @@ export default function config(phase: string): NextConfig {
     /**
      * A same-origin route to the hero film (phase plan, Adaptation 7). The
      * `<video>` element loads the CDN URL directly — a media element needs no
-     * CORS — but the frame bank has to read the bytes with `fetch`, and the
-     * CDN sends no `Access-Control-Allow-Origin`. This bridge is temporary:
+     * CORS — but the frame bank has to read the bytes with `fetch`. The CDN
+     * sends `access-control-allow-origin: *` today, so a cross-origin fetch
+     * would also work; the proxy stays for resilience — the rung that
+     * survives the host tightening its headers. This bridge is temporary:
      * it goes away with the hotlinked asset itself.
      */
     async rewrites() {
