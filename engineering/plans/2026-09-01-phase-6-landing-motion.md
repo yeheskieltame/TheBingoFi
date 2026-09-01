@@ -27,6 +27,13 @@
 - Performance floor: the page stays static (`●`), client JS added ≤ ~60 kB gz (motion + islands), no video, images via `next/image`.
 - Gate per task: `pnpm turbo run lint typecheck test build --continue` (27/27), `pnpm format:check`, `pnpm lang:check`; landing e2e (`pnpm --filter @thebingofi/landing test:e2e`) after Tasks 2 and 3. English-only code/comments.
 
+## Amendments (decided during execution — these supersede the task text below)
+
+- **2026-09-01, Task 2 review — pacing seed.** `DEMO_SEED = 438411`, not a 12–16-call win. Its five lines complete on calls **6, 11, 13, 16, 18** (win at 18): one letter lights per turn and the first a third of the way through the scroll. The 16-call floor seed (257733) lit nothing for 12 of 16 turns. `demoBoard.test.ts` pins the completion calls `[6, 11, 13, 16, 18]`; the "16 marked cells is the floor" test stays.
+- **Task 2 review — stage layout.** The pinned frame is `100svh` (not `100vh`) and sizes the sign and board with a self-measuring grid (`minmax(0,1fr) auto`) plus container-query units, never a hard-coded strip height. Two extra responsive states: `max-height: 660px` trims the strip to eyebrow + `<h1>` + CTAs; `height ≤ 520px` with `width ≥ 640px` (landscape phones) places the copy strip beside the playfield. The `<h1>` and the `launch-app` CTA are visible in every state.
+- **Task 2 review — lantern.** The rule stands ("lit letter, just-daubed cell, win burst, completed-line bars"); the Replay button and the won ticker pill are frost/ice, not lantern.
+- **Task 2 — Playwright suite.** The 23 contract tests stay unmodified; Task 2 ADDS a `hero stage` block (4 tests: the prompt/Replay row sits above the copy strip at 1280×720 and 390×844 on `/en` and `/ko`). e2e total 27; landing unit total 29 (`stageGeometry.test.ts` + pacing test).
+
 ---
 
 ### Task 1: Foundation — tokens, motion CSS, `motion` dependency, `demoBoard`, copy, spec amendment
