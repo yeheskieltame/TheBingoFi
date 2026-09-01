@@ -6,6 +6,23 @@ live-ops, on-chain explainer, footer — all sourced from `CONCEPT.md`. Every ca
 the game app (`apps/web`, `app.thebingofi.xyz`) via `NEXT_PUBLIC_APP_URL`; the site itself ships zero
 gameplay.
 
+> **Phase 7 in progress — "OBSIDIAN".** The page is being rebuilt as a light `#DADADA` editorial layout:
+> a fixed `mix-blend-difference` bar with a clip-path curtain menu, and a 500vh pinned hero whose fullscreen
+> video is scrubbed by scroll under a giant black wordmark. **Task 1 (this commit) ships the chrome and the
+> hero *still*** — every layer, class and word of the hero is final, but nothing scrolls yet: the video holds
+> frame 0 and the four editorial beats rest below the fold at `opacity: 0`. Task 2 adds the scrub engine and
+> the WebCodecs frame bank; Task 3 restyles the five content sections and replaces the footer with a black
+> closing section; Task 4 documents the finished page here. Until Task 3 those five sections are still
+> Phase 6's dark components, held on a temporary `bg-night` wrapper in `page.tsx`.
+
+## The hero's assets (temporary)
+
+The film and the cut-out overlay are the OBSIDIAN reference's own assets, hotlinked from `src/lib/hero.ts`
+while the design is reviewed; a Remotion-rendered brand asset replaces both afterwards. The CDN sends no
+CORS headers, so `next.config.ts` rewrites `/hero/scrub.mp4` to the CDN URL: the `<video>` element loads the
+CDN URL directly (a media element needs no CORS) and Task 2's frame bank `fetch`es the same-origin path.
+That rewrite is a bridge for the hotlink and goes away with it.
+
 ## Routes
 
 | Path | Renders |
@@ -52,9 +69,10 @@ pnpm --filter @thebingofi/landing test
 ```
 
 `node --test` over `src/**/*.test.ts`: dictionary key parity and leftover-Latin guards (`src/i18n`), contract
-row ordering and address truncation, locale-path helpers, the locale-routing decision behind `proxy.ts`, and
-the motion modules' pure arithmetic — the demo board's rules and pacing, the hero stage's scroll→turn mapping
-and completed-line bar geometry, and the skill deck's poses (`src/lib`). 41 tests, no browser required.
+row ordering and address truncation, locale-path helpers, the locale-routing decision behind `proxy.ts`, the
+demo board's rules and pacing, and the skill deck's poses (`src/lib`). 34 tests, no browser required.
+(Phase 6's `stageGeometry` module and its 7 tests went with the hero stage; Task 2 adds `src/lib/scrub.ts`
+and its own unit tests in their place.)
 
 ## End-to-end tests
 
@@ -66,13 +84,14 @@ pnpm --filter @thebingofi/landing build
 pnpm --filter @thebingofi/landing test:e2e
 ```
 
-27 tests, chromium-only, and not part of `pnpm test` — it needs a build and a browser, so it runs as its
+28 tests, chromium-only, and not part of `pnpm test` — it needs a build and a browser, so it runs as its
 own `landing-e2e` job in CI. 23 of them are the contract suite (locale routing and the cookie, canonical /
 hreflang / OG, the single `<h1>`, the section `id`s, the `launch-app` CTA, the mode and community link
-counts, the four explorer links, the redirects, 404); the remaining four are the `hero stage` block, which
-asserts the pinned frame never lets the prompt row fall under the copy strip (`.stage-prompt`'s bottom edge
-stays at or above `.stage-strip`'s top) at 1280×720 and 390×844 on both locales — the one property the
-hero's self-measuring grid exists to guarantee, and the one a stray change to the strip would break.
+counts, the four explorer links, the redirects, 404) and are byte-identical across the redesign; the
+remaining five are the `scroll video hero` block — the hero section owns exactly five viewports of scroll
+and loads the reference film, and at scroll 0 the wordmark, the Launch App link and the locale pair are all
+on screen with `documentElement.scrollWidth === innerWidth`, at 390×844 and 1440×900 on both locales. Task 2
+adds two more (scrubbing, and the reduced-motion pin).
 
 `playwright.config.ts` loads `apps/landing/.env` if it exists, so the suite
 asserts against the same `NEXT_PUBLIC_*` origins the build used; variables already set in the environment
@@ -92,9 +111,10 @@ src/
         page.tsx             catch-all for unknown sub-routes under a locale -> notFound()
     robots.ts, sitemap.ts   generated from NEXT_PUBLIC_SITE_URL
   proxy.ts                  Next 16 middleware — locale negotiation/redirect (see Routes above)
-  components/                Hero, HowToPlay, Modes, Skills, Social, OnChain, SiteHeader, SiteFooter,
-                              LocaleSwitcher, Marquee (pure-CSS, not an island), Section (shared section
-                              shell)
+  components/                SiteBar + Hero (server shells that resolve copy for the two islands),
+                              HowToPlay, Modes, Skills, Social, OnChain, SiteFooter, LocaleSwitcher,
+                              Section (shared section shell) — the last seven are Phase 6's, restyled in
+                              Task 3
   i18n/
     en.ts, ko.ts             the two dictionaries (see below)
     index.ts                 getDictionary(locale), the LandingDictionary type
@@ -108,8 +128,7 @@ src/
     localeRouting.test.ts      locale-routing decision coverage
     demoBoard.ts               the demo match's rules (12 lines, seeded board + call order, DEMO_SEED)
     demoBoard.test.ts          rules, the 16-marked-cells floor, and the pinned pacing schedule
-    stageGeometry.ts           scroll progress -> turn, completed-line bar geometry, template filling
-    stageGeometry.test.ts      mapping, monotonicity, rows/columns/both diagonals
+    hero.ts                    the hero film + overlay URLs, the /hero/scrub.mp4 proxy path, 500vh
     carousel.ts                the skill deck's poses, ring wrap-around, counter wording
     carousel.test.ts           poses, wrap-around, mirroring, the opacity contrast floor
   components/motion/           the "use client" motion islands (see Motion below)
@@ -121,50 +140,41 @@ e2e/
 
 ### The islands
 
-Every animated thing on the page is one `"use client"` leaf under `src/components/motion/`. There are
-eight files:
+Every interactive thing on the page is one `"use client"` leaf under `src/components/motion/`. Phase 7 cut
+the count from eight to five, and `motion` (the animation library) is no longer a dependency of this app at
+all — the OBSIDIAN hero is hand-written plain TypeScript, and the curtain is CSS transitions:
 
 | File | What it does |
 | --- | --- |
-| `HeroStage.tsx` | The signature: the visitor plays a scripted match by scrolling. Owns the turn number and everything derived from it — daubed cells, completed-line bars, lit letters, the call ticker, the win burst and the Replay button — and renders the hero's marketing copy as `children`. |
-| `StackedLetters.tsx` | The giant extruded B-I-N-G-O sign the stage lights, one letter per completed line. Four stacked copies per glyph make the depth; `letter-pop` fires only on the letter that lit on *this* render. |
-| `SkillCarousel.tsx` | The five Skill NFTs as a deck on a 1000 px perspective stage. Prev/Next buttons, arrow keys and swipe; no autoplay and no card flip (see Amendments in the phase plan). Poses come from `src/lib/carousel.ts`. |
-| `TiltCard.tsx` | A card that leans toward the pointer — max 10°, sprung `{ stiffness: 120, damping: 20 }`, mouse only. Used by the mode and community cards and by the deck's active card. |
-| `StepBoard.tsx` | The how-to-play board: one small 5×5 grid looping draft → call → win, driven by the same `DemoScript` the hero plays, so the win frame shows the demo's five real lines. |
-| `Snowfield.tsx` | The ambient snow. One `<canvas>`, ~60 flakes at 1440 px (one per 24 px of width, capped at 120), resize coalesced onto a single `requestAnimationFrame`. |
-| `Reveal.tsx` | The page's one scroll animation: a section fades and rises once as it arrives. Wraps each `Section`'s whole block, heading included, so it moves as one object. |
+| `Navbar.tsx` | The chrome: the fixed `mix-blend-difference` bar (wordmark, `SEASON 01 / MMXXVI`, `FREE TO PLAY / NOTHING TO WAGER`, the `EN`/`KO` pair, Launch App, the hamburger) and the fullscreen menu it opens as a `clip-path` curtain — five links on an 80–400 ms stagger, the bottom row at 450 ms, `cubic-bezier(0.76,0,0.24,1)` throughout. Locks `body` scroll while open; `Escape` closes and returns focus to the hamburger. The curtain is a **sibling** of the bar, never a child: `mix-blend-difference` would invert the black scrim with it. |
+| `ScrollVideoHero.tsx` | The 500vh pinned hero: `<video>`, the frame bank's `<canvas>`, the cut-out overlay, the `<h1>` wordmark at `text-[17vw]`, the caption, and the four editorial beats. **Task 1 ships the still** — the scroll listener, the rAF loop and the frame bank land in Task 2. |
+| `SkillCarousel.tsx` | Phase 6's skill deck, unchanged; Task 3 replaces it with a static editorial list. |
+| `TiltCard.tsx` | A plain wrapper now. Its pointer parallax was the last use of `motion`; the component survives only because `Modes`, `Social` and `SkillCarousel` still mount it, and Task 3 deletes all four together. |
 | `useHydrated.ts` | The shared "are we hydrated yet" flag, via `useSyncExternalStore` with a server snapshot — `window` is never read during render, and the usual `useEffect(() => setMounted(true))` (which `react-hooks/set-state-in-effect` rejects) is not needed. |
-
-The glossary `Marquee` is deliberately **not** an island: its scroll is pure CSS, so the band costs no
-client JavaScript at all.
 
 ### The server/island boundary
 
 The page stays a Server Component tree — content, metadata, and locale never move to the client. An island
 receives fully-resolved strings and data **as props** from its server parent and imports nothing from
-`@thebingofi/i18n`'s root: no locale store, no `getDictionary`. Adding motion therefore cannot pull a
-dictionary into the bundle, and it cannot change what a crawler sees. `HeroStage` takes the boundary
-furthest: the `<h1>`, both CTAs and the fact row are server-rendered `children`, so they exist in the HTML
-with or without hydration.
+`@thebingofi/i18n`'s root: no locale store, no `getDictionary`. `SiteBar.tsx` and `Hero.tsx` exist only to
+be those parents. Interactivity therefore cannot pull a dictionary into the bundle, and it cannot change
+what a crawler sees: the `<h1>`, the caption and all four beats are in the server HTML.
 
-The vocabulary is shared, not per-island. Design tokens, the keyframes (`daub-pop`, `letter-pop`,
-`marquee-scroll`, `lantern-burst`) and the `.glass` / `.grain` / `.stack-letter` / `.marquee-track` /
-`.stage-*` / `.deck-*` / `.step-*` classes live once in `src/app/globals.css`. All the arithmetic lives in
-`src/lib/` as pure modules with `node --test` coverage, so an island is left with nothing but rendering.
+`src/app/globals.css` is now three things only — the Tailwind import, `--font-sans` (Inter Tight via
+`next/font`, `--font-display` on `<html>`), and the reference's own document rules (`#DADADA` on
+`html`/`body`, no scrollbar, `overflow-x: hidden`). Everything else is a Tailwind utility written on the
+element that needs it. One temporary block survives: the skill deck's perspective CSS, deleted with the
+deck in Task 3.
 
 ### Reduced motion
 
-One `@media (prefers-reduced-motion: reduce)` block at the bottom of `globals.css` neutralises everything:
-a catch-all rule takes every animation and transition to 0.01 ms, the marquee's `animation-name` becomes
-`none`, and `.grain` is `display: none`. On top of that the islands check `useReducedMotion()` themselves:
-`Snowfield` never mounts (there is **no** `<canvas>` in the DOM at all, so no per-frame work), `StepBoard`
-holds its win frame instead of looping, `TiltCard` ignores the pointer, and `HeroStage` drops the scroll
-binding entirely — the wrapper collapses to `h-auto` and the stage shows its **final frame**: five completed
-lines, B-I-N-G-O lit, the Replay button replaced by `stage.reducedMotionNote` ("Animation is off — this is
-the finished board…"). Nothing is hidden and nothing is left at `opacity: 0`.
+One `@media (prefers-reduced-motion: reduce)` block at the bottom of `globals.css` takes every animation and
+transition on the page to 0.01 ms — the curtain, the hamburger and the canvas fade included, so the menu
+snaps open instead of sweeping. Task 2 adds the hero's own check: the video is pinned to frame 0 and no
+frame bank is built.
 
-With JavaScript disabled the islands render their static first frame instead (turn 0 for the hero), which
-is also what the SSR HTML contains.
+With JavaScript disabled the page still renders completely: the bar (minus the menu), the wordmark, the
+caption and every section are server HTML.
 
 ### Tuning `DEMO_SEED`
 
@@ -201,11 +211,11 @@ node -e 'const fs=require("fs"),zlib=require("zlib"),path=require("path");const 
 | --- | --- |
 | `main` before Phase 6 | 9 scripts, 190.1 kB |
 | after Phase 6 | 10 scripts, 238.3 kB |
-| delta | **+48.2 kB gz** |
+| after Phase 7 Task 1 | 10 scripts, 194.7 kB |
 
-That is `motion` (v12 — `useScroll`/`useTransform`/`useSpring`/`useMotionValue`/`useReducedMotion`) plus all
-eight islands and Turbopack's extra runtime chunk, inside the phase plan's "≤ ~60 kB gz" budget. Both locale
-pages stay `●` (SSG).
+Removing `motion` gave back 43.6 kB gz. The remaining 4.6 kB over `main` is `SkillCarousel` plus Turbopack's
+extra runtime chunk; the deck goes in Task 3, and Task 4 re-measures against the plan's "≤ 190.1 kB gz"
+floor. Both locale pages stay `●` (SSG).
 
 ## How copy is organised
 

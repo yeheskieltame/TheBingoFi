@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { en } from "../src/i18n/en.ts";
 import { ko } from "../src/i18n/ko.ts";
 import { normalizeOrigin } from "../src/lib/env.ts";
+import { VIDEO_URL } from "../src/lib/hero.ts";
 
 /**
  * Same env fallbacks and trailing-slash normalisation the app itself uses
@@ -213,38 +214,50 @@ test.describe("on-chain contract table", () => {
 });
 
 /**
- * The hero stage pins one screen: the playfield above, the marketing copy in a
- * glass strip below. The prompt row (the scroll hint, and the Replay button
- * once the demo is won) is the last thing in the playfield, so its bottom edge
- * is the boundary that must never cross the strip's top - if it does, the
- * stage's `overflow-hidden` swallows it silently. The layout guarantees this
- * structurally (`.stage-column` is a grid whose board row absorbs the slack
- * and whose overflow goes upwards), and these assertions are what makes a
- * future change to the strip's height fail loudly instead.
+ * The pinned hero (reference §5a). Task 1 builds the still, so what is asserted
+ * here is the geometry the scrub engine will be measured against in Task 2 —
+ * the section owns exactly five viewports of scroll, the film is the reference
+ * asset itself, and at scroll 0 the wordmark, the Launch App link and the
+ * locale pair are all on screen without the page ever scrolling sideways.
  */
-test.describe("hero stage", () => {
+test.describe("scroll video hero", () => {
+  test("the hero section pins for five viewports and loads the reference film", async ({ page }) => {
+    await page.goto("/en");
+
+    const hero = page.locator("section:has(> div > video)");
+    await expect(hero.locator("video")).toHaveAttribute("src", VIDEO_URL);
+
+    const { sectionHeight, viewportHeight } = await hero.evaluate((section) => ({
+      sectionHeight: (section as HTMLElement).offsetHeight,
+      viewportHeight: window.innerHeight,
+    }));
+    // Rounding only: 500vh is computed against the same viewport height.
+    expect(Math.abs(sectionHeight - 5 * viewportHeight)).toBeLessThanOrEqual(2);
+  });
+
   const VIEWPORTS = [
-    { label: "1280x720", width: 1280, height: 720 },
     { label: "390x844", width: 390, height: 844 },
+    { label: "1440x900", width: 1440, height: 900 },
   ] as const;
 
   for (const locale of ["en", "ko"] as const) {
     for (const { label, width, height } of VIEWPORTS) {
-      test(`/${locale} keeps the prompt row above the copy strip at ${label}`, async ({ page }) => {
+      test(`/${locale} shows the wordmark, the CTA and the locale pair at ${label}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await page.goto(`/${locale}`);
 
-        const prompt = page.locator(".stage-prompt");
-        const strip = page.locator(".stage-strip");
-        await expect(prompt).toBeVisible();
-        await expect(strip).toBeVisible();
+        const headline = locale === "en" ? en.hero.headline : ko.hero.headline;
+        await expect(page.locator("h1")).toBeVisible();
+        await expect(page.locator("h1")).toHaveText(headline);
+        await expect(page.getByTestId("launch-app")).toBeVisible();
+        await expect(page.locator('header a[hreflang="ko"]')).toBeVisible();
 
-        const promptBox = await prompt.boundingBox();
-        const stripBox = await strip.boundingBox();
-        expect(promptBox).not.toBeNull();
-        expect(stripBox).not.toBeNull();
-        // One pixel of tolerance: the two edges are designed to meet exactly.
-        expect(promptBox!.y + promptBox!.height).toBeLessThanOrEqual(stripBox!.y + 1);
+        // The giant wordmark is sized in vw; nothing it sets may widen the page.
+        const overflow = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(overflow.scrollWidth).toBe(overflow.innerWidth);
       });
     }
   }
