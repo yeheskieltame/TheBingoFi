@@ -33,6 +33,10 @@
 - **Task 2 review — stage layout.** The pinned frame is `100svh` (not `100vh`) and sizes the sign and board with a self-measuring grid (`minmax(0,1fr) auto`) plus container-query units, never a hard-coded strip height. Two extra responsive states: `max-height: 660px` trims the strip to eyebrow + `<h1>` + CTAs; `height ≤ 520px` with `width ≥ 640px` (landscape phones) places the copy strip beside the playfield. The `<h1>` and the `launch-app` CTA are visible in every state.
 - **Task 2 review — lantern.** The rule stands ("lit letter, just-daubed cell, win burst, completed-line bars"); the Replay button and the won ticker pill are frost/ice, not lantern.
 - **Task 2 — Playwright suite.** The 23 contract tests stay unmodified; Task 2 ADDS a `hero stage` block (4 tests: the prompt/Replay row sits above the copy strip at 1280×720 and 390×844 on `/en` and `/ko`). e2e total 27; landing unit total 29 (`stageGeometry.test.ts` + pacing test).
+- **2026-09-01, Task 3 review — carousel.** No autoplay (a user-controlled deck on a static page; autoplay is an accessibility anti-pattern) and no card flip/back-face (the front already carries the counter). The active card gets the `TiltCard` treatment instead. Carousel copy gains `skills.carousel.label` ("Skill deck" / "스킬 덱").
+- **Task 3 review — step board.** One looping board (draft → call → five lines), not one board per step; the win frame shows five completed lines from the demo script, never one.
+- **Task 3 review — on-chain section.** The contract `<table>` becomes a responsive list (stacked below `sm`), addresses truncated with the full value in `title` + `sr-only`; the four explorer links stay visible at every width.
+- **Task 3 — totals.** e2e stays 27; landing unit 40 (`carousel.test.ts`, `shortAddress`). Bundle: `main` 190.1 kB gz → 199.3 kB gz after Task 3 (+9.2 kB, same measurement).
 
 ---
 
