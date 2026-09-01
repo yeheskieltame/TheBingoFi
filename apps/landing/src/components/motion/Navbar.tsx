@@ -131,6 +131,9 @@ export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
             <Link
               key={locale.code}
               href={locale.href}
+              // Prefetching the other locale's page buys nothing (one small
+              // page) and its response used to flip the NEXT_LOCALE cookie.
+              prefetch={false}
               hrefLang={locale.code}
               lang={locale.code}
               // The visible "KO" has to be part of the accessible name, or a

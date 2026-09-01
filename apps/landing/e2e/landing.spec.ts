@@ -430,18 +430,30 @@ test.describe("scroll video hero", () => {
     }
 
     // Back to the top of the pin: the wordmark returns and the film rewinds.
+    // Ownership is re-sampled here rather than reusing `bankOwnsPicture`: on a
+    // slow runner the bank can finish building DURING this test and take the
+    // canvas mid-rewind, and a native rewind through the proxy can outlast
+    // `settledFilm`'s window — so poll until either owner shows frame 0.
     await scrollToProgress(page, 0);
     await expect(wordmark).toHaveCSS("opacity", "1");
+    await expect
+      .poll(
+        async () => {
+          const film = await sampleFilm(page);
+          return film.canvasOpacity === "1" || film.currentTime < 0.2;
+        },
+        { message: "the film should rewind to the top of the pin", timeout: 30_000 },
+      )
+      .toBe(true);
     const home = await settledFilm(page);
-    if (bankOwnsPicture) expect(home.canvasOpacity).toBe("1");
-    else expect(home.currentTime).toBeLessThan(0.2);
+    const canvasOwnsPicture = home.canvasOpacity === "1";
 
     // And the pin is reversible frame for frame: going down and back up brings
     // *that* picture back, not merely a different one from the middle — which
     // a bank stuck a frame behind the scroll would also satisfy.
     await scrollToProgress(page, 0.5);
     const away = await settledFilm(page);
-    if (bankOwnsPicture) expect(away.canvasHash).not.toBe(home.canvasHash);
+    if (canvasOwnsPicture) expect(away.canvasHash).not.toBe(home.canvasHash);
     else expect(away.currentTime).toBeGreaterThan(3);
 
     await scrollToProgress(page, 0);
