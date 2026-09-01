@@ -1,18 +1,9 @@
-import type { Locale } from "@thebingofi/i18n";
+import type { Locale, Translated } from "@thebingofi/i18n";
 
 import { en } from "./en.ts";
 import { ko } from "./ko.ts";
 
 export type { Locale };
-
-/**
- * Widens en's `as const` literal types back to plain, mutable `string`s: ko
- * has to match English's SHAPE, not its words. Keeping the shape derived from
- * the English object (instead of a hand-written interface) means a new key is
- * a compile error in ko.ts the moment it lands in en.ts - no second place to
- * remember to update.
- */
-type Translated<T> = { -readonly [K in keyof T]: T[K] extends string ? string : Translated<T[K]> };
 
 /**
  * The shape of one locale's copy. Exported (rather than kept private) so

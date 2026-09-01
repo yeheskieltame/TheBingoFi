@@ -22,6 +22,8 @@ jobs:
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       # Build-time public config so `next build` has deterministic inputs.
       NEXT_PUBLIC_SERVER_URL: https://server-production-623e.up.railway.app
+      NEXT_PUBLIC_APP_URL: https://app.thebingofi.xyz
+      NEXT_PUBLIC_SITE_URL: https://thebingofi.xyz
     steps:
       - uses: actions/checkout@v4
         with:

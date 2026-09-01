@@ -6,11 +6,12 @@
   "engines": {
     "node": ">=24"
   },
-  "description": "Locale primitives for TheBingoFi: supported locales, Accept-Language negotiation, client locale store, React hook. ./text is a DOM-free subpath (LocalizedText, pickText) for non-browser workspace packages (e.g. @thebingofi/engine) whose tsconfig has no \"dom\" lib - the root export pulls in store.ts's window/document usage, which fails to typecheck there.",
+  "description": "Locale primitives for TheBingoFi: supported locales, Accept-Language negotiation, client locale store, React hook. ./text is a DOM-free subpath (LocalizedText, pickText) for non-browser workspace packages (e.g. @thebingofi/engine) whose tsconfig has no \"dom\" lib - the root export pulls in store.ts's window/document usage, which fails to typecheck there. ./locale is the DOM-free locale primitives (LOCALES, Locale, DEFAULT_LOCALE, isLocale, negotiateLocale) for proxies and server code.",
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react.ts",
-    "./text": "./src/text.ts"
+    "./text": "./src/text.ts",
+    "./locale": "./src/locale.ts"
   },
   "scripts": {
     "test": "node --test",

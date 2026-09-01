@@ -2,6 +2,7 @@ export { DEFAULT_LOCALE, isLocale, LOCALES, negotiateLocale, type Locale } from 
 export { getLocale, setLocale, subscribeLocale } from "./store.ts";
 export { pickText, type LocalizedText } from "./text.ts";
 export { assertKeyParity } from "./parity.ts";
+export type { Translated } from "./translated.ts";
 export { brandVocabulary, type BrandCopy } from "./vocabulary/brand.ts";
 export { MODE_KEYS, modesVocabulary, type ModeCopy, type ModeKey, type ModeVocabulary } from "./vocabulary/modes.ts";
 export {

@@ -1,0 +1,35 @@
+{
+  "name": "@thebingofi/landing",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "start": "next start --port 3002",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@thebingofi/chain": "workspace:*",
+    "@thebingofi/i18n": "workspace:*",
+    "@thebingofi/ui": "workspace:*",
+    "next": "16.2.12",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "viem": "^2.55.10"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@thebingofi/config": "workspace:*",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9.39.5",
+    "tailwindcss": "^4",
+    "typescript": "^5.9.3"
+  }
+}
