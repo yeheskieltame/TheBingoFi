@@ -86,7 +86,7 @@ export function OnChain({ locale }: OnChainProps) {
         ))}
       </ul>
 
-      <p className="mt-8 text-xs text-black/60">{t.onchain.mainnetNote}</p>
+      <p className="mt-8 text-xs text-black/75">{t.onchain.mainnetNote}</p>
     </EditorialSection>
   );
 }

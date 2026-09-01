@@ -51,7 +51,7 @@ export function Skills({ locale }: SkillsProps) {
         ))}
       </ul>
 
-      <p className="mt-10 max-w-lg text-xs text-black/60">{t.skills.loadoutNote}</p>
+      <p className="mt-10 max-w-lg text-xs text-black/75">{t.skills.loadoutNote}</p>
     </EditorialSection>
   );
 }
