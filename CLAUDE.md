@@ -72,7 +72,7 @@ video/       Remotion intro film (standalone npm project, outside the pnpm works
   - effectType is NOT executed on-chain — it is only an identifier mapped to logic in the game server.
 - `apps/server/` — the authoritative backend: turn validation, number calls, skill execution, win detection. Realtime over Socket.IO; skill ownership is verified at matchmaking through a read-only RPC/indexer.
 - `apps/web/` — the game app (Next.js + TypeScript + Tailwind). Wallet connect (wagmi + viem) is ONLY for buying/claiming NFTs and linking an account; guest play without a wallet must always work.
-- `apps/landing/` — Server Components for content, locale from the URL (`/en`, `/ko`), no client locale store; motion islands under `src/components/motion/`.
+- `apps/landing/` — the editorial landing: Server Components own all content, locale comes from the URL (`/en`, `/ko`), no client locale store. Two client islands under `src/components/motion/` — the bar with its curtain menu, and a 500vh pinned hero whose film is scrubbed by a hand-written rAF engine (no animation library).
 
 **Dependency rules** (ESLint enforces them; violations fail `turbo run lint`)
 
@@ -119,7 +119,7 @@ pnpm test:contracts                          # forge test
 pnpm --filter @thebingofi/landing test:e2e   # Playwright smoke suite (needs a build)
 ```
 
-Test totals: engine 104 · server 170 (168 + 2 skipped) · web 53 · landing 41 unit + 27 Playwright · i18n 12 · chain 5 · contracts 52 (100% coverage).
+Test totals: engine 104 · server 170 (168 + 2 skipped) · web 53 · landing 37 unit + 31 Playwright · i18n 12 · chain 5 · contracts 52 (100% coverage).
 
 ## Programme Status
 
@@ -127,7 +127,8 @@ The restructure/localization/landing work is described in `engineering/specs/202
 
 - Phases 1–4 (restructure, en/ko localization, landing app, English-only codebase) — implemented on stacked branches (`phase-1/restructure` → `phase-2/i18n-en-ko` → `phase-3/landing` → `phase-4/english`), pushed, awaiting pull requests. Merge order and compare-URL pattern: `DEPLOYMENT.md` "Production cutover (Phase 5)" step 1.
 - Phase 5 (production wiring, `phase-5/production-wiring`) — the runbook is written: `apps/web/vercel.json` and `apps/landing/vercel.json` (`turbo-ignore`), domain cutover, `ASSET_BASE_URL` repoint, branch protection. Ordered steps and the verification checklist: `DEPLOYMENT.md` "Production cutover (Phase 5)".
-- Phase 6 (landing motion redesign, `phase-6/landing-motion`) — implemented; plan `engineering/plans/2026-09-01-phase-6-landing-motion.md`; awaiting a pull request.
+- Phase 6 (landing motion redesign, `phase-6/landing-motion`) — implemented; plan `engineering/plans/2026-09-01-phase-6-landing-motion.md`; awaiting a pull request (PR #19).
+- Phase 7 (OBSIDIAN editorial landing, `phase-7/obsidian-landing`) — implemented; plan `engineering/plans/2026-09-01-phase-7-obsidian-landing.md`; stacked on PR #19, PR pending. It replaces the Phase 6 look entirely: a light `#DADADA` editorial page, a scroll-scrubbed video hero, and a black closing manifesto.
 
 Actions only the user can perform (never attempt them autonomously): every dashboard/DNS/CLI step in `DEPLOYMENT.md` "Production cutover (Phase 5)" — switching the Vercel project `thebingofi` Root Directory to `apps/web` immediately before merging Phase 1; creating the Vercel project `landing`; setting DNS records at the registrar; setting the `ASSET_BASE_URL` env var on Railway; configuring GitHub branch protection; authenticating `gh` so the pull requests can be opened; and the native-speaker Korean review that is a launch gate.
 
