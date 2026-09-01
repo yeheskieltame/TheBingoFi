@@ -36,7 +36,7 @@
 - **2026-09-01, Task 3 review — carousel.** No autoplay (a user-controlled deck on a static page; autoplay is an accessibility anti-pattern) and no card flip/back-face (the front already carries the counter). The active card gets the `TiltCard` treatment instead. Carousel copy gains `skills.carousel.label` ("Skill deck" / "스킬 덱").
 - **Task 3 review — step board.** One looping board (draft → call → five lines), not one board per step; the win frame shows five completed lines from the demo script, never one.
 - **Task 3 review — on-chain section.** The contract `<table>` becomes a responsive list (stacked below `sm`), addresses truncated with the full value in `title` + `sr-only`; the four explorer links stay visible at every width.
-- **Task 3 — totals.** e2e stays 27; landing unit 40 (`carousel.test.ts`, `shortAddress`). Bundle: `main` 190.1 kB gz → 199.3 kB gz after Task 3 (+9.2 kB, same measurement).
+- **Task 3 — totals.** e2e stays 27; landing unit 41 (`carousel.test.ts`, `shortAddress`). Bundle (final, `apps/landing/README.md` "Bundle" measurement script): `main` 9 scripts, 190.1 kB gz → 10 scripts, 238.3 kB gz (**+48.2 kB gz**).
 
 ---
 

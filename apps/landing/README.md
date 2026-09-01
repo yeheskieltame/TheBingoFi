@@ -93,7 +93,8 @@ src/
     robots.ts, sitemap.ts   generated from NEXT_PUBLIC_SITE_URL
   proxy.ts                  Next 16 middleware — locale negotiation/redirect (see Routes above)
   components/                Hero, HowToPlay, Modes, Skills, Social, OnChain, SiteHeader, SiteFooter,
-                              LocaleSwitcher, Section (shared section shell)
+                              LocaleSwitcher, Marquee (pure-CSS, not an island), Section (shared section
+                              shell)
   i18n/
     en.ts, ko.ts             the two dictionaries (see below)
     index.ts                 getDictionary(locale), the LandingDictionary type
@@ -189,17 +190,22 @@ hero. Change the seed and that test tells you exactly what the new pacing is.
 
 ### Bundle
 
-Measured the same way each time: load `/en` in headless Chromium and gzip every script the page requests
-(9 of them, both before and after).
+Measured the same way each time: `next build`, then load the prerendered `/en` HTML and gzip every unique
+`/_next/static/chunks/*.js` script it requests —
+
+```bash
+node -e 'const fs=require("fs"),zlib=require("zlib"),path=require("path");const html=fs.readFileSync("apps/landing/.next/server/app/en.html","utf8");const srcs=[...html.matchAll(/src="(\/_next\/static\/chunks\/[^"]+\.js)"/g)].map(m=>m[1]);const uniq=[...new Set(srcs)];let total=0;for(const s of uniq){total+=zlib.gzipSync(fs.readFileSync(path.join("apps/landing/.next",s.replace("/_next/","")))).length;}console.log(uniq.length,"scripts",(total/1024).toFixed(1),"kB gz")'
+```
 
 | Tree | `/en` page scripts, gzip |
 | --- | --- |
-| `main` before Phase 6 | 190.1 kB |
-| after Phase 6 | ~199.7 kB |
-| delta | **+9.6 kB gz** |
+| `main` before Phase 6 | 9 scripts, 190.1 kB |
+| after Phase 6 | 10 scripts, 238.3 kB |
+| delta | **+48.2 kB gz** |
 
 That is `motion` (v12 — `useScroll`/`useTransform`/`useSpring`/`useMotionValue`/`useReducedMotion`) plus all
-eight islands, inside the phase plan's "≤ ~60 kB gz" budget. Both locale pages stay `●` (SSG).
+eight islands and Turbopack's extra runtime chunk, inside the phase plan's "≤ ~60 kB gz" budget. Both locale
+pages stay `●` (SSG).
 
 ## How copy is organised
 

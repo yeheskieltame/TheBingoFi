@@ -102,9 +102,13 @@ export function SkillCarousel({ cards, labels }: SkillCarouselProps) {
           `overflow-hidden` so the cards' floor shadow still bleeds
           vertically - and rather than nothing at all, because the mask hides
           the overflowing cards without removing them from layout overflow,
-          which on a phone is 140 px of sideways scroll. */}
+          which on a phone is 140 px of sideways scroll. `touch-pan-y` tells
+          the browser this element only claims vertical panning, so a
+          horizontal touch drag stays a pointer gesture and reaches
+          `handlePointerUp` instead of being cancelled as a page scroll
+          (`pointercancel`), while a vertical touch still scrolls the page. */}
       <div
-        className="deck-fade overflow-x-clip"
+        className="deck-fade touch-pan-y overflow-x-clip"
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerCancel={() => (swipeFrom.current = null)}
