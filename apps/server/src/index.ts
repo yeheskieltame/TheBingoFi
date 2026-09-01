@@ -1,0 +1,94 @@
+/**
+ * Backend entrypoint.
+ *
+ * Boots the realtime server (Socket.IO room/matchmaking/guest-play layer,
+ * see server/src/realtime/) on a plain node:http server. It re-exports
+ * nothing of its own: the wire contract lives in @thebingofi/protocol and
+ * the pure game rules (engine, daily challenge, quests) in
+ * @thebingofi/engine, so consumers that want the library surface without
+ * running a server import those packages directly.
+ */
+import { createServer } from "node:http";
+
+import { createHttpHandler } from "./api/http.ts";
+import { createChainClient, loadChainConfig } from "./chain/config.ts";
+import {
+  createDefaultLoadoutVerifier,
+  createDefaultSkillMetadataReader,
+  resolveChainAddresses,
+} from "./chain/defaultVerifier.ts";
+import { getCatalog, type SkillDef } from "./chain/reader.ts";
+import { migrate } from "./db/migrate.ts";
+import { pool } from "./db/pool.ts";
+import type { SkillInstance } from "@thebingofi/engine";
+import { createRealtimeServer } from "./realtime/server.ts";
+
+/**
+ * Builds the production `resolveLoadout` (see realtime/server.ts's
+ * RealtimeServerOptions): given verified skillIds (already checked by
+ * loadout:set's verifyLoadout), fetches each skill's effectType + charges
+ * from the on-chain registry and returns fresh SkillInstance[] for
+ * createMatch (CLAUDE.md step 1). Returns undefined when the registry isn't
+ * configured (same "chain not configured" situation as
+ * createDefaultLoadoutVerifier) - rooms.ts's submitBoard treats that as
+ * "start with no skills" rather than failing match start outright. The
+ * catalog is fetched once and cached module-level (skills are added
+ * rarely - SkillFactory.createSkill is a one-off data call, see CLAUDE.md)
+ * instead of refetched per match.
+ */
+function createDefaultLoadoutResolver(
+  env: NodeJS.ProcessEnv = process.env,
+): ((skillIds: readonly number[]) => Promise<SkillInstance[]>) | undefined {
+  const registryAddress = resolveChainAddresses(env)?.registryAddress;
+  if (!registryAddress) return undefined;
+
+  const cfg = loadChainConfig(env);
+  const client = createChainClient({ rpcUrl: cfg.rpcUrl });
+  let catalogPromise: Promise<SkillDef[]> | undefined;
+  const catalog = (): Promise<SkillDef[]> => (catalogPromise ??= getCatalog(client, registryAddress));
+
+  return async (skillIds) => {
+    const defs = await catalog();
+    const byId = new Map(defs.map((def) => [def.skillId, def] as const));
+    return skillIds.map((id) => {
+      const def = byId.get(id);
+      return { effectType: def?.effectType ?? "", chargesLeft: def?.charges ?? 0 };
+    });
+  };
+}
+
+// Boot hanya saat dijalankan langsung (node src/index.ts), bukan saat di-import sebagai lib.
+if (import.meta.main) {
+  // Idempotent (CREATE TABLE IF NOT EXISTS) - no-op when DATABASE_URL is
+  // unset (pool undefined, see db/pool.ts) - see db/migrate.ts. Awaited
+  // before the server starts accepting connections so no request ever
+  // races a missing table.
+  await migrate(pool);
+
+  const PORT = Number(process.env.PORT ?? 3001);
+  // DI wiring: the HTTP layer never builds a viem client itself (see
+  // api/http.ts's HttpHandlerOptions) - this resolves the real
+  // GET /metadata/:id.json skill reader (env vars, falling back to the
+  // committed deployment in @thebingofi/chain) the same way verifyLoadout
+  // below does. undefined here (chain not configured) means the metadata
+  // route responds 503 rather than the server failing to boot.
+  const resolveSkill = createDefaultSkillMetadataReader();
+  const httpServer = createServer(createHttpHandler({ resolveSkill }));
+  // DI wiring: the realtime layer never builds a viem client itself (see
+  // realtime/server.ts's LoadoutVerifier/resolveLoadout / RealtimeServerOptions)
+  // - this is the one spot that resolves the real ones (env vars, falling
+  // back to the committed deployment in @thebingofi/chain) and hands them
+  // in. Undefined here (chain not configured) means "standard" rooms are rejected
+  // with a clear error rather than the server failing to boot.
+  const verifyLoadout = createDefaultLoadoutVerifier();
+  if (!verifyLoadout) {
+    console.warn(
+      'Chain not configured (REGISTRY_ADDRESS/COLLECTION_ADDRESS env or a committed deployment in @thebingofi/chain) — "standard" mode rooms are unavailable.',
+    );
+  }
+  const resolveLoadout = createDefaultLoadoutResolver();
+  createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout });
+  httpServer.listen(PORT, () => {
+    console.log(`TheBingoFi realtime server ready on :${PORT}`);
+  });
+}

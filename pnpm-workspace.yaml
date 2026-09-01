@@ -1,7 +1,8 @@
 packages:
-  - server
-  - web
+  - apps/*
+  - packages/*
 
 ignoredBuiltDependencies:
+  - esbuild
   - sharp
   - unrs-resolver

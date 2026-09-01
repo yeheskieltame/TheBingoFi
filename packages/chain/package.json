@@ -1,0 +1,28 @@
+{
+  "name": "@thebingofi/chain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "GIWA chain definition, generated typed ABIs, and deployment addresses for the TheBingoFi contracts.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "peerDependencies": {
+    "viem": "^2.55.10"
+  },
+  "devDependencies": {
+    "@thebingofi/config": "workspace:*",
+    "@types/node": "^24.13.3",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "viem": "^2.55.10"
+  }
+}

@@ -2,7 +2,7 @@
 
 Whitepaper / documentation site for TheBingoFi, built with [Mintlify](https://mintlify.com). Content lives in the `.mdx` files in this folder; site config is `docs.json`.
 
-This folder is self-contained: it does not import or depend on `contracts/`, `server/`, or `web/`. all facts (contract addresses, prices, test counts, API shapes) are written directly into the `.mdx` pages, sourced from `CONCEPT.md`, `README.md`, `contracts/README.md`, `server/API.md`, and `BRIEF.md` at the repo root.
+This folder is self-contained: it does not import or depend on `contracts/`, `apps/server/`, or `apps/web/`. all facts (contract addresses, prices, test counts, API shapes) are written directly into the `.mdx` pages, sourced from `CONCEPT.md`, `README.md`, `contracts/README.md`, `apps/server/API.md`, and `BRIEF.md` at the repo root.
 
 ## Preview locally
 
@@ -26,7 +26,7 @@ npx mint@latest validate       # strict schema/build validation
 
 The simplest path is connecting this repo to Mintlify's hosting:
 
-1. In the [Mintlify dashboard](https://dashboard.mintlify.com), create/select the project and point it at this repository with **`docs/` as the root directory** (this repo is a monorepo, `contracts/`, `server/`, `web/` live alongside `docs/`, so the docs root must be set explicitly).
+1. In the [Mintlify dashboard](https://dashboard.mintlify.com), create/select the project and point it at this repository with **`docs/` as the root directory** (this repo is a monorepo, `apps/`, `packages/`, and `contracts/` live alongside `docs/`, so the docs root must be set explicitly).
 2. Every push to the connected branch redeploys automatically.
 
 Alternatively, deploy directly from the CLI (if available for the account/plan in use):
@@ -53,7 +53,7 @@ docs/
   roadmap-status.mdx
   faq.mdx
   logo/
-    logo.svg          # copied from web/public/logo.svg
+    logo.svg          # copied from packages/ui/assets/logo.svg
     logo.png          # copied from assets/logo.png
-  favicon.ico          # copied from web/src/app/favicon.ico
+  favicon.ico          # copied from apps/web/src/app/favicon.ico
 ```

@@ -1,0 +1,27 @@
+{
+  "name": "@thebingofi/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "Pure TheBingoFi game rules: board, lines, turn-based match, skills, bot AI, daily challenge, quest engine. No I/O, no dependencies.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bot": "./src/bot/bot.ts",
+    "./daily": "./src/daily/index.ts",
+    "./quest": "./src/quest/index.ts"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@thebingofi/config": "workspace:*",
+    "@types/node": "^24.13.3",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3"
+  }
+}

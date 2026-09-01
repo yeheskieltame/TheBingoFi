@@ -5,12 +5,15 @@
 
 # node
 node_modules/
-dist/
 coverage/
 
-# next
-web/.next/
-web/out/
+# next / build output (any app or package)
+.next/
+out/
+dist/
+.turbo/
+next-env.d.ts
+*.tsbuildinfo
 
 # foundry
 contracts/cache/
@@ -38,3 +41,8 @@ docs/export/
 
 # skrip dev lokal (bot pemain) - jangan di-push
 .local/
+
+# video: aset hasil salinan (sumbernya di apps/web/public & docs/images, lihat
+# video/scripts/sync-assets.mjs) dan hasil render. Keduanya bisa dibuat ulang.
+video/public/
+video/out/

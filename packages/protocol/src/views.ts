@@ -1,0 +1,85 @@
+/**
+ * Redacted per-viewer wire shapes. Built by apps/server/src/realtime/views.ts;
+ * an opponent's board never appears in any of these.
+ */
+
+import type { Board, SkillInstance } from "@thebingofi/engine";
+import type { RoomMode, RoomPhase, RoomVisibility } from "./room.ts";
+
+export interface LobbyPlayerView {
+  readonly playerId: string;
+  readonly nickname: string;
+  readonly connected: boolean;
+  readonly hasSubmittedBoard: boolean;
+  /** Linked wallet address (lowercased), if any - see wallet:link. */
+  readonly wallet?: string;
+  /**
+   * Verified loadout (skill token ids), if set - see loadout:set. Public on
+   * purpose (CLAUDE.md: everyone sees opponents' picks); only board
+   * contents stay secret.
+   */
+  readonly loadout?: readonly number[];
+  /** True for the VS Bot seat (CONCEPT.md §2b) - lets FE style/icon the entry; the difficulty itself is already legible from `nickname` ("Bot Lv3"). */
+  readonly isBot: boolean;
+}
+
+export interface LobbyView {
+  readonly code: string;
+  readonly phase: RoomPhase;
+  readonly hostId: string;
+  readonly mode: RoomMode;
+  /** Room capacity, 2-5 - pair with `players.length` to render "2/4" slot counts. */
+  readonly maxPlayers: number;
+  /** "public" rooms are discoverable via room:list/room:quick; "private" are code-only. */
+  readonly visibility: RoomVisibility;
+  readonly players: readonly LobbyPlayerView[];
+}
+
+export interface RoomSummary {
+  readonly code: string;
+  readonly hostNickname: string;
+  readonly playerCount: number;
+  readonly maxPlayers: number;
+  readonly mode: RoomMode;
+}
+
+export interface MatchPlayerPublicView {
+  readonly playerId: string;
+  readonly nickname: string;
+  readonly connected: boolean;
+  readonly lineCount: number;
+}
+
+/** Public: which skill use is currently awaiting Nullify decisions, and from whom - see skill:pending/skill:respond. Never carries `args` (e.g. WILD_DAUB's cellIndex), only what CLAUDE.md's socket spec lists. */
+export interface PendingSkillView {
+  readonly playerId: string;
+  readonly effectType: string;
+  readonly awaiting: readonly string[];
+}
+
+/** Set only for the viewer who currently has Double Call/Ghost Call armed for their own upcoming call(s) on this turn - see engine/match.ts's ArmedState. */
+export interface MyTurnArmedView {
+  readonly double?: { readonly callsLeft: number };
+  readonly ghost?: boolean;
+}
+
+export interface MatchView {
+  readonly code: string;
+  readonly status: "in_progress" | "finished";
+  readonly calledNumbers: readonly number[];
+  readonly currentTurnPlayerId?: string;
+  readonly winnerId?: string;
+  /** The viewer's OWN board only. Every other player's board is omitted entirely. */
+  readonly board?: Board;
+  readonly players: readonly MatchPlayerPublicView[];
+  /** The viewer's OWN loadout (effectType + remaining charges) only - never sent for other players. */
+  readonly loadout?: readonly SkillInstance[];
+  /** The viewer's OWN Wild-Daubed cell indices only - never sent for other players. */
+  readonly daubedCells?: readonly number[];
+  /** The viewer's OWN Ghost-Called numbers only - never sent for other players. */
+  readonly ghostNumbers?: readonly number[];
+  /** A skill use awaiting Nullify decisions, if any - public, see PendingSkillView. */
+  readonly pendingSkill?: PendingSkillView;
+  /** Double/Ghost Call armed for the viewer's own turn, if any - see MyTurnArmedView. */
+  readonly myTurnArmed?: MyTurnArmedView;
+}

@@ -29,7 +29,7 @@ Role wiring (from `script/Deploy.s.sol`): `SkillFactory` holds `REGISTRAR_ROLE` 
 | SkillCollection | [`0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077`](https://sepolia-explorer.giwa.io/address/0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077) |
 | Marketplace | [`0xb3f468350c16906AA4E201CE4f7D464e0fb46D48`](https://sepolia-explorer.giwa.io/address/0xb3f468350c16906AA4E201CE4f7D464e0fb46D48) |
 
-Machine-readable address list: `contracts/deployments/91342.json`. ABIs (plain ABI arrays, regenerated from source on every function/event change): `contracts/abi/*.json`.
+Machine-readable address list: `contracts/deployments/91342.json`. ABIs and addresses reach the apps through `packages/chain` (`abi/*.ts` as-const modules and `deployments/91342.ts`), regenerated from source by `contracts/export-artifacts.sh` on every function/event change.
 
 The catalog is already seeded with the 5 launch skills (IDs 1-5). See the supply/price table in [Economy & Business Model](/economy).
 

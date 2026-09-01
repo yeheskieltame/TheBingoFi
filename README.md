@@ -10,7 +10,7 @@ Prinsip: **on-chain = ownership & katalog; off-chain = seluruh gameplay.** Serve
 
 ```mermaid
 flowchart LR
-    subgraph FE["web/ — Next.js (Vercel)"]
+    subgraph FE["apps/web/ — Next.js (Vercel)"]
         UI["Pages + Components<br/><i>markup, dipoles tim UI</i>"]
         Hooks["hooks/ + lib/<br/><i>useRoom, api.ts, socket.ts</i>"]
         Wallet["wagmi/viem<br/><i>hanya beli/klaim NFT</i>"]
@@ -18,12 +18,12 @@ flowchart LR
         UI --> Wallet
     end
 
-    subgraph BE["server/ — Node.js (Railway/VPS)"]
+    subgraph BE["apps/server/ — Node.js (Railway/VPS)"]
         RT["realtime/ Socket.IO<br/><i>room 2–5, quick match, draft,<br/>match, skill, plaza chat, redaksi board</i>"]
         HTTP["api/ HTTP JSON + CORS<br/><i>daily, leaderboard, quests, metadata NFT</i>"]
-        Engine["engine/ (pure TS)<br/><i>board, garis, turn, menang, 5 skill + Nullify</i>"]
-        Bot["bot/ (pure TS)<br/><i>AI 10 level, epsilon-greedy</i>"]
-        Quest["quest/ + daily/<br/><i>event → quest, bot ladder, seeded challenge</i>"]
+        Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, garis, turn, menang, 5 skill + Nullify</i>"]
+        Bot["@thebingofi/engine — bot (pure TS)<br/><i>AI 10 level, epsilon-greedy</i>"]
+        Quest["@thebingofi/engine — quest + daily<br/><i>event → quest, bot ladder, seeded challenge</i>"]
         Chain["chain/ (viem, read-only)<br/><i>katalog, verifikasi loadout</i>"]
         RT --> Engine
         RT --> Bot
@@ -56,8 +56,8 @@ flowchart LR
 
 Kontrak antar layer dijaga compiler, bukan dokumen:
 
-- **FE ↔ BE**: FE import tipe dari `@thebingofi/server/protocol` (event Socket.IO + response HTTP) dan `@thebingofi/server/engine` (validasi board yang sama dengan server). Server di-compile pakai tipe yang sama → drift = build error.
-- **BE/FE ↔ SC**: ABI di `contracts/abi/*.json`, address di `contracts/deployments/91342.json` — dua-duanya generated dari source, bukan tulis tangan.
+- **FE ↔ BE**: FE import tipe dari `@thebingofi/protocol` (event Socket.IO + response HTTP) dan `@thebingofi/engine` (validasi board yang sama dengan server). Server di-compile pakai tipe yang sama → drift = build error.
+- **BE/FE ↔ SC**: ABI dan address ada di `packages/chain` (`abi/*.ts`, `deployments/91342.ts`), generated dari source Foundry oleh `./contracts/export-artifacts.sh` — bukan tulis tangan.
 - **Alur beli** (satu-satunya jalur token tercetak): FE `buy()` + ETH → Marketplace mint via Collection → event `Purchased`/`TransferSingle` → server refresh entitlement → skill kepakai di loadout. Detail per kontrak + sequence diagram: [contracts/README.md](contracts/README.md).
 
 ## Kontrak Live — GIWA Sepolia (chain 91342, semua verified)
@@ -77,33 +77,52 @@ Call, Cell Swap, Nullify) dengan supply & basePrice bertingkat untuk
 mendemokan scarcity tier — dari 1000 unit @0.0005 ETH (Wild Daub) sampai 10
 unit @0.01 ETH (Nullify, super rare). Machine-readable: `contracts/deployments/91342.json`.
 
-## Struktur
+## Repository layout
 
 ```
-contracts/   Solidity (Foundry) — Registry, Factory, Collection (ERC-1155), Marketplace
-server/      Backend (Node.js + TS) — engine pure (+ 5 skill), bot AI 10 level, realtime Socket.IO (room/quick match/plaza), HTTP API, chain reader
-web/         Web client (Next.js + TS + Tailwind) — kerangka fungsional, styling oleh tim UI
+apps/
+  landing/     Marketing site (Next.js) — thebingofi.xyz            [Phase 3]
+  web/         Game app (Next.js) — app.thebingofi.xyz
+  server/      Authoritative game server (Node 24, Socket.IO, HTTP JSON API) — Railway
+packages/
+  engine/      Pure game rules, bot AI, daily challenge, quest engine
+  protocol/    Wire types shared by server and clients
+  chain/       GIWA chain definition, generated typed ABIs, deployment addresses
+  ui/          Tailwind theme tokens, brand assets, presentational primitives
+  i18n/        Locale primitives
+  config/      Shared tsconfig / ESLint / Prettier presets
+contracts/     Solidity (Foundry) — SkillRegistry, SkillFactory, SkillCollection, Marketplace
+docs/          Whitepaper (Mintlify)
+engineering/   Design specs and implementation plans
+video/         Intro film (Remotion; standalone npm project)
 ```
 
-## Setup & Jalanin
+Apps depend only on `@thebingofi/*` packages — never on each other. Packages export TypeScript source; Next compiles them, the server bundles them with `tsup`. `video/` deliberately stays outside the workspace with its own `node_modules/` (see `video/README.md`) so the Railway deploy never installs the render toolchain.
+
+## Develop
 
 ```bash
-pnpm install                                  # server + web (pnpm workspaces)
-pnpm --filter @thebingofi/server dev          # realtime + HTTP API di :3001
-pnpm --filter @thebingofi/web dev             # Next.js di :3000
+pnpm install
+pnpm dev                                  # web :3000 + server :3001 via Turborepo
+pnpm --filter @thebingofi/server dev      # or individually
+pnpm --filter @thebingofi/web dev
 ```
 
-## Test
+## Verify
 
 ```bash
-pnpm test:contracts   # forge test (52 test, coverage 100%)
-pnpm test:server      # node --test (230 test: engine, skill, bot, daily, quest, realtime, plaza, identity, db, http, chain)
+pnpm turbo run lint typecheck test build   # everything CI runs
+pnpm format:check
+pnpm test:contracts                        # forge test
+./contracts/export-artifacts.sh            # regenerate packages/chain after a contract change
 ```
+
+Test totals: server 157 (plus 2 opt-in suites — chain integration and Postgres), engine 107, chain 5, i18n 4, contracts 52 (coverage 100%).
 
 ## API untuk FE
 
-- `server/API.md` — kontrak lengkap: event Socket.IO (typed, import dari `@thebingofi/server/protocol`) + HTTP API (daily challenge, leaderboard, quests).
-- `contracts/abi/*.json` + `contracts/deployments/91342.json` — ABI & address untuk wagmi/viem (lihat `contracts/README.md`).
+- `apps/server/API.md` — kontrak lengkap: event Socket.IO (typed, import dari `@thebingofi/protocol`) + HTTP API (daily challenge, leaderboard, quests).
+- `packages/chain` — ABI (`abi/*.ts`) & address (`deployments/91342.ts`) untuk wagmi/viem, generated oleh `./contracts/export-artifacts.sh` (lihat `contracts/README.md`).
 
 ## Live
 
@@ -113,11 +132,11 @@ pnpm test:server      # node --test (230 test: engine, skill, bot, daily, quest,
 | Docs / Whitepaper (Mintlify) | https://the-bingo-fi-a4951ed8.mintlify.site |
 | Server (Railway) | https://server-production-623e.up.railway.app |
 
-Web di-deploy dari **root repo** dengan project setting *Root Directory* = `web`
-— wajib, karena `web/` mengimpor workspace `@thebingofi/server` dan file
-`contracts/abi/*.json` + `contracts/deployments/91342.json` di luar foldernya.
-Deploy dari dalam `web/` saja akan gagal (`npm error Unsupported URL Type
-"workspace:"`, karena `pnpm-lock.yaml` root tidak ikut ter-upload).
+The Vercel project `thebingofi` must be configured to build from the repository
+root with *Root Directory* = `apps/web` and "Include source files outside of the
+Root Directory in the Build Step" enabled — required because `apps/web` imports
+the `@thebingofi/*` workspace packages and resolves them through the root
+`pnpm-lock.yaml`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the switch sequence.
 
 ```bash
 vercel --prod          # dari root repo, .vercel/ ada di root
@@ -130,7 +149,7 @@ URL server Railway (bukan localhost).
 
 Server live: **https://server-production-623e.up.railway.app** (health: `/health`).
 
-Konfigurasi ada di `railway.json` root (start: `pnpm --filter @thebingofi/server start`; Node ≥22.18 via `server/package.json` engines — versi minimum yang punya TS type-stripping native secara default). Deploy dilakukan dari **root repo** supaya `contracts/deployments/91342.json` ikut terangkut — chain reader server resolve address dari file itu tanpa env tambahan. Redeploy:
+Konfigurasi ada di `railway.json` root (build: `pnpm --filter @thebingofi/server build`, start: `pnpm --filter @thebingofi/server start`; Node >=24.2 via `apps/server/package.json` engines). The server reads contract addresses from `@thebingofi/chain`, and `.railwayignore` excludes `contracts/` entirely; the deploy still runs from the repository root because the workspace packages the server bundles live in `packages/`. Full runbook: [DEPLOYMENT.md](DEPLOYMENT.md). Redeploy:
 
 ```bash
 railway up --service server --detach   # butuh railway login + project link
