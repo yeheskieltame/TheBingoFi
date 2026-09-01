@@ -16,13 +16,14 @@ import type { LandingDictionary } from "./index.ts";
  * - Glossary: 드래프트(draft) / 숫자 부르기(call) / 마킹(mark) / 라인(line) /
  *   보드(board) / 로드아웃(loadout) / 차지(charge) / 차례(turn) / 상대(opponent) /
  *   지갑(wallet) / 소유권(ownership) / 스킬 NFT(Skill NFT).
- * - Counters attach directly to the numeral: 2–5명, 5개, 1회, 1초.
+ * - Counters attach directly to the numeral (라인 5개, 2~5명, 1회, 1초), and a
+ *   numeric range uses the Korean tilde, not an en-dash.
  */
 export const ko: LandingDictionary = {
   meta: {
     title: "TheBingoFi — 전략 멀티플레이어 빙고",
     description:
-      "보드를 직접 드래프트하고 차례대로 숫자를 부르는 무료 플레이 비도박 빙고입니다. 웹2 게임플레이, 그리고 GIWA 위 스킬 NFT의 웹3 소유권.",
+      "보드를 직접 드래프트하고 차례대로 숫자를 부르는, 사행성 없는 무료 플레이 빙고입니다. 웹2 게임플레이, 그리고 GIWA 기반 스킬 NFT의 웹3 소유권.",
     ogAlt: "TheBingoFi — GIWA의 전략 빙고",
   },
   nav: {
@@ -37,24 +38,24 @@ export const ko: LandingDictionary = {
     skipToContent: "본문으로 건너뛰기",
   },
   hero: {
-    eyebrow: "무료 플레이 · 비도박 · GIWA L2",
-    headline: "보드를 드래프트하고, 숫자를 부르고, BINGO를 완성하세요.",
+    eyebrow: "무료 플레이 · 사행성 없음 · GIWA L2",
+    headline: "보드를 드래프트하고, 숫자를 부르고, BINGO를 차지하세요.",
     subheadline:
-      "운보다 전략이 앞서는 턴제 빙고입니다. 5×5 보드를 직접 짜고, 상대보다 앞서 숫자를 불러, 가장 먼저 5개 라인을 완성하세요.",
+      "운이 아니라 전략으로 이기는 턴제 빙고입니다. 5×5 보드를 직접 짜고, 상대보다 앞서 숫자를 불러 가장 먼저 라인 5개를 완성하세요.",
     ctaPrimary: brandVocabulary.ko.launchApp,
     ctaSecondary: "백서 읽기",
     facts: {
-      players: "한 방에 2–5명",
+      players: "한 방에 2~5명",
       skills: "스킬 NFT 5개",
       zeroTx: "플레이 중 트랜잭션 0건",
-      chain: "GIWA Sepolia에서 가동 중",
+      chain: "GIWA Sepolia에서 운영 중",
     },
   },
   howToPlay: {
     title: "게임 방법",
     steps: [
       {
-        title: "보드 드래프트",
+        title: "보드 드래프트하기",
         body: "1부터 25까지의 숫자를 5×5 보드에 직접 배치합니다. 내 배치는 상대에게 보이지 않습니다.",
       },
       {
@@ -62,20 +63,20 @@ export const ko: LandingDictionary = {
         body: "플레이어가 차례대로 숫자를 하나씩 부릅니다. 부른 숫자는 모든 보드에 마킹됩니다.",
       },
       {
-        title: "먼저 5개 라인을 완성하면 승리",
-        body: "가로, 세로, 대각선 — 라인을 하나 완성할 때마다 B-I-N-G-O 글자가 하나씩 켜집니다. 다섯 글자를 모두 채우면 매치 승리입니다.",
+        title: "먼저 라인 5개 완성하기",
+        body: "가로, 세로, 대각선 — 라인을 하나 완성할 때마다 B-I-N-G-O 글자가 하나씩 켜집니다. 다섯 글자를 모두 켜면 매치 승리입니다.",
       },
     ],
   },
   modes: {
-    title: "플레이 방법 4가지",
-    subtitle: "게스트로 바로 시작하세요. 플레이에 지갑은 필요 없습니다.",
+    title: "플레이 방식 4가지",
+    subtitle: "게스트로 바로 시작하세요. 플레이하는 데 지갑은 필요 없습니다.",
     playCta: "지금 플레이",
   },
   skills: {
     title: "스킬 NFT",
-    subtitle: "매치 도중에 사용하는 액티브 카드입니다. 온체인으로 소유하고 스탠다드 방에서 사용하세요.",
-    counterLabel: "카운터",
+    subtitle: "매치 도중에 꺼내 쓰는 액티브 카드입니다. 온체인에서 소유하고 스탠다드 방에서 사용하세요.",
+    counterLabel: "대응",
     chargeNote: "매치당 차지 1회",
     loadoutNote:
       "로드아웃에는 스킬을 최대 2개까지 넣을 수 있습니다. 모든 효과는 게임 서버에서 처리되며, 매치 중에 온체인에서 실행되는 것은 없습니다.",
@@ -86,9 +87,9 @@ export const ko: LandingDictionary = {
     tiles: {
       daily: {
         title: "데일리 챌린지",
-        body: "하루에 하나, 전 세계가 똑같이 푸는 시드 기반 퍼즐입니다. 빠르게 풀고, 그리드를 공유하고, 일간 랭킹을 올라가세요.",
+        body: "하루에 하나, 전 세계가 똑같이 푸는 시드 기반 퍼즐입니다. 빠르게 풀고, 그리드를 공유하고, 일간 랭킹을 끌어올리세요.",
       },
-      quests: { title: "퀘스트", body: "XP와 시즌 포인트를 주는 일간·주간 목표입니다." },
+      quests: { title: "퀘스트", body: "XP와 시즌 포인트를 주는 일일·주간 목표입니다." },
       plaza: { title: "플라자", body: "스킬 카드와 매치 결과를 자랑할 수 있는 글로벌 채팅입니다." },
       market: {
         title: "마켓플레이스",
@@ -100,7 +101,7 @@ export const ko: LandingDictionary = {
   },
   onchain: {
     title: "웹2 게임플레이, 웹3 소유권",
-    body: "매치는 전부 게임 서버에서 진행됩니다. 가스도, 지갑 팝업도, 블록을 기다리는 시간도 없습니다. 체인에는 소유한 것만 기록됩니다. 모든 스킬과 스킨을 담는 ERC-1155 컬렉션 하나, 그것을 설명하는 레지스트리, 그리고 구매 시점에 민팅하는 마켓플레이스입니다.",
+    body: "매치는 전부 게임 서버에서 진행됩니다. 가스도, 지갑 팝업도, 블록을 기다리는 시간도 없습니다. 체인에는 소유한 것만 기록됩니다. 모든 스킬과 스킨을 담는 ERC-1155 컬렉션 하나, 각 아이템을 설명하는 레지스트리, 그리고 구매 시점에 민팅하는 마켓플레이스입니다.",
     facts: {
       networkLabel: "네트워크",
       networkValue: "GIWA Sepolia (OP Stack L2)",
@@ -112,7 +113,7 @@ export const ko: LandingDictionary = {
     contractName: "컨트랙트",
     contractAddress: "주소",
     viewOnExplorer: "익스플로러에서 보기",
-    mainnetNote: "GIWA 메인넷은 아직 오픈되지 않았습니다. 모든 것은 GIWA Sepolia 테스트넷에서 동작합니다.",
+    mainnetNote: "GIWA 메인넷은 아직 열리지 않았습니다. 모든 기능은 GIWA Sepolia 테스트넷에서 동작합니다.",
   },
   footer: {
     whitepaper: "백서",
