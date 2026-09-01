@@ -192,7 +192,7 @@ Existing (logic unchanged, only new actions added — see below):
   `wallet:link` flow), `setLoadout(skillIds)`, plus every older action
   (`draft:start`/`match:call`/`skill:use`/etc.). The state keeps `entryKind`
   (`"create" | "join" | "quick" | "bot"`) — used by "Play Again" to repeat the
-  same mode and by the Lobby to know it is a quick match room (no host
+  same mode and by the Lobby to know it is a Quick Match room (no host
   button).
 - `hooks/useDraftBoard.ts` — arranges the board: `selectCell` (click 2 cells to
   swap) and **`swapCells(a, b)`** (also used by drag & drop in `DraftBoard`).
@@ -236,7 +236,7 @@ only to target another RPC/deployment.
   (target player count 2–5, casual/standard, public/private), VS Bot (a grid
   of levels 1–10 → `/play?bot=N`), plus the "Join via Code" form.
 - `/play` — the whole room flow: lobby ("X/Y players", Public/Private/BOT
-  badge, quick match auto-starts with no host button; + wallet link & loadout
+  badge, Quick Match auto-starts with no host button; + wallet link & loadout
   picker in `standard` mode) → draft (click 2 cells OR drag & drop) → playing
   (**your own board is the number picker**: click an unmarked cell on your
   turn — there is no separate 1–25 grid; the **B-I-N-G-O** letters per

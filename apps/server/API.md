@@ -91,7 +91,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `room:create` | `{ nickname: string, mode?: "casual" \| "standard", maxPlayers?: number, isPublic?: boolean }` | `{ code, playerId, view: LobbyView }` | Create a new room; the caller becomes host. `mode` defaults to `"casual"`. `"standard"` is rejected when the chain is not configured on the server (see §4 "Chain Reader" and "Room mode & Loadout" below). `maxPlayers` (2-5, default 5) and `isPublic` (default `false` → private, code-only) — see "Quick Match & Room Browser" below. |
 | `room:join` | `{ code: string, nickname: string }` | `{ code, playerId, view: LobbyView }` | Fails when the room does not exist, is already `playing`/`finished`, or is full (that room's `maxPlayers`, default 5). |
 | `room:leave` | `{}` | `{}` | When a match is currently `playing`, the match is aborted automatically (see `match:ended`). A VS Bot room (see `room:createBot`) is DELETED outright the moment the player leaves, in any phase. |
-| `room:list` | `{}` | `{ rooms: RoomSummary[] }` | The list of PUBLIC rooms still in the `lobby` phase that still have a free slot. Private rooms never show up. See "Quick Match & Room Browser" below. |
+| `room:list` | `{}` | `{ rooms: RoomSummary[] }` | The list of PUBLIC rooms still in the `lobby` phase that still have a free seat. Private rooms never show up. See "Quick Match & Room Browser" below. |
 | `room:quick` | `{ nickname: string, size: number }` | `{ code, playerId, view: LobbyView }` | Quick Match: join a matching casual public quick-match room, or create a new one. `size` = target player count (2-5). See "Quick Match & Room Browser" below. |
 | `room:createBot` | `{ nickname: string, level: number }` | `{ code, playerId, view: LobbyView }` | VS Bot: a private casual 1v1 room against a bot, straight into the `draft` phase. `level` 1-10. See "VS Bot" below. |
 | `draft:start` | `{}` | `{ view: LobbyView }` | Host only, only from the `lobby` phase, at least 2 players. |
@@ -134,8 +134,8 @@ interface LobbyView {
     hasSubmittedBoard: boolean;
     wallet?: string;          // linked address, lowercase — see "Wallet link" below
     loadout?: number[];       // on-chain verified skill ids — PUBLIC, see "Room mode & Loadout" below
-    isBot: boolean;           // true for a VS Bot slot (see "VS Bot" below)
-    botLevel?: number;        // ONLY filled in for a bot slot (1-10) — the FE uses it to render its own "Bot Lv{level}" label, without parsing the nickname
+    isBot: boolean;           // true for a VS Bot seat (see "VS Bot" below)
+    botLevel?: number;        // ONLY filled in for a bot seat (1-10) — the FE uses it to render its own "Bot Lv{level}" label, without parsing the nickname
   }[];
 }
 ```
@@ -167,7 +167,7 @@ interface MatchView {
     connected: boolean;
     lineCount: number;      // number of completed lines (that VIEWER's own ghost+daub counted in), WITHOUT leaking their board
     isBot: boolean;          // same as LobbyView.players[].isBot
-    botLevel?: number;       // same as LobbyView.players[].botLevel — ONLY filled in for a bot slot
+    botLevel?: number;       // same as LobbyView.players[].botLevel — ONLY filled in for a bot seat
   }[];
 
   // -- skill state, see "Skill in-match" below --
@@ -301,7 +301,7 @@ engine level, only a `Room` that now carries `maxPlayers` (2-5, default 5),
   shows up in `room:list`. A manual room does NOT `autoStart` — the host
   still has to call `draft:start` even once it is full.
 - **Room Browser** — `room:list({})` → `{ rooms: RoomSummary[] }`, the list
-  of PUBLIC rooms still in the `lobby` phase that still have a free slot:
+  of PUBLIC rooms still in the `lobby` phase that still have a free seat:
 
   ```ts
   interface RoomSummary {
@@ -318,7 +318,7 @@ engine level, only a `Room` that now carries `maxPlayers` (2-5, default 5),
   `room:join({ code, nickname })` as usual.
 - **Quick Match (VS Player)** — `room:quick({ nickname, size })`, `size`
   2-5, CASUAL ONLY (no loadout). The server looks for a casual public
-  quick-match room with `maxPlayers === size` that still has a free slot →
+  quick-match room with `maxPlayers === size` that still has a free seat →
   joins it; when there is none → it creates a new public room with
   `autoStart: true`. As soon as that `autoStart` room is full
   (`players.length === maxPlayers`), the phase moves to `draft`
@@ -346,7 +346,7 @@ ranked.
 - **`room:createBot({ nickname, level })`** — `level` is an integer 1-10
   (Lv1 is almost random, Lv10 always picks the optimal call — see
   `packages/engine/src/bot/bot.ts`). It creates a PRIVATE, casual (no
-  skills) room with 2 slots: the caller (host) + 1 bot (`playerId` shaped
+  skills) room with 2 seats: the caller (host) + 1 bot (`playerId` shaped
   `bot:<uuid>`, `nickname: "Bot Lv<level>"`, `players[].isBot: true` in
   `LobbyView`). The room starts DIRECTLY in the `draft` phase — the bot has
   already "submitted" its own random board right there and then, so the
@@ -947,7 +947,7 @@ Note: `animation_url` appears only when a video asset exists (there are none yet
 
 `name` is derived generically from `effectType` (`WILD_DAUB` →
 `"Wild Daub"`, which works for future skills too without a lookup table);
-`description` is one English sentence per effect (the 5 initial skills,
+`description` is one English sentence per effect (the 5 starter skills,
 CLAUDE.md/CONCEPT.md §3). `image`/`animation_url` ARE placeholders — URL
 slots for the visual team to drop the real assets into later (CONCEPT.md
 §3), without having to change the contract/server.
@@ -973,6 +973,7 @@ curl http://localhost:3001/metadata/999.json    # -> 404 { "ok": false, "error":
 | `COLLECTION_ADDRESS` | chain reader | zero address, falling back to the deployment committed in `@thebingofi/chain` (`packages/chain/deployments/91342.ts`, generated from `contracts/deployments/91342.json`) |
 | `MARKETPLACE_ADDRESS` | chain reader | zero address |
 | `DATABASE_URL` | `apps/server/src/db/pool.ts` | empty → in-memory mode (see §5 "Persistence" below) |
+| `ASSET_BASE_URL` | `GET /metadata/:id.json` (`apps/server/src/api/http.ts`) | `https://thebingofi.vercel.app/assets/skills` |
 
 `REGISTRY_ADDRESS` and `COLLECTION_ADDRESS` are an all-or-nothing pair: the
 env override is only used when BOTH are set. Setting just one of them =

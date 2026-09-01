@@ -15,7 +15,7 @@ export interface SkillMediaProps {
  * Skill art slot (CONCEPT.md §3 "A premium identity per skill":
  * `image`/`animation_url` from GET /metadata/:id.json). Real assets aren't
  * dropped yet - the server returns placeholder URLs that don't resolve to
- * anything (server/API.md's METADATA_ASSET_BASE_URL) - so this ALWAYS assumes
+ * anything (apps/server/API.md's ASSET_BASE_URL) - so this ALWAYS assumes
  * the URL might be broken and falls back to a plain initials tile via
  * onError, never a broken image/video icon. Prefers `animation_url` (video)
  * over `image` when both are present and working, per CONCEPT.md §3's "the

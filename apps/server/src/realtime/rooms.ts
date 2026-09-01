@@ -263,7 +263,7 @@ export interface QuickMatchOptions {
  * createRoom/joinRoom either way, so callers (server.ts) don't need to
  * branch on which happened. Casual-only by design (CONCEPT.md §2b's "pick
  * the player count (2–5) -> auto-join a matching public room" describes VS
- * Player quick match, which never carries a skill loadout).
+ * Player Quick Match, which never carries a skill loadout).
  */
 export function quickMatch(
   nickname: string,

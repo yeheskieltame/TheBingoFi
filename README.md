@@ -19,7 +19,7 @@ flowchart LR
     end
 
     subgraph BE["apps/server/ — Node.js (Railway/VPS)"]
-        RT["realtime/ Socket.IO<br/><i>rooms of 2–5, quick match, draft,<br/>match, skills, Plaza chat, board redaction</i>"]
+        RT["realtime/ Socket.IO<br/><i>rooms of 2–5, Quick Match, draft,<br/>match, skills, Plaza chat, board redaction</i>"]
         HTTP["api/ HTTP JSON + CORS<br/><i>daily, leaderboard, quests, NFT metadata</i>"]
         Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, lines, turns, win detection, 5 skills + Nullify</i>"]
         Bot["@thebingofi/engine — bot (pure TS)<br/><i>10-level AI, epsilon-greedy</i>"]

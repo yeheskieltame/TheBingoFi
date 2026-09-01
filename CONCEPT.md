@@ -26,7 +26,7 @@ Target chain: GIWA (OP Stack L2). Target program: GASOK — Consumer/Social trac
 
 Principle: a user must be able to PLAY within seconds, not sit in an empty lobby.
 
-1. **Quick Match (VS Player):** pick the player count (2–5) → auto-join a matching public room, or a new public room is created. Quick match rooms start the draft as soon as they fill — no host.
+1. **Quick Match (VS Player):** pick the player count (2–5) → auto-join a matching public room, or a new public room is created. Quick Match rooms start the draft as soon as they fill — no host.
 2. **Room Browser:** the list of public rooms still open (host, seats filled/target, mode) → join in one click. A manually created room can be public (listed in the browser) or private (code only).
 3. **Create Room:** set the player target 2–5 + mode + public/private.
 4. **VS Bot:** play solo against a bot with **10 difficulty levels** (Lv1 almost random → Lv10 always picks the optimal call; the bot only knows public information — it never sees the player's board, so it is fair). The bot plays casual (no skills). The match starts instantly.

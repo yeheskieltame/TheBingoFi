@@ -9,7 +9,7 @@
  * RealtimeServerOptions and api/http.ts's HttpHandlerOptions), which is what
  * keeps both testable without a chain.
  *
- * Resolution order, mirroring CLAUDE.md's "chain/config.ts" (shared by both
+ * Resolution order, mirroring apps/server/src/chain/config.ts (shared by both
  * functions below via resolveChainAddresses):
  *  1. REGISTRY_ADDRESS + COLLECTION_ADDRESS env vars, if both set.
  *  2. Otherwise, the committed deployment for the default chain exported by

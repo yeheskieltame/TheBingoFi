@@ -41,7 +41,7 @@ See everything that needs design in 10 minutes:
 
 What already exists (functional, plain-looking): 4 phases in a single page.
 
-- **Lobby** — player list "X/Y" (2–5), Public/Private/BOT badge, copyable room code; quick match auto-starts without a host; Standard rooms: wallet link button + NFT loadout picker.
+- **Lobby** — player list "X/Y" (2–5), Public/Private/BOT badge, copyable room code; Quick Match auto-starts without a host; Standard rooms: wallet link button + NFT loadout picker.
 - **Draft** — arrange the board: click 2 cells OR drag & drop to swap, a shuffle button, realtime validation.
 - **Match** — **your own board is where you call numbers** (click an unmarked cell on your turn; there is no separate number picker grid). Large **B-I-N-G-O** letters above the board + a mini set per player in the table. Turn indicator, the row of called numbers, the **skill panel** (charges, the cell-picking mode for Wild Daub/Cell Swap), the **Nullify banner with its 15-second countdown**, quest-completed notifications + skill history.
 - **Result** — the winner, and a "Play Again" button (repeats the same mode).

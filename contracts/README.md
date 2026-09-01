@@ -230,7 +230,7 @@ decay**, computed on the fly by `Marketplace.priceOf(skillId)`.
 | Marketplace | [`0xb3f468350c16906AA4E201CE4f7D464e0fb46D48`](https://sepolia-explorer.giwa.io/address/0xb3f468350c16906AA4E201CE4f7D464e0fb46D48) |
 
 All verified on Blockscout (a redeploy — Marketplace v2 dynamic pricing,
-2026-07-30). The catalog has been seeded with the 5 initial skills through
+2026-07-30). The catalog has been seeded with the 5 starter skills through
 `script/SeedSkills.s.sol`, using **tiered supply & basePrice** to demonstrate
 the scarcity tiers of dynamic pricing (see the Dynamic Pricing section above):
 

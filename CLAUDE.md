@@ -17,7 +17,7 @@ Strategic multiplayer bingo — free-to-play, NON-gambling. Gameplay is 100% web
 - 5×5 board. During the draft phase players arrange the number placement on their own board. The opponent's board is hidden.
 - Players call numbers IN TURNS (turn-based), not a server random. A called number is marked on every board.
 - Winning: the FIRST player to complete 5 lines (horizontal/vertical/diagonal). 1 line = 5 marked numbers. 5 lines = B-I-N-G-O.
-- 2–5 players per room (the room creator sets the target; quick match picks the count; VS Bot has 10 difficulty levels).
+- 2–5 players per room (the room creator sets the target; Quick Match picks the count; VS Bot has 10 difficulty levels).
 - Win rewards: XP, season points, leaderboard, non-tradeable cosmetics. Never money or tokens.
 
 ## Skill System
@@ -52,7 +52,7 @@ apps/
   server/    @thebingofi/server   Node 24, Socket.IO + HTTP JSON API          → Railway
 packages/
   engine/    pure game rules, bot AI, daily challenge, quest engine (zero runtime deps)
-  protocol/  wire types (Socket.IO events, views, HTTP responses, error codes; no runtime code)
+  protocol/  wire types (Socket.IO events, views, HTTP responses, error codes) + the ALL_ERROR_CODES list
   chain/     GIWA chain definition, generated typed ABIs, deployment addresses
   ui/        Tailwind theme tokens, brand assets, presentational primitives
   i18n/      Locale type, negotiation, client locale store, shared vocabulary (zero runtime deps)
@@ -79,7 +79,7 @@ video/       Remotion intro film (standalone npm project, outside the pnpm works
 1. An app never imports another app; apps import only `@thebingofi/*` packages or their own `public/`.
 2. No import reaches outside its own package or app directory (no relative paths across workspaces).
 3. `packages/*` never import from `apps/*`.
-4. `packages/engine` and `packages/i18n` have zero runtime dependencies; `packages/protocol` has zero runtime code.
+4. `packages/engine` and `packages/i18n` have zero runtime dependencies; `packages/protocol` is types plus one runtime value, the `ALL_ERROR_CODES` list.
 
 **Build model**: packages are just-in-time TypeScript — `exports` point at `src/*.ts`, Next compiles them via `transpilePackages`, Node strips types in dev, and the server bundles for production with `tsup`. Local dev ports: web 3000, server 3001, landing 3002.
 
@@ -127,7 +127,7 @@ The restructure/localization/landing work is described in `engineering/specs/202
 
 - Phase 1 (restructure), Phase 2 (en/ko localization), Phase 3 (landing app) — implemented on stacked branches (`phase-1/restructure` → `phase-2/i18n-en-ko` → `phase-3/landing`), pushed, awaiting pull requests.
 - Phase 4 (English-only codebase, `phase-4/english`) — the current branch: translation plus the `check-language` CI gate.
-- Phase 5 (production wiring: domains, `turbo-ignore`, `METADATA_ASSET_BASE_URL`, branch protection) — not started.
+- Phase 5 (production wiring: domains, `turbo-ignore`, `ASSET_BASE_URL`, branch protection) — not started.
 
 Actions only the user can perform (never attempt them autonomously): switching the Vercel project `thebingofi` Root Directory to `apps/web` immediately before merging Phase 1; creating the Vercel project `thebingofi-landing`; authenticating `gh` so the pull requests can be opened; and the native-speaker Korean review that is a launch gate.
 

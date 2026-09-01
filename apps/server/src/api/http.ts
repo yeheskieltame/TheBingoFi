@@ -60,7 +60,7 @@ const EFFECT_FEATURED_NUMBER: Readonly<Record<string, number>> = {
   [NULLIFY]: 25,
 };
 
-/** One sentence per effectType (CLAUDE.md/CONCEPT.md §3's 5 starting skills) - English, no fallback data available on-chain to derive this from. */
+/** One sentence per effectType (CLAUDE.md/CONCEPT.md §3's 5 starter skills) - English, no fallback data available on-chain to derive this from. */
 const EFFECT_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [WILD_DAUB]: "Marks one cell on your own board without that number being called.",
   [DOUBLE_CALL]: "Lets you call two numbers in a single turn instead of one.",

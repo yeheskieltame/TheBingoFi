@@ -30,7 +30,7 @@ export interface LobbyView {
   readonly phase: RoomPhase;
   readonly hostId: string;
   readonly mode: RoomMode;
-  /** Room capacity, 2-5 - pair with `players.length` to render "2/4" slot counts. */
+  /** Room capacity, 2-5 - pair with `players.length` to render "2/4" seat counts. */
   readonly maxPlayers: number;
   /** "public" rooms are discoverable via room:list/room:quick; "private" are code-only. */
   readonly visibility: RoomVisibility;
