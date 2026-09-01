@@ -41,7 +41,9 @@ export default async function OpengraphImage({ params }: LocaleParams) {
         justifyContent: "space-between",
         background: NIGHT,
         padding: 72,
-        // The default ImageResponse font only; no webfont is fetched at build time.
+        // No font is bundled: @vercel/og falls back to its built-in sans-serif
+        // and fetches a Noto Sans KR subset from Google Fonts for the Hangul card
+        // while this route prerenders.
         fontFamily: "sans-serif",
       }}
     >

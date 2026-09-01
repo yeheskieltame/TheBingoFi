@@ -21,13 +21,19 @@ export function proxy(request: NextRequest): NextResponse {
     return NextResponse.redirect(url);
   }
   const response = NextResponse.next();
-  response.cookies.set(LOCALE_COOKIE, route.locale, { path: "/", maxAge: ONE_YEAR_SECONDS, sameSite: "lax" });
+  // Only write the cookie when it would change: an unchanged Set-Cookie makes
+  // every response uncacheable at the CDN for no gain.
+  if (request.cookies.get(LOCALE_COOKIE)?.value !== route.locale) {
+    response.cookies.set(LOCALE_COOKIE, route.locale, { path: "/", maxAge: ONE_YEAR_SECONDS, sameSite: "lax" });
+  }
   return response;
 }
 
 export const config = {
   // Skip Next internals, API routes, files with an extension (robots.txt,
   // sitemap.xml, static assets) and the old app paths — those are handled by
-  // next.config.ts redirects, which run before the proxy.
-  matcher: ["/((?!_next|api|play|daily|quests|market|plaza|profile|.*\\..*).*)"],
+  // next.config.ts redirects, which run before the proxy. The app paths are
+  // anchored to a whole first segment so that a merely similar path
+  // (`/playground`) still reaches the proxy and gets a branded 404.
+  matcher: ["/((?!(?:_next|api|play|daily|quests|market|plaza|profile)(?:/|$)|.*\\..*).*)"],
 };

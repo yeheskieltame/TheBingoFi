@@ -10,7 +10,7 @@ import { brandVocabulary } from "@thebingofi/i18n";
 export default function NotFound() {
   return (
     <main id="content" className="flex-1">
-      <h1>Page not found</h1>
+      <h1 lang="en">Page not found</h1>
       <p lang="ko">페이지를 찾을 수 없습니다.</p>
       <Link href="/" prefetch={false}>
         {brandVocabulary.en.productName}
