@@ -45,6 +45,8 @@ jobs:
             pnpm turbo run lint typecheck test build
           fi
       - run: pnpm format:check
+      - run: pnpm test:scripts
+      - run: pnpm lang:check
 
   landing-e2e:
     name: landing e2e
