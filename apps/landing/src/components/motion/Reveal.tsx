@@ -8,8 +8,13 @@ const RISE = 24;
 const DURATION = 0.5;
 /** Ease-out: fast off the mark, settles without a bounce. */
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
-/** How much of the block has to be on screen before it plays. */
-const IN_VIEW_AMOUNT = 0.12;
+/**
+ * How much of the block has to be on screen before it plays. `"some"` rather
+ * than a fraction: a fraction is measured against the ELEMENT, so a section
+ * taller than the viewport could never reach it and would stay at `opacity: 0`
+ * forever - a trap that only springs once someone writes longer copy.
+ */
+const IN_VIEW_AMOUNT = "some" as const;
 
 export interface RevealProps {
   readonly children: ReactNode;

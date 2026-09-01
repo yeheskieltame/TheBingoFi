@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import {
   motion,
   useMotionValueEvent,
@@ -12,6 +12,7 @@ import {
 } from "motion/react";
 
 import { StackedLetters } from "@/components/motion/StackedLetters";
+import { useHydrated } from "@/components/motion/useHydrated";
 import { LINES, markedAfter, type DemoScript } from "@/lib/demoBoard";
 import { fillTemplate, lineBarStyle, turnFor } from "@/lib/stageGeometry";
 
@@ -32,16 +33,6 @@ const SIDE_WORD_STEP = 40;
 
 /** Scroll-linked spring - the plan's motion vocabulary, used verbatim. */
 const SPRING = { stiffness: 120, damping: 20 } as const;
-
-/**
- * The hydration flag, read through `useSyncExternalStore` - the one hook with
- * a separate server snapshot. The first client render therefore still answers
- * "not hydrated" and matches the server HTML exactly, and the real answer
- * arrives immediately afterwards with no `useEffect` + `setState` cascade.
- */
-const neverChanges = () => () => {};
-const isHydrated = () => true;
-const isNotHydrated = () => false;
 
 export interface HeroStageLabels {
   readonly eyebrowScroll: string;
@@ -89,7 +80,7 @@ export function HeroStage({ script, winAt, labels, sideWordsLeft, sideWordsRight
   const prefersReducedMotion = useReducedMotion();
   // The server renders turn 0. The reduced-motion final frame only replaces it
   // after hydration, so React's first client render still matches the HTML.
-  const hydrated = useSyncExternalStore(neverChanges, isHydrated, isNotHydrated);
+  const hydrated = useHydrated();
   const finalFrame = hydrated && prefersReducedMotion === true;
 
   const stageRef = useRef<HTMLDivElement>(null);

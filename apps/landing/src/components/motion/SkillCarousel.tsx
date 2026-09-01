@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
+import { TiltCard } from "@/components/motion/TiltCard";
 import { cardCounter, cardPose, circularOffset, stepBy } from "@/lib/carousel";
 
 /** How far a pointer has to travel across the stage before it counts as a swipe. */
@@ -19,6 +20,8 @@ export interface SkillCarouselCard {
 }
 
 export interface SkillCarouselLabels {
+  /** The deck's accessible name - `aria-roledescription` needs one. */
+  readonly label: string;
   readonly prev: string;
   readonly next: string;
   /** "Skill {i} of {n}". */
@@ -36,10 +39,12 @@ export interface SkillCarouselProps {
  * from `src/lib/carousel.ts`; this file only wires them to state and to the
  * controls.
  *
- * There is no autoplay and no flip. A card that moves on its own steals
- * attention from the hero, which is the page's one loud thing, and a card that
- * turns hides half its own copy - so every word of every card is on its front
- * face, in the DOM, at all times.
+ * There is no autoplay and no flip (plan, Amendments). A card that moves on
+ * its own steals attention from the hero, which is the page's one loud thing,
+ * and would need a pause control to satisfy WCAG 2.2.2; a card that turns
+ * hides half its own copy. So every word of every card is on its front face,
+ * in the DOM, at all times, and the only card that moves by itself is the one
+ * in front leaning towards the pointer (`TiltCard`).
  *
  * Accessibility: the deck is a labelled `role="group"`, the active card is
  * `aria-current`, and NOTHING is `aria-hidden` - a screen reader reads all five
@@ -74,6 +79,9 @@ export function SkillCarousel({ cards, labels }: SkillCarouselProps) {
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     swipeFrom.current = event.clientX;
+    // Capture, so a drag released outside the stage still finishes here rather
+    // than leaving `swipeFrom` set until the next press.
+    event.currentTarget.setPointerCapture(event.pointerId);
   }
 
   function handlePointerUp(event: PointerEvent<HTMLDivElement>) {
@@ -101,7 +109,7 @@ export function SkillCarousel({ cards, labels }: SkillCarouselProps) {
         onPointerUp={handlePointerUp}
         onPointerCancel={() => (swipeFrom.current = null)}
       >
-        <div role="group" aria-roledescription="carousel" className="card-stage relative">
+        <div role="group" aria-roledescription="carousel" aria-label={labels.label} className="card-stage relative">
           {/* A real list inside the group, so the roledescription does not cost
               a screen reader the "5 items" announcement. */}
           <ul className="card-deck relative">
@@ -119,18 +127,26 @@ export function SkillCarousel({ cards, labels }: SkillCarouselProps) {
                     opacity: pose.opacity,
                     zIndex: pose.zIndex,
                   }}
-                  className="deck-card glass flex flex-col items-center justify-center gap-2.5 bg-night-soft/95 p-5 text-center"
+                  className="deck-card"
                 >
-                  <span className="drop-shadow-[0_10px_24px_rgba(7,12,20,0.8)]">{card.art}</span>
-                  <h3 className="font-display text-base font-bold text-frost">{card.name}</h3>
-                  <p className="text-[0.8125rem] leading-relaxed text-ice">{card.effect}</p>
-                  <span aria-hidden className="my-1 h-px w-8 bg-white/15" />
-                  <p className="text-xs leading-snug text-ice">
-                    <span className="font-display font-bold text-frost">{card.counterLabel}:</span> {card.counter}
-                  </p>
-                  <p className="rounded-full bg-white/8 px-2.5 py-1 text-[0.6875rem] leading-none text-ice ring-1 ring-inset ring-white/10">
-                    {card.chargeNote}
-                  </p>
+                  {/* Only the card in front leans towards the pointer. The
+                      tilt sits INSIDE the pose so the two transforms compose
+                      instead of fighting, and the face carries the surface so
+                      the card's own edge shadow tilts with it. */}
+                  <TiltCard className="size-full" disabled={offset !== 0}>
+                    <div className="deck-face glass flex size-full flex-col items-center justify-center gap-2 overflow-hidden bg-night-soft/95 p-5 text-center">
+                      <span className="drop-shadow-[0_10px_24px_rgba(7,12,20,0.8)]">{card.art}</span>
+                      <h3 className="font-display text-base font-bold text-frost">{card.name}</h3>
+                      <p className="text-sm leading-relaxed text-ice">{card.effect}</p>
+                      <span aria-hidden className="h-px w-8 bg-white/15" />
+                      <p className="text-xs leading-snug text-ice">
+                        <span className="font-display font-bold text-frost">{card.counterLabel}:</span> {card.counter}
+                      </p>
+                      <p className="rounded-full bg-white/8 px-2.5 py-1 text-xs leading-none text-ice ring-1 ring-inset ring-white/10">
+                        {card.chargeNote}
+                      </p>
+                    </div>
+                  </TiltCard>
                 </li>
               );
             })}

@@ -1,6 +1,6 @@
 "use client";
 
-import type { PointerEvent, ReactNode } from "react";
+import { useEffect, type PointerEvent, type ReactNode } from "react";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 
 /** The plan's tilt ceiling: 10° on each axis, never more. */
@@ -11,8 +11,8 @@ const SPRING = { stiffness: 120, damping: 20 } as const;
 
 /**
  * How deep the card sits in its own perspective. Shallower than the skill
- * carousel's 1350px because a tilt this small needs a strong vanishing point
- * to read at all.
+ * deck's 1000px (`.card-stage` in globals.css) because a tilt this small needs
+ * a strong vanishing point to read at all.
  */
 const PERSPECTIVE = 900;
 
@@ -20,6 +20,11 @@ export interface TiltCardProps {
   readonly children: ReactNode;
   /** Layout classes for the tilt wrapper; the card itself styles its own surface. */
   readonly className?: string;
+  /**
+   * Hold the card flat and ignore the pointer. The skill deck uses it so only
+   * the card in front tilts; the mode and community grids never pass it.
+   */
+  readonly disabled?: boolean;
 }
 
 /**
@@ -31,17 +36,25 @@ export interface TiltCardProps {
  * Under `prefers-reduced-motion: reduce` the handlers return immediately and
  * the springs stay at 0, so the card is simply flat.
  */
-export function TiltCard({ children, className = "" }: TiltCardProps) {
+export function TiltCard({ children, className = "", disabled = false }: TiltCardProps) {
   const prefersReducedMotion = useReducedMotion();
   const tiltX = useMotionValue(0);
   const tiltY = useMotionValue(0);
   const rotateX = useSpring(tiltX, SPRING);
   const rotateY = useSpring(tiltY, SPRING);
 
+  // A card that is turned away mid-tilt would otherwise keep the angle it had
+  // when the pointer left it.
+  useEffect(() => {
+    if (!disabled) return;
+    tiltX.set(0);
+    tiltY.set(0);
+  }, [disabled, tiltX, tiltY]);
+
   function handleMove(event: PointerEvent<HTMLDivElement>) {
     // Touch and pen "hover" is a tap: it would snap the card to one angle and
     // leave it there, so only a real mouse drives the tilt.
-    if (prefersReducedMotion || event.pointerType !== "mouse") return;
+    if (disabled || prefersReducedMotion || event.pointerType !== "mouse") return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const fromCentreX = (event.clientX - bounds.left) / bounds.width - 0.5;
     const fromCentreY = (event.clientY - bounds.top) / bounds.height - 0.5;

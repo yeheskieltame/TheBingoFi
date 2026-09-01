@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { useReducedMotion } from "motion/react";
+
+import { useHydrated } from "@/components/motion/useHydrated";
 
 /** The hard ceiling on particles, whatever the viewport size. */
 const MAX_FLAKES = 120;
 /** …and the floor, so a phone still gets weather. */
 const MIN_FLAKES = 28;
 /** One flake per this many CSS pixels of viewport width. */
-const PIXELS_PER_FLAKE = 12;
+const PIXELS_PER_FLAKE = 24;
 
 /** Retina is enough; a 3x canvas costs three times the fill for no gain here. */
 const MAX_DPR = 2;
@@ -26,11 +28,6 @@ const MAX_ALPHA = 0.6;
 
 /** A frame this long means the tab was asleep; don't teleport the snow. */
 const MAX_FRAME_MS = 64;
-
-/** The hydration flag - the same server/client snapshot pair HeroStage uses. */
-const neverChanges = () => () => {};
-const isHydrated = () => true;
-const isNotHydrated = () => false;
 
 interface Flake {
   x: number;
@@ -55,7 +52,7 @@ interface Flake {
  */
 export function Snowfield() {
   const prefersReducedMotion = useReducedMotion();
-  const hydrated = useSyncExternalStore(neverChanges, isHydrated, isNotHydrated);
+  const hydrated = useHydrated();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const active = hydrated && !prefersReducedMotion;
 
@@ -69,6 +66,7 @@ export function Snowfield() {
     let height = 0;
     let flakes: Flake[] = [];
     let frame = 0;
+    let resizeFrame = 0;
     let last = 0;
 
     const random = (min: number, max: number) => min + Math.random() * (max - min);
@@ -87,14 +85,28 @@ export function Snowfield() {
     };
 
     const resize = () => {
+      resizeFrame = 0;
       width = window.innerWidth;
       height = window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+      // Assigning `width`/`height` reallocates the backing store and clears
+      // the canvas, so only do it when the pixel size actually changed: a
+      // mobile URL bar sliding away fires `resize` for a CSS-only change.
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+        context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
       const count = Math.max(MIN_FLAKES, Math.min(MAX_FLAKES, Math.round(width / PIXELS_PER_FLAKE)));
       if (flakes.length !== count) seed(count);
+    };
+
+    // `resize` fires continuously while a window is dragged; coalesce it onto
+    // the next frame so the work happens at most once per paint.
+    const onResize = () => {
+      resizeFrame ||= requestAnimationFrame(resize);
     };
 
     const draw = (now: number) => {
@@ -138,12 +150,13 @@ export function Snowfield() {
 
     resize();
     start();
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       stop();
-      window.removeEventListener("resize", resize);
+      if (resizeFrame) cancelAnimationFrame(resizeFrame);
+      window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [active]);

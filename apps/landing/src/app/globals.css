@@ -146,7 +146,9 @@
   .grain {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    /* Above every section, below both chrome layers - the z-40 header and the
+       skip link's focus:z-50 - so the one control worth keeping unveiled is. */
+    z-index: 45;
     pointer-events: none;
     opacity: 0.25;
     mix-blend-mode: soft-light;
@@ -387,11 +389,18 @@
   .card-deck {
     /*
      * One card is never wider than the phone it is read on: at 390px the
-     * clamp lands on 56vw, and perspective scales the active card by ~1.2,
-     * so its painted width is ~261px inside a 358px column.
+     * clamp lands on 60vw, and perspective scales the active card by ~1.28,
+     * so its painted width is ~300px inside a 358px column.
      */
-    --card-w: clamp(11.5rem, 56vw, 16rem);
-    --card-h: calc(var(--card-w) * 1.34);
+    --card-w: clamp(12rem, 60vw, 17rem);
+    /*
+     * Tall enough for the longest card at its FULL copy sizes (the effect
+     * sentence at 14px, the charge pill at 12px) in both locales, measured at
+     * the narrowest width the clamp reaches. The face is `overflow: hidden`
+     * as a backstop, not as the plan: a clipped word is a bug, and this is
+     * the number that keeps it from happening.
+     */
+    --card-h: calc(var(--card-w) * 1.62);
     /* How wide the fan opens. A phone has no room for the full spread, so it
        keeps the neighbours close and lets the outer pair fade off the edge. */
     --deck-spread: 0.72;
@@ -407,6 +416,9 @@
     }
   }
 
+  /* The card's place on the stage. Position and travel only - the surface is
+     `.deck-face` one level in, so the pointer tilt between them carries the
+     card's own thickness with it instead of sliding under a static shadow. */
   .deck-card {
     position: absolute;
     top: 50%;
@@ -417,12 +429,15 @@
     transition:
       transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.55s ease;
-    /*
-     * The card has a thickness: three thin edges stacked under the face, then
-     * one soft shadow on the floor. The two insets are `.glass`'s own
-     * highlight, repeated because a second `box-shadow` declaration replaces
-     * the first outright rather than adding to it.
-     */
+  }
+
+  /*
+   * The card has a thickness: three thin edges stacked under the face, then
+   * one soft shadow on the floor. The two insets are `.glass`'s own
+   * highlight, repeated because a second `box-shadow` declaration replaces
+   * the first outright rather than adding to it.
+   */
+  .deck-face {
     box-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.1),
       inset 0 1px 1px rgba(255, 255, 255, 0.1),
@@ -439,18 +454,21 @@
    * height, and the bar behind the completed row lines up at any size.
    */
   .step-board {
-    --cell-gap: 0.25rem;
+    --cell-gap: 0.3rem;
     --cell: calc((100% - 4 * var(--cell-gap)) / 5);
     gap: var(--cell-gap);
   }
 
-  .step-line {
-    position: absolute;
-    top: -3px;
-    left: -3px;
-    width: calc(100% + 6px);
-    height: calc(var(--cell) + 6px);
-    pointer-events: none;
+  /*
+   * A finished diagonal on the small board. Same reasoning as the stage's own
+   * diagonal bar: rotated 45deg, a cell-thick band spills over the two cells
+   * either side of every diagonal cell, so at ~0.6 of a cell it hugs the cell
+   * centres it is actually marking. Repeated rather than shared because the
+   * `.stage-*` rules are the hero's and this board is not the hero's.
+   */
+  .step-line-diagonal {
+    height: calc(var(--cell) * 0.6);
+    width: calc(141.4% + var(--cell-gap));
   }
 }
 
@@ -463,6 +481,23 @@
  * every rule above.
  */
 @media (prefers-reduced-motion: reduce) {
+  /*
+   * The catch-all first: every transition and every animation on the page
+   * finishes within a frame. "No animation anywhere" has to include the CSS
+   * transitions - the 300ms hover lift on a card, the 500ms cross-fade on the
+   * step board - not just the keyframes, and a rule written per selector goes
+   * stale the moment someone adds a `transition-*` utility. `0.01ms` rather
+   * than `0` so a transitionend listener still fires.
+   */
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
   .animate-daub,
   .animate-letter,
   .animate-burst,

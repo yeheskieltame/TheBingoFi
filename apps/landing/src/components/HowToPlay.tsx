@@ -3,7 +3,7 @@ import type { Locale } from "@thebingofi/i18n/locale";
 import { StepBoard } from "@/components/motion/StepBoard";
 import { Section } from "@/components/Section";
 import { getDictionary } from "@/i18n";
-import { buildDemoScript, DEMO_SEED } from "@/lib/demoBoard";
+import { buildDemoScript, callsToWin, DEMO_SEED } from "@/lib/demoBoard";
 
 export interface HowToPlayProps {
   readonly locale: Locale;
@@ -16,10 +16,12 @@ export interface HowToPlayProps {
  * board's pips repeat the list's numbers so the two read as one figure.
  *
  * It deals the same demo board the hero does — one board runs through the
- * whole page rather than a second, unrelated set of numbers.
+ * whole page rather than a second, unrelated set of numbers — and finishes on
+ * the same winning frame, five completed lines and all.
  */
 export function HowToPlay({ locale }: HowToPlayProps) {
   const t = getDictionary(locale);
+  const script = buildDemoScript(DEMO_SEED);
 
   return (
     <Section id="how-to-play" title={t.howToPlay.title}>
@@ -38,8 +40,10 @@ export function HowToPlay({ locale }: HowToPlayProps) {
           ))}
         </ol>
 
-        <div className="glass mx-auto w-full max-w-xs p-6 lg:w-80">
-          <StepBoard numbers={buildDemoScript(DEMO_SEED).board} />
+        {/* ~320px of board at every width: `max-w-sm` less the panel padding
+            on a phone, the fixed track on a wide screen. Centred either way. */}
+        <div className="glass mx-auto w-full max-w-sm p-6 lg:w-[23rem]">
+          <StepBoard script={script} winAt={callsToWin(script)} />
         </div>
       </div>
     </Section>
