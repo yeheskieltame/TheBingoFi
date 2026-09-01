@@ -28,6 +28,7 @@ const ADDRESS_TAIL = 4;
  * `title` and an `sr-only` span in OnChain.tsx), so nothing is actually lost.
  */
 export function shortAddress(address: string): string {
+  if (address.length <= ADDRESS_HEAD + ADDRESS_TAIL) return address;
   return `${address.slice(0, ADDRESS_HEAD)}\u2026${address.slice(-ADDRESS_TAIL)}`;
 }
 

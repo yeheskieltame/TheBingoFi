@@ -44,9 +44,10 @@ export function turnFor(progress: number, winAt: number, playFraction: number): 
 
 /**
  * Geometry for the bar drawn behind a finished line. `--cell` and `--cell-gap`
- * come from `.stage-board` (globals.css), so the bars track the board at any
- * size without measuring anything. LINES' order is fixed by demoBoard.ts:
- * 0-4 rows, 5-9 columns, 10 the main diagonal, 11 the anti diagonal.
+ * come from the board that hosts the bar (`.stage-board` or `.step-board`,
+ * both in globals.css), so the bars track the board at any size without
+ * measuring anything. LINES' order is fixed by demoBoard.ts: 0-4 rows, 5-9
+ * columns, 10 the main diagonal, 11 the anti diagonal.
  */
 export function lineBarStyle(line: number): LineBarStyle {
   const track = "calc(var(--cell) + var(--cell-gap))";

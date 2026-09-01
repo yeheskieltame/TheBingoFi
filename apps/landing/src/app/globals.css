@@ -146,8 +146,8 @@
   .grain {
     position: fixed;
     inset: 0;
-    /* Above every section, below both chrome layers - the z-40 header and the
-       skip link's focus:z-50 - so the one control worth keeping unveiled is. */
+    /* Above every section and the z-40 header, below the focused skip link's
+       focus:z-50 - so the one control worth keeping unveiled is. */
     z-index: 45;
     pointer-events: none;
     opacity: 0.25;
@@ -394,13 +394,16 @@
      */
     --card-w: clamp(12rem, 60vw, 17rem);
     /*
-     * Tall enough for the longest card at its FULL copy sizes (the effect
-     * sentence at 14px, the charge pill at 12px) in both locales, measured at
-     * the narrowest width the clamp reaches. The face is `overflow: hidden`
-     * as a backstop, not as the plan: a clipped word is a bug, and this is
-     * the number that keeps it from happening.
+     * The phone-clamp figure: tall enough for the longest card at its FULL
+     * copy sizes (the effect sentence at 14px, the charge pill at 12px) in
+     * both locales, measured at the narrowest width the clamp reaches (a
+     * few px of slack, not ~100px of dead band). The desktop min-width block
+     * below overrides this with a fixed value once `--card-w` is pinned at
+     * its clamp max, where 1.32x this width would over-provision. The face
+     * is `overflow: hidden` as a backstop, not as the plan: a clipped word
+     * is a bug, and this is the number that keeps it from happening.
      */
-    --card-h: calc(var(--card-w) * 1.62);
+    --card-h: calc(var(--card-w) * 1.32);
     /* How wide the fan opens. A phone has no room for the full spread, so it
        keeps the neighbours close and lets the outer pair fade off the edge. */
     --deck-spread: 0.72;
@@ -413,6 +416,10 @@
   @media (min-width: 1024px) {
     .card-deck {
       --deck-spread: 1;
+      /* `--card-w` is pinned at its clamp max here, and the copy has fully
+         unwrapped, so the fixed pinned-width figure fits with breathing room
+         instead of the phone formula's over-provisioned height. */
+      --card-h: 19rem;
     }
   }
 

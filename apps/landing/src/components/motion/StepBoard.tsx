@@ -111,12 +111,23 @@ export function StepBoard({ script, winAt }: StepBoardProps) {
           const marked = frame.marked[index] === true;
           const daubed = index === frame.daubed;
           const swapping = shown === DRAFT && DRAFT_PAIR.includes(index);
+          // Exactly one ring-colour utility per cell: Tailwind's emission
+          // order can make a losing utility win when two share a property
+          // (`--tw-ring-color`), so the branch must be exclusive rather than
+          // additive.
+          const ring = swapping
+            ? "ring-2 ring-frost"
+            : daubed
+              ? "ring-2 ring-lantern"
+              : marked
+                ? "ring-1 ring-frost"
+                : "ring-1 ring-white/12";
           return (
             <span
               key={index}
               className={`relative flex aspect-square items-center justify-center rounded-md font-display text-[0.8125rem] font-bold tabular-nums transition-colors duration-500 ${
-                marked ? "bg-frost text-glacier-ink ring-1 ring-frost" : "bg-white/8 text-ice ring-1 ring-white/12"
-              } ${swapping ? "ring-2 ring-frost" : ""} ${daubed ? "animate-daub ring-2 ring-lantern" : ""}`}
+                marked ? "bg-frost text-glacier-ink" : "bg-white/8 text-ice"
+              } ${ring} ${daubed ? "animate-daub" : ""}`}
             >
               {number}
             </span>

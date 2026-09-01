@@ -22,3 +22,8 @@ test("shortAddress keeps both ends of the address and elides the middle", () => 
   const short = contractRows().map((row) => shortAddress(row.address));
   assert.equal(new Set(short).size, short.length);
 });
+
+test("shortAddress returns short input unchanged instead of duplicating characters", () => {
+  assert.equal(shortAddress("0x1234"), "0x1234");
+  assert.equal(shortAddress("0123456789"), "0123456789");
+});
