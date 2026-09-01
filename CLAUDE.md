@@ -125,10 +125,9 @@ Test totals: engine 104 · server 170 (168 + 2 skipped) · web 53 · landing 14 
 
 The restructure/localization/landing work is described in `engineering/specs/2026-08-31-monorepo-fe-split-design.md` (§16 lists the phases), with one plan per phase in `engineering/plans/`.
 
-- Phase 1 (restructure), Phase 2 (en/ko localization), Phase 3 (landing app) — implemented on stacked branches (`phase-1/restructure` → `phase-2/i18n-en-ko` → `phase-3/landing`), pushed, awaiting pull requests.
-- Phase 4 (English-only codebase, `phase-4/english`) — the current branch: translation plus the `check-language` CI gate.
-- Phase 5 (production wiring: domains, `turbo-ignore`, `ASSET_BASE_URL`, branch protection) — not started.
+- Phases 1–4 (restructure, en/ko localization, landing app, English-only codebase) — implemented on stacked branches (`phase-1/restructure` → `phase-2/i18n-en-ko` → `phase-3/landing` → `phase-4/english`), pushed, awaiting pull requests. Merge order and compare-URL pattern: `DEPLOYMENT.md` "Production cutover (Phase 5)" step 1.
+- Phase 5 (production wiring, `phase-5/production-wiring`) — the runbook is written: `apps/web/vercel.json` and `apps/landing/vercel.json` (`turbo-ignore`), domain cutover, `ASSET_BASE_URL` repoint, branch protection. Ordered steps and the verification checklist: `DEPLOYMENT.md` "Production cutover (Phase 5)".
 
-Actions only the user can perform (never attempt them autonomously): switching the Vercel project `thebingofi` Root Directory to `apps/web` immediately before merging Phase 1; creating the Vercel project `thebingofi-landing`; authenticating `gh` so the pull requests can be opened; and the native-speaker Korean review that is a launch gate.
+Actions only the user can perform (never attempt them autonomously): every dashboard/DNS/CLI step in `DEPLOYMENT.md` "Production cutover (Phase 5)" — switching the Vercel project `thebingofi` Root Directory to `apps/web` immediately before merging Phase 1; creating the Vercel project `thebingofi-landing`; setting DNS records at the registrar; setting the `ASSET_BASE_URL` env var on Railway; configuring GitHub branch protection; authenticating `gh` so the pull requests can be opened; and the native-speaker Korean review that is a launch gate.
 
 Not built yet (do not assume they exist): friends/referral, clubs, spectator mode, in-match emotes, weekend events and tournaments, the season pass, and the user-to-user P2P marketplace.
