@@ -33,7 +33,7 @@ abstract contract BaseTest is Test {
         vm.stopPrank();
     }
 
-    /// @dev Helper bikin SkillDef contoh (skillId diabaikan oleh registry.register).
+    /// @dev Helper that builds a sample SkillDef (skillId is ignored by registry.register).
     function _sampleSkillDef(bytes32 effectType) internal pure returns (SkillRegistry.SkillDef memory) {
         return SkillRegistry.SkillDef({
             skillId: 0,

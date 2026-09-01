@@ -41,7 +41,7 @@ contract SkillRegistryTest is BaseTest {
 
     function test_register_storesDataCorrectlyAndOverridesSkillId() public {
         SkillRegistry.SkillDef memory def = SkillRegistry.SkillDef({
-            skillId: 999, // harus ditimpa oleh registry
+            skillId: 999, // must be overridden by the registry
             effectType: "DOUBLE_CALL",
             charges: 1,
             cooldown: 2,

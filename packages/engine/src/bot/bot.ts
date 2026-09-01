@@ -5,8 +5,8 @@
  * ../engine (a bot "turn" is just a function from public match state to a
  * number, executed by the realtime layer exactly like a human's match:call).
  *
- * Fairness (CONCEPT.md §2b: "bot hanya tahu info publik - tidak pernah
- * lihat board pemain"): every function here takes only the bot's OWN board
+ * Fairness (CONCEPT.md §2b: "the bot only knows public info - it never
+ * sees the player's board"): every function here takes only the bot's OWN board
  * plus calledNumbers (both already public/shared - calledNumbers is
  * MatchState-wide, and the bot's own board is naturally visible to itself
  * the same way a human sees their own board). No function in this module

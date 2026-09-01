@@ -285,7 +285,7 @@ test("GET /metadata/:id.json returns ERC-1155 metadata directly, no {ok,data} en
     assert.equal(body.name, "Wild Daub");
     assert.equal(typeof body.description, "string");
     assert.equal(body.image, "https://thebingofi.vercel.app/assets/skills/wild-daub.png");
-    // Tidak ada aset video: field-nya sengaja absen, bukan menunjuk URL 404.
+    // No video asset: the field is deliberately absent rather than pointing to a 404 URL.
     assert.equal("animation_url" in body, false);
     assert.equal("ok" in body, false);
     assert.equal("data" in body, false);
@@ -321,8 +321,8 @@ test("GET /metadata/:id.json attributes carry Effect/Rarity/Charges/Cooldown/Max
       const body = (await res.json()) as { attributes: unknown };
       assert.deepEqual(body.attributes, [
         { trait_type: "Effect", value: "DOUBLE_CALL" },
-        // Angka yang jadi pusat artwork skill ini; dipakai web untuk
-        // menampilkan art di sel board bernomor sama milik pemiliknya.
+        // The number that's the centerpiece of this skill's artwork; used by the
+        // web app to display the art in the owner's same-numbered board cell.
         { trait_type: "Featured Number", value: 2 },
         { trait_type: "Rarity", value: 5 },
         { trait_type: "Charges", value: 2 },

@@ -6,9 +6,9 @@
  * server.ts only forwards raw payloads in and broadcasts whatever comes
  * back out.
  *
- * A message may optionally carry `skillId` - CONCEPT.md §7.4b: "pesan chat
- * bisa melampirkan kartu skill yang dimiliki (render sebagai kartu, bukan
- * teks)". This module never checks ownership of that skillId (that's a
+ * A message may optionally carry `skillId` - CONCEPT.md §7.4b: "a chat
+ * message can attach an owned skill card (rendered as a card, not
+ * text)". This module never checks ownership of that skillId (that's a
  * chain/reader.ts concern, and Plaza works for guests too) - it only
  * shape-validates it as a plausible token id.
  *
@@ -55,12 +55,12 @@
  * `accountId` (../identity/identity.ts) is attached to a persisted message
  * ONLY when the socket already established one (see realtime/server.ts) -
  * Plaza never forces identity creation just to send a chat message (CLAUDE.md:
- * "guest play tanpa wallet harus bisa"), so plaza_messages.player_id is
+ * "guest play without a wallet must be possible"), so plaza_messages.player_id is
  * nullable and often NULL for pure guests.
  *
  * // ponytail: the in-memory backend's ring buffer resets on restart, no
  * persistence and no report/mute moderation yet - CONCEPT.md §7.4b:
- * "Moderasi: rate limit + panjang pesan dulu; report/mute menyusul."
+ * "Moderation: rate limit + message length first; report/mute later."
  */
 
 import { randomUUID } from "node:crypto";

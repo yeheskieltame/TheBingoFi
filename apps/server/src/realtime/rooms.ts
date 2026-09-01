@@ -49,7 +49,7 @@ import { serverError } from "../errors.ts";
 export type { RoomMode, RoomPhase, RoomVisibility };
 
 export const ROOM_CODE_LENGTH = 6;
-/** Room capacity ceiling AND default - mirrors engine/match.ts's MAX_PLAYERS (CONCEPT.md §2: "2–5 pemain per room"). Individual rooms may set a smaller `maxPlayers` (>= MIN_PLAYERS) via CreateRoomOptions, never larger. */
+/** Room capacity ceiling AND default - mirrors engine/match.ts's MAX_PLAYERS (CONCEPT.md §2: "2–5 players per room"). Individual rooms may set a smaller `maxPlayers` (>= MIN_PLAYERS) via CreateRoomOptions, never larger. */
 export const MAX_PLAYERS = 5;
 
 /** Uppercase alphanumeric, no 0/O/1/I to avoid ambiguity when read aloud/typed. */
@@ -104,7 +104,7 @@ export interface Room {
   readonly code: string;
   hostId: string;
   readonly mode: RoomMode;
-  /** Room capacity, 2-5 (CONCEPT.md §2's "Create Room: set target pemain 2–5") - default MAX_PLAYERS (5). Fixed for the room's lifetime. */
+  /** Room capacity, 2-5 (CONCEPT.md §2's "Create Room: set target player count 2–5") - default MAX_PLAYERS (5). Fixed for the room's lifetime. */
   readonly maxPlayers: number;
   /** Discoverability - see RoomVisibility. Default "private". */
   readonly visibility: RoomVisibility;
@@ -261,8 +261,8 @@ export interface QuickMatchOptions {
  * autoStart, still-open room of exactly `size` maxPlayers if one exists,
  * otherwise creates a fresh one (host = this caller) - same ack shape as
  * createRoom/joinRoom either way, so callers (server.ts) don't need to
- * branch on which happened. Casual-only by design (CONCEPT.md's "pilih
- * jumlah pemain (2–5) -> auto-join room publik yang cocok" describes VS
+ * branch on which happened. Casual-only by design (CONCEPT.md's "pick
+ * player count (2–5) -> auto-join a matching public room" describes VS
  * Player quick match, which never carries a skill loadout).
  */
 export function quickMatch(
@@ -467,7 +467,7 @@ export function setPlayerWallet(room: Room, playerId: string, wallet: string): v
 /**
  * Throws unless `playerId` is currently allowed to set/change a loadout in
  * `room`: "standard" mode only, lobby/draft phase only (frozen once
- * "playing" starts - CLAUDE.md: "Loadout dibekukan saat match mulai"), and
+ * "playing" starts - CLAUDE.md: "Loadout is frozen once the match starts"), and
  * only after wallet:link. Returns the player so callers (server.ts) don't
  * need a second lookup before calling the async on-chain verifier.
  */
@@ -614,7 +614,7 @@ export interface ExitResult {
  * their socket disconnected:
  *  - a VS Bot room (room.bot set) only ever has one human seat - the room
  *    is deleted OUTRIGHT regardless of phase, since a bot can never play
- *    alone (CLAUDE.md step 3: "bot jangan bikin room zombie"; `room:
+ *    alone (CLAUDE.md step 3: "a bot must not create a zombie room"; `room:
  *    undefined` in the result reflects that it's gone). server.ts is
  *    responsible for clearing that room's scheduled bot-turn timer, since
  *    that timer lives in the realtime layer, not here.
@@ -624,8 +624,8 @@ export interface ExitResult {
  *  - phase "lobby"/"draft": player is fully removed (host transfer / empty
  *    room deletion via leaveRoom) - there's no match to protect yet.
  *
- * // ponytail: abort saat DC - upgrade ke reconnect grace period + skip
- * turn nanti kalau perlu.
+ * // ponytail: abort on disconnect - upgrade to a reconnect grace period + skip
+ * turn later if needed.
  */
 export function exitRoom(code: string, playerId: string): ExitResult {
   const room = rooms.get(code);

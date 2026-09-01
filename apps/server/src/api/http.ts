@@ -100,8 +100,8 @@ function skillMetadata(def: SkillDef): SkillMetadataResponse {
   return {
     name: humanizeEffectType(effectType),
     description: EFFECT_DESCRIPTIONS[effectType] ?? "A special skill effect used during a match.",
-    // Belum ada aset video: animation_url sengaja tidak dikirim daripada
-    // menunjuk file yang 404 di wallet/marketplace pihak ketiga.
+    // No video asset yet: animation_url is deliberately omitted rather than
+    // pointing to a file that 404s in third-party wallets/marketplaces.
     image: `${METADATA_ASSET_BASE_URL}/${slug}.png`,
     attributes: [
       { trait_type: "Effect", value: effectType },

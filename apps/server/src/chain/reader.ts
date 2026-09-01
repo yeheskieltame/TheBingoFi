@@ -1,7 +1,7 @@
 /**
  * Read-only chain reader: skill catalog + ownership checks, used to verify
  * a player's loadout against what they actually own on-chain (CLAUDE.md:
- * "verifikasi ownership skill saat matchmaking via read-only RPC/indexer").
+ * "verify skill ownership at matchmaking time via read-only RPC/indexer").
  * This module never writes to chain - every function here only ever calls
  * `readContract`.
  *
