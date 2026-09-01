@@ -114,6 +114,7 @@ pnpm --filter @thebingofi/landing dev
 ```bash
 pnpm turbo run lint typecheck test build   # everything CI runs
 pnpm format:check
+pnpm lang:check                            # fails on Indonesian text outside the allowlist (spec §14)
 pnpm test:contracts                        # forge test
 ./contracts/export-artifacts.sh            # regenerate packages/chain after a contract change
 pnpm --filter @thebingofi/landing test:e2e # Playwright smoke suite (separate CI job, needs a build)

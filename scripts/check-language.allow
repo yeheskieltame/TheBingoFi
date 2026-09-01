@@ -1,0 +1,3 @@
+# Genuine false positives only — one rule per line: <path> | <path>:<word> | <path>:/<line regex>/
+# The spec documents the stop-list itself.
+engineering/specs/2026-08-31-monorepo-fe-split-design.md:/stop-list of/
