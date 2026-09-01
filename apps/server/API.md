@@ -927,6 +927,8 @@ directly:
 curl http://localhost:3001/metadata/1.json
 ```
 
+Note: `animation_url` appears only when a video asset exists (there are none yet, so the server omits the field today), and the host below is illustrative — the real one follows `ASSET_BASE_URL` (§3).
+
 ```json
 {
   "name": "Wild Daub",
