@@ -45,7 +45,7 @@ Gameplay rules, the game engine, the contracts, and the server's behaviour do no
 | `server/` reads `contracts/deployments/91342.json` by filesystem path at boot (`index.ts`, `chain/defaultVerifier.ts`) | Runtime dependency on repo layout. |
 | `giwaSepolia` `defineChain` duplicated in `web/src/lib/chain.ts` and `server/src/chain/config.ts` | Drift risk. |
 | `video/` copies assets from `web/public` and imports the deployments JSON by relative path | Tolerated — `video/` is a standalone tool, not an app to extract; paths are repointed. |
-| Server owns user-facing text: quest titles (`"Main 3 match"`), daily share-card text with an `id\|en` locale, free-text ack errors, `"Bot Lv3"` nicknames, Indonesian console warnings | Blocks Korean UI and violates the data-not-sentences principle. |
+| Server owns user-facing text: quest titles (`"Play 3 matches"` — formerly Indonesian copy), daily share-card text with an `id\|en` locale, free-text ack errors, `"Bot Lv3"` nicknames, Indonesian console warnings | Blocks Korean UI and violates the data-not-sentences principle. |
 | ~62 source files and ~2,500 lines of Markdown contain Indonesian | Team language is English; partner market is Korean. |
 | No CI, no formatter, no Turborepo, single Vercel project | Production baseline missing. |
 

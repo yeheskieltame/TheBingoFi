@@ -2,29 +2,29 @@
 
 # TheBingoFi
 
-Bingo strategis multiplayer, free-to-play, non-gambling. Gameplay 100% web2 (nol transaksi saat main); monetisasi lewat Skill & Skin NFT di GIWA (OP Stack L2). Konsep lengkap: [CONCEPT.md](CONCEPT.md).
+Strategic multiplayer bingo, free-to-play, non-gambling. Gameplay is 100% web2 (zero transactions while playing); monetization runs through Skill & Skin NFTs on GIWA (OP Stack L2). Full concept: [CONCEPT.md](CONCEPT.md).
 
-## Arsitektur: Smart Contract ↔ BE ↔ FE
+## Architecture: Smart Contract ↔ BE ↔ FE
 
-Prinsip: **on-chain = ownership & katalog; off-chain = seluruh gameplay.** Server authoritative, client tidak dipercaya. FE cuma menyentuh chain untuk beli/lihat NFT; server cuma **membaca** chain (tidak pernah menulis saat match).
+Principle: **on-chain = ownership & catalog; off-chain = all gameplay.** The server is authoritative, the client is never trusted. The FE touches the chain only to buy/view NFTs; the server only **reads** the chain (it never writes during a match).
 
 ```mermaid
 flowchart LR
     subgraph FE["apps/web/ — Next.js (Vercel)"]
-        UI["Pages + Components<br/><i>markup, dipoles tim UI</i>"]
+        UI["Pages + Components<br/><i>markup, polished by the UI team</i>"]
         Hooks["hooks/ + lib/<br/><i>useRoom, api.ts, socket.ts</i>"]
-        Wallet["wagmi/viem<br/><i>hanya beli/klaim NFT</i>"]
+        Wallet["wagmi/viem<br/><i>NFT purchase/claim only</i>"]
         UI --> Hooks
         UI --> Wallet
     end
 
     subgraph BE["apps/server/ — Node.js (Railway/VPS)"]
-        RT["realtime/ Socket.IO<br/><i>room 2–5, quick match, draft,<br/>match, skill, plaza chat, redaksi board</i>"]
-        HTTP["api/ HTTP JSON + CORS<br/><i>daily, leaderboard, quests, metadata NFT</i>"]
-        Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, garis, turn, menang, 5 skill + Nullify</i>"]
-        Bot["@thebingofi/engine — bot (pure TS)<br/><i>AI 10 level, epsilon-greedy</i>"]
+        RT["realtime/ Socket.IO<br/><i>rooms of 2–5, quick match, draft,<br/>match, skills, Plaza chat, board redaction</i>"]
+        HTTP["api/ HTTP JSON + CORS<br/><i>daily, leaderboard, quests, NFT metadata</i>"]
+        Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, lines, turns, win detection, 5 skills + Nullify</i>"]
+        Bot["@thebingofi/engine — bot (pure TS)<br/><i>10-level AI, epsilon-greedy</i>"]
         Quest["@thebingofi/engine — quest + daily<br/><i>event → quest, bot ladder, seeded challenge</i>"]
-        Chain["chain/ (viem, read-only)<br/><i>katalog, verifikasi loadout</i>"]
+        Chain["chain/ (viem, read-only)<br/><i>catalog, loadout verification</i>"]
         RT --> Engine
         RT --> Bot
         RT --> Quest
@@ -34,9 +34,9 @@ flowchart LR
 
     subgraph SC["contracts/ — GIWA Sepolia (91342), verified"]
         Factory["SkillFactory"]
-        Registry["SkillRegistry<br/><i>katalog SkillDef</i>"]
+        Registry["SkillRegistry<br/><i>SkillDef catalog</i>"]
         Market["Marketplace<br/><i>primary sale</i>"]
-        Collection["SkillCollection<br/><i>ERC-1155, royalti 5%</i>"]
+        Collection["SkillCollection<br/><i>ERC-1155, 5% royalty</i>"]
         Factory --> Registry
         Factory --> Market
         Market --> Collection
@@ -54,28 +54,28 @@ flowchart LR
     style FE fill:#0f3460,stroke:#533483,color:#eee
 ```
 
-Kontrak antar layer dijaga compiler, bukan dokumen:
+The contracts between the layers are held by the compiler, not by documents:
 
-- **FE ↔ BE**: FE import tipe dari `@thebingofi/protocol` (event Socket.IO + response HTTP) dan `@thebingofi/engine` (validasi board yang sama dengan server). Server di-compile pakai tipe yang sama → drift = build error.
-- **BE/FE ↔ SC**: ABI dan address ada di `packages/chain` (`abi/*.ts`, `deployments/91342.ts`), generated dari source Foundry oleh `./contracts/export-artifacts.sh` — bukan tulis tangan.
-- **Alur beli** (satu-satunya jalur token tercetak): FE `buy()` + ETH → Marketplace mint via Collection → event `Purchased`/`TransferSingle` → server refresh entitlement → skill kepakai di loadout. Detail per kontrak + sequence diagram: [contracts/README.md](contracts/README.md).
+- **FE ↔ BE**: the FE imports types from `@thebingofi/protocol` (Socket.IO events + HTTP responses) and `@thebingofi/engine` (the same board validation the server runs). The server compiles against those same types → drift is a build error.
+- **BE/FE ↔ SC**: ABIs and addresses live in `packages/chain` (`abi/*.ts`, `deployments/91342.ts`), generated from the Foundry sources by `./contracts/export-artifacts.sh` — never hand-written.
+- **Purchase flow** (the only path that mints a token): FE `buy()` + ETH → Marketplace mints through Collection → `Purchased`/`TransferSingle` event → the server refreshes entitlements → the skill is usable in a loadout. Per-contract detail + sequence diagram: [contracts/README.md](contracts/README.md).
 
-## Kontrak Live — GIWA Sepolia (chain 91342, semua verified)
+## Live Contracts — GIWA Sepolia (chain 91342, all verified)
 
-| Kontrak | Address |
+| Contract | Address |
 |---|---|
 | SkillRegistry | [`0x453Ea80704A0d28c6a174c2eDACf49762813f308`](https://sepolia-explorer.giwa.io/address/0x453Ea80704A0d28c6a174c2eDACf49762813f308) |
 | SkillFactory | [`0x1923eBbDd522c7FAd8BfCD8741372bff62109871`](https://sepolia-explorer.giwa.io/address/0x1923eBbDd522c7FAd8BfCD8741372bff62109871) |
 | SkillCollection | [`0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077`](https://sepolia-explorer.giwa.io/address/0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077) |
 | Marketplace | [`0xb3f468350c16906AA4E201CE4f7D464e0fb46D48`](https://sepolia-explorer.giwa.io/address/0xb3f468350c16906AA4E201CE4f7D464e0fb46D48) |
 
-Marketplace v2: **dynamic pricing** on-chain (scarcity ramp + demand decay,
-lihat `CONCEPT.md` §4 & `contracts/README.md`) — harga beli tiap skill
-selalu di-quote lewat `Marketplace.priceOf(skillId)`, tidak statis lagi.
-Katalog sudah berisi 5 skill awal (id 1–5: Wild Daub, Double Call, Ghost
-Call, Cell Swap, Nullify) dengan supply & basePrice bertingkat untuk
-mendemokan scarcity tier — dari 1000 unit @0.0005 ETH (Wild Daub) sampai 10
-unit @0.01 ETH (Nullify, super rare). Machine-readable: `contracts/deployments/91342.json`.
+Marketplace v2: on-chain **dynamic pricing** (scarcity ramp + demand decay,
+see `CONCEPT.md` §4 and `contracts/README.md`) — the purchase price of every
+skill is always quoted through `Marketplace.priceOf(skillId)`; it is no longer
+static. The catalog already holds the 5 starter skills (ids 1–5: Wild Daub,
+Double Call, Ghost Call, Cell Swap, Nullify) with tiered supply and basePrice
+to demonstrate the scarcity tiers — from 1000 units @0.0005 ETH (Wild Daub) to
+10 units @0.01 ETH (Nullify, super rare). Machine-readable: `contracts/deployments/91342.json`.
 
 ## Repository layout
 
@@ -122,14 +122,14 @@ pnpm --filter @thebingofi/landing test:e2e # Playwright smoke suite (separate CI
 
 Test totals: server 168 (plus 2 opt-in suites — chain integration and Postgres), engine 104, web 53, landing 14 unit + 23 Playwright, i18n 12, chain 5, contracts 52 (coverage 100%).
 
-## API untuk FE
+## API for the FE
 
-- `apps/server/API.md` — kontrak lengkap: event Socket.IO (typed, import dari `@thebingofi/protocol`) + HTTP API (daily challenge, leaderboard, quests).
-- `packages/chain` — ABI (`abi/*.ts`) & address (`deployments/91342.ts`) untuk wagmi/viem, generated oleh `./contracts/export-artifacts.sh` (lihat `contracts/README.md`).
+- `apps/server/API.md` — the full contract: Socket.IO events (typed, imported from `@thebingofi/protocol`) + HTTP API (daily challenge, leaderboard, quests).
+- `packages/chain` — ABIs (`abi/*.ts`) and addresses (`deployments/91342.ts`) for wagmi/viem, generated by `./contracts/export-artifacts.sh` (see `contracts/README.md`).
 
 ## Live
 
-| Bagian | URL |
+| Surface | URL |
 |---|---|
 | Web (Vercel) | https://thebingofi.vercel.app |
 | Docs / Whitepaper (Mintlify) | https://the-bingo-fi-a4951ed8.mintlify.site |
@@ -142,34 +142,36 @@ the `@thebingofi/*` workspace packages and resolves them through the root
 `pnpm-lock.yaml`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the switch sequence.
 
 ```bash
-vercel --prod          # dari root repo, .vercel/ ada di root
+vercel --prod          # from the repository root; .vercel/ lives at the root
 ```
 
-Env yang harus ada di Vercel: `NEXT_PUBLIC_SERVER_URL` =
-URL server Railway (bukan localhost).
+Env required on Vercel: `NEXT_PUBLIC_SERVER_URL` = the Railway server URL (not
+localhost).
 
-## Deploy Server (Railway)
+## Deploy the Server (Railway)
 
 Server live: **https://server-production-623e.up.railway.app** (health: `/health`).
 
-Konfigurasi ada di `railway.json` root (build: `pnpm --filter @thebingofi/server build`, start: `pnpm --filter @thebingofi/server start`; Node >=24.2 via `apps/server/package.json` engines). The server reads contract addresses from `@thebingofi/chain`, and `.railwayignore` excludes `contracts/` entirely; the deploy still runs from the repository root because the workspace packages the server bundles live in `packages/`. Full runbook: [DEPLOYMENT.md](DEPLOYMENT.md). Redeploy:
+The configuration lives in the root `railway.json` (build: `pnpm --filter @thebingofi/server build`, start: `pnpm --filter @thebingofi/server start`; Node >=24.2 via the `apps/server/package.json` engines field). The server reads contract addresses from `@thebingofi/chain`, and `.railwayignore` excludes `contracts/` entirely; the deploy still runs from the repository root because the workspace packages the server bundles live in `packages/`. Full runbook: [DEPLOYMENT.md](DEPLOYMENT.md). Redeploy:
 
 ```bash
-railway up --service server --detach   # butuh railway login + project link
+railway up --service server --detach   # needs railway login + a linked project
 ```
 
-**Persistence**: Postgres (service `Postgres` di project yang sama, `DATABASE_URL`
-di-inject otomatis). Yang persist: identitas pemain, quest progress, leaderboard
-harian, chat Plaza. Room/match yang sedang berjalan **sengaja tidak** dipersist
-(durasi menit, terikat socket hidup). Tanpa `DATABASE_URL`, server otomatis
-jalan mode in-memory — jadi test & dev lokal tidak butuh Postgres.
+**Persistence**: Postgres (service `Postgres` in the same project, `DATABASE_URL`
+injected automatically). What persists: player identity, quest progress, the
+daily leaderboard, Plaza chat. Rooms/matches in progress are **deliberately not**
+persisted (they last minutes and are tied to a live socket). Without
+`DATABASE_URL` the server runs in in-memory mode automatically — so tests and
+local development need no Postgres.
 
-Catatan production yang tersisa: belum ada reconnect grace period (disconnect
-saat match = match dibatalkan); RPC masih endpoint publik GIWA (rate-limited).
+Remaining production caveats: there is no reconnect grace period yet (a
+disconnect during a match cancels the match); the RPC is still GIWA's public
+endpoint (rate-limited).
 
-## Deploy Kontrak (GIWA Sepolia)
+## Deploy the Contracts (GIWA Sepolia)
 
-Salin `.env.example` → `.env`, isi `PRIVATE_KEY` (jangan pernah commit), lalu:
+Copy `.env.example` → `.env`, fill in `PRIVATE_KEY` (never commit it), then:
 
 ```bash
 cd contracts
