@@ -57,7 +57,7 @@ function createDefaultLoadoutResolver(
   };
 }
 
-// Boot hanya saat dijalankan langsung (node src/index.ts), bukan saat di-import sebagai lib.
+// Boot only when run directly (node src/index.ts), not when imported as a library.
 if (import.meta.main) {
   // Idempotent (CREATE TABLE IF NOT EXISTS) - no-op when DATABASE_URL is
   // unset (pool undefined, see db/pool.ts) - see db/migrate.ts. Awaited

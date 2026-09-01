@@ -102,12 +102,12 @@ function PlayScreen() {
 
   // Persists this player's own board (lib/storage.ts's setStoredLastBoard,
   // via the pure lib/matchShare.ts's boardAttachmentFrom) as soon as a match
-  // finishes - independent of whether "Bagikan ke Plaza" below is ever
-  // clicked, since /plaza's composer "lampirkan Board" option (see
+  // finishes - independent of whether "Share to Plaza" below is ever
+  // clicked, since /plaza's composer "Attach board" option (see
   // app/plaza/page.tsx) should have data available any time a player has
   // finished at least one match, not only right after sharing a result.
   // Re-runs (and simply overwrites with the same/newer data) on every
-  // match:state received while finished, including after "Main Lagi" starts
+  // match:state received while finished, including after "Play Again" starts
   // and finishes a fresh match - a plain localStorage write is cheap enough
   // that re-saving identical data isn't worth guarding against.
   useEffect(() => {
@@ -127,7 +127,7 @@ function PlayScreen() {
    * Both emits share one ordered socket connection, so the server always
    * sees room:leave before the next room:create/quick/createBot. Reuses
    * entryKind from the just-left room (captured before leaveRoom's
-   * ack resets it) rather than the URL's ?mode= alone, so e.g. "Main Lagi"
+   * ack resets it) rather than the URL's ?mode= alone, so e.g. "Play Again"
    * after a VS Bot match starts another bot match instead of a plain room.
    */
   function handlePlayAgain() {
@@ -151,7 +151,7 @@ function PlayScreen() {
   }
 
   /**
-   * "Bagikan ke Plaza" (CONCEPT.md §7.4b): builds a `result` PlazaAttachment
+   * "Share to Plaza" (CONCEPT.md §7.4b): builds a `result` PlazaAttachment
    * from real state already held by this room session (hooks/useRoom.ts's
    * `state.match`/`state.matchEnded`) - never invented numbers, matching the
    * task brief. `won`/`lines`/`calls` read straight off the viewer's own
@@ -292,7 +292,7 @@ function PlayScreen() {
             <p className="text-center text-sm text-ice/70">{t.draft.locked}</p>
           ) : (
             <>
-              {/* Heading fase draft: DraftBoard sendiri cuma merender grid-nya. */}
+              {/* Draft phase heading: DraftBoard itself only renders the grid. */}
               <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
               <DraftBoard
                 numbers={draft.numbers}
@@ -356,8 +356,8 @@ function PlayScreen() {
           onPlayAgain={handlePlayAgain}
           // Only offered for an organically completed match (a real
           // winnerId - see handleShareToPlaza's doc) - a cancelled match
-          // (player left/disconnected, no winner) has no honest "menang/
-          // kalah" outcome to share.
+          // (player left/disconnected, no winner) has no honest "won/
+          // lost" outcome to share.
           onShareToPlaza={
             (room.state.matchEnded?.winnerId ?? room.state.match?.winnerId) && room.state.match && room.state.playerId
               ? handleShareToPlaza

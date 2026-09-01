@@ -1,14 +1,14 @@
 /**
  * Plaza chat: validation/rate-limiting logic behind the global (not
- * per-room) social chat channel - CONCEPT.md §7.4b "Plaza — Ruang Sosial &
+ * per-room) social chat channel - CONCEPT.md §7.4b "Plaza — Social Space &
  * Showcase". Kept separate from realtime/server.ts's socket wiring so it
  * can be unit tested without a socket at all (see plaza.test.ts) -
  * server.ts only forwards raw payloads in and broadcasts whatever comes
  * back out.
  *
- * A message may optionally carry `skillId` - CONCEPT.md §7.4b: "pesan chat
- * bisa melampirkan kartu skill yang dimiliki (render sebagai kartu, bukan
- * teks)". This module never checks ownership of that skillId (that's a
+ * A message may optionally carry `skillId` - CONCEPT.md §7.4b: "a chat
+ * message can attach a skill card you own (rendered as a card, not as
+ * text)". This module never checks ownership of that skillId (that's a
  * chain/reader.ts concern, and Plaza works for guests too) - it only
  * shape-validates it as a plausible token id.
  *
@@ -54,13 +54,13 @@
  *
  * `accountId` (../identity/identity.ts) is attached to a persisted message
  * ONLY when the socket already established one (see realtime/server.ts) -
- * Plaza never forces identity creation just to send a chat message (CLAUDE.md:
- * "guest play tanpa wallet harus bisa"), so plaza_messages.player_id is
- * nullable and often NULL for pure guests.
+ * Plaza never forces identity creation just to send a chat message
+ * (CLAUDE.md: "guest play without a wallet must always work"), so
+ * plaza_messages.player_id is nullable and often NULL for pure guests.
  *
  * // ponytail: the in-memory backend's ring buffer resets on restart, no
  * persistence and no report/mute moderation yet - CONCEPT.md §7.4b:
- * "Moderasi: rate limit + panjang pesan dulu; report/mute menyusul."
+ * "Moderation: rate limit + message length first; report/mute follow later."
  */
 
 import { randomUUID } from "node:crypto";
@@ -186,7 +186,7 @@ function validateIntegerInRange(value: unknown, field: string, min: number, max:
   return value;
 }
 
-/** `{ kind: "result", won, lines, calls, opponent? }` - a match result card, CONCEPT.md §7.4b's "pamer hasil match". */
+/** `{ kind: "result", won, lines, calls, opponent? }` - a match result card ("show off your match result", CONCEPT.md §7.4b). */
 function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment {
   if (typeof raw.won !== "boolean") throw serverError("INVALID_ATTACHMENT", "attachment.won must be a boolean");
   const lines = validateIntegerInRange(raw.lines, "attachment.lines", MIN_ATTACHMENT_LINES, MAX_ATTACHMENT_LINES);

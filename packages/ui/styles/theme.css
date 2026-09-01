@@ -1,9 +1,9 @@
 /*
- * Snow theme. Frame gelap (menyatu dengan border hitam yang sudah ter-bake di
- * public/images/background/bg.png) + konten bernuansa salju: frost/snow/ice
- * untuk permukaan, glacier untuk aksi. Body background/text/font di-set lewat
- * utility di <body> (app/layout.tsx); token di sini dipakai sebagai utility
- * Tailwind (bg-frost, text-ice, bg-glacier-deep, font-display, ...).
+ * Snow theme. Dark frame (blends with the black border already baked into
+ * public/images/background/bg.png) + snow-toned content: frost/snow/ice
+ * for surfaces, glacier for actions. Body background/text/font are set via
+ * a utility on <body> (app/layout.tsx); the tokens here are used as Tailwind
+ * utilities (bg-frost, text-ice, bg-glacier-deep, font-display, ...).
  */
 :root {
   --background: #070c14;
@@ -14,17 +14,17 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
-  /* Frame malam bersalju - sewarna border art di bg.png. */
+  /* Snowy night frame - matches the border art color in bg.png. */
   --color-night: #070c14;
   --color-night-soft: #0e1520;
 
-  /* Permukaan salju: kartu, panel, input. */
+  /* Snow surfaces: cards, panels, inputs. */
   --color-frost: #f8fbff;
   --color-snow: #e8f1fb;
   --color-ice: #cbdff2;
   --color-ice-line: #b3cfe8;
 
-  /* Aksi & aksen (biru gletser). */
+  /* Actions & accents (glacier blue). */
   --color-glacier: #3a7cb8;
   --color-glacier-deep: #1d4d7d;
   --color-glacier-ink: #0d2942;
@@ -35,10 +35,10 @@
 }
 
 /*
- * Tailwind v4 menghapus `cursor: pointer` bawaan dari tombol (preflight-nya
- * ikut default browser: `cursor: default`). Dikembalikan di sini sekali untuk
- * semua elemen yang memang bisa diklik, daripada menempel `cursor-pointer` di
- * tiap tombol. Yang disabled tetap `not-allowed` supaya statusnya kebaca.
+ * Tailwind v4 removes the default `cursor: pointer` on buttons (its preflight
+ * follows the browser default: `cursor: default`). Restored here once for
+ * every element that's actually clickable, instead of tacking `cursor-pointer`
+ * onto each button. Disabled elements stay `not-allowed` so their state reads clearly.
  */
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]),

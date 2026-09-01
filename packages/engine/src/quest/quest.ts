@@ -27,7 +27,7 @@ export type QuestWindow = "daily" | "weekly" | "season";
  *    the event's lineIndexes intersects this set (e.g. [10, 11] for "any diagonal").
  *  - minBotLevel: only relevant to "match_won" events, matches when the
  *    event's botLevel is set and >= minBotLevel (CONCEPT.md §2b's bot
- *    ladder quests - "Kalahkan Bot Lv3" is satisfied by beating Lv3 OR
+ *    ladder quests - "Beat Bot Lv3" is satisfied by beating Lv3 OR
  *    anything harder, same as clearing a difficulty milestone). A
  *    human-vs-human win (botLevel absent) never matches.
  */
@@ -198,16 +198,16 @@ export function applyEvent(
 }
 
 /**
- * 5 starter quests straight from CONCEPT.md §7.2 - daily quest list ("main
- * 3 match", "menang 1x", "selesaikan garis diagonal") plus two weekly
- * quests ("menang 10 match", "undang 1 teman") - PLUS 5 season "bot
- * ladder" milestone quests (CONCEPT.md §2b: "quest milestone 'Kalahkan Bot
- * Lv1/3/5/7/10' ... onboarding: pemain baru diarahkan ke bot dulu sebelum
- * ranked"), each gated on QuestFilter.minBotLevel so a single win against a
+ * 5 starter quests straight from CONCEPT.md §7.2 - daily quest list ("play
+ * 3 matches", "win once", "complete a diagonal line") plus two weekly
+ * quests ("win 10 matches", "invite 1 friend") - PLUS 5 season "bot
+ * ladder" milestone quests (CONCEPT.md §2b: milestone quests "Beat Bot
+ * Lv1/3/5/7/10" ... "Onboarding: new players are pointed at the bot before
+ * ranked."), each gated on QuestFilter.minBotLevel so a single win against a
  * high-enough bot clears every lower milestone at once (see
  * eventMatchesFilter). Reward XP/seasonPoints step up with difficulty;
- * Lv10 alone also grants a cosmeticId (CONCEPT.md: "level tertinggi yang
- * terkalahkan jadi badge profil"). Real content lives in a catalog/DB
+ * Lv10 alone also grants a cosmeticId (CONCEPT.md §2b: "the highest level
+ * beaten becomes a profile badge"). Real content lives in a catalog/DB
  * later; this is the reference shape + something to test against.
  */
 export const exampleQuests: readonly QuestDef[] = [

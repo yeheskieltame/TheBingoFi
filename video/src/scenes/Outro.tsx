@@ -8,27 +8,29 @@ import { C, FONT, alpha } from "../theme";
 import { S } from "../timeline";
 
 /*
- * PENUTUP (56.7 - 63.0s)
+ * OUTRO (56.7 - 63.0s)
  *
- * Satu ajakan, satu alamat. Tidak ada daftar fitur lagi di sini: apa pun yang
- * belum tersampaikan dalam 57 detik pertama tidak akan tertolong oleh bullet
- * di kartu penutup.
+ * One call to action, one address. No more feature lists here: whatever
+ * hasn't landed in the first 57 seconds won't be saved by a bullet point
+ * on the closing card.
  *
- * Yang wajib ada justru baris terakhirnya - free to play, tanpa taruhan. Video
- * ini akan ditonton orang yang mengira "bingo + crypto" berarti judi, dan
- * kalimat itu satu-satunya yang memutus asumsi tersebut sebelum mereka pergi.
+ * What's non-negotiable is the last line - free to play, no betting. This
+ * video will be watched by people who assume "bingo + crypto" means
+ * gambling, and that line is the only thing that breaks that assumption
+ * before they leave.
  */
 export const Outro: React.FC = () => {
   const frame = useCurrentFrame();
   /*
-   * Kaca beku di atas dunia. Sekadar lapisan gelap 90% tidak cukup: stasiun
-   * judul persis di belakang kartu ini, jadi wordmark-nya menembus samar dan
-   * hasilnya terbaca sebagai gambar dobel, bukan kedalaman. Blur-nya yang
-   * mengubahnya jadi latar - dan kebetulan pas dengan tema salju.
+   * A frosted-glass veil over the world. A plain 90% dark overlay isn't
+   * enough: the title station sits right behind this card, so its wordmark
+   * would bleed through faintly and the result would read as a double
+   * image, not depth. The blur is what turns it into a backdrop - and it
+   * happens to fit the snow theme.
    */
   const veil = interpolate(frame, [0, 34], [0, 0.86], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const blur = interpolate(frame, [0, 34], [0, 18], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  /* Fade to black di ujung, jangan cut mendadak. */
+  /* Fade to black at the end, no abrupt cut. */
   const fade = interpolate(frame, [S.outro.duration - 22, S.outro.duration], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",

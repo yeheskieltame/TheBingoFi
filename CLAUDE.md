@@ -1,89 +1,134 @@
 # TheBingoFi
 
-Game bingo strategis multiplayer, free-to-play, NON-gambling. Gameplay 100% web2 (nol transaksi on-chain selama match). Monetisasi: platform menjual Skill & Skin NFT — model "catur modern GameFi". Pivot dari proyek lama Bingochain (Celo, betting) — jangan bawa mekanik taruhan/pot/stake apa pun ke proyek ini.
+Strategic multiplayer bingo — free-to-play, NON-gambling. Gameplay is 100% web2 (zero on-chain transactions during a match). Monetization comes from the platform selling Skill & Skin NFTs on GIWA: the "modern chess GameFi" model — you buy abilities, never bets. The project is a pivot away from the old Bingochain (Celo, betting); never bring wagering, pot, or stake mechanics into it.
 
-Baca `CONCEPT.md` untuk game design lengkap sebelum mengubah desain apa pun. File itu adalah source of truth konsep.
+**Non-negotiables**
 
-## Aturan Main (core, wajib dipahami)
+- Free-to-play and non-gambling. No stake, no pot, no betting pool, ever.
+- The server is authoritative; the client is never trusted.
+- On-chain = ownership + catalog only. All gameplay, including skill resolution, runs off-chain on the game server.
+- Rewards are XP, season points, leaderboard placement, and non-tradeable cosmetics — never money or tokens.
+- UI copy is `en` + `ko` only. Code, comments, logs, and documents are English (see Conventions).
 
-- Board 5×5. Saat draft phase, pemain menyusun sendiri penempatan angka di board-nya. Board lawan tersembunyi.
-- Pemain memanggil angka SECARA BERGANTIAN (turn-based). Bukan server random. Angka yang dipanggil ter-mark di semua board.
-- Menang: pemain PERTAMA yang menyelesaikan 5 garis (horizontal/vertikal/diagonal). 1 garis = 5 angka ter-mark. 5 garis = B-I-N-G-O.
-- Multiplayer 2–5 pemain per room (pembuat room set jumlah target; quick match pilih jumlah; vs bot 10 level kesulitan).
-- Reward menang: XP, season points, leaderboard, kosmetik non-tradeable. Tidak pernah uang/token.
+**Read `CONCEPT.md` first** before changing any design. It is the source of truth for the game concept, and code comments cite it as "CONCEPT.md §N" — keep its section numbering stable.
+
+## Core Rules
+
+- 5×5 board. During the draft phase players arrange the number placement on their own board. The opponent's board is hidden.
+- Players call numbers IN TURNS (turn-based), not a server random. A called number is marked on every board.
+- Winning: the FIRST player to complete 5 lines (horizontal/vertical/diagonal). 1 line = 5 marked numbers. 5 lines = B-I-N-G-O.
+- 2–5 players per room (the room creator sets the target; Quick Match picks the count; VS Bot has 10 difficulty levels).
+- Win rewards: XP, season points, leaderboard, non-tradeable cosmetics. Never money or tokens.
 
 ## Skill System
 
-- Skill = kartu aksi aktif dipakai in-match. Max 2 skill per loadout, charge terbatas (umumnya 1x/match).
-- 5 skill awal: Wild Daub (mark 1 sel sendiri tanpa dipanggil), Double Call (2 angka dalam 1 giliran), Ghost Call (angka hanya ter-mark di board sendiri), Cell Swap (tukar 2 sel sendiri), Nullify (batalkan skill lawan).
-- Efek skill dieksekusi di GAME SERVER, bukan on-chain. On-chain hanya ownership + katalog.
-- Mode: Casual (tanpa skill), Standard, Ranked.
+- A skill is an active action card used in-match. At most 2 skills per loadout, with limited charges (usually 1 per match).
+- The 5 starter skills: Wild Daub (mark one of your own cells without its number being called), Double Call (2 numbers in one turn), Ghost Call (the number is marked only on your own board), Cell Swap (swap 2 of your own cells), Nullify (cancel an opponent's skill).
+- Skill effects execute in the GAME SERVER, not on-chain. On-chain holds only ownership and the catalog.
+- Modes: Casual (no skills), Standard, Ranked.
 
-## Social & Live-Ops (WAJIB — inti track Consumer/Social GASOK)
+## Social & Live-Ops (REQUIRED — the heart of the GASOK Consumer/Social track)
 
-GASOK tidak punya track GameFi; yang dinilai adalah social loop & massive user. Fitur ini kelas satu, bukan tempelan. Detail lengkap di CONCEPT.md §7.
+GASOK has no GameFi track; what is judged is the social loop and reaching many users. These features are first-class, not decoration. Full detail in CONCEPT.md §7.
 
-- **Daily Challenge** (ala Wordle): puzzle solo harian, urutan panggilan deterministik dari seed tanggal (semua pemain global dapat puzzle sama), skor = garis + kecepatan. Leaderboard harian + share card (grid emoji/gambar). Streak 3/7/30 hari.
-- **Quest System**: daily/weekly/seasonal quest, data-driven — quest didefinisikan sebagai data (id, type, target, window, reward), BUKAN hardcode; engine mengevaluasi event match (match_played, match_won, skill_used, line_completed, friend_invited) terhadap quest aktif.
-- **Event berkala**: weekend event (pola menang khusus/modifier), monthly tournament (final Dojang-verified), community goal (milestone global → reward semua pemain).
-- **Social graph**: friends, invite/referral link (dua arah reward), private room via kode, rematch, spectator mode, emote/quick-chat preset in-match, club/guild (club quest + club leaderboard).
-- **Leaderboard**: global, weekly reset, friends, club, daily challenge. Identity pakai GIWA ID.
-- **Season Pass gratis** (kosmetik); premium track kosmetik-only. Reward SELALU XP/kosmetik/tiket — tidak pernah uang/token.
-- Metrik target (KPI GASOK): DAU, D1/D7/D30 retention, K-factor referral, konversi guest → wallet.
+- **Daily Challenge** (Wordle-style): a solo daily puzzle, the call order deterministic from a date seed (every player worldwide gets the same puzzle), score = lines + speed. Daily leaderboard + share card (emoji/image grid). Streaks of 3/7/30 days.
+- **Quest system**: daily/weekly/seasonal quests, data-driven — a quest is defined as data (id, type, target, window, reward), NOT hardcoded; the engine evaluates match events (match_played, match_won, skill_used, line_completed, friend_invited) against the active quests.
+- **Recurring events**: weekend events (special winning patterns/modifiers), a monthly tournament (Dojang-verified final), community goals (a global milestone rewards every player).
+- **Social graph**: friends, invite/referral links (both sides rewarded), private rooms by code, rematch, spectator mode, preset emotes/quick chat in-match, clubs/guilds (club quests + club leaderboard).
+- **Leaderboards**: global, weekly reset, friends, club, daily challenge. Identity uses GIWA ID.
+- **Free Season Pass** (cosmetics); the premium track is cosmetic-only. Rewards are ALWAYS XP/cosmetics/tickets — never money or tokens.
+- Target metrics (GASOK KPIs): DAU, D1/D7/D30 retention, referral K-factor, guest → wallet conversion.
 
-Catatan implementasi: emisi event gameplay dari engine (event bus) → quest evaluator & leaderboard terpisah dari logika match; daily challenge pakai engine yang sama dengan mode solo + call sequence dari seeded PRNG (seed = YYYY-MM-DD + salt server).
+Implementation note: the engine emits gameplay events (event bus) → the quest evaluator and leaderboard stay separate from match logic; the Daily Challenge reuses the solo-mode engine with a call sequence from a seeded PRNG (seed = YYYY-MM-DD + a server salt).
 
-## Arsitektur
+## Architecture
 
-Prinsip: on-chain = ownership & katalog; off-chain = seluruh gameplay. Server authoritative, client tidak dipercaya.
+Principle: on-chain = ownership and catalog; off-chain = all gameplay. Server authoritative, client untrusted.
 
-- `contracts/` — Solidity, pakai Foundry.
-  - `SkillRegistry` — katalog SkillDef: skillId, effectType (bytes32 identifier, mis. "WILD_DAUB"), charges, cooldown, maxPerLoadout, rarity, active flag, metadataURI.
-  - `SkillFactory` — `createSkill(SkillDef, maxSupply, price)`, hanya CREATOR_ROLE (platform). Menambah skill = 1 tx, tanpa deploy baru.
-  - `SkillCollection` — satu ERC-1155 untuk semua skill & skin, tokenId = skillId.
-  - `Marketplace` — primary sale (mint on purchase) + royalti EIP-2981 (5%).
-  - effectType TIDAK dieksekusi on-chain — hanya identifier yang di-mapping ke logic di game server.
-- `apps/server/` — game backend (Node.js + TypeScript). Authoritative: validasi giliran, panggilan angka, eksekusi skill, deteksi menang. Realtime via WebSocket (Socket.IO atau Colyseus). Verifikasi ownership skill saat matchmaking via read-only RPC/indexer.
-- `apps/web/` — Next.js + TypeScript + Tailwind. Wallet connect (wagmi + viem) HANYA untuk beli/klaim NFT dan link akun; guest play tanpa wallet harus bisa.
-- `packages/engine`, `packages/protocol`, `packages/chain`, `packages/ui`, `packages/i18n`, `packages/config` — shared workspace packages. Apps import only `@thebingofi/*`; never another app, never a relative path outside their own folder (ESLint enforces this).
-- Design specs and plans: `engineering/specs`, `engineering/plans`. `docs/` is the public Mintlify site — do not put internal documents there.
+```
+apps/
+  landing/   @thebingofi/landing  Next.js marketing site, en/ko path routing  → thebingofi.xyz
+  web/       @thebingofi/web      Next.js game app, client locale toggle      → app.thebingofi.xyz
+  server/    @thebingofi/server   Node 24, Socket.IO + HTTP JSON API          → Railway
+packages/
+  engine/    pure game rules, bot AI, daily challenge, quest engine (zero runtime deps)
+  protocol/  wire types (Socket.IO events, views, HTTP responses, error codes) + the ALL_ERROR_CODES list
+  chain/     GIWA chain definition, generated typed ABIs, deployment addresses
+  ui/        Tailwind theme tokens, brand assets, presentational primitives
+  i18n/      Locale type, negotiation, client locale store, shared vocabulary (zero runtime deps)
+  config/    shared tsconfig / ESLint / Prettier presets
+contracts/   Foundry project; export-artifacts.sh publishes generated ABIs into packages/chain
+docs/        public Mintlify whitepaper site — never put internal documents here
+engineering/ specs/ and plans/ (internal design documents live here)
+scripts/     repo-level scripts (check-language.mjs)
+video/       Remotion intro film (standalone npm project, outside the pnpm workspace)
+```
 
-## GIWA Chain (target deploy)
+- `contracts/` — Solidity with Foundry.
+  - `SkillRegistry` — the SkillDef catalog: skillId, effectType (a bytes32 identifier such as "WILD_DAUB"), charges, cooldown, maxPerLoadout, rarity, active flag, metadataURI.
+  - `SkillFactory` — `createSkill(SkillDef, maxSupply, price)`, CREATOR_ROLE (the platform) only. Adding a skill is 1 tx, with no new deploy.
+  - `SkillCollection` — one ERC-1155 for every skill and skin, `tokenId = skillId`.
+  - `Marketplace` — primary sale (mint on purchase) + EIP-2981 royalty (5%).
+  - effectType is NOT executed on-chain — it is only an identifier mapped to logic in the game server.
+- `apps/server/` — the authoritative backend: turn validation, number calls, skill execution, win detection. Realtime over Socket.IO; skill ownership is verified at matchmaking through a read-only RPC/indexer.
+- `apps/web/` — the game app (Next.js + TypeScript + Tailwind). Wallet connect (wagmi + viem) is ONLY for buying/claiming NFTs and linking an account; guest play without a wallet must always work.
+- `apps/landing/` — Server Components only, locale from the URL (`/en`, `/ko`), no client locale store.
 
-GIWA = Ethereum L2 berbasis OP Stack milik Dunamu/Upbit (partner Optimism Foundation). EVM-compatible penuh, block time 1 detik. Tooling Ethereum standar (Foundry, viem) langsung jalan.
+**Dependency rules** (ESLint enforces them; violations fail `turbo run lint`)
 
-### GIWA Sepolia (testnet — target saat ini)
+1. An app never imports another app; apps import only `@thebingofi/*` packages or their own `public/`.
+2. No import reaches outside its own package or app directory (no relative paths across workspaces).
+3. `packages/*` never import from `apps/*`.
+4. `packages/engine` and `packages/i18n` have zero runtime dependencies; `packages/protocol` is types plus one runtime value, the `ALL_ERROR_CODES` list.
+
+**Build model**: packages are just-in-time TypeScript — `exports` point at `src/*.ts`, Next compiles them via `transpilePackages`, Node strips types in dev, and the server bundles for production with `tsup`. Local dev ports: web 3000, server 3001, landing 3002.
+
+## GIWA Chain (deploy target)
+
+GIWA is an Ethereum L2 on the OP Stack, built by Dunamu/Upbit (a partner of the Optimism Foundation). Fully EVM-compatible, 1-second block time; standard Ethereum tooling (Foundry, viem) works directly.
+
+### GIWA Sepolia (testnet — the current target)
 
 - Chain ID: `91342`
-- RPC: `https://sepolia-rpc.giwa.io/` (rate-limited, jangan untuk production)
+- RPC: `https://sepolia-rpc.giwa.io/` (rate-limited; not for production)
 - Flashblocks RPC: `https://sepolia-rpc-flashblocks.giwa.io/`
-- Currency: ETH
+- Currency: ETH — gas is Sepolia ETH bridged from Ethereum Sepolia (use a normal Sepolia faucet, then bridge)
 - Explorer: `https://sepolia-explorer.giwa.io`
-- Gas token: ETH Sepolia (bridge dari Ethereum Sepolia; faucet Sepolia biasa lalu bridge)
-- Mainnet: BELUM ada (masih development). Semua deploy ke Sepolia dulu.
+- Mainnet: does NOT exist yet (still in development). Everything deploys to Sepolia for now.
 - Docs: https://docs.giwa.io/
-- Ekosistem GIWA yang bisa diintegrasikan nanti: GIWA ID (username on-chain, ENS subdomain), Dojang (KYC attestation — untuk ranked verified), Giwa Wallet.
+- GIWA ecosystem to integrate later: GIWA ID (on-chain username, ENS subdomain), Dojang (KYC attestation — for verified ranked play), Giwa Wallet.
 
-Konteks bisnis: proyek ini diarahkan ke GASOK (akselerator GIWA, https://giwa.io/gasok), track Consumer/Social. Positioning: "web2 gameplay, web3 ownership".
+Business context: the project targets GASOK (the GIWA accelerator, https://giwa.io/gasok), Consumer/Social track. Positioning: "web2 gameplay, web3 ownership".
 
-## Konvensi
+## Conventions
 
-- TypeScript strict in every workspace (presets in `packages/config`). Solidity ^0.8.24, OpenZeppelin untuk ERC-1155/AccessControl/EIP-2981.
-- Test wajib: Foundry test untuk semua kontrak; unit test game logic (win detection, turn order, tiap skill + interaksi Nullify).
-- Game logic (aturan bingo, skill resolution) ditulis sebagai pure functions terpisah dari transport/WebSocket agar mudah ditest.
-- Jangan simpan private key di repo. Pakai `.env` (sudah harus ada di `.gitignore`), deploy via `forge script` dengan env var.
-- Bahasa UI: Indonesia + English (i18n sejak awal kalau murah, minimal struktur string terpisah).
+- TypeScript strict in every workspace (presets in `packages/config`). Solidity ^0.8.24 with OpenZeppelin for ERC-1155/AccessControl/EIP-2981.
+- Tests are mandatory: Foundry tests for every contract; `node --test` for `packages/engine`, `packages/i18n`, `packages/chain`, `apps/server`, `apps/web`, `apps/landing`; Playwright for the landing smoke suite. Game logic needs unit tests for win detection, turn order, and each skill plus its Nullify interaction.
+- Game logic (bingo rules, skill resolution) is written as pure functions separated from transport/WebSocket so it stays easy to test.
+- Never store a private key in the repository. Use `.env` (already in `.gitignore`) and deploy via `forge script` with environment variables.
+- Language policy (spec §14): code, comments, logs, and documents are English; UI copy is `en` + `ko` only. `pnpm lang:check` (`scripts/check-language.mjs`) gates it in CI — add an entry to `scripts/check-language.allow` only for a genuine false positive, never to skip untranslated text. Korean copy policy: see the spec §8.4 (`engineering/specs/2026-08-31-monorepo-fe-split-design.md`).
+- The UI team's working agreement (which paths they own, the component/props contract) lives in `BRIEF.md`.
 
-## Urutan Kerja Disarankan
+## Verify
 
-1. Monorepo: pnpm workspaces + Turborepo (`apps/*`, `packages/*`).
-2. Game engine pure TS: board, draft phase, turn-based calling, win detection 5 garis — full unit test.
-3. Server realtime + room/matchmaking + guest play.
-4. Web client MVP (draft board, main, lihat panggilan, deteksi menang).
-5. Skill system di engine (5 skill + counterplay Nullify).
-6. Kontrak Registry/Factory/Collection/Marketplace + test + deploy GIWA Sepolia.
-7. Integrasi ownership: wallet link → loadout dari NFT yang dimiliki.
-8. Daily Challenge (seeded solo mode) + leaderboard harian + share card.
-9. Quest engine data-driven (daily/weekly) + XP/season points.
-10. Friends + invite/referral + private room via kode + emote in-match.
-11. Event scheduler (weekend event, community goal) + club/guild.
+```bash
+pnpm turbo run lint typecheck test build     # everything CI runs
+pnpm format:check
+pnpm lang:check
+pnpm test:contracts                          # forge test
+pnpm --filter @thebingofi/landing test:e2e   # Playwright smoke suite (needs a build)
+```
+
+Test totals: engine 104 · server 170 (168 + 2 skipped) · web 53 · landing 14 unit + 23 Playwright · i18n 12 · chain 5 · contracts 52 (100% coverage).
+
+## Programme Status
+
+The restructure/localization/landing work is described in `engineering/specs/2026-08-31-monorepo-fe-split-design.md` (§16 lists the phases), with one plan per phase in `engineering/plans/`.
+
+- Phase 1 (restructure), Phase 2 (en/ko localization), Phase 3 (landing app) — implemented on stacked branches (`phase-1/restructure` → `phase-2/i18n-en-ko` → `phase-3/landing`), pushed, awaiting pull requests.
+- Phase 4 (English-only codebase, `phase-4/english`) — the current branch: translation plus the `check-language` CI gate.
+- Phase 5 (production wiring: domains, `turbo-ignore`, `ASSET_BASE_URL`, branch protection) — not started.
+
+Actions only the user can perform (never attempt them autonomously): switching the Vercel project `thebingofi` Root Directory to `apps/web` immediately before merging Phase 1; creating the Vercel project `thebingofi-landing`; authenticating `gh` so the pull requests can be opened; and the native-speaker Korean review that is a launch gate.
+
+Not built yet (do not assume they exist): friends/referral, clubs, spectator mode, in-match emotes, weekend events and tournaments, the season pass, and the user-to-user P2P marketplace.

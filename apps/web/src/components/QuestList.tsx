@@ -8,17 +8,17 @@ export interface QuestListProps {
   readonly progress: readonly QuestProgress[] | null;
 }
 
-/** Urutan tampil grup; window lain (kalau server menambah) menyusul di belakang. */
+/** Display order for the groups; any other window (if the server adds one) follows after. */
 const WINDOW_ORDER = ["daily", "weekly", "season"] as const;
 
 /**
- * Dumb: katalog GET /quests dirender sebagai "system window" - satu blok per
- * window (harian/mingguan/musim), tiap barisnya `nama … [n/target] ☑`.
- * Progres dari GET /quests/progress/:playerId dilipat per baris.
+ * Dumb: the GET /quests catalog rendered as "system windows" - one block per
+ * window (daily/weekly/season), each row `name … [n/target] ☑`.
+ * Progress from GET /quests/progress/:playerId is folded in per row.
  *
- * Bentuk baris sengaja tabular (angka mono di kurung siku + kotak centang):
- * pemain memindai "apa yang kurang" secara vertikal, dan angka rata kanan
- * jauh lebih cepat dibaca daripada bar warna-warni.
+ * The row shape is deliberately tabular (monospace numbers in brackets + a
+ * checkbox): players scan "what's missing" vertically, and right-aligned
+ * numbers read far faster than colorful progress bars.
  */
 export default function QuestList({ quests, progress }: QuestListProps) {
   const locale = useLocale();
@@ -51,7 +51,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
 
         return (
           <section key={window} className="space-y-3">
-            {/* Sub-judul bergaris bawah pendek, seperti "GOAL" di panel misi game. */}
+            {/* Short underlined sub-heading, like a game quest panel's "GOAL" label. */}
             <div className="flex items-baseline justify-center gap-2">
               <h2 className="border-b border-glacier/60 pb-1.5 font-display text-sm font-bold uppercase tracking-[0.18em] text-frost sm:text-base sm:tracking-[0.25em]">
                 {windowLabel[window] ?? window}
@@ -73,9 +73,9 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                       {pickText(quest.title, locale)}
                     </span>
 
-                    {/* Garis titik-titik penghubung: menjaga angka tetap rata kanan
-                        walau panjang judul quest berbeda-beda. Disembunyikan di HP -
-                        di sana ruangnya lebih berguna untuk judul quest. */}
+                    {/* Dotted connector line: keeps the numbers right-aligned
+                        regardless of how long the quest title runs. Hidden on
+                        phone - there, the space is more useful for the quest title. */}
                     <span aria-hidden className="hidden h-px flex-1 border-b border-dotted border-white/15 sm:block" />
 
                     <span className="shrink-0 font-mono text-sm text-ice/70 sm:text-base">

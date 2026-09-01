@@ -14,17 +14,17 @@ export interface Skill {
 }
 
 /**
- * Lima skill peluncuran. Semuanya diambil dari yang benar-benar ada, bukan
- * dikarang untuk video:
- *  - nama  -> `web/src/i18n/strings.ts` (skills.effectNames)
- *  - suplai -> `contracts/script/SeedSkills.s.sol`, angka yang sama yang
- *    sekarang terkunci di GIWA Sepolia
- *  - tier  -> `web/src/lib/skillTier.ts` (tierForMaxSupply), termasuk
- *    warnanya, jadi badge di video sewarna dengan badge di /market
- *  - artwork -> file NFT yang sama yang dijual di marketplace
+ * The five launch skills. All of it is pulled from what actually exists,
+ * not invented for the video:
+ *  - name  -> `web/src/i18n/strings.ts` (skills.effectNames)
+ *  - supply -> `contracts/script/SeedSkills.s.sol`, the same numbers that
+ *    are now locked in on GIWA Sepolia
+ *  - tier  -> `web/src/lib/skillTier.ts` (tierForMaxSupply), including its
+ *    color, so the badge in the video is the same color as the badge on /market
+ *  - artwork -> the same NFT file that is sold on the marketplace
  *
- * Penting karena video ini dipakai untuk pitch: kalau penonton membuka
- * /market setelahnya, yang dia lihat harus benda yang sama, bukan mockup.
+ * This matters because this video is used for pitching: if the viewer opens
+ * /market afterward, what they see has to be the same thing, not a mockup.
  */
 export const SKILLS: readonly Skill[] = [
   {
@@ -125,8 +125,8 @@ export const SkillCard: React.FC<{
       <div style={{ marginTop: 20 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
           <span style={{ fontFamily: FONT.display, fontSize: 38, fontWeight: 800, color: C.frost }}>{skill.name}</span>
-          {/* Suplai maksimum on-chain. Angka ini yang bikin tier terasa nyata:
-              "Super Rare" cuma kata sampai penonton lihat 10 di sebelahnya. */}
+          {/* Max supply on-chain. This number is what makes the tier feel real:
+              "Super Rare" is just a word until the viewer sees 10 next to it. */}
           <span style={{ fontFamily: FONT.mono, fontSize: 20, fontWeight: 500, color: alpha(skill.tone, 0.9) }}>
             {skill.supply} max
           </span>

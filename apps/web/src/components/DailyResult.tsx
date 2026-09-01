@@ -12,20 +12,22 @@ export interface DailyResultProps {
   readonly callsToBingo: number;
   /** Wordle-style share text (headline + emoji grid), built client-side from the active dictionary by lib/dailyShare.ts - used for copy & share. */
   readonly shareCard: string;
-  /** 25 sel, true = ter-mark saat BINGO tercapai. Sumber grid visual di kartu. */
+  /** 25 cells, true = marked when BINGO was reached. Source of the visual grid on the card. */
   readonly markedAtBingo: readonly boolean[];
   readonly copied: boolean;
   readonly onCopy: () => void;
 }
 
 /**
- * Dumb: hasil Daily Challenge sebagai KARTU VISUAL yang layak di-screenshot
- * (BRIEF.md §4: share card = deliverable utama halaman ini). Grid 5x5-nya
- * memakai warna, bukan emoji - versi emoji tetap dipakai untuk teks yang
- * disalin/di-share, karena itu yang bisa ditempel ke mana saja.
+ * Dumb: renders the Daily Challenge result as a VISUAL CARD worth
+ * screenshotting (BRIEF.md §4: the share card is this page's main
+ * deliverable). The 5x5 grid uses color, not emoji - the emoji version is
+ * still used for the text that gets copied/shared, since that's what can be
+ * pasted anywhere.
  *
- * Board angkanya sendiri sengaja TIDAK ditampilkan: sama seperti Wordle, hasil
- * boleh dipamerkan tanpa membocorkan jawaban ke yang belum main hari ini.
+ * The number board itself is deliberately NOT shown: just like Wordle, the
+ * result can be shown off without leaking the answer to anyone who hasn't
+ * played today yet.
  */
 export default function DailyResult({
   number,
@@ -56,7 +58,7 @@ export default function DailyResult({
 
   return (
     <div className="space-y-4">
-      {/* Kartu share: satu blok utuh, aman di-crop screenshot apa pun. */}
+      {/* Share card: one solid block, safe to crop in any screenshot. */}
       <section className="mx-auto max-w-xs overflow-hidden rounded-3xl bg-gradient-to-b from-glacier-deep/60 to-night p-5 text-center ring-1 ring-frost/25">
         <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-frost/70">{brand}</p>
         <p className="mt-0.5 font-display text-lg font-bold text-frost">#{number}</p>

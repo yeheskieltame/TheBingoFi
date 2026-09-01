@@ -13,12 +13,12 @@ export default function QuestsPage() {
 
   return (
     <main className="mx-auto max-w-2xl py-4 sm:py-8">
-      {/* "System window": bingkai ganda + sudut bracket, bukan kartu biasa -
-          quest log memang lebih enak dibaca sebagai panel HUD daripada daftar
-          kartu, dan ini juga membedakannya dari /market yang art-heavy. */}
+      {/* "System window": double frame + corner brackets, not a regular card -
+          the quest log genuinely reads better as a HUD panel than a list of
+          cards, and this also sets it apart from /market, which is art-heavy. */}
       <section className="relative rounded-lg border border-glacier/50 bg-night/75 p-1.5 shadow-[0_0_45px_-12px_rgba(58,124,184,0.55)] backdrop-blur-md">
         <div className="relative rounded border border-glacier/25 px-3 py-6 sm:px-10 sm:py-8">
-          {/* Sudut bracket */}
+          {/* Corner bracket */}
           <span
             aria-hidden
             className="pointer-events-none absolute left-1.5 top-1.5 size-4 border-l-2 border-t-2 border-frost/70"

@@ -4,12 +4,12 @@ import { interpolate, useCurrentFrame } from "remotion";
 import { C, FONT, alpha } from "../theme";
 
 /**
- * Board 5x5 seperti di `web/src/components/MatchBoard.tsx`, termasuk warnanya
- * yang gampang terbalik kalau ditebak: sel TER-MARK itu putih salju, sel yang
- * belum dipanggil justru biru gletser. Bukan sebaliknya.
+ * 5x5 board like in `web/src/components/MatchBoard.tsx`, including the
+ * coloring, which is easy to get backwards if you guess: a MARKED cell is
+ * snow white, an unmarked cell is glacier blue. Not the other way around.
  */
 
-/** Board asli dari screenshot dokumentasi, supaya video tidak memakai angka karangan. */
+/** Real board from the documentation screenshot, so the video doesn't use made-up numbers. */
 export const DEMO_BOARD: readonly number[] = [
   22, 10, 8, 23, 17, 20, 16, 15, 11, 2, 4, 24, 7, 13, 3, 12, 25, 14, 19, 18, 6, 9, 21, 1, 5,
 ];
@@ -17,23 +17,23 @@ export const DEMO_BOARD: readonly number[] = [
 export const CELL = 100;
 export const GAP = 14;
 export const PAD = 26;
-/** Lebar/tinggi total board termasuk padding panelnya. */
+/** Total board width/height including its panel padding. */
 export const BOARD_SIZE = CELL * 5 + GAP * 4 + PAD * 2;
 
-/** Titik tengah sel ke-`i`, relatif terhadap sudut kiri-atas board. */
+/** Center point of cell `i`, relative to the board's top-left corner. */
 export const cellCenter = (i: number) => ({
   x: PAD + (i % 5) * (CELL + GAP) + CELL / 2,
   y: PAD + Math.floor(i / 5) * (CELL + GAP) + CELL / 2,
 });
 
-/** Durasi animasi "daub" dalam frame, setara 0.45s di `globals.css`. */
+/** Duration of the "daub" animation in frames, equivalent to 0.45s in `globals.css`. */
 const POP = 14;
 
 interface BoardProps {
   readonly numbers: readonly number[];
-  /** index sel -> frame lokal saat sel itu ter-mark. Sel memantul sendiri. */
+  /** cell index -> local frame when that cell got marked. Each cell bounces on its own. */
   readonly markedAt: ReadonlyMap<number, number>;
-  /** index sel yang sedang disorot kursor (halo, belum ter-mark). */
+  /** index of the cell currently highlighted by the cursor (halo, not yet marked). */
   readonly hovered?: number | null;
 }
 
@@ -58,7 +58,7 @@ export const Board: React.FC<BoardProps> = ({ numbers, markedAt, hovered = null 
         const marked = at !== undefined && frame >= at;
         const pop = marked ? interpolate(frame - at, [0, POP], [0, 1], { extrapolateRight: "clamp" }) : 1;
 
-        /* Kurva daub-pop dari globals.css: mengecil dulu, lewati 1, lalu diam. */
+        /* Daub-pop curve from globals.css: shrink first, overshoot past 1, then settle. */
         const scale = marked ? interpolate(pop, [0, 0.55, 1], [0.82, 1.12, 1]) : 1;
         const ring = marked ? interpolate(pop, [0, 1], [0, 14]) : 0;
         const isHover = hovered === i && !marked;
@@ -95,9 +95,9 @@ export const Board: React.FC<BoardProps> = ({ numbers, markedAt, hovered = null 
   );
 };
 
-/** Deret B-I-N-G-O, satu huruf per garis selesai (`BingoLetters.tsx` di web). */
+/** The B-I-N-G-O row, one letter per completed line (`BingoLetters.tsx` in web). */
 export const BingoLetters: React.FC<{
-  /** Berapa huruf menyala, dan sejak frame lokal berapa (untuk pantulannya). */
+  /** How many letters are lit, and since which local frame (for the bounce). */
   readonly litAt: readonly number[];
   readonly size?: number;
 }> = ({ litAt, size = 84 }) => {
@@ -109,7 +109,7 @@ export const BingoLetters: React.FC<{
         const at = litAt[i];
         const lit = at !== undefined && frame >= at;
         const t = lit ? interpolate(frame - at, [0, 15], [0, 1], { extrapolateRight: "clamp" }) : 0;
-        /* letter-pop: 0.5x + miring, lewati 1.25x, mendarat lurus di 1x. */
+        /* letter-pop: 0.5x + tilted, overshoot to 1.25x, land straight at 1x. */
         const scale = lit ? interpolate(t, [0, 0.6, 1], [0.5, 1.25, 1]) : 1;
         const rot = lit ? interpolate(t, [0, 0.6, 1], [-8, 3, 0]) : 0;
 

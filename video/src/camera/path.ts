@@ -1,6 +1,6 @@
 import { AT, S, WORLD, type Station } from "../timeline";
 
-/** Satu keyframe kamera: titik dunia yang dipusatkan + skala zoom. */
+/** One camera keyframe: the world point being centered on + zoom scale. */
 export interface CamKey {
   readonly f: number;
   readonly x: number;
@@ -9,18 +9,19 @@ export interface CamKey {
 }
 
 /**
- * Perpindahan antar stasiun. Kamera TIDAK meluncur lurus dengan skala tetap:
- * ia mundur dulu di tengah jalan lalu masuk lagi.
+ * Movement between stations. The camera does NOT glide straight at a fixed
+ * scale: it pulls back partway, then moves in again.
  *
- * Alasannya bukan gaya-gayaan. Pan lurus pada skala 1 melintasi ribuan piksel
- * dunia dalam dua detik bikin gambar kabur dan penonton kehilangan orientasi:
- * ia tidak tahu baru pindah ke mana. Dengan mundur sebentar, peta terlihat,
- * hubungan antar bagian kebaca, lalu ia dituntun masuk ke tujuan berikutnya.
+ * The reason isn't stylistic flair. A straight pan at scale 1 across
+ * thousands of world pixels in two seconds blurs the image and the viewer
+ * loses orientation: they don't know where they just moved to. By pulling
+ * back briefly, the map becomes visible, the relationship between parts
+ * reads, and then it's guided in toward the next destination.
  *
- * Sengaja TIDAK memancarkan keyframe pembuka: titik berangkat diwarisi dari
- * key terakhir sebelum ini. Kalau ia memancarkan key sendiri di frame `start`,
- * akan ada dua key di frame yang sama dan kamera meloncat satu frame sebelum
- * mulai bergerak.
+ * Deliberately does NOT emit an opening keyframe: the starting point is
+ * inherited from the last key before this one. If it emitted its own key at
+ * frame `start`, there would be two keys on the same frame and the camera
+ * would jump one frame before it starts moving.
  */
 const travel = (from: Station, to: Station, start: number, end: number, minScale = 0.5): CamKey[] => {
   const a = AT[from];
@@ -32,61 +33,65 @@ const travel = (from: Station, to: Station, start: number, end: number, minScale
 };
 
 /**
- * Skala saat kamera mundur penuh di scene `reveal`. Dihitung, bukan ditebak:
- * harus cukup kecil supaya SELURUH lebar dunia muat di frame 1920px, dengan
- * sedikit napas di kiri-kanan.
+ * Scale when the camera pulls all the way back in the `reveal` scene.
+ * Calculated, not guessed: it has to be small enough for the ENTIRE world
+ * width to fit within the 1920px frame, with a little breathing room on
+ * either side.
  */
 export const WORLD_SCALE = 1920 / (WORLD.w * 1.02);
 
 export const CAMERA: readonly CamKey[] = [
-  // Hook masih menutupi layar; kamera sudah "di dalam" logo dan menarik mundur,
-  // jadi begitu hook memudar gerakannya sudah jalan, bukan baru mulai.
+  // Hook still covers the screen; the camera is already "inside" the logo
+  // and pulling back, so by the time the hook fades the motion is already
+  // running, not just starting.
   { f: 0, x: AT.title.x, y: AT.title.y, s: 2.3 },
   { f: S.hook.to - 40, x: AT.title.x, y: AT.title.y, s: 1.32 },
   { f: S.title.from, x: AT.title.x, y: AT.title.y, s: 1 },
-  // Dorongan pelan selama judul di layar supaya frame tidak pernah benar-benar mati.
+  // A slow push while the title is on screen so the frame never truly goes static.
   { f: S.title.to, x: AT.title.x + 26, y: AT.title.y, s: 1.05 },
 
   ...travel("title", "turn", S.title.to, S.turn.from + 130, 0.44),
 
-  // Masuk ke board tepat saat kursor mengklik sel: pembesarannya yang bikin
-  // satu klik terasa seperti keputusan, bukan animasi latar.
-  // +164 pada y = titik tengah BOARD di dalam stasiun (lihat TurnScene), bukan
-  // titik tengah stasiun - kalau memusat ke stasiun, board keluar frame bawah.
+  // Move in on the board right as the cursor clicks a cell: the zoom is
+  // what makes one click feel like a decision, not a background animation.
+  // +164 on y = the center point of the BOARD within the station (see
+  // TurnScene), not the station's center point - if centered on the
+  // station, the board would run off the bottom of the frame.
   { f: S.turn.from + 175, x: AT.turn.x, y: AT.turn.y + 164, s: 1.42 },
   { f: S.turn.from + 235, x: AT.turn.x, y: AT.turn.y + 164, s: 1.42 },
-  // Mundur lagi tepat sebelum lawan memanggil: beat "satu panggilan kena semua
-  // board" butuh panel pemain di kanan ikut terlihat, dan pada 1.42 ia terpotong.
+  // Pull back again right before the opponent calls: the "one call hits every
+  // board" beat needs the player panel on the right visible too, and at 1.42 it's cropped out.
   { f: S.turn.from + 285, x: AT.turn.x, y: AT.turn.y + 40, s: 1.03 },
   { f: S.turn.to, x: AT.turn.x, y: AT.turn.y + 20, s: 1 },
 
   ...travel("turn", "skills", S.turn.to, S.skills.from + 120, 0.5),
 
-  // Lima kartu skill lebih lebar dari satu layar, jadi kamera menggeser pelan
-  // melewatinya. Kartu tidak "muncul", ia DIDATANGI - beda rasanya.
-  // Offset di bawah dihitung dari tata letak baris kartu di SkillsScene
-  // (baris 2360px, lebih lebar dari layar): berhenti di pasangan kartu 1-2,
-  // lalu menggeser ke kartu 3-4.
+  // The five skill cards are wider than one screen, so the camera slowly
+  // slides across them. The cards don't "appear", they are ARRIVED AT -
+  // it feels different.
+  // The offsets below are calculated from the card row layout in
+  // SkillsScene (a 2360px row, wider than the screen): it stops on the
+  // 1-2 card pair, then slides to the 3-4 pair.
   { f: S.skills.from + 130, x: AT.skills.x - 735, y: AT.skills.y, s: 1.02 },
   { f: S.skills.from + 265, x: AT.skills.x + 245, y: AT.skills.y, s: 1.02 },
-  // Punch ke Nullify + anotasi counterplay di ujung kanan baris. Counterplay
-  // adalah poin desain yang paling perlu diingat (ia yang bikin skill berbayar
-  // bukan pay-to-win), jadi ia dapat close-up sendiri.
+  // Punch in on Nullify + the counterplay annotation at the right end of the
+  // row. Counterplay is the design point most worth remembering (it's what
+  // makes skills paid-for, not pay-to-win), so it gets its own close-up.
   { f: S.skills.to, x: AT.skills.x + 1255, y: AT.skills.y + 20, s: 1.42 },
 
   ...travel("skills", "chain", S.skills.to, S.chain.from + 100, 0.46),
 
   { f: S.chain.to - 90, x: AT.chain.x, y: AT.chain.y, s: 1 },
-  // Turun pelan ke baris alamat kontrak di bagian bawah diagram.
+  // Slowly descend to the contract address row at the bottom of the diagram.
   { f: S.chain.to, x: AT.chain.x, y: AT.chain.y + 150, s: 1.16 },
 
   ...travel("chain", "social", S.chain.to, S.social.from + 110, 0.42),
 
   { f: S.social.to, x: AT.social.x, y: AT.social.y + 30, s: 1.01 },
 
-  // Bayarannya: mundur sampai seluruh perjalanan tadi terlihat sekaligus.
+  // The payoff: pull back until the whole journey so far is visible at once.
   { f: S.reveal.to, x: WORLD.w / 2, y: WORLD.h / 2 + 60, s: WORLD_SCALE },
-  // Lalu menembus balik ke logo untuk kartu penutup.
+  // Then push back through to the logo for the closing card.
   { f: S.outro.from + 55, x: AT.title.x, y: AT.title.y, s: 1.9 },
   { f: S.outro.to, x: AT.title.x, y: AT.title.y, s: 2.15 },
 ];

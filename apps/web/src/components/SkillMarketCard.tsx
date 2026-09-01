@@ -29,7 +29,7 @@ export interface SkillMarketCardProps {
   readonly buyError: string | null;
   readonly txHash: string | undefined;
   readonly onBuy: () => void;
-  /** Buka dialog detail skill (art besar + seluruh statistik) - lihat /market page.tsx. */
+  /** Opens the skill detail dialog (large art + full stats) - see /market's page.tsx. */
   readonly onViewDetails: () => void;
 }
 
@@ -63,7 +63,7 @@ export default function SkillMarketCard({
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const fallbackName = effectNames[entry.effectType] ?? entry.effectType;
   const displayName = metadata?.name ?? fallbackName;
-  /** Art default sampai metadata skill menunjuk ilustrasinya sendiri. */
+  /** Default art until the skill's metadata points to its own illustration. */
   const artUrl = metadata?.image ?? "/images/card/card-marketplace.webp";
 
   const remaining = sale ? sale.maxSupply - sale.minted : 0n;
@@ -88,14 +88,14 @@ export default function SkillMarketCard({
   }
 
   return (
-    /* Satu bidang: art memenuhi kartu, seluruh info duduk sebagai overlay di
-       atasnya. Sebelumnya art dan blok teks terpisah, jadi kartunya jangkung
-       (tombol beli sampai keluar layar) dan menyisakan ruang kosong. */
-    /* Tinggi kartu dikunci ke rasio 3:4 baru dari `sm`. Di HP kartunya cuma
-       ~155px lebar, jadi rasio itu menyisakan ~200px tinggi - lebih pendek dari
-       blok info+aksi, dan isinya meluap ke atas menimpa badge tier serta keluar
-       dari gradasi (teks putih di atas art terang). Di mobile tingginya
-       mengikuti isi. */
+    /* Single surface: art fills the card, and all info sits as an overlay on
+       top of it. Previously the art and text block were separate, which made
+       the card too tall (the buy button ran off-screen) and left empty space. */
+    /* Card height is only locked to a 3:4 ratio from `sm` up. On phones the
+       card is only ~155px wide, so that ratio would leave ~200px of height -
+       shorter than the info+action block, whose content would overflow upward,
+       covering the tier badge and spilling out of the gradient (white text over
+       bright art). On mobile the height follows the content instead. */
     <li className="group relative flex min-h-72 flex-col justify-end overflow-hidden rounded-2xl border border-white/10 bg-night/70 transition-all hover:-translate-y-1 hover:border-frost/40 sm:aspect-[3/4] sm:min-h-0">
       <SkillMedia
         imageUrl={artUrl}
@@ -134,9 +134,9 @@ export default function SkillMarketCard({
           >
             {displayName}
           </button>
-          {/* Label lengkap ("Charges/match", "Max per loadout") tidak muat di
-              kartu HP dan cuma jadi potongan kata; di sana angkanya saja yang
-              tampil, teks penuhnya tetap ada di dialog detail. */}
+          {/* The full labels ("Charges/match", "Max per loadout") don't fit on
+              phone-sized cards and would just become word fragments there; only
+              the numbers show there, and the full text stays in the detail dialog. */}
           <p className="truncate text-[0.65rem] text-ice/50 sm:text-[0.7rem]">
             <span>#{entry.skillId}</span>
             <span className="hidden sm:inline">
@@ -152,8 +152,8 @@ export default function SkillMarketCard({
 
         {sale ? (
           <>
-            {/* flex-wrap: harga + sisa stok tidak muat sebaris di kartu HP,
-                stok turun ke baris berikutnya alih-alih saling menimpa. */}
+            {/* flex-wrap: price + remaining stock don't fit on one line on
+                phone-sized cards, so stock wraps to the next line instead of overlapping. */}
             <div className="flex flex-wrap items-baseline justify-between gap-x-2">
               <span className="flex items-baseline gap-1.5">
                 <span className="font-display text-base font-bold leading-none text-frost sm:text-lg">
@@ -180,8 +180,8 @@ export default function SkillMarketCard({
           <p className="text-xs text-ice/45">{t.loading}</p>
         )}
 
-        {/* flex-wrap: di kartu sempit (2 kolom di HP) stepper + tombol beli tidak
-            muat sebaris, jadi tombolnya turun jadi baris penuh. */}
+        {/* flex-wrap: on narrow cards (2 columns on phone) the stepper + buy
+            button don't fit on one line, so the button wraps to a full row. */}
         <div className="flex flex-wrap items-center gap-2">
           <AmountStepper
             id={`amount-${entry.skillId}`}

@@ -32,7 +32,7 @@ export interface PlazaComposerProps {
   readonly onSubmit: (text: string, attachment?: PlazaAttachment) => void;
   /**
    * Renders the "attach a skill" dropdown when present - the main
-   * top-of-feed composer passes this (CONCEPT.md §7.4b "pamer skill"),
+   * top-of-feed composer passes this (CONCEPT.md §7.4b "Show off your skills"),
    * inline reply composers omit it to stay lightweight, matching a normal
    * X-style reply box.
    */

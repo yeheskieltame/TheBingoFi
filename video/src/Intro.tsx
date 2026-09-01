@@ -15,14 +15,14 @@ import { C, alpha } from "./theme";
 import { AT, DURATION, S } from "./timeline";
 
 /**
- * Sebuah scene di dunia: mulai di frame `from`, lalu TETAP TERPASANG sampai
- * film habis.
+ * A scene in the world: starts at frame `from`, then STAYS MOUNTED until
+ * the film ends.
  *
- * Ini bukan kelalaian. Scene yang di-unmount setelah babaknya lewat akan
- * membuat shot mundur di akhir memperlihatkan peta kosong - padahal seluruh
- * gunanya shot itu adalah memperlihatkan semua yang tadi dilewati masih ada
- * di tempatnya. Animasi "masuk" tiap scene tetap jalan sekali di awal, karena
- * Sequence memberi frame lokal yang dimulai dari nol.
+ * This is not an oversight. A scene that gets unmounted once its chapter
+ * has passed would make the final pull-back shot show an empty map - when
+ * the entire point of that shot is to show that everything passed along
+ * the way is still there. Each scene's "enter" animation still runs once at
+ * the start, because Sequence gives it a local frame that starts from zero.
  */
 const WorldScene: React.FC<{
   readonly from: number;
@@ -38,10 +38,10 @@ const WorldScene: React.FC<{
 export const Intro: React.FC = () => (
   <AbsoluteFill style={{ backgroundColor: C.night }}>
     {/*
-      Musik latar. Traknya 65 detik, filmnya 63, jadi selalu ada sisa - yang
-      dipakai untuk memudarkannya, bukan memotongnya. Musik yang terpotong di
-      tengah nada adalah hal paling murah yang bisa merusak kesan akhir video
-      yang selebihnya rapi.
+      Background music. The track is 65 seconds, the film is 63, so there's
+      always a little left over - used to fade it out, not cut it off.
+      Music cut off mid-note is the cheapest thing that can ruin the ending
+      of a video that's otherwise polished.
     */}
     <Audio
       src={staticFile("soundtrack.m4a")}
@@ -49,8 +49,8 @@ export const Intro: React.FC = () => (
         interpolate(
           f,
           [0, 20, DURATION - 60, DURATION - 6],
-          // Turun ke 0.42 di bagian akhir supaya kartu penutup terasa mereda,
-          // lalu benar-benar nol tepat sebelum frame terakhir.
+          // Drops to 0.42 near the end so the closing card feels like it's
+          // settling down, then goes fully to zero right before the last frame.
           [0, 0.62, 0.42, 0],
           { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
         )
@@ -76,8 +76,8 @@ export const Intro: React.FC = () => (
       </WorldScene>
     </Camera>
 
-    {/* Hook dan outro hidup di ruang LAYAR, bukan ruang dunia: keduanya harus
-        penuh frame tanpa peduli di mana kamera sedang berada. */}
+    {/* Hook and outro live in SCREEN space, not world space: both need to
+        fill the frame no matter where the camera currently is. */}
     <Sequence durationInFrames={S.hook.duration} layout="none" name="Hook">
       <Hook />
     </Sequence>
@@ -88,8 +88,8 @@ export const Intro: React.FC = () => (
       <Outro />
     </Sequence>
 
-    {/* Vignette menutup segalanya: menarik mata ke tengah dan menyembunyikan
-        tepi dunia saat kamera mundur jauh. */}
+    {/* Vignette on top of everything: draws the eye toward the center and
+        hides the world's edges when the camera pulls far back. */}
     <AbsoluteFill
       style={{
         pointerEvents: "none",

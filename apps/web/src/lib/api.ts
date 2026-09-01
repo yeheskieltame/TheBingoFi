@@ -30,8 +30,8 @@ import type {
 export type ApiResult<T> = ApiEnvelope<T>;
 export type { DailyPlayResponse, DailyTodayResponse, LeaderboardEntry, QuestDef, QuestProgress };
 
-// Alias lama yang sudah dipakai komponen/hooks — tetap diekspor supaya
-// konsumen cukup kenal satu nama per konsep.
+// Old aliases already used by components/hooks — kept exported so
+// consumers only need to know one name per concept.
 export type DailyToday = DailyTodayResponse;
 export type DailyPlayResult = DailyPlayResponse;
 export type DailyLeaderboardEntry = LeaderboardEntry;

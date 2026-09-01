@@ -10,10 +10,10 @@ interface ProfilePageProps {
 }
 
 /**
- * Public shareable profile (CONCEPT.md §7.4b: "/profile/<address> — koleksi
- * skill on-chain ... tiap share = akuisisi gratis"). Kept as a Server
- * Component (async, awaits `params`) so `generateMetadata` can run - the
- * Metadata API only works from Server Components (see Next's
+ * Public shareable profile (CONCEPT.md §7.4b: "/profile/<address> — on-chain
+ * skill collection ... every share is free acquisition (K-factor)"). Kept as
+ * a Server Component (async, awaits `params`) so `generateMetadata` can run -
+ * the Metadata API only works from Server Components (see Next's
  * generateMetadata docs). The actual on-chain reads + share buttons need
  * browser APIs (viem hooks, `window`/`navigator`), so they live in the
  * Client Component below, per Next's recommended "Server Component page +
@@ -25,8 +25,9 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
     return { title: "Profile not found · TheBingoFi" };
   }
 
-  // Metadata dirender di server tanpa akses locale pemain, jadi pakai bahasa
-  // default aplikasi (EN) — ini juga yang muncul sebagai preview saat di-share.
+  // Metadata is rendered on the server without access to the player's locale,
+  // so it uses the app's default language (EN) — this is also what shows up
+  // as the preview when shared.
   const short = truncateAddress(address);
   const title = `${short}'s collection · TheBingoFi`;
   const description = `${short}'s Skill & Skin NFT collection on TheBingoFi. Strategic bingo — web2 gameplay, web3 ownership.`;

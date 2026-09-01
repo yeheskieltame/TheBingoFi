@@ -5,8 +5,8 @@
 /* Game-specific motion below: Nullify banner glow, daub pop, BINGO letter pop. */
 
 /*
- * Denyut glow untuk banner Nullify (window 15 detik) - momen "interrupt" yang
- * harus menarik mata tanpa mengedipkan teksnya seperti `animate-pulse` bawaan.
+ * Glow pulse for the Nullify banner (15-second window) - an "interrupt" moment that
+ * must catch the eye without making its text blink like the default `animate-pulse`.
  */
 @keyframes pulse-glow {
   0%,
@@ -29,9 +29,9 @@
 }
 
 /*
- * Juice in-match (BRIEF.md §4 P1). Dua momen paling sering/paling berarti:
- * sel ter-mark ("daub") dan huruf BINGO menyala. Keduanya animasi singkat -
- * status permainan harus tetap terbaca sekejap, bukan tertutup efek.
+ * In-match juice (BRIEF.md §4 P1). The two most frequent/most meaningful moments:
+ * a marked cell ("daub") and a BINGO letter lighting up. Both are short animations -
+ * game state must stay instantly readable, not obscured by the effect.
  */
 @keyframes daub-pop {
   0% {

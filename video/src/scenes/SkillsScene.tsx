@@ -7,28 +7,29 @@ import { Reveal, Title } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 
 /*
- * SKILL (22.3 - 33.7s)
+ * SKILLS (22.3 - 33.7s)
  *
- * Kamera MENGGESER melewati kartu, bukan memunculkan kartu satu per satu di
- * tempat. Bedanya penting: kalau kartu muncul-hilang di posisi yang sama,
- * penonton menerimanya sebagai daftar. Kalau ia harus didatangi, ia terbaca
- * sebagai koleksi - ada lima, letaknya berjauhan, dan yang terakhir jauh di
- * ujung. Itu persis kesan yang dibutuhkan untuk barang yang dijual.
+ * The camera SLIDES past the cards, rather than having each card pop into
+ * place one by one. The difference matters: if cards appeared and vanished
+ * at the same spot, the viewer would read it as a list. If it has to be
+ * traveled to, it reads as a collection - there are five, they're spaced
+ * apart, and the last one is far at the end. That's exactly the impression
+ * needed for something that's for sale.
  */
 
 const GAP = 90;
 const ROW_W = SKILLS.length * CARD_W + (SKILLS.length - 1) * GAP;
-/** Baris kartu memang lebih lebar dari satu layar - itulah alasan kamera menggeser. */
+/** The card row is genuinely wider than one screen - that's why the camera slides. */
 const ROW_LEFT = 960 - ROW_W / 2;
 
 export const SkillsScene: React.FC = () => {
   const frame = useCurrentFrame();
 
   /*
-   * Judul ikut memudar begitu kamera mulai menggeser melewatinya. Tanpa ini,
-   * kamera meninggalkannya di tengah jalan dan penonton melihat separuh
-   * headline menggantung di tepi kiri frame - kelihatan seperti bug, bukan
-   * gerakan kamera.
+   * The title fades out as soon as the camera starts sliding past it.
+   * Without this, the camera would leave it halfway through and the viewer
+   * would see half a headline hanging at the left edge of the frame -
+   * looking like a bug, not camera movement.
    */
   const titleOut = interpolate(frame, [190, 226], [1, 0], {
     extrapolateLeft: "clamp",
@@ -57,9 +58,9 @@ export const SkillsScene: React.FC = () => {
         ))}
       </div>
 
-      {/* Anotasi di ujung kanan baris, tepat di tempat kamera menekan masuk ke
-        Nullify. Counterplay adalah alasan skill di sini tidak jadi pay-to-win,
-        jadi ia tidak boleh cuma jadi kartu kelima di daftar. */}
+      {/* Annotation at the right end of the row, right where the camera pushes
+        in on Nullify. Counterplay is the reason skills here don't become
+        pay-to-win, so it can't just be the fifth card in the list. */}
       <div
         style={{
           position: "absolute",
@@ -69,9 +70,9 @@ export const SkillsScene: React.FC = () => {
         }}
       >
         <Reveal delay={244}>
-          {/* Isi amber PADAT dengan teks tinta, bukan amber transparan 10% dengan
-            teks amber. Ini beat "interrupt" di seluruh film; ia harus menghantam
-            seperti stempel, bukan menghias seperti kotak info. */}
+          {/* A SOLID amber fill with ink text, not a 10%-transparent amber with
+            amber text. This is the "interrupt" beat of the whole film; it has to
+            hit like a stamp, not decorate like an info box. */}
           <ComicSurface fill={C.amber} cut={24} border={4} shadow={12} halftone>
             <div style={{ padding: "26px 30px" }}>
               <div

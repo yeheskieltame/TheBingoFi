@@ -33,9 +33,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // -- metadata (GET /metadata/:id.json) -----------------------------------
 
 /**
- * Where skill artwork lives: the web app's /public (CONCEPT.md §3's
- * "identitas premium" slots). Override with ASSET_BASE_URL when the web app
- * moves to another domain - the on-chain metadataURI never has to change.
+ * Where skill artwork lives: the web app's /public (CONCEPT.md §3's "A
+ * premium identity per skill" slots). Override with ASSET_BASE_URL when the
+ * web app moves to another domain - the on-chain metadataURI never has to
+ * change.
  */
 const METADATA_ASSET_BASE_URL = process.env.ASSET_BASE_URL ?? "https://thebingofi.vercel.app/assets/skills";
 const METADATA_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -59,7 +60,7 @@ const EFFECT_FEATURED_NUMBER: Readonly<Record<string, number>> = {
   [NULLIFY]: 25,
 };
 
-/** One sentence per effectType (CLAUDE.md/CONCEPT.md §3's 5 starting skills) - English, no fallback data available on-chain to derive this from. */
+/** One sentence per effectType (CLAUDE.md/CONCEPT.md §3's 5 starter skills) - English, no fallback data available on-chain to derive this from. */
 const EFFECT_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [WILD_DAUB]: "Marks one cell on your own board without that number being called.",
   [DOUBLE_CALL]: "Lets you call two numbers in a single turn instead of one.",
@@ -93,15 +94,15 @@ function slugifyEffectType(effectType: string): string {
   return effectType.toLowerCase().replace(/_/g, "-");
 }
 
-/** Builds the ERC-1155 metadata JSON for one skill (CONCEPT.md §3's "identitas premium" metadata slots). */
+/** Builds the ERC-1155 metadata JSON for one skill (CONCEPT.md §3's "A premium identity per skill" metadata slots). */
 function skillMetadata(def: SkillDef): SkillMetadataResponse {
   const effectType = decodeEffectType(def.effectType);
   const slug = slugifyEffectType(effectType);
   return {
     name: humanizeEffectType(effectType),
     description: EFFECT_DESCRIPTIONS[effectType] ?? "A special skill effect used during a match.",
-    // Belum ada aset video: animation_url sengaja tidak dikirim daripada
-    // menunjuk file yang 404 di wallet/marketplace pihak ketiga.
+    // No video asset yet: animation_url is deliberately omitted rather than
+    // pointing to a file that 404s in third-party wallets/marketplaces.
     image: `${METADATA_ASSET_BASE_URL}/${slug}.png`,
     attributes: [
       { trait_type: "Effect", value: effectType },
@@ -119,7 +120,7 @@ function skillMetadata(def: SkillDef): SkillMetadataResponse {
 /**
  * Parses a GET /metadata/:id.json path segment (with the ".json" suffix
  * already stripped): either a plain decimal skillId ("1") or a 64-hex-digit
- * lowercase zero-padded id ala the ERC-1155 metadata URI {id} substitution
+ * lowercase zero-padded id like the ERC-1155 metadata URI {id} substitution
  * ("000...0001") - both resolve to the same skillId. undefined for anything
  * else, or a non-positive/unsafe result.
  */

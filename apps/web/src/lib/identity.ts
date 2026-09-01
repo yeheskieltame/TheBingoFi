@@ -1,6 +1,6 @@
 /**
- * Centralized `identity:hello` handshake (server/API.md's "Identity (akun
- * stabil)" section) - the ONE place `web/` emits this event, so hooks that
+ * Centralized `identity:hello` handshake (server/API.md's "Identity (stable
+ * account)" section) - the ONE place `web/` emits this event, so hooks that
  * both want a stable accountId attached to the shared socket (hooks/
  * useRoom.ts, hooks/usePlaza.ts) never race each other into sending two
  * `identity:hello`s for the same connection.

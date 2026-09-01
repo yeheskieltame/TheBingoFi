@@ -10,7 +10,7 @@
  *  - playerId: the EPHEMERAL per-room seat id returned by
  *    room:create/join/quick/createBot (see hooks/useRoom.ts) - turn order &
  *    board redaction only, a fresh value every room. NOT the same thing as
- *    accountId below - see server/API.md's "Identity (akun stabil)" section
+ *    accountId below - see server/API.md's "Identity (stable account)" section
  *    for why the server keeps these two ids separate.
  *  - identityToken / accountId: the STABLE identity handshake result (see
  *    lib/identity.ts's `ensureIdentity`, server/API.md's `identity:hello`).
@@ -82,7 +82,7 @@ export function setStoredIdentityToken(token: string): void {
  * Stable accountId from the last successful `identity:hello` handshake (see
  * lib/identity.ts). Used by /quests and POST /daily/play to keep quest
  * progress/leaderboard scores consistent across matches, rooms, and
- * reconnects - see server/API.md's "Identity (akun stabil)" section.
+ * reconnects - see server/API.md's "Identity (stable account)" section.
  */
 export function getStoredAccountId(): string | null {
   return readKey(ACCOUNT_ID_KEY);
@@ -95,7 +95,7 @@ export function setStoredAccountId(accountId: string): void {
 /**
  * The player's own board from their most recently FINISHED match (numbers,
  * row-major, plus which of those numbers were marked) - purely a cache so
- * /plaza's composer can offer "lampirkan Board" (CONCEPT.md §7.4b) even
+ * /plaza's composer can offer "Attach board" (CONCEPT.md §7.4b) even
  * though Plaza itself never sees room/match state. Written by /play (see
  * lib/matchShare.ts's `boardAttachmentFrom`) once a match reaches
  * `MatchView.status === "finished"`; read by app/plaza/page.tsx. Not

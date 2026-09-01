@@ -22,10 +22,10 @@ import { truncateAddress } from "@/lib/chain";
  */
 
 /**
- * Nav links, in display order - satu sumber supaya markup-nya tidak diulang 4x.
- * "Play" menunjuk ke landing (form nickname + mode ada di sana, /play sendiri
- * langsung bikin/masuk room), tapi `also` membuatnya tetap menyala saat pemain
- * sudah berada di dalam room.
+ * Nav links, in display order - a single source so the markup isn't repeated 4x.
+ * "Play" points to the landing page (the nickname form + mode selection live
+ * there; /play itself goes straight into creating/joining a room), but `also`
+ * keeps it lit while the player is already inside a room.
  */
 const NAV_ITEMS = [
   { href: "/", key: "play", also: "/play" },
@@ -46,10 +46,12 @@ export default function Header() {
    *  "/" link, so the header keeps working before the landing app exists. */
   const landingUrl = process.env.NEXT_PUBLIC_LANDING_URL;
 
-  /** Menu wallet (profil + putuskan). Dulu address dan Disconnect dua pill
-   *  terpisah; digabung supaya bar kanan tidak sesak dan aksinya terkelompok. */
-  /** Menyimpan pathname saat menu dibuka; menu dianggap tertutup begitu
-   *  pathname berubah (mis. klik "Profilku") — turunan, bukan efek. */
+  /** Wallet menu (profile + disconnect). Used to be two separate pills for
+   *  address and Disconnect; merged so the right-hand bar isn't cramped and
+   *  the actions are grouped together. */
+  /** Stores the pathname the menu was opened at; the menu is considered closed
+   *  as soon as the pathname changes (e.g. clicking "My Profile") — derived,
+   *  not an effect. */
   const [openedAtPath, setOpenedAtPath] = useState<string | null>(null);
   const walletMenuOpen = openedAtPath === pathname;
   const setWalletMenuOpen = useCallback((next: boolean) => setOpenedAtPath(next ? pathname : null), [pathname]);
@@ -77,20 +79,20 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/5 bg-night/85 text-frost backdrop-blur-md">
-      {/* 3 kolom (logo | nav tengah | aksi). Di mobile jadi 2 baris: logo + aksi
-          di baris pertama, nav memenuhi baris kedua (bisa digeser mendatar kalau
-          sempit) - kalau semuanya dibiarkan wrap, header sticky memakan 3 baris
-          layar. */}
+      {/* 3 columns (logo | center nav | actions). On mobile it becomes 2 rows:
+          logo + actions on the first row, nav fills the second row (can be
+          scrolled horizontally if cramped) - if everything were left to wrap,
+          the sticky header would eat up 3 rows of screen. */}
       <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-x-2 gap-y-2 px-3 py-2.5 sm:px-6 md:grid-cols-[1fr_auto_1fr] md:gap-4 md:py-3">
-        {/* Logo tetap link Home, tanpa indikator aktif - entri nav "Play" yang
-            menandai "/" supaya tidak ada dua penanda menyala bersamaan. */}
+        {/* Logo stays a Home link, with no active indicator - the "Play" nav
+            entry marks "/" so there aren't two lit markers at once. */}
         {landingUrl ? (
           <a
             href={landingUrl}
             title={t.nav.home}
             className="flex items-center gap-2 justify-self-start font-display text-xl font-bold tracking-tight text-frost transition-opacity hover:opacity-80 sm:text-2xl"
           >
-            {/* Mark dekoratif: wordmark di sebelahnya sudah jadi nama aksesibel link. */}
+            {/* Decorative mark: the wordmark next to it already serves as the link's accessible name. */}
             <Logo className="size-7" />
             {t.landing.title}
           </a>
@@ -100,7 +102,7 @@ export default function Header() {
             title={t.nav.home}
             className="flex items-center gap-2 justify-self-start font-display text-xl font-bold tracking-tight text-frost transition-opacity hover:opacity-80 sm:text-2xl"
           >
-            {/* Mark dekoratif: wordmark di sebelahnya sudah jadi nama aksesibel link. */}
+            {/* Decorative mark: the wordmark next to it already serves as the link's accessible name. */}
             <Logo className="size-7" />
             {t.landing.title}
           </Link>
@@ -112,8 +114,8 @@ export default function Header() {
         >
           <ul className="flex items-center justify-center gap-0.5 lg:gap-1">
             {NAV_ITEMS.map((item) => {
-              // startsWith menangkap sub-route (mis. /market/xyz nanti ikut menyala);
-              // `also` menangkap halaman lain yang masih "milik" entri ini (/play).
+              // startsWith catches sub-routes (e.g. /market/xyz will also light up);
+              // `also` catches other pages that still "belong" to this entry (/play).
               const matches = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
               const active = matches(item.href) || ("also" in item && matches(item.also));
               return (
@@ -143,9 +145,10 @@ export default function Header() {
             aria-label={t.nav.langSwitch}
             title={t.nav.langSwitch}
           >
-            {/* Menandakan bahasa yang SEDANG aktif; aksinya ("ganti ke ...") ada di
-                aria-label/title. Flag emoji tidak dirender di Windows Chrome (jadi
-                huruf "GB"/"KR"), makanya kode bahasa tetap ditampilkan di sebelahnya. */}
+            {/* Indicates the language that is CURRENTLY active; its action ("switch to ...")
+                lives in aria-label/title. Flag emoji don't render on Windows Chrome (they
+                fall back to the letters "GB"/"KR"), which is why the language code is
+                still shown next to it. */}
             <span aria-hidden className="text-base leading-none">
               {t.nav.langFlag}
             </span>
@@ -164,7 +167,7 @@ export default function Header() {
                   {wallet.isSwitchingNetwork ? t.wallet.switching : t.wallet.switchNetwork}
                 </button>
               )}
-              {/* Satu pill address + menu: profil dan putuskan jadi isi dropdown. */}
+              {/* One address pill + menu: profile and disconnect become the dropdown's contents. */}
               <div ref={walletMenuRef} className="relative">
                 <button
                   type="button"

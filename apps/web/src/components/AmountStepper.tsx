@@ -10,13 +10,13 @@ export interface AmountStepperProps {
 }
 
 /**
- * Dumb: pemilih jumlah beli. Spinner bawaan `input[type=number]` terlalu kecil
- * untuk disentuh dan tampilannya beda-beda tiap browser, jadi tombol −/+ dibuat
- * sendiri; input-nya tetap `type=number` supaya keyboard angka di HP dan
- * ketik-manual tetap jalan.
+ * Dumb: purchase-amount picker. The native `input[type=number]` spinner is
+ * too small to tap and looks different in every browser, so the −/+ buttons
+ * are custom-built; the input stays `type=number` so the numeric keyboard on
+ * phones and manual typing both keep working.
  *
- * Clamp ada di sini (1..max) sehingga pemanggil tidak perlu mengulang aturan
- * yang sama di /market dan di dialog detail.
+ * Clamping lives here (1..max) so callers don't have to repeat the same rule
+ * in /market and in the detail dialog.
  */
 export default function AmountStepper({ id, label, value, max, disabled, onChange }: AmountStepperProps) {
   const clamp = (next: number) => Math.min(Math.max(1, next), Math.max(1, max));
@@ -45,7 +45,7 @@ export default function AmountStepper({ id, label, value, max, disabled, onChang
         value={value}
         disabled={disabled}
         onChange={(event) => onChange(clamp(Number(event.target.value) || 1))}
-        /* appearance-none: spinner bawaan dimatikan, tombol −/+ di atas yang dipakai. */
+        /* appearance-none: the native spinner is disabled, the −/+ buttons above are used instead. */
         className="w-9 [appearance:textfield] bg-transparent text-center font-display text-sm font-bold text-frost outline-none disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
 

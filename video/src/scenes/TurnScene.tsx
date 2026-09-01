@@ -8,41 +8,44 @@ import { Reveal, Title } from "../components/Type";
 import { C, FONT, alpha } from "../theme";
 
 /*
- * GILIRAN (11.3 - 22.3s)
+ * THE TURN (11.3 - 22.3s)
  *
- * Bagian terpenting di seluruh video. Kalau penonton cuma ingat satu hal,
- * harus yang ini: DI SINI PEMAIN YANG MEMANGGIL ANGKA. Bukan server, bukan
- * mesin acak. Itu satu-satunya perubahan aturan yang mengubah bingo dari
- * undian jadi permainan, dan semua sisanya (skill, ranked, NFT) berdiri di
- * atasnya.
+ * The single most important part of the whole video. If the viewer only
+ * remembers one thing, it has to be this: THE PLAYER CALLS THE NUMBERS
+ * HERE. Not the server, not a random machine. That's the one rule change
+ * that turns bingo from a draw into a game, and everything else (skills,
+ * ranked, NFTs) stands on top of it.
  *
- * Makanya klik itu dipentaskan: kursor terlihat memilih, kamera menekan masuk
- * tepat saat tombol turun, sel memantul, lalu satu garis selesai dan huruf B
- * menyala. Sebab-akibatnya harus mustahil disalahpahami.
+ * That's why the click is staged: the cursor is seen choosing, the camera
+ * pushes in exactly as the button goes down, the cell bounces, then one
+ * line completes and the B letter lights up. The cause and effect must be
+ * impossible to misread.
  */
 
-/** Board dipasang di tengah stasiun secara horizontal. */
+/** The board is mounted centered horizontally within the station. */
 const BOARD_LEFT = 960 - BOARD_SIZE / 2;
 const BOARD_TOP = 400;
 
-/** Sel yang diklik pemain: nilai 7, tepat di tengah, melengkapi baris ketiga. */
+/** The cell the player clicks: value 7, right in the middle, completes the third row. */
 const PICK = 12;
-/** Sel yang ter-mark karena panggilan LAWAN, membuktikan panggilan kena semua board. */
+/** The cell marked by the OPPONENT's call, proving a call hits every board. */
 const OPPONENT_PICK = 2;
 
 /*
- * Waktu di sini terkunci ke jalur kamera (camera/path.ts), bukan berdiri
- * sendiri: klik jatuh tepat saat kamera selesai menekan masuk (lokal 175),
- * dan panggilan lawan menunggu sampai kamera mundur lagi (lokal 285) supaya
- * panel pemain di kanan tidak terpotong justru di beat yang menjelaskannya.
+ * Timing here is locked to the camera path (camera/path.ts), not
+ * standalone: the click lands right as the camera finishes pushing in
+ * (local 175), and the opponent's call waits until the camera pulls back
+ * again (local 285) so the player panel on the right isn't cropped out
+ * during the very beat that explains it.
  */
 const CLICK = 178;
 const OPPONENT_CALL = 296;
 
 /**
- * Sel yang sudah ter-mark sebelum klik. Sengaja disusun agar baris ketiga
- * (index 10..14) tinggal kurang SATU sel - yaitu sel yang diklik - supaya
- * satu klik langsung menyelesaikan satu garis dan huruf B menyala.
+ * Cells already marked before the click. Deliberately arranged so the third
+ * row (index 10..14) is missing exactly ONE cell - the one that gets
+ * clicked - so that a single click immediately completes a line and the B
+ * letter lights up.
  */
 const PRE_MARKED = [0, 6, 10, 11, 13, 14, 18, 21, 24];
 
@@ -69,7 +72,7 @@ export const TurnScene: React.FC = () => {
         </Reveal>
       </div>
 
-      {/* Deret B-I-N-G-O: satu huruf per garis selesai, sama seperti di match. */}
+      {/* The B-I-N-G-O row: one letter per completed line, same as in a match. */}
       <Reveal
         delay={22}
         style={{ position: "absolute", left: 0, right: 0, top: 244, display: "flex", justifyContent: "center" }}
@@ -77,20 +80,20 @@ export const TurnScene: React.FC = () => {
         <BingoLetters litAt={[CLICK + 14]} size={76} />
       </Reveal>
 
-      {/* Pil status, meniru banner giliran di web. */}
+      {/* Status pill, mirroring the turn banner on the web. */}
       <StatusPill />
 
       <Reveal delay={34} style={{ position: "absolute", left: BOARD_LEFT, top: BOARD_TOP }}>
         <Board numbers={DEMO_BOARD} markedAt={markedAt} hovered={marked ? null : PICK} />
 
-        {/* Angka yang baru dipanggil melayang keluar dari sel yang diklik.
-            Ini penghubung sebab-akibatnya: sel ini -> panggilan ini. */}
+        {/* The newly called number floats out of the clicked cell.
+            This is the cause-and-effect link: this cell -> this call. */}
         <CalledChip value={7} at={CLICK + 4} x={pickCenter.x} y={pickCenter.y} />
       </Reveal>
 
-      {/* Kursor sempat mampir ke sel lain sebelum memilih. Ragu sesaat itu yang
-          menjual "ini keputusan": kursor yang meluncur lurus ke satu sel
-          terlihat seperti animasi yang sudah ditentukan, bukan pilihan. */}
+      {/* The cursor briefly visits another cell before choosing. That momentary
+          hesitation is what sells "this is a decision": a cursor gliding
+          straight to one cell looks like a predetermined animation, not a choice. */}
       <Cursor
         stops={[
           { f: 110, x: BOARD_LEFT + BOARD_SIZE + 150, y: BOARD_TOP + BOARD_SIZE - 40 },
@@ -103,13 +106,13 @@ export const TurnScene: React.FC = () => {
         hideAfter={CLICK + 102}
       />
 
-      {/* Baris lawan. Muncul belakangan supaya tidak menarik mata saat klik. */}
+      {/* Opponent row. Appears later so it doesn't pull the eye away during the click. */}
       <OpponentRow />
     </div>
   );
 };
 
-/** Pil status di atas board: giliranmu -> lawan memanggil. */
+/** Status pill above the board: your turn -> opponent calling. */
 const StatusPill: React.FC = () => {
   const frame = useCurrentFrame();
   const yours = frame < CLICK + 20;
@@ -145,7 +148,7 @@ const StatusPill: React.FC = () => {
   );
 };
 
-/** Angka yang dipanggil, melayang naik dari sel yang diklik lalu memudar. */
+/** The called number, floating up from the clicked cell then fading out. */
 const CalledChip: React.FC<{
   readonly value: number;
   readonly at: number;
@@ -181,8 +184,8 @@ const CalledChip: React.FC<{
 };
 
 /**
- * Dua baris pemain di bawah board. Fungsinya satu: memperlihatkan bahwa
- * panggilan itu KENA SEMUA ORANG - lawan ikut maju dari panggilan yang sama.
+ * Two player rows below the board. Their one job: showing that a call HITS
+ * EVERYONE - the opponent also advances from the same call.
  */
 const OpponentRow: React.FC = () => {
   const frame = useCurrentFrame();

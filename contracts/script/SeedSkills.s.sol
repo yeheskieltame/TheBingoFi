@@ -5,7 +5,7 @@ import {Script, console} from "forge-std/Script.sol";
 import {SkillRegistry} from "../src/SkillRegistry.sol";
 import {SkillFactory} from "../src/SkillFactory.sol";
 
-/// @notice Seeds the 5 initial skills from CONCEPT.md via SkillFactory.createSkill.
+/// @notice Seeds the 5 starter skills from CONCEPT.md via SkillFactory.createSkill.
 /// Reads the factory address from `deployments/<chainId>.json` (written by
 /// Deploy.s.sol), so run Deploy first. Caller must hold CREATOR_ROLE.
 ///

@@ -9,15 +9,16 @@ import deployments from "../../../contracts/deployments/91342.json";
 /*
  * ON-CHAIN (33.7 - 43.7s)
  *
- * Bagian yang paling gampang bikin video web3 kehilangan penonton, jadi
- * dibalik urutannya: yang ditekankan bukan "kami pakai blockchain", tapi
- * "rantai TIDAK ada di jalur permainan". Nol transaksi selama match, nol biaya
- * gas untuk bermain, dan wallet cuma perlu kalau kamu ingin MEMILIKI sesuatu.
+ * The part most likely to lose a viewer in a web3 video, so the order is
+ * flipped: the emphasis isn't "we use blockchain", it's "the chain is NOT
+ * in the gameplay path". Zero transactions during a match, zero gas cost to
+ * play, and a wallet is only needed if you want to OWN something.
  *
- * Alamat kontraknya di-import langsung dari `contracts/deployments/91342.json`
- * - file yang sama yang dibaca frontend dan server. Jadi kalau nanti redeploy,
- * alamat di video ikut benar sendiri dan tidak ada versi film yang menayangkan
- * alamat basi ke calon investor.
+ * The contract addresses are imported directly from
+ * `contracts/deployments/91342.json` - the same file the frontend and
+ * server read. So on a future redeploy, the addresses in the video stay
+ * correct on their own, and there's never a version of the film showing
+ * stale addresses to a prospective investor.
  */
 
 const NODES = [
@@ -42,13 +43,13 @@ const NODES = [
 ] as const;
 
 const NODE_W = 440;
-/* Jarak antar node harus muat label kabel terpanjang ("on purchase") secara
-   utuh. Dengan celah 110px label itu menyelinap ke bawah kotak berikutnya. */
+/* The gap between nodes has to fully fit the longest wire label ("on
+   purchase"). At a 110px gap that label slides under the next box. */
 const NODE_GAP = 150;
 const ROW_LEFT = 960 - (NODES.length * NODE_W + (NODES.length - 1) * NODE_GAP) / 2;
-/* Diagram diangkat supaya blok alamat di bawahnya selesai DI ATAS kotak narasi
-   di sudut kiri-bawah layar. Dengan node di 372, baris terakhir (SkillRegistry)
-   jatuh persis di belakang kotak itu. */
+/* The diagram is raised so the address block below it ends ABOVE the
+   narration box in the bottom-left corner of the screen. With the node at
+   372, the last row (SkillRegistry) would land right behind that box. */
 const NODE_TOP = 330;
 const NODE_H = 260;
 const ADDRESS_TOP = 640;
@@ -64,7 +65,7 @@ export const ChainScene: React.FC = () => (
       </Reveal>
     </div>
 
-    {/* Jalur antar node digambar dulu supaya kotak menimpanya, bukan sebaliknya. */}
+    {/* Wires between nodes are drawn first so the boxes sit on top of them, not the other way around. */}
     <Wires />
 
     {NODES.map((n, i) => (
@@ -81,8 +82,8 @@ export const ChainScene: React.FC = () => (
           style={{ width: NODE_W, height: NODE_H }}
           innerStyle={{ height: NODE_H - 8, boxSizing: "border-box", padding: 30 }}
         >
-          {/* Pita warna tipis di atas judul menggantikan garis tepi berwarna:
-              di dalam kotak bergaris tinta, tepi berwarna tidak akan terlihat. */}
+          {/* A thin color strip above the title replaces a colored border:
+              inside a box with an ink border, a colored edge wouldn't be visible. */}
           <div style={{ width: 64, height: 7, background: n.tone, marginBottom: 16 }} />
           <div style={{ fontFamily: FONT.display, fontSize: 40, fontWeight: 800, color: n.tone }}>{n.title}</div>
           <div
@@ -112,9 +113,10 @@ export const ChainScene: React.FC = () => (
       </Reveal>
     ))}
 
-    {/* Blok alamat DIPUSATKAN, tidak rata kiri seperti judul: kamera menekan
-        masuk ke sini di akhir scene, dan pada zoom itu apa pun yang menempel
-        di tepi kiri stasiun akan terpotong - termasuk nama kontraknya. */}
+    {/* The address block is CENTERED, not left-aligned like the title: the
+        camera pushes in here at the end of the scene, and at that zoom
+        anything hugging the station's left edge gets cropped - including
+        the contract name. */}
     <Reveal delay={92} style={{ position: "absolute", left: 510, top: ADDRESS_TOP }}>
       <div
         style={{
@@ -151,9 +153,10 @@ export const ChainScene: React.FC = () => (
 );
 
 /**
- * Kabel antar node dengan titik data yang berjalan. Arah alirannya sengaja
- * dibedakan: client <-> server terus-menerus (dua arah, ramai), server -> L2
- * hanya sesekali (satu arah, jarang), karena itulah isi klaimnya.
+ * Wires between nodes with data dots traveling along them. The flow
+ * direction is deliberately different: client <-> server is continuous
+ * (two-way, busy), server -> L2 is occasional (one-way, rare), because
+ * that's exactly what the claim is.
  */
 const Wires: React.FC = () => {
   const frame = useCurrentFrame();

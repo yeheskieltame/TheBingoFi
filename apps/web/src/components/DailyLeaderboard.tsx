@@ -6,13 +6,13 @@ export interface DailyLeaderboardProps {
   readonly entries: readonly DailyLeaderboardEntry[];
 }
 
-/** Medali untuk 3 teratas; sisanya pakai angka peringkat biasa. */
+/** Medals for the top 3; the rest use plain rank numbers. */
 const MEDALS = ["🥇", "🥈", "🥉"] as const;
 
 /**
  * Dumb: GET /daily/leaderboard results, best score per nickname, already
- * sorted by the server. Tiga teratas dibuat menonjol (podium) karena itu yang
- * bikin orang balik tiap hari; sisanya daftar padat.
+ * sorted by the server. The top three are made to stand out (podium) since
+ * that's what brings people back every day; the rest is a dense list.
  */
 export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
   const locale = useLocale();

@@ -1,8 +1,8 @@
 /**
- * Dumb: placeholder satu kartu katalog selama data on-chain (katalog, sale,
- * harga) belum termuat. Bentuk & rasionya sengaja meniru SkillMarketCard
- * (aspect 3/4 + blok info di bawah) supaya grid tidak melompat tingginya
- * begitu data asli masuk.
+ * Dumb: placeholder for a single catalog card while on-chain data (catalog, sale,
+ * price) hasn't loaded yet. Its shape and ratio deliberately mirror SkillMarketCard
+ * (aspect 3/4 + info block below) so the grid doesn't jump in height
+ * once the real data comes in.
  */
 export default function SkillCardSkeleton() {
   return (

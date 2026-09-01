@@ -1,12 +1,13 @@
 /**
- * Menyalin aset yang dipakai film dari sumber aslinya ke `video/public/`
- * (folder yang di-serve Remotion lewat `staticFile()`).
+ * Copies the assets the film uses from their original sources into
+ * `video/public/` (the folder Remotion serves via `staticFile()`).
  *
- * Disalin, bukan di-commit dua kali: `video/public/` ada di .gitignore.
- * Sumbernya tetap satu - artwork NFT dan background hidup di `apps/web/public/`,
- * screenshot hidup di `docs/images/`. Kalau salah satu diganti, jalankan
- * `npm run assets` (atau cukup `npm run dev`, ia jalan otomatis lewat predev)
- * dan film ikut terbarui tanpa perlu menyunting apa pun di sini.
+ * Copied, not committed twice: `video/public/` is in .gitignore.
+ * The source stays single: NFT artwork and the background live in
+ * `apps/web/public/`, screenshots live in `docs/images/`. If one of them
+ * changes, run `npm run assets` (or just `npm run dev`, it runs
+ * automatically via predev) and the film updates along with it without
+ * needing to edit anything here.
  */
 
 import { cp, mkdir, rm } from "node:fs/promises";
@@ -18,16 +19,16 @@ const VIDEO = path.join(HERE, "..");
 const ROOT = path.join(VIDEO, "..");
 const PUBLIC = path.join(VIDEO, "public");
 
-/** [dari (relatif ke root repo), ke (relatif ke video/public)] */
+/** [from (relative to repo root), to (relative to video/public)] */
 const COPIES = [
   ["apps/web/public/assets/skills", "skills"],
   ["apps/web/public/images/background/bg.webp", "bg.webp"],
   ["apps/web/public/images/card", "cards"],
   ["docs/images", "shots"],
   ["assets/logo.png", "logo.png"],
-  /* Satu-satunya aset milik film ini sendiri: musik latar. Ia tinggal di
-     video/assets/ (ikut di-commit) karena tidak ada sumber lain di repo yang
-     bisa jadi asalnya, dan hasil generate ulang tidak akan sama. */
+  /* The only asset this film owns itself: background music. It lives in
+     video/assets/ (committed) because there is no other source in the repo
+     it could come from, and a regenerated result would not be the same. */
   ["video/assets/soundtrack.m4a", "soundtrack.m4a"],
 ];
 
@@ -41,4 +42,4 @@ for (const [from, to] of COPIES) {
   console.log(`  ${from}  ->  public/${to}`);
 }
 
-console.log(`\naset siap di ${path.relative(ROOT, PUBLIC)}/`);
+console.log(`\nassets ready at ${path.relative(ROOT, PUBLIC)}/`);

@@ -1,4 +1,4 @@
-# env — jangan pernah commit key
+# env — never commit keys
 .env
 .env.*
 !.env.example
@@ -23,7 +23,7 @@ contracts/broadcast/**/dry-run/
 # misc
 .DS_Store
 
-# artefak anvil lokal (test integrasi)
+# local anvil artefacts (integration tests)
 contracts/deployments/31337.json
 contracts/broadcast/**/31337/
 contracts/cache/**/31337/
@@ -35,18 +35,18 @@ contracts/cache/**/31337/
 apps/landing/test-results/
 apps/landing/playwright-report/
 
-# mintlify static export (artefak build)
+# mintlify static export (build artefact)
 docs/export.zip
 docs/export/
 
-# dompet dev lokal - JANGAN PERNAH di-commit
+# local dev wallet — NEVER commit
 .wallets/
 *.wallets.json
 
-# skrip dev lokal (bot pemain) - jangan di-push
+# local dev scripts (player bots) — do not push
 .local/
 
-# video: aset hasil salinan (sumbernya di apps/web/public & docs/images, lihat
-# video/scripts/sync-assets.mjs) dan hasil render. Keduanya bisa dibuat ulang.
+# video: copied assets (sourced from apps/web/public & docs/images, see
+# video/scripts/sync-assets.mjs) and render output. Both can be regenerated.
 video/public/
 video/out/

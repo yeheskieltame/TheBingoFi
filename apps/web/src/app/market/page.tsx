@@ -25,7 +25,7 @@ import { contractAddresses, explorerAddressUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
 /**
- * Primary-sale storefront (contracts/README.md's "Alur pembelian (user)"):
+ * Primary-sale storefront (contracts/README.md's "Purchase flow (user)"):
  * on-chain catalog (SkillRegistry) + dynamic price (Marketplace.priceOf,
  * refreshed periodically - hooks/useSkillPrices.ts) + stock (Marketplace.
  * sales) + your balance (SkillCollection.balanceOfBatch) + off-chain
@@ -47,7 +47,7 @@ export default function MarketPage() {
 
   const [amounts, setAmounts] = useState<Record<number, number>>({});
   const [buyingSkillId, setBuyingSkillId] = useState<number | null>(null);
-  /** Skill yang dialog detailnya terbuka; null = tertutup. */
+  /** Skill whose detail dialog is open; null = closed. */
   const [detailSkillId, setDetailSkillId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -84,8 +84,8 @@ export default function MarketPage() {
   const anyBuyInFlight = buy.isSubmitting || buy.isConfirming;
   const detailEntry = (catalog.catalog ?? []).find((entry) => entry.skillId === detailSkillId);
 
-  // Sorotan: skill dengan maxSupply terkecil yang sale-nya sudah termuat -
-  // paling langka = paling layak dipajang di kepala halaman.
+  // Spotlight: the skill with the smallest maxSupply whose sale has already
+  // loaded - the rarest is the most worth featuring at the top of the page.
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const spotlight = (catalog.catalog ?? [])
     .filter((entry) => sales.sales.has(entry.skillId))
@@ -99,10 +99,10 @@ export default function MarketPage() {
     : "";
 
   return (
-    // Full-bleed: layout membungkus halaman di max-w-6xl, sementara etalase
-    // kartu butuh lebar penuh supaya satu baris memuat banyak kartu.
+    // Full-bleed: the layout wraps the page at max-w-6xl, while the card
+    // showcase needs the full width so one row fits many cards.
     <main className="relative left-1/2 w-screen max-w-[1700px] -translate-x-1/2 px-3 pb-12 pt-4 sm:px-8 sm:pb-16 sm:pt-6">
-      {/* Baris kepala: banner lebar + kartu sorotan, pola etalase kartu koleksi. */}
+      {/* Header row: wide banner + spotlight card, a collection-card showcase pattern. */}
       <div className="grid gap-3 lg:grid-cols-[2.4fr_1fr]">
         <section className="relative flex min-h-[12rem] flex-col justify-end overflow-hidden rounded-2xl ring-1 ring-white/10">
           <Image
@@ -128,7 +128,7 @@ export default function MarketPage() {
           </div>
         </section>
 
-        {/* Sorotan = skill dengan supply paling kecil (dihitung dari sale on-chain). */}
+        {/* Spotlight = the skill with the smallest supply (computed from the on-chain sale). */}
         <section className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-5">
           <p className="text-[0.7rem] uppercase tracking-[0.2em] text-ice/40">{t.spotlightLabel}</p>
           {spotlight ? (
@@ -166,7 +166,7 @@ export default function MarketPage() {
         </section>
       </div>
 
-      {/* Judul katalog + tautan kontrak, sejajar seperti header section etalase. */}
+      {/* Catalog title + contract link, aligned like the storefront section header. */}
       <div id="catalog" className="mt-8 flex items-baseline justify-between gap-3 scroll-mt-24">
         <h2 className="font-display text-xl font-bold uppercase italic tracking-tight text-frost sm:text-3xl">
           {t.catalogTitle}
@@ -189,8 +189,8 @@ export default function MarketPage() {
           </p>
         )}
 
-        {/* Skeleton sebentuk kartu: tinggi grid tidak melompat begitu data
-            on-chain masuk, dan jumlahnya menebak katalog yang sudah ada. */}
+        {/* Card-shaped skeleton: grid height doesn't jump once the on-chain
+            data lands, and the count approximates the existing catalog. */}
         {catalog.loading && !catalog.catalog && (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             {Array.from({ length: 5 }, (_, index) => (

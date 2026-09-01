@@ -48,9 +48,9 @@ export interface IdentityStore {
   /**
    * Links `wallet` (already-lowercased, see realtime/server.ts's
    * `wallet:link`) to `playerId`. Throws a human-readable Error if `wallet`
-   * is already linked to a DIFFERENT player - "satu wallet = satu akun"
-   * (this task's spec). Re-linking the SAME wallet to the SAME player is a
-   * no-op success (idempotent).
+   * is already linked to a DIFFERENT player - "one wallet = one account"
+   * (server/API.md's WALLET_ALREADY_LINKED). Re-linking the SAME wallet to
+   * the SAME player is a no-op success (idempotent).
    */
   linkWallet(playerId: string, wallet: string): Promise<void>;
 }

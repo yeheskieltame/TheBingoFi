@@ -14,8 +14,8 @@
  *    (anonymous HTTP play - POST /daily/play doesn't require one, see
  *    server/API.md) gets a fresh random id each time, so it's never deduped
  *    against itself in this mode. That's an accepted consequence of "guest
- *    tanpa identity tetap boleh main, pakai accountId anonim" (this task's
- *    spec), not a bug - nickname is purely a display label once an account
+ *    without identity can still play, using an anonymous accountId" (this
+ *    task's spec), not a bug - nickname is purely a display label once an account
  *    is involved, so the same nickname CAN legitimately appear more than
  *    once if it comes from different accounts.
  *

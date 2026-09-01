@@ -13,7 +13,7 @@ import { strings } from "@/i18n";
 import { relativeTime } from "@/lib/relativeTime";
 import type { SkillTier } from "@/lib/skillTier";
 
-/** "2 balasan teratas" before collapsing the rest behind "Lihat N balasan lainnya" (task brief). */
+/** "Top 2 replies" before collapsing the rest behind "See N more replies" (task brief). */
 const VISIBLE_REPLIES = 2;
 
 export interface PlazaPostProps {

@@ -391,7 +391,7 @@ export function useRoom() {
     });
   }, []);
 
-  /** Sets (or clears) the caller's on-chain-verified loadout - "standard" mode rooms only, see server/API.md's "Mode room & Loadout". */
+  /** Sets (or clears) the caller's on-chain-verified loadout - "standard" mode rooms only, see server/API.md's "Room mode & Loadout". */
   const setLoadout = useCallback((skillIds: readonly number[]) => {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("loadout:set", { skillIds }, (res) => {

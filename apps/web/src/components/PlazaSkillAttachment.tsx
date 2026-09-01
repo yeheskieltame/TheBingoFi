@@ -16,12 +16,12 @@ export interface PlazaSkillAttachmentProps {
 
 /**
  * Big "showcase" skill card attached to a Plaza message or shown live in the
- * composer's preview (CONCEPT.md §7.4b "pamer skill": "render sebagai
- * kartu, bukan teks"). Replaces the old small text-only PlazaSkillCard -
- * real NFT artwork via SkillMedia (same broken-URL fallback /market's
+ * composer's preview (CONCEPT.md §7.4b "Show off your skills": "rendered as a
+ * card, not as text"). Replaces the old small text-only PlazaSkillCard - real
+ * NFT artwork via SkillMedia (same broken-URL fallback /market's
  * SkillMarketCard relies on, since metadata `image` URLs aren't on
- * next/image's remotePatterns allowlist and placeholder assets can 404),
- * full display name, tier badge, click -> /market.
+ * next/image's remotePatterns allowlist and placeholder assets can 404), full
+ * display name, tier badge, click -> /market.
  */
 export default function PlazaSkillAttachment({ skillId, name, imageUrl, tier }: PlazaSkillAttachmentProps) {
   const locale = useLocale();

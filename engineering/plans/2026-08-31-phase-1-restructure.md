@@ -2541,11 +2541,11 @@ In the `## Arsitektur` section replace the three bullets' leading paths: `contra
 - `packages/engine`, `packages/protocol`, `packages/chain`, `packages/ui`, `packages/i18n`, `packages/config` — shared workspace packages. Apps import only `@thebingofi/*`; never another app, never a relative path outside their own folder (ESLint enforces this).
 - Design specs and plans: `engineering/specs`, `engineering/plans`. `docs/` is the public Mintlify site — do not put internal documents there.
 ```
-In `## Urutan Kerja Disarankan`, change step 1 to `Monorepo: pnpm workspaces + Turborepo (apps/*, packages/*)`. Leave the remaining Indonesian text for Phase 4.
+In the suggested work-order section (formerly Indonesian copy), change step 1 to `Monorepo: pnpm workspaces + Turborepo (apps/*, packages/*)`. Leave the remaining Indonesian text for Phase 4.
 
 - [ ] **Step 3: `BRIEF.md` and `apps/web/README.md` — paths only**
 
-Replace `web/src/` → `apps/web/src/`, `web/README.md` → `apps/web/README.md`, `server/` → `apps/server/`, `server/API.md` → `apps/server/API.md`, `contracts/abi/` → `packages/chain/abi/` throughout both files. In `BRIEF.md` §3 add `packages/ui/` to the "Bebas diubah" row. In `apps/web/README.md`, the "Tipe dari server" section must now read: `import type { ... } from "@thebingofi/protocol"`, `import { ... } from "@thebingofi/engine"`, ABIs/addresses from `@thebingofi/chain`; remove the sentence about `@thebingofi/server` root imports.
+Replace `web/src/` → `apps/web/src/`, `web/README.md` → `apps/web/README.md`, `server/` → `apps/server/`, `server/API.md` → `apps/server/API.md`, `contracts/abi/` → `packages/chain/abi/` throughout both files. In `BRIEF.md` §3 add `packages/ui/` to the "Free to change" row (formerly Indonesian copy). In `apps/web/README.md`, the "Types from the server" section (formerly Indonesian copy) must now read: `import type { ... } from "@thebingofi/protocol"`, `import { ... } from "@thebingofi/engine"`, ABIs/addresses from `@thebingofi/chain`; remove the sentence about `@thebingofi/server` root imports.
 
 - [ ] **Step 4: `DEPLOYMENT.md` (initial — Phase 5 completes domains and switch sequence)**
 

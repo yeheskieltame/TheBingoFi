@@ -14,7 +14,7 @@ export interface LobbyProps {
   readonly players: readonly LobbyPlayerView[];
   readonly hostId: string;
   readonly mode: LobbyView["mode"];
-  /** Room capacity, 2-5 - paired with players.length to render "X/Y pemain". */
+  /** Room capacity, 2-5 - paired with players.length to render "X/Y players". */
   readonly maxPlayers: number;
   /** "public" rooms are discoverable via room:list/room:quick, "private" are code-only. */
   readonly visibility: LobbyView["visibility"];
@@ -34,7 +34,7 @@ export interface LobbyProps {
   readonly loadoutPicker?: ReactNode;
 }
 
-/** Dumb: pre-match lobby - room code to share (with copy), slot count + visibility badge, player list + loadouts ("standard" mode only), wallet-link CTA, host-only "start draft" action (or an auto-start note for Quick Match rooms), leave action. */
+/** Dumb: pre-match lobby - room code to share (with copy), seat count + visibility badge, player list + loadouts ("standard" mode only), wallet-link CTA, host-only "start draft" action (or an auto-start note for Quick Match rooms), leave action. */
 export default function Lobby({
   code,
   players,

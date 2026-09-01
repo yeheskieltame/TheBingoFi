@@ -1,7 +1,7 @@
 /**
- * Read-only chain reader: skill catalog + ownership checks, used to verify
- * a player's loadout against what they actually own on-chain (CLAUDE.md:
- * "verifikasi ownership skill saat matchmaking via read-only RPC/indexer").
+ * Read-only chain reader: skill catalog + ownership checks, used to verify a
+ * player's loadout against what they actually own on-chain (CLAUDE.md: "skill
+ * ownership is verified at matchmaking through a read-only RPC/indexer").
  * This module never writes to chain - every function here only ever calls
  * `readContract`.
  *
@@ -22,7 +22,7 @@ import type { Address } from "viem";
 import { skillCollectionAbi, skillRegistryAbi } from "@thebingofi/chain";
 import type { LoadoutFailureCode } from "@thebingofi/protocol";
 
-/** Max skills allowed in a loadout - CLAUDE.md "Max 2 skill per loadout". */
+/** Max skills allowed in a loadout - CLAUDE.md's "At most 2 skills per loadout". */
 export const MAX_LOADOUT_SIZE = 2;
 
 /** The minimal read surface reader.ts needs - a real viem PublicClient satisfies this. */
@@ -168,7 +168,7 @@ export type LoadoutVerification =
 
 /**
  * Pure loadout validation given an already-fetched catalog + owned-id set:
- *  1. at most MAX_LOADOUT_SIZE skills total (CLAUDE.md: "Max 2 skill per loadout"),
+ *  1. at most MAX_LOADOUT_SIZE skills total (CLAUDE.md: "At most 2 skills per loadout"),
  *  2. every distinct skill in the loadout must exist AND be `active` in the registry,
  *  3. every distinct skill must be owned,
  *  4. a skill repeated within the loadout must not exceed its OWN `maxPerLoadout`.

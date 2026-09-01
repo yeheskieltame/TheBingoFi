@@ -11,7 +11,7 @@ export interface SkillTierBadgeProps {
  * Shared by /market (SkillMarketCard), /plaza (PlazaSkillAttachment) and
  * /profile (ProfileSkillCard) so all three read a skill's rarity the same way.
  * Deliberately minimal styling - a HOOK for the UI team to make this feel
- * premium later (task brief: "styling tier beda ... sebagai HOOK premium"),
+ * premium later (task brief: "a different style per tier ... as a premium HOOK"),
  * not a finished visual design.
  */
 export default function SkillTierBadge({ tier }: SkillTierBadgeProps) {

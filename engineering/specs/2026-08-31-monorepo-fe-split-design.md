@@ -45,7 +45,7 @@ Gameplay rules, the game engine, the contracts, and the server's behaviour do no
 | `server/` reads `contracts/deployments/91342.json` by filesystem path at boot (`index.ts`, `chain/defaultVerifier.ts`) | Runtime dependency on repo layout. |
 | `giwaSepolia` `defineChain` duplicated in `web/src/lib/chain.ts` and `server/src/chain/config.ts` | Drift risk. |
 | `video/` copies assets from `web/public` and imports the deployments JSON by relative path | Tolerated — `video/` is a standalone tool, not an app to extract; paths are repointed. |
-| Server owns user-facing text: quest titles (`"Main 3 match"`), daily share-card text with an `id\|en` locale, free-text ack errors, `"Bot Lv3"` nicknames, Indonesian console warnings | Blocks Korean UI and violates the data-not-sentences principle. |
+| Server owns user-facing text: quest titles (`"Play 3 matches"` — formerly Indonesian copy), daily share-card text with an `id\|en` locale, free-text ack errors, `"Bot Lv3"` nicknames, Indonesian console warnings | Blocks Korean UI and violates the data-not-sentences principle. |
 | ~62 source files and ~2,500 lines of Markdown contain Indonesian | Team language is English; partner market is Korean. |
 | No CI, no formatter, no Turborepo, single Vercel project | Production baseline missing. |
 
@@ -95,7 +95,7 @@ packages/engine, packages/i18n, packages/config ──► nothing
 1. An app never depends on another app (`no-restricted-imports` on `@thebingofi/web`, `@thebingofi/landing`, `@thebingofi/server`).
 2. No import may reach outside its own package or app directory (`import-x/no-relative-packages`).
 3. `packages/*` never import from `apps/*`.
-4. `packages/engine` and `packages/i18n` have zero runtime dependencies. `packages/protocol` has zero runtime code.
+4. `packages/engine` and `packages/i18n` have zero runtime dependencies. `packages/protocol` is types plus one runtime value, the `ALL_ERROR_CODES` list.
 5. Everything an app needs from the repo arrives through `@thebingofi/*` package imports or its own `public/`.
 
 Violations fail `turbo run lint` in CI.
@@ -115,7 +115,7 @@ All packages are **just-in-time TypeScript**: `package.json` `exports` point at 
 
 ### 5.2 `@thebingofi/protocol`
 
-- **Purpose:** the one place the wire shape of every realtime event and HTTP response is declared. Types only — no runtime code. Both the server (`new Server<ClientToServerEvents, ServerToClientEvents>`) and the app compile against it, so drift is a compile error.
+- **Purpose:** the one place the wire shape of every realtime event and HTTP response is declared. Types plus one runtime value, the `ALL_ERROR_CODES` list. Both the server (`new Server<ClientToServerEvents, ServerToClientEvents>`) and the app compile against it, so drift is a compile error.
 - **Moves from `server/src`:** `api/protocol.ts`; the view *types* from `realtime/views.ts` (`LobbyPlayerView`, `LobbyView`, `RoomSummary`, `MatchPlayerPublicView`, `PendingSkillView`, `MyTurnArmedView`, `MatchView`); `PlazaMessage`/`PlazaAttachment` types from `plaza/plaza.ts`; `LeaderboardEntry` from `api/dailyLeaderboard.ts`; `SkillMetadataResponse`.
 - **Newly declared here (were server-internal):** `RoomPhase`, `RoomMode`, `RoomVisibility`, `MatchEndReason` string unions — they are wire-visible.
 - **Added:** `LocalizedText`, `ErrorCode`, `Ack<T>` / `ApiEnvelope<T>` failure shape with optional `code` (§7).
@@ -299,7 +299,7 @@ The server never produces text for humans. It produces data (`LocalizedText` for
 | Project | Root Directory | Domains | Env |
 |---|---|---|---|
 | `thebingofi-landing` (new) | `apps/landing` | `thebingofi.xyz`, `www.thebingofi.xyz` → apex redirect | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SITE_URL` |
-| `thebingofi` (existing) | `apps/web` | `app.thebingofi.xyz`; keep the `thebingofi.vercel.app` alias until Railway's `METADATA_ASSET_BASE_URL` is repointed | `NEXT_PUBLIC_SERVER_URL` (+ optional chain overrides), `NEXT_PUBLIC_LANDING_URL` |
+| `thebingofi` (existing) | `apps/web` | `app.thebingofi.xyz`; keep the `thebingofi.vercel.app` alias until Railway's `ASSET_BASE_URL` is repointed | `NEXT_PUBLIC_SERVER_URL` (+ optional chain overrides), `NEXT_PUBLIC_LANDING_URL` |
 
 - "Include source files outside of the Root Directory" enabled on both (monorepo packages).
 - Ignored Build Step: `npx turbo-ignore` on both, so a landing-only commit does not rebuild the app and vice versa.
@@ -311,7 +311,7 @@ The server never produces text for humans. It produces data (`LocalizedText` for
 - Service root stays the repository root. `railway.json`: `build.buildCommand = "pnpm --filter @thebingofi/server build"`, `deploy.startCommand = "pnpm --filter @thebingofi/server start"`.
 - `.railwayignore` excludes `apps/landing`, `apps/web`, `packages/ui`, `docs`, `video`, `assets`, `engineering`, `contracts` (the server now reads `packages/chain`), keeping `apps/server`, `packages/{engine,protocol,chain,i18n,config}` and the root manifests.
 - Before merging Phase 1, `pnpm install --frozen-lockfile` is verified in a scratch copy of the repository with the ignored paths removed, to confirm pnpm accepts the lockfile with absent workspace directories (this is how the current deploy already works with `web/` excluded).
-- Env unchanged (`PORT`, `RPC_URL`, `*_ADDRESS`, `DATABASE_URL`, `METADATA_ASSET_BASE_URL`); `METADATA_ASSET_BASE_URL` is repointed to `https://app.thebingofi.xyz` in Phase 5.
+- Env unchanged (`PORT`, `RPC_URL`, `*_ADDRESS`, `DATABASE_URL`, `ASSET_BASE_URL`); `ASSET_BASE_URL` is repointed to `https://app.thebingofi.xyz` in Phase 5.
 
 ### 12.3 Runbook
 
@@ -329,7 +329,7 @@ The server never produces text for humans. It produces data (`LocalizedText` for
 ## 14. Codebase language policy
 
 - All source comments, identifiers, commit-facing documentation, logs, and on-screen video captions are English. UI text is `en` and `ko` only.
-- `scripts/check-language.mjs` scans tracked text files (`.ts .tsx .js .mjs .sol .md .mdx .css .json .yml .yaml .sh`) for whole-word, case-insensitive matches against a stop-list of ~60 high-frequency Indonesian function words (`yang, untuk, dengan, tidak, supaya, karena, sudah, belum, hanya, kalau, jadi, bisa, saat, lewat, tiap, semua, adalah, akan, harus, wajib, bukan, sendiri, pemain, papan, angka, giliran, dipakai, tanpa, dalam, sehingga, agar, tetap, jangan, lihat, pakai, tambah, ubah, hapus, …`). Exclusions: `node_modules`, `pnpm-lock.yaml`, `video/public`, `contracts/lib`, `contracts/out`, binary files, and an explicit allowlist file (`scripts/check-language.allow`) for genuine false positives. Output is `file:line: word`; non-zero exit fails CI.
+- `scripts/check-language.mjs` scans tracked text files (`.ts .tsx .js .mjs .cjs .sol .md .mdx .css .json .yml .yaml .sh .toml .sql .txt`, plus `.env.example` and extension-less dotfiles such as `.gitignore`) for whole-word, case-insensitive matches against a stop-list of Indonesian function and content words (`scripts/lib/language.mjs`, ~195 entries: `yang, untuk, dengan, tidak, supaya, karena, sudah, belum, hanya, kalau, jadi, bisa, saat, lewat, tiap, semua, adalah, akan, harus, wajib, bukan, sendiri, pemain, papan, angka, giliran, dipakai, tanpa, dalam, sehingga, agar, tetap, jangan, lihat, pakai, tambah, ubah, hapus, …`). Exclusions: `node_modules`, `pnpm-lock.yaml`, `video/public`, `contracts/lib`, `contracts/out`, binary files, and an explicit allowlist file (`scripts/check-language.allow`) for genuine false positives. Output is `file:line: word`; non-zero exit fails CI.
 - Translation glossary (used by every agent in Phase 4 for consistency): draft phase, call (a number), called numbers, mark/marked cell, daub, line, B-I-N-G-O letters, board, seat, room code, host, loadout, charge, Nullify window, turn, opponent, guest play, wallet link, entitlement, share card, streak, season.
 
 ## 15. Testing strategy
@@ -370,7 +370,7 @@ Parallel agents, one per directory group, each with the glossary: `apps/web/src`
 
 ### Phase 5 — Production wiring
 
-Vercel landing project + domains; existing project Root Directory + `app.` domain; `turbo-ignore`; Railway build command and `METADATA_ASSET_BASE_URL`; `remotePatterns`; `DEPLOYMENT.md`; branch protection.
+Vercel landing project + domains; existing project Root Directory + `app.` domain; `turbo-ignore`; Railway build command and `ASSET_BASE_URL`; `remotePatterns`; `DEPLOYMENT.md`; branch protection.
 **Acceptance (runbook checklist):** both domains serve the right app over HTTPS; `www` redirects; `/ko` reachable and indexable (`robots`, `sitemap`); old app paths on the apex redirect to `app.` with query; skill metadata images resolve from the new host; `turbo-ignore` skips confirmed on a docs-only commit; server health endpoint green after redeploy; native-speaker Korean review recorded.
 
 ## 17. Risks and mitigations

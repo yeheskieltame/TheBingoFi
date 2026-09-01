@@ -5,15 +5,15 @@ import { AT, WORLD } from "../timeline";
 import { C, alpha } from "../theme";
 
 /**
- * Latar dunia. Bukan sekadar hiasan: tanpa tekstur, panning melintasi ruang
- * gelap kosong terlihat DIAM - tidak ada apa pun yang bergerak melewati frame,
- * jadi mata tidak punya bukti kamera sedang bergerak. Grid halus ini yang
- * memberi parallax, dan itu satu-satunya alasan gerakan kamera kebaca.
+ * World backdrop. Not just decoration: without texture, panning across empty
+ * dark space looks STATIC - nothing moves across the frame, so the eye has
+ * no evidence the camera is moving. This fine grid is what gives the
+ * parallax, and that's the only reason the camera move reads at all.
  */
 export const Backdrop: React.FC = () => (
   <div style={{ position: "absolute", inset: 0, background: C.night }}>
-    {/* Art latar frontend, dipakai di stasiun judul supaya video dan aplikasi
-        terasa satu produk sejak frame pertama. */}
+    {/* Frontend background art, used at the title station so the video and
+        the app feel like one product from the very first frame. */}
     <Img
       src={staticFile("bg.webp")}
       style={{
@@ -26,8 +26,8 @@ export const Backdrop: React.FC = () => (
       }}
     />
 
-    {/* Grid halus + grid besar: dua frekuensi supaya parallax tetap kebaca
-        baik saat kamera rapat (grid kecil) maupun saat mundur jauh (grid besar). */}
+    {/* Fine grid + large grid: two frequencies so the parallax stays legible
+        both when the camera is close (small grid) and pulled far back (large grid). */}
     <div
       style={{
         position: "absolute",
@@ -42,8 +42,8 @@ export const Backdrop: React.FC = () => (
       }}
     />
 
-    {/* Cahaya di tiap stasiun: menandai "ada sesuatu di sana" bahkan saat masih
-        jauh, jadi perpindahan kamera terasa menuju tujuan, bukan mengembara. */}
+    {/* Glow at each station: signals "something is there" even from far away,
+        so the camera move feels like it's heading toward a destination, not wandering. */}
     {Object.values(AT).map((p, i) => (
       <div
         key={i}
@@ -59,8 +59,8 @@ export const Backdrop: React.FC = () => (
       />
     ))}
 
-    {/* Garis penghubung antar stasiun. Baru benar-benar terbaca di shot mundur
-        di akhir, dan di situlah ia bekerja: film ternyata satu peta. */}
+    {/* Lines connecting the stations. Only truly reads in the final pull-back
+        shot, and that's where it does its job: the film turns out to be one map. */}
     <svg
       width={WORLD.w}
       height={WORLD.h}

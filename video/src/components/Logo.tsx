@@ -3,18 +3,18 @@ import React from "react";
 import { C, alpha } from "../theme";
 
 /**
- * Logo digambar ulang sebagai kotak, bukan dipasang sebagai PNG.
+ * Logo is redrawn as boxes rather than mounted as a PNG.
  *
- * Sebabnya scene hook: sembilan kotak itu harus bisa dianimasikan satu per
- * satu (angka yang berhamburan mengendap jadi logo). PNG cuma bisa memudar.
- * Bentuknya identik dengan assets/logo.png - grid 3x3, lima kotak menyala di
- * pola diagonal-silang, empat kotak gelap.
+ * Reason: the hook scene needs those nine boxes to animate one at a time
+ * (scattered numbers settling into the logo). A PNG can only fade. The shape
+ * is identical to assets/logo.png - a 3x3 grid, five boxes lit in a
+ * diagonal-cross pattern, four boxes dark.
  */
 
-/** Sel mana yang menyala di grid 3x3, urut baris. */
+/** Which cells are lit in the 3x3 grid, in row order. */
 export const LOGO_ON: readonly boolean[] = [true, false, true, false, true, false, true, false, true];
 
-/** Sudut membulat tiap sel; sudut luar logo lebih tumpul, persis seperti aslinya. */
+/** Rounded corner per cell; the logo's outer corners are more blunt, exactly like the original. */
 const RADIUS = [
   "44% 18% 18% 18%",
   "18%",
@@ -29,7 +29,7 @@ const RADIUS = [
 
 export const LogoMark: React.FC<{
   readonly size?: number;
-  /** Opasitas per sel, dipakai hook untuk menyalakan kotak satu per satu. */
+  /** Opacity per cell, used by the hook scene to light boxes up one at a time. */
   readonly cells?: readonly number[];
   readonly glow?: number;
 }> = ({ size = 220, cells, glow = 1 }) => {

@@ -22,9 +22,9 @@ export interface ProfileViewProps {
 
 /**
  * Public shareable collection profile (CONCEPT.md §7.4b: "/profile/<address>
- * — koleksi skill on-chain ... tiap share = akuisisi gratis"). Read-only and
- * works for ANY address, connected wallet or not - this is someone else's
- * public page as often as it's your own.
+ * — on-chain skill collection ... every share is free acquisition
+ * (K-factor)"). Read-only and works for ANY address, connected wallet or not -
+ * this is someone else's public page as often as it's your own.
  */
 export default function ProfileView({ address }: ProfileViewProps) {
   const locale = useLocale();
@@ -74,8 +74,8 @@ export default function ProfileView({ address }: ProfileViewProps) {
 
   return (
     <main className="mx-auto max-w-3xl space-y-6 py-6">
-      {/* Kartu identitas: ini "kartu nama" yang dibagikan keluar, jadi alamat,
-          jumlah koleksi, dan tombol share duduk dalam satu blok. */}
+      {/* Identity card: this is the "business card" that gets shared out, so the
+          address, collection count, and share button all sit in one block. */}
       <section className="rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
           <div className="space-y-1">
