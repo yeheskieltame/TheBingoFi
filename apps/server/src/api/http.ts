@@ -33,9 +33,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // -- metadata (GET /metadata/:id.json) -----------------------------------
 
 /**
- * Where skill artwork lives: the web app's /public (CONCEPT.md §3's
- * "A premium identity per skill" slots). Override with ASSET_BASE_URL when the
- * web app moves to another domain - the on-chain metadataURI never has to change.
+ * Where skill artwork lives: the web app's /public (CONCEPT.md §3's "A
+ * premium identity per skill" slots). Override with ASSET_BASE_URL when the
+ * web app moves to another domain - the on-chain metadataURI never has to
+ * change.
  */
 const METADATA_ASSET_BASE_URL = process.env.ASSET_BASE_URL ?? "https://thebingofi.vercel.app/assets/skills";
 const METADATA_CACHE_TTL_MS = 5 * 60 * 1000;

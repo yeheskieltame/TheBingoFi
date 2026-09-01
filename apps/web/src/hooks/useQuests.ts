@@ -13,7 +13,7 @@ import { useStoredAccountId } from "@/hooks/useStoredAccountId";
  * hooks/usePlaza.ts on connect), that account's progress (GET
  * /quests/progress/:playerId - the URL segment is still literally named
  * `:playerId` server-side but now MEANS accountId, see server/API.md's
- * "Identity (akun stabil)" section) - server/API.md section 2.
+ * "Identity (stable account)" section) - server/API.md section 2.
  *
  * No accountId yet (never connected a socket this browser) is a normal,
  * non-error state: `quests` still loads and `progress` just stays `null`,

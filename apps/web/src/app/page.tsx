@@ -14,7 +14,7 @@ import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
-/** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "2-5 players". */
+/** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "pick the player count (2–5)". */
 const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i);
 /** Bot difficulty ladder, 1 (near-random) to 10 (always optimal) - server's bot/bot.ts MIN_BOT_LEVEL/MAX_BOT_LEVEL, mirrored here since that module isn't exported to the client. */
 const BOT_LEVELS = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -45,7 +45,7 @@ const FOOTER_LINKS = [
 /**
  * Landing page: pick a nickname, then pick HOW to get into a match - Quick
  * Match (VS Player), an open public room from the browser, a manually
- * configured room, or VS Bot (CONCEPT.md §2b "Enter a Match Without Waiting").
+ * configured room, or VS Bot (CONCEPT.md §2b "Into a Match Without Waiting").
  * Every path here only ever navigates to /play with query params (?quick=,
  * ?bot=, ?code=, ?mode=&maxPlayers=&public=) - the actual room:create/
  * room:quick/room:createBot/room:join socket calls happen once on /play's

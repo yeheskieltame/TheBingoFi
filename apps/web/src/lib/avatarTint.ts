@@ -4,7 +4,7 @@
  * (PlazaAvatar) so a nickname reads consistently across the composer, posts,
  * and replies. Previously lived inline in components/PlazaMessageList.tsx;
  * moved to lib/ once more than one component needed it (see web/README.md's
- * "Division of Work Rules": pure logic belongs in lib/, components just
+ * "Division of work": pure logic belongs in lib/, components just
  * render).
  */
 const AVATAR_TINTS = [

@@ -121,11 +121,12 @@ export interface ChallengeResult {
 }
 
 /**
- * Score formula - placeholder pending CONCEPT.md open question #5 ("should
- * the score use minimum call count or a timer, or a combination?"). For now: fewer
- * calls to BINGO scores higher, linear in callsToBingo (best case, 1 call,
- * scores 2500; worst case, 25 calls, scores 100). Revisit once there's real
- * playtest data to decide whether a timing component should factor in too.
+ * Score formula - placeholder pending CONCEPT.md open question #5 ("Daily
+ * challenge: score by the minimum number of calls, by a timer, or a
+ * combination?"). For now: fewer calls to BINGO scores higher, linear in
+ * callsToBingo (best case, 1 call, scores 2500; worst case, 25 calls, scores
+ * 100). Revisit once there's real playtest data to decide whether a timing
+ * component should factor in too.
  */
 function scoreFor(callsToBingo: number): number {
   return (26 - callsToBingo) * 100;

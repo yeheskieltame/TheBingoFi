@@ -181,13 +181,12 @@ interface SocketData {
   /**
    * Stable account id (../identity/identity.ts) - set on the FIRST
    * identity:hello call, OR lazily by ensureAccountId the first time some
-   * other handler needs one (room:create/join/quick/createBot,
-   * wallet:link) for a socket that never called identity:hello explicitly
-   * ("a guest who never calls identity:hello at all" - see server/API.md's
-   * "Identity" section).
-   * Unlike roomCode/playerId, this is NOT cleared on room:leave/disconnect
-   * from a room - it's tied to the socket's connection lifetime, not room
-   * membership.
+   * other handler needs one (room:create/join/quick/createBot, wallet:link)
+   * for a socket that never called identity:hello explicitly ("a guest who
+   * never calls identity:hello at all" - see server/API.md's "Identity"
+   * section). Unlike roomCode/playerId, this is NOT cleared on
+   * room:leave/disconnect from a room - it's tied to the socket's connection
+   * lifetime, not room membership.
    */
   accountId?: string;
 }
@@ -391,12 +390,11 @@ function accountChannel(accountId: string): string {
 
 /**
  * Resolves this socket's stable accountId, creating one via `identity`'s
- * anonymous-hello path the first time it's needed if the client never
- * called identity:hello explicitly - see SocketData.accountId's doc and
- * server/API.md's "Identity" section ("a guest who never calls
- * identity:hello at all"). Joins the
- * socket to its account channel (see accountChannel) exactly once, the
- * first time an accountId is established for it.
+ * anonymous-hello path the first time it's needed if the client never called
+ * identity:hello explicitly - see SocketData.accountId's doc and
+ * server/API.md's "Identity" section ("a guest who never calls identity:hello
+ * at all"). Joins the socket to its account channel (see accountChannel)
+ * exactly once, the first time an accountId is established for it.
  */
 async function ensureAccountId(socket: RealtimeSocket, identity: IdentityStore): Promise<string> {
   if (socket.data.accountId) return socket.data.accountId;
@@ -840,7 +838,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
         // Persist the link to the stable account (../identity/identity.ts),
         // not just this socket - throws if `linkedAddress` is already
-        // linked to a DIFFERENT account ("satu wallet = satu akun"), which
+        // linked to a DIFFERENT account ("one wallet = one account"), which
         // safeHandler turns into an ack error below. wallet:link may be
         // called before ever joining a room, so this may be the first thing
         // that establishes an accountId for this socket at all.

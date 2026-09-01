@@ -9,7 +9,7 @@ import { contractAddresses, marketplaceAbi, publicClient } from "@/lib/chain";
  * Buffer sent on top of the quoted unit price. The contract computes the
  * real `unitPrice` once from on-chain state at execution and auto-refunds
  * whatever of `msg.value` wasn't needed (CEI, see contracts/README.md's
- * "Purchase Flow"), so overpaying here is always safe, never lost.
+ * "Purchase flow (user)"), so overpaying here is always safe, never lost.
  *
  * 10% and not 2%: the dominant source of drift is NOT the scarcity ramp
  * (which moves a fraction of a percent per unit on a 1000-supply drop) but
@@ -26,7 +26,7 @@ const BPS_DENOMINATOR = 10_000n;
  * Wraps Marketplace.buy(skillId, amount) - payable, `msg.value` should be
  * `priceOf(skillId) * amount` plus a small buffer (see BUY_BUFFER_BPS
  * above); `priceWei` here MUST come from `priceOf`, never `sales().basePrice`
- * (contracts/README.md's "Functions Called by the Frontend"). Exposes the
+ * (contracts/README.md's "Functions the Frontend Calls"). Exposes the
  * wagmi write + receipt-wait lifecycle as one simple status so /market
  * doesn't need to juggle two hooks' worth of pending/success/error state.
  */

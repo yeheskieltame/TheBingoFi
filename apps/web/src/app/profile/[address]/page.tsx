@@ -11,9 +11,9 @@ interface ProfilePageProps {
 
 /**
  * Public shareable profile (CONCEPT.md §7.4b: "/profile/<address> — on-chain
- * skill collection ... each share = a free acquisition"). Kept as a Server
- * Component (async, awaits `params`) so `generateMetadata` can run - the
- * Metadata API only works from Server Components (see Next's
+ * skill collection ... every share is free acquisition (K-factor)"). Kept as
+ * a Server Component (async, awaits `params`) so `generateMetadata` can run -
+ * the Metadata API only works from Server Components (see Next's
  * generateMetadata docs). The actual on-chain reads + share buttons need
  * browser APIs (viem hooks, `window`/`navigator`), so they live in the
  * Client Component below, per Next's recommended "Server Component page +

@@ -70,7 +70,7 @@ export interface RoomBot {
 
 /**
  * Max skills a loadout may contain - mirrors chain/reader.ts's
- * MAX_LOADOUT_SIZE (CLAUDE.md: "Max 2 skill per loadout"). Kept as its own
+ * MAX_LOADOUT_SIZE (CLAUDE.md: "At most 2 skills per loadout"). Kept as its own
  * constant rather than importing chain/reader.ts here so this module stays
  * entirely chain-agnostic (see server.ts's LoadoutVerifier for the DI
  * boundary that actually talks to chain).
@@ -104,7 +104,7 @@ export interface Room {
   readonly code: string;
   hostId: string;
   readonly mode: RoomMode;
-  /** Room capacity, 2-5 (CONCEPT.md §2's "Create Room: set target player count 2–5") - default MAX_PLAYERS (5). Fixed for the room's lifetime. */
+  /** Room capacity, 2-5 (CONCEPT.md §2b's "Create Room: set the player target 2–5") - default MAX_PLAYERS (5). Fixed for the room's lifetime. */
   readonly maxPlayers: number;
   /** Discoverability - see RoomVisibility. Default "private". */
   readonly visibility: RoomVisibility;
@@ -261,8 +261,8 @@ export interface QuickMatchOptions {
  * autoStart, still-open room of exactly `size` maxPlayers if one exists,
  * otherwise creates a fresh one (host = this caller) - same ack shape as
  * createRoom/joinRoom either way, so callers (server.ts) don't need to
- * branch on which happened. Casual-only by design (CONCEPT.md's "pick
- * player count (2–5) -> auto-join a matching public room" describes VS
+ * branch on which happened. Casual-only by design (CONCEPT.md §2b's "pick
+ * the player count (2–5) -> auto-join a matching public room" describes VS
  * Player quick match, which never carries a skill loadout).
  */
 export function quickMatch(
@@ -466,10 +466,11 @@ export function setPlayerWallet(room: Room, playerId: string, wallet: string): v
 
 /**
  * Throws unless `playerId` is currently allowed to set/change a loadout in
- * `room`: "standard" mode only, lobby/draft phase only (frozen once
- * "playing" starts - CLAUDE.md: "Loadout is frozen once the match starts"), and
- * only after wallet:link. Returns the player so callers (server.ts) don't
- * need a second lookup before calling the async on-chain verifier.
+ * `room`: "standard" mode only, lobby/draft phase only (frozen once "playing"
+ * starts - server/API.md's "Room mode & Loadout": "the loadout is frozen once
+ * the room moves to playing"), and only after wallet:link. Returns the player
+ * so callers (server.ts) don't need a second lookup before calling the async
+ * on-chain verifier.
  */
 export function assertCanSetLoadout(room: Room, playerId: string): RoomPlayer {
   if (room.mode !== "standard") {
@@ -614,10 +615,11 @@ export interface ExitResult {
  * their socket disconnected:
  *  - a VS Bot room (room.bot set) only ever has one human seat - the room
  *    is deleted OUTRIGHT regardless of phase, since a bot can never play
- *    alone (CLAUDE.md step 3: "a bot must not create a zombie room"; `room:
- *    undefined` in the result reflects that it's gone). server.ts is
- *    responsible for clearing that room's scheduled bot-turn timer, since
- *    that timer lives in the realtime layer, not here.
+ *    alone (server/API.md's "VS Bot": "a bot is never left playing on its own
+ *    / turned into a zombie room"; `room: undefined` in the result reflects
+ *    that it's gone). server.ts is responsible for clearing that room's
+ *    scheduled bot-turn timer, since that timer lives in the realtime layer,
+ *    not here.
  *  - otherwise, phase "playing": match is aborted (phase -> "finished", no
  *    winner); the player is kept in the room, just marked disconnected.
  *  - phase "finished": no-op besides marking disconnected.

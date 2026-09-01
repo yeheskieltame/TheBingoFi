@@ -22,9 +22,9 @@ export interface ProfileViewProps {
 
 /**
  * Public shareable collection profile (CONCEPT.md §7.4b: "/profile/<address>
- * — on-chain skill collection ... every share = a free acquisition"). Read-only and
- * works for ANY address, connected wallet or not - this is someone else's
- * public page as often as it's your own.
+ * — on-chain skill collection ... every share is free acquisition
+ * (K-factor)"). Read-only and works for ANY address, connected wallet or not -
+ * this is someone else's public page as often as it's your own.
  */
 export default function ProfileView({ address }: ProfileViewProps) {
   const locale = useLocale();

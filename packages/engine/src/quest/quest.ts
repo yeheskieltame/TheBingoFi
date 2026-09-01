@@ -27,7 +27,7 @@ export type QuestWindow = "daily" | "weekly" | "season";
  *    the event's lineIndexes intersects this set (e.g. [10, 11] for "any diagonal").
  *  - minBotLevel: only relevant to "match_won" events, matches when the
  *    event's botLevel is set and >= minBotLevel (CONCEPT.md §2b's bot
- *    ladder quests - "Kalahkan Bot Lv3" is satisfied by beating Lv3 OR
+ *    ladder quests - "Beat Bot Lv3" is satisfied by beating Lv3 OR
  *    anything harder, same as clearing a difficulty milestone). A
  *    human-vs-human win (botLevel absent) never matches.
  */

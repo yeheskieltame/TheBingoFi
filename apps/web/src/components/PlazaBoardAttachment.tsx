@@ -10,8 +10,9 @@ export interface PlazaBoardAttachmentProps {
 
 /**
  * Mini 5x5 board attached to a Plaza message (CONCEPT.md §7.4b's showcase
- * attachments - "show off your board") - a tiny read-only echo of MatchBoard/DraftBoard's grid, small
- * enough to sit inline in a chat post while keeping numbers legible.
+ * attachments - a board snapshot) - a tiny read-only echo of
+ * MatchBoard/DraftBoard's grid, small enough to sit inline in a chat post
+ * while keeping numbers legible.
  *
  * Deliberately PLAIN - no skin artwork, unlike MatchBoard/DraftBoard. A
  * board skin (lib/boardSkins.ts) is derived from the OWNER's owned skills'

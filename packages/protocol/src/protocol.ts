@@ -68,7 +68,7 @@ export interface RoomCreatePayload {
    * without one is rejected. Mirrors realtime/rooms.ts's `RoomMode`.
    */
   readonly mode?: "casual" | "standard";
-  /** Room capacity, 2-5 (CONCEPT.md §2's "Create Room: set target player count 2–5"). Defaults to 5. */
+  /** Room capacity, 2-5 (CONCEPT.md §2b's "Create Room: set the player target 2–5"). Defaults to 5. */
   readonly maxPlayers?: number;
   /** Whether this room is discoverable via room:list/room:quick. Defaults to false (private, code-only). */
   readonly isPublic?: boolean;
