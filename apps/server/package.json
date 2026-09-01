@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@thebingofi/config": "workspace:*",
-    "@types/node": "^24.13.3",
+    "@types/node": "^26.4.0",
     "@types/pg": "^8.20.0",
     "eslint": "^9.39.5",
     "socket.io-client": "^4.8.3",
