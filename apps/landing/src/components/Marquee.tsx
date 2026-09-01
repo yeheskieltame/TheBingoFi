@@ -7,6 +7,9 @@ export interface MarqueeProps {
   readonly words: readonly string[];
 }
 
+/** The glossary's own separator, and the one between two copies of it. */
+const SEPARATOR = " · ";
+
 /**
  * The glossary strip under the hero: the whole game in nine fragments, on a
  * loop. Pure CSS (`.marquee-track`), so this stays a Server Component and the
@@ -17,7 +20,14 @@ export interface MarqueeProps {
  * `sr-only` sentence above it gives a screen reader the same words once.
  */
 export function Marquee({ words }: MarqueeProps) {
-  const phrase = words.join(" · ");
+  const phrase = words.join(SEPARATOR);
+  // Every copy carries its own trailing separator, so the join between two
+  // copies reads exactly like the joins inside one. Without it the loop shows
+  // a wide, punctuation-free gap once per revolution - the only place the
+  // rhythm breaks. Non-breaking spaces because a trailing ordinary space at
+  // the end of an inline box is dropped, which would leave the dot hanging
+  // off the last word.
+  const copyText = `${phrase}\u00a0·\u00a0`;
 
   return (
     <div className="border-y border-white/10 bg-glacier-deep/40 py-4 backdrop-blur">
@@ -30,9 +40,9 @@ export function Marquee({ words }: MarqueeProps) {
           {Array.from({ length: COPIES }, (_, copy) => (
             <span
               key={copy}
-              className="shrink-0 whitespace-nowrap px-4 font-display text-[clamp(1.25rem,3vw,2.25rem)] font-bold uppercase leading-none tracking-tight text-frost/90"
+              className="shrink-0 whitespace-nowrap font-display text-[clamp(1.25rem,3vw,2.25rem)] font-bold uppercase leading-none tracking-tight text-frost/90"
             >
-              {phrase}
+              {copyText}
             </span>
           ))}
         </div>

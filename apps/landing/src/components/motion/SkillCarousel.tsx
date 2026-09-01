@@ -134,7 +134,16 @@ export function SkillCarousel({ cards, labels }: SkillCarouselProps) {
                       instead of fighting, and the face carries the surface so
                       the card's own edge shadow tilts with it. */}
                   <TiltCard className="size-full" disabled={offset !== 0}>
-                    <div className="deck-face glass flex size-full flex-col items-center justify-center gap-2 overflow-hidden bg-night-soft/95 p-5 text-center">
+                    {/* The face is FULLY opaque, not `/95`. The cards overlap on
+                        screen by ~120 px at 1440 and by more once `--deck-spread`
+                        narrows the fan, so a face that passes even 5 % of what is
+                        behind it prints the receded card's sentences across the
+                        front card's own - two sets of body copy on one surface,
+                        which reads as a rendering fault rather than as depth.
+                        The 3D sort order is correct; only the alpha was wrong.
+                        `.glass`'s ring and inset highlight still carry the
+                        surface, so the card looks the same otherwise. */}
+                    <div className="deck-face glass flex size-full flex-col items-center justify-center gap-2 overflow-hidden bg-night-soft p-5 text-center">
                       <span className="drop-shadow-[0_10px_24px_rgba(7,12,20,0.8)]">{card.art}</span>
                       <h3 className="font-display text-base font-bold text-frost">{card.name}</h3>
                       <p className="text-sm leading-relaxed text-ice">{card.effect}</p>
