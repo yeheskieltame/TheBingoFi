@@ -154,29 +154,95 @@
   }
 
   /*
-   * The hero stage's vertical budget. Sign, readout, board and prompt all have
-   * to fit one viewport above the copy strip, and the strip's height barely
-   * moves with the viewport - so both big elements are sized from what is
-   * actually left over rather than from the viewport itself. 493px is the
-   * sticky header (61) plus the copy strip (~280) plus the readout, the prompt
-   * row and the gaps between them. The sign claims its share first (capped by
-   * width, because five letters have to fit across), the board takes the rest.
-   * No height media query, and nothing is ever pushed under the strip.
+   * The hero stage's vertical budget - measured by the layout, never by a
+   * constant. The pinned frame is a two-row grid: the playfield takes whatever
+   * the copy strip leaves (`minmax(0, 1fr)`), and the playfield is a size
+   * container, so `cqh`/`cqw` below are percentages of the room that is
+   * actually there. A longer Korean line, an unloaded font or a taller strip
+   * simply shrinks the sign and the board; nothing is ever pushed under the
+   * glass, and there is no number here to keep in sync with the copy.
+   *
+   * `svh` rather than `vh`: on iOS Safari and Chrome Android `100vh` is the
+   * LARGE viewport (browser chrome retracted), which would hide the bottom of
+   * the strip - the `<h1>` and the Launch App CTA - behind the address bar at
+   * scroll 0. `svh` is the small viewport and, unlike `dvh`, does not reflow
+   * while the chrome animates.
    */
+  .stage-frame {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100svh;
+  }
+
+  .stage-play {
+    /* A size container in both axes: the playfield row has a definite height
+       from the grid above, so its children can be sized against it. */
+    container-type: size;
+    /* Side-word travel multiplier: a shove on a laptop, a nudge on a phone.
+       A custom property rather than a JS breakpoint, so the first paint is
+       already right and nothing remounts when the viewport crosses it. */
+    --side-travel: 0.7;
+    /*
+     * The sign's size, capped by width (five letters have to fit across) and
+     * by height (it must not crowd out the board). The height cap has two
+     * terms: a flat share for short rows, and - once the row is tall enough
+     * that the board has hit its 300px cap and further height would go to
+     * waste - the surplus above `board cap + the column's readout, prompt and
+     * gaps`. The second term is a hint, not a budget: if it guesses high, the
+     * board's row simply absorbs less slack, and the grid still guarantees
+     * that nothing is pushed under the copy strip.
+     */
+    --stage-sign: clamp(2.5rem, min(24cqw, max(16cqh, calc(100cqh - 420px))), 15rem);
+  }
+
+  @media (min-width: 1024px) {
+    .stage-play {
+      --side-travel: 1.15;
+    }
+  }
+
   .stage-column {
-    --stage-free: max(0px, calc(100vh - 493px));
-    /* The last term only bites on a short viewport (< ~790px tall): there the
-       board, which is the thing being played, keeps 170px and the sign takes
-       what is left rather than the other way round. */
-    --stage-sign: clamp(2.5rem, min(26vw, calc(var(--stage-free) * 0.42), calc(var(--stage-free) - 170px)), 15rem);
+    display: grid;
+    /* One track, and it does NOT grow to fit the sign: the sign is `w-screen`
+       so its letters can bleed to the viewport edges, and without this it
+       would widen the track - and with it the board - past the playfield. */
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    justify-items: center;
+    height: 100%;
+    /* The structural guarantee behind the e2e assertion: the rows always sum
+       to the column's height because the board's row absorbs the slack, and
+       if the fixed rows ever exceed it - a longer headline, an unloaded font,
+       a taller strip in a later task - the overflow goes UPWARDS. The prompt
+       and the Replay button can never end up under the copy strip. */
+    align-content: end;
   }
 
   .stage-sign .stack-letter {
     font-size: var(--stage-sign);
   }
 
+  /* Room under the word for its own extrusion (3 layers x 0.09em), so the gap
+     to the readout below is a real gap and not the stack's shadow. */
+  .stage-sign {
+    padding-bottom: calc(var(--stage-sign) * 0.27);
+  }
+
+  /* The board's row: whatever height the sign, the readout and the prompt row
+     leave. A size container too, so the board can be the largest square that
+     fits it without any measurement. */
+  .stage-board-row {
+    container-type: size;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 0;
+  }
+
   .stage-board-frame {
-    width: min(72vw, calc(var(--stage-free) - var(--stage-sign) * 0.85), 300px);
+    /* Never below 140px: under that the digits stop being readable, and a
+       board that shrinks to nothing fails silently inside `overflow-hidden`. */
+    width: max(140px, min(78cqw, 100cqh, 300px));
     /* So the digits below can scale with the board instead of the viewport. */
     container-type: inline-size;
   }
@@ -195,9 +261,15 @@
     font-size: clamp(0.7rem, 7.4cqw, 1.25rem);
   }
 
-  /* A finished diagonal: a capsule one cell thick, laid corner to corner. */
+  /*
+   * A finished diagonal: a capsule laid corner to corner. Thinner than a full
+   * cell on purpose - rotated 45deg, a cell-thick band spills over the two
+   * cells either side of every diagonal cell, and five completed lines then
+   * read as one brown smear across the middle of the board instead of as five
+   * lines. At ~0.6 of a cell it hugs the cell centres it is actually marking.
+   */
   .stage-line-diagonal {
-    height: calc(var(--cell) + 2 * 0.375rem);
+    height: calc(var(--cell) * 0.6);
     width: calc(141.4% + var(--cell-gap));
   }
 
@@ -208,6 +280,67 @@
     font-size: clamp(6rem, 24vw, 22rem);
     line-height: 0.85;
     letter-spacing: -0.025em;
+  }
+}
+
+/* ----------------------------------------------------------- short viewports */
+
+/*
+ * Under ~660px of viewport height the stage cannot hold a giant sign, a
+ * playable board and five lines of marketing copy at once - so three things
+ * give way, in the order they cost the least: the sign drops to its floor, the
+ * copy strip keeps only what converts (the eyebrow, the `<h1>` and the two
+ * CTAs), and the column's rhythm tightens. Unlayered, so it beats the Tailwind
+ * utilities that set the same properties.
+ */
+@media (max-height: 660px) {
+  .stage-play {
+    --stage-sign: 2.5rem;
+  }
+
+  /* 4px between sign, readout, board and prompt instead of 12-16px. */
+  .stage-column > * + * {
+    margin-top: 0.25rem;
+  }
+
+  /* Giant glossary words have nowhere to stand on a short screen. */
+  .stage-side-words {
+    display: none;
+  }
+
+  /* The subheadline and the fact row: the first things a short screen can do
+     without, and 90px of the strip's height. The headline and both CTAs stay. */
+  .stage-strip-detail {
+    display: none;
+  }
+}
+
+/*
+ * A landscape phone is short AND wide: stacking anything vertically fails, but
+ * there is room to the side. The pinned frame turns into two columns - the
+ * playfield beside the copy - which gives the board back the height it needs
+ * instead of trading it against the strip.
+ */
+@media (max-height: 520px) and (min-width: 640px) {
+  .stage-frame {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 42%);
+    grid-template-rows: 100%;
+  }
+
+  .stage-strip {
+    align-self: center;
+  }
+
+  /* A headline sized for a full-width strip does not fit a narrow column on a
+     390px-tall screen - and an overflowing strip is a clipped strip. */
+  .stage-strip h1 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+
+  /* Sized against the playfield column now, which is tall enough for a sign. */
+  .stage-play {
+    --stage-sign: clamp(2.5rem, min(24cqw, 20cqh), 15rem);
   }
 }
 

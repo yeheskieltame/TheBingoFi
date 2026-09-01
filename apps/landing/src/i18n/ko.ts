@@ -56,10 +56,11 @@ export const ko: LandingDictionary = {
     eyebrowScroll: "스크롤해서 한 차례씩 플레이하세요",
     tickerIdle: "첫 숫자를 기다리는 중",
     tickerCall: "{n}번째 콜 · 숫자 {value}",
+    boardLabel: "데모 빙고 보드",
     status: "라인 {lines}/5 · 부른 숫자 {called}/25",
     bingo: "BINGO — 라인 5개 완성. 이제 여러분 차례입니다.",
     replay: "다시 보기",
-    sideWords: ["드래프트", "숫자 부르기", "마킹", "라인", "스킬", "차지", "Nullify", "승리"],
+    sideWords: ["드래프트", "콜", "마킹", "라인", "스킬", "차지", "Nullify", "승리"],
     reducedMotionNote: "애니메이션이 꺼져 있습니다 — 라인 5개를 완성하고 B-I-N-G-O가 모두 켜진 최종 보드입니다.",
   },
   marquee: {

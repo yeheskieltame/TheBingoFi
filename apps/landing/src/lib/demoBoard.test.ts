@@ -7,6 +7,7 @@ import {
   callsToWin,
   completedLines,
   DEMO_SEED,
+  type DemoScript,
   LINES,
   markedAfter,
   seededShuffle,
@@ -104,25 +105,43 @@ test("completedLines counts fully marked lines only", () => {
 });
 
 /**
- * Pacing guard. The hero is designed around a short scroll-to-win, so the
- * pinned seed must stay in the 12-16 call window - and 16 is simultaneously
- * the floor (see the next test), so this pins DEMO_SEED to the fastest win a
- * 5x5 board admits. Changing the seed or the shuffle can never quietly
- * stretch the scroll past it.
+ * The call index at which each of the five lines completes - the hero's pacing
+ * in one array. A turn that finishes two lines at once contributes two entries
+ * with the same index, so a "flash" seed is visible as a repeat.
  */
-test("DEMO_SEED wins within the 12-16 call window, and not one call sooner", () => {
+function lineCompletionCalls(script: DemoScript): number[] {
+  const calls: number[] = [];
+  let counted = 0;
+  for (let call = 1; call <= script.calls.length && calls.length < 5; call++) {
+    const lines = completedLines(markedAfter(script, call));
+    while (counted < lines && calls.length < 5) {
+      calls.push(call);
+      counted++;
+    }
+  }
+  return calls;
+}
+
+/**
+ * Pacing guard. The hero lights one giant B-I-N-G-O letter per completed line
+ * as the visitor scrolls, so what matters is not how fast DEMO_SEED wins but
+ * WHEN each letter lights: five distinct turns, the first about a third of the
+ * way in, the last three close together as a finale. Pinning the whole
+ * schedule means a change of seed or of the shuffle cannot quietly re-pace the
+ * stage - which is exactly what a faster (call-16) seed did before: it lit
+ * nothing until call 13.
+ */
+test("DEMO_SEED lights one letter per turn, evenly paced", () => {
   const script = buildDemoScript(DEMO_SEED);
-  const calls = callsToWin(script);
-  assert.ok(calls >= 12 && calls <= 16, `callsToWin was ${calls}, outside the 12-16 window the hero is paced for`);
-  assert.ok(completedLines(markedAfter(script, calls)) >= 5, "the winning call must complete the fifth line");
-  assert.ok(completedLines(markedAfter(script, calls - 1)) < 5, "callsToWin must be the first winning call");
+  assert.deepEqual(lineCompletionCalls(script), [6, 11, 13, 16, 18]);
+  assert.equal(callsToWin(script), 18, "the fifth line completes on the last of those calls");
 });
 
 test("16 marked cells is the floor for five lines", () => {
   // Two opposite rows + one column + both diagonals: the cheapest five-line
   // set on a 5x5, found by enumerating all C(12,5) line combinations. It is
-  // why no seed can win in fewer than 16 calls, and why DEMO_SEED - which
-  // calls exactly these 16 cells first - is optimal rather than merely good.
+  // why no seed can win in fewer than 16 calls - the yardstick the pacing test
+  // above measures DEMO_SEED's deliberately slower 18 against.
   const marked: boolean[] = new Array(25).fill(false);
   const rowsColumnAndDiagonals = [...LINES[0]!, ...LINES[4]!, ...LINES[6]!, ...LINES[10]!, ...LINES[11]!];
   for (const index of rowsColumnAndDiagonals) marked[index] = true;

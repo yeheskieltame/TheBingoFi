@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   motion,
   useMotionValueEvent,
@@ -12,15 +12,17 @@ import {
 } from "motion/react";
 
 import { StackedLetters } from "@/components/motion/StackedLetters";
-import { completedLines, LINES, markedAfter, type DemoScript } from "@/lib/demoBoard";
+import { LINES, markedAfter, type DemoScript } from "@/lib/demoBoard";
+import { fillTemplate, lineBarStyle, turnFor } from "@/lib/stageGeometry";
 
 /** Five completed lines is BINGO - and there are five letters to light. */
 const LINES_TO_WIN = 5;
 
 /**
  * The share of the wrapper's scroll span that plays the match. The remaining
- * ~8 % holds the winning frame, so the burst, the lit word and the Replay
- * button are actually seen before the next section scrolls in.
+ * ~11 % holds the winning frame (with `Math.round`, the last turn starts at
+ * `PLAY_FRACTION * (1 - 0.5 / winAt)`), so the burst, the lit word and the
+ * Replay button are actually seen before the next section scrolls in.
  */
 const PLAY_FRACTION = 0.92;
 
@@ -31,37 +33,21 @@ const SIDE_WORD_STEP = 40;
 /** Scroll-linked spring - the plan's motion vocabulary, used verbatim. */
 const SPRING = { stiffness: 120, damping: 20 } as const;
 
-/** The halo a completed line draws around its cells. */
-const LINE_BLEED = "0.375rem";
-
 /**
- * Two external stores read through `useSyncExternalStore`, which is the one
- * hook with a separate server snapshot: both start at the server's answer, so
- * React's hydration render matches the HTML exactly, and both settle on the
- * real answer immediately afterwards - no `useEffect` + `setState` cascade.
+ * The hydration flag, read through `useSyncExternalStore` - the one hook with
+ * a separate server snapshot. The first client render therefore still answers
+ * "not hydrated" and matches the server HTML exactly, and the real answer
+ * arrives immediately afterwards with no `useEffect` + `setState` cascade.
  */
 const neverChanges = () => () => {};
 const isHydrated = () => true;
 const isNotHydrated = () => false;
 
-/** Above this width the side words travel further before they settle. */
-const WIDE_VIEWPORT = "(min-width: 1024px)";
-
-const subscribeToWidth = (onChange: () => void) => {
-  const query = window.matchMedia(WIDE_VIEWPORT);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
-const isWideViewport = () => window.matchMedia(WIDE_VIEWPORT).matches;
-
-/** Side-word travel multiplier: a shove on a laptop, a nudge on a phone. */
-const TRAVEL_WIDE = 1.15;
-const TRAVEL_NARROW = 0.7;
-
 export interface HeroStageLabels {
   readonly eyebrowScroll: string;
   readonly tickerIdle: string;
   readonly tickerCall: string;
+  readonly boardLabel: string;
   readonly status: string;
   readonly bingo: string;
   readonly replay: string;
@@ -93,6 +79,11 @@ export interface HeroStageProps {
  * `<h1>` and the Launch App CTA exist in the HTML with or without this island.
  * Without JS the stage shows turn 0; with `prefers-reduced-motion` it shows
  * the finished board and stops binding to the scroll altogether.
+ *
+ * The pinned frame's vertical layout is CSS's job, not this file's: it is a
+ * two-row grid (playfield, copy strip) whose playfield row is a size container,
+ * so the sign and the board are sized from the room the strip leaves rather
+ * than from a measured constant. See `.stage-frame` in globals.css.
  */
 export function HeroStage({ script, winAt, labels, sideWordsLeft, sideWordsRight, children }: HeroStageProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -110,128 +101,119 @@ export function HeroStage({ script, winAt, labels, sideWordsLeft, sideWordsRight
   // continuous spring above and never re-render at all.
   const [turn, setTurn] = useState(0);
   useMotionValueEvent(scrollYProgress, "change", (progress) => {
-    const played = Math.min(1, Math.max(0, progress) / PLAY_FRACTION);
-    setTurn(Math.round(played * winAt));
+    // The final frame ignores the turn entirely - don't re-render for it.
+    if (finalFrame) return;
+    setTurn(turnFor(progress, winAt, PLAY_FRACTION));
   });
-
-  // `useTransform` captures the travel multiplier in a closure it only re-runs
-  // when the scroll moves, so the columns below are keyed on the multiplier -
-  // it takes one of two values, so a resize past the breakpoint remounts eight
-  // spans once and nothing else.
-  const travel = useSyncExternalStore(subscribeToWidth, isWideViewport, isNotHydrated) ? TRAVEL_WIDE : TRAVEL_NARROW;
 
   const shownTurn = finalFrame ? winAt : turn;
   const marked = markedAfter(script, shownTurn);
-  const lines = Math.min(completedLines(marked), LINES_TO_WIN);
+  const finishedLines = LINES.reduce<number[]>((found, line, index) => {
+    if (line.every((cell) => marked[cell])) found.push(index);
+    return found;
+  }, []);
+  const lines = Math.min(finishedLines.length, LINES_TO_WIN);
   const won = shownTurn >= winAt;
   const calledNumber = shownTurn > 0 ? script.calls[shownTurn - 1] : undefined;
   // The cell that daubs on this turn - the only one that pops. Suppressed on
   // the reduced-motion frame, which is a still life, not a moment.
   const daubedCell = calledNumber === undefined || finalFrame ? -1 : script.board.indexOf(calledNumber);
-  const finishedLines = LINES.reduce<number[]>(
-    (found, line, index) => (line.every((cell) => marked[cell]) ? [...found, index] : found),
-    [],
-  );
 
-  const status = labels.status.replace("{lines}", String(lines)).replace("{called}", String(shownTurn));
+  const status = fillTemplate(labels.status, { lines, called: shownTurn });
   const ticker = won
     ? labels.bingo
     : shownTurn === 0
       ? labels.tickerIdle
-      : labels.tickerCall.replace("{n}", String(shownTurn)).replace("{value}", String(calledNumber));
+      : fillTemplate(labels.tickerCall, { n: shownTurn, value: calledNumber ?? 0 });
 
   const replay = useCallback(() => {
+    // Move focus first: the button unmounts the moment the scroll drops the
+    // turn below `winAt`, and focus would otherwise fall back to <body>.
+    stageRef.current?.focus({ preventScroll: true });
     stageRef.current?.scrollIntoView({ block: "start", behavior: prefersReducedMotion ? "auto" : "smooth" });
   }, [prefersReducedMotion]);
 
   return (
-    // `-mt-15` slides the stage under the sticky header (60 px: `py-3` plus a
-    // 36 px control row) so the pinned viewport is a full screen tall from the
-    // very first frame; the playfield pads the same amount back in.
-    <div ref={stageRef} className={`relative -mt-15 ${finalFrame ? "h-auto" : "h-[200vh] md:h-[240vh]"}`}>
-      <div className="sticky top-0 flex h-screen flex-col overflow-hidden">
+    // `-mt-15` slides the stage under the sticky header (61 px: `py-3` around
+    // a 36 px control row, plus its hairline border) so the pinned viewport is
+    // a full screen tall from the very first frame; the playfield's `pt-15`
+    // pads the same 60 px back in, a pixel under the border.
+    // `tabIndex={-1}` exists only so Replay has somewhere to put focus.
+    <div
+      ref={stageRef}
+      tabIndex={-1}
+      className={`relative -mt-15 outline-none ${finalFrame ? "h-auto" : "h-[200svh] md:h-[240svh]"}`}
+    >
+      <div className="stage-frame sticky top-0 overflow-hidden">
         {/* The playfield. Paint order is DOM order: the side words sit behind
             the column, which stacks sign, readout, board and prompt. */}
-        <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 pt-15">
-          <SideWordColumn
-            key={`left-${travel}`}
-            words={sideWordsLeft}
-            direction={-1}
-            progress={smoothProgress}
-            travel={travel}
-            frozen={finalFrame}
-          />
-          <SideWordColumn
-            key={`right-${travel}`}
-            words={sideWordsRight}
-            direction={1}
-            progress={smoothProgress}
-            travel={travel}
-            frozen={finalFrame}
-          />
+        <div className="stage-play relative px-4 pt-15">
+          <SideWordColumn words={sideWordsLeft} direction={-1} progress={smoothProgress} frozen={finalFrame} />
+          <SideWordColumn words={sideWordsRight} direction={1} progress={smoothProgress} frozen={finalFrame} />
 
-          <div className="stage-column relative flex w-full flex-col items-center">
+          <div className="stage-column relative">
             {/* The sign, the readout and the board are stacked in flow rather
                 than layered: every letter stays legible at every width, which
                 is the whole point of lighting one per completed line. */}
-            <StackedLetters
-              lit={lines}
-              className="stage-sign pointer-events-none w-screen shrink-0 pb-[calc(var(--stack-step)*3)]"
-            />
+            <StackedLetters lit={lines} className="stage-sign pointer-events-none w-screen" />
 
             {/* The call readout - a solid pill, so it reads over the vignette. */}
             <p
               aria-hidden
               className={`relative z-20 mt-3 rounded-full px-4 py-1.5 font-mono text-xs tabular-nums ring-1 transition-colors sm:mt-4 sm:text-sm ${
-                won ? "bg-lantern/15 font-semibold text-lantern ring-lantern/40" : "bg-night/85 text-ice ring-white/10"
+                won ? "bg-frost/10 font-semibold text-frost ring-frost/30" : "bg-night/85 text-ice ring-white/10"
               }`}
             >
               {ticker}
             </p>
 
-            <div className="stage-board-frame relative mt-3 sm:mt-4">
-              {/* A pool of night under the board: it lifts the grid off the
-                  background art and fogs the base of the sign above it. */}
-              <div className="pointer-events-none absolute -inset-[20%] rounded-full bg-[radial-gradient(closest-side,rgba(7,12,20,0.97),rgba(7,12,20,0.78)_45%,transparent)]" />
-              {won && !finalFrame && (
-                <div className="animate-burst pointer-events-none absolute -inset-[6%] rounded-[2.5rem] ring-4 ring-lantern" />
-              )}
+            {/* The board takes whatever height the rows above and below leave;
+                being square, that height is also its width (globals.css). */}
+            <div className="stage-board-row mt-3 sm:mt-4">
+              <div className="stage-board-frame relative">
+                {/* A pool of night under the board: it lifts the grid off the
+                    background art and fogs the base of the sign above it. */}
+                <div className="pointer-events-none absolute -inset-[20%] rounded-full bg-[radial-gradient(closest-side,rgba(7,12,20,0.97),rgba(7,12,20,0.78)_45%,transparent)]" />
+                {won && !finalFrame && (
+                  <div className="animate-burst pointer-events-none absolute -inset-[6%] rounded-[2.5rem] ring-4 ring-lantern" />
+                )}
 
-              <div role="img" aria-label={status} className="stage-board relative grid grid-cols-5">
-                {finishedLines.map((line) => (
-                  <div
-                    key={line}
-                    className={`pointer-events-none absolute bg-lantern/25 ring-1 ring-lantern/40 ${
-                      line < 10 ? "rounded-2xl" : "stage-line-diagonal rounded-full"
-                    }`}
-                    style={lineBarStyle(line)}
-                  />
-                ))}
-                {marked.map((isMarked, index) => (
-                  <span
-                    key={index}
-                    className={`relative flex aspect-square items-center justify-center rounded-xl font-display font-bold tabular-nums ${
-                      isMarked
-                        ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20 ring-1 ring-frost"
-                        : "bg-white/6 text-ice/70 ring-1 ring-white/10"
-                    } ${index === daubedCell ? "animate-daub ring-2 ring-lantern" : ""}`}
-                  >
-                    {script.board[index]}
-                  </span>
-                ))}
+                <div role="img" aria-label={labels.boardLabel} className="stage-board relative grid grid-cols-5">
+                  {finishedLines.map((line) => (
+                    <div
+                      key={line}
+                      className={`pointer-events-none absolute bg-lantern/15 ring-1 ring-lantern/45 ${
+                        line < 10 ? "rounded-2xl" : "stage-line-diagonal rounded-full"
+                      }`}
+                      style={lineBarStyle(line)}
+                    />
+                  ))}
+                  {marked.map((isMarked, index) => (
+                    <span
+                      key={index}
+                      className={`relative flex aspect-square items-center justify-center rounded-xl font-display font-bold tabular-nums ${
+                        isMarked
+                          ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20 ring-1 ring-frost"
+                          : "bg-white/6 text-ice/70 ring-1 ring-white/10"
+                      } ${index === daubedCell ? "animate-daub ring-2 ring-lantern" : ""}`}
+                    >
+                      {script.board[index]}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 
             {/* One slot, three states: the instruction while the match runs,
                 Replay once it is won, the note when the stage never moves. */}
-            <div className="relative mt-3 flex min-h-9 items-center justify-center px-4 text-center sm:mt-4">
+            <div className="stage-prompt relative mt-3 flex min-h-9 items-center justify-center px-4 text-center sm:mt-4">
               {finalFrame ? (
                 <p className="max-w-md text-xs text-ice/80 sm:text-sm">{labels.reducedMotionNote}</p>
               ) : won ? (
                 <button
                   type="button"
                   onClick={replay}
-                  className="rounded-full bg-lantern px-5 py-2 font-display text-sm font-bold text-glacier-ink transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lantern focus-visible:ring-offset-2 focus-visible:ring-offset-night"
+                  className="rounded-full border border-white/15 px-5 py-2 font-display text-sm font-semibold text-ice transition-colors hover:bg-white/5 hover:text-frost focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-frost focus-visible:ring-offset-2 focus-visible:ring-offset-night"
                 >
                   {labels.replay}
                 </button>
@@ -246,7 +228,7 @@ export function HeroStage({ script, winAt, labels, sideWordsLeft, sideWordsRight
 
         {/* The marketing copy, pinned: the `<h1>` and the Launch App CTA are
             on screen at every scroll position of the stage. */}
-        <div className="relative z-30 shrink-0 px-3 pb-3 sm:px-6 sm:pb-5">
+        <div className="stage-strip relative z-30 px-3 pb-3 sm:px-6 sm:pb-5">
           <div className="glass mx-auto max-w-4xl px-4 py-4 text-center sm:px-8 sm:py-5">{children}</div>
         </div>
       </div>
@@ -259,62 +241,25 @@ export function HeroStage({ script, winAt, labels, sideWordsLeft, sideWordsRight
   );
 }
 
-/**
- * Geometry for the bar drawn behind a finished line. `--cell` and `--cell-gap`
- * come from `.stage-board` (globals.css), so the bars track the board at any
- * size. LINES' order is fixed by src/lib/demoBoard.ts: 0-4 rows, 5-9 columns,
- * 10 the main diagonal, 11 the anti diagonal.
- */
-function lineBarStyle(line: number): CSSProperties {
-  const track = "calc(var(--cell) + var(--cell-gap))";
-  if (line < 5) {
-    return {
-      top: `calc(${line} * ${track} - ${LINE_BLEED})`,
-      left: `calc(-1 * ${LINE_BLEED})`,
-      width: `calc(100% + 2 * ${LINE_BLEED})`,
-      height: `calc(var(--cell) + 2 * ${LINE_BLEED})`,
-    };
-  }
-  if (line < 10) {
-    return {
-      left: `calc(${line - 5} * ${track} - ${LINE_BLEED})`,
-      top: `calc(-1 * ${LINE_BLEED})`,
-      height: `calc(100% + 2 * ${LINE_BLEED})`,
-      width: `calc(var(--cell) + 2 * ${LINE_BLEED})`,
-    };
-  }
-  // A capsule laid corner to corner; `.stage-line-diagonal` gives it the length.
-  return { left: "50%", top: "50%", transform: `translate(-50%, -50%) rotate(${line === 10 ? 45 : -45}deg)` };
-}
-
 interface SideWordColumnProps {
   readonly words: readonly string[];
   /** -1 for the left gutter (it enters from the left), +1 for the right. */
   readonly direction: -1 | 1;
   readonly progress: MotionValue<number>;
-  readonly travel: number;
   readonly frozen: boolean;
 }
 
 /** A gutter of glossary words that converge on the board as the match plays. */
-function SideWordColumn({ words, direction, progress, travel, frozen }: SideWordColumnProps) {
+function SideWordColumn({ words, direction, progress, frozen }: SideWordColumnProps) {
   return (
     <ul
       aria-hidden
-      className={`pointer-events-none absolute inset-y-0 hidden select-none flex-col justify-center gap-[3vh] sm:flex ${
+      className={`stage-side-words pointer-events-none absolute inset-y-0 hidden select-none flex-col justify-center gap-[3vh] sm:flex ${
         direction === -1 ? "left-0 items-start pl-3" : "right-0 items-end pr-3"
       }`}
     >
       {words.map((word, index) => (
-        <SideWord
-          key={word}
-          word={word}
-          index={index}
-          direction={direction}
-          progress={progress}
-          travel={travel}
-          frozen={frozen}
-        />
+        <SideWord key={word} word={word} index={index} direction={direction} progress={progress} frozen={frozen} />
       ))}
     </ul>
   );
@@ -325,16 +270,22 @@ interface SideWordProps extends Omit<SideWordColumnProps, "words"> {
   readonly index: number;
 }
 
-function SideWord({ word, index, direction, progress, travel, frozen }: SideWordProps) {
-  const offset = direction * (SIDE_WORD_BASE + index * SIDE_WORD_STEP) * travel;
-  const x = useTransform(progress, (value) => offset * (1 - value));
+function SideWord({ word, index, direction, progress, frozen }: SideWordProps) {
+  const offset = direction * (SIDE_WORD_BASE + index * SIDE_WORD_STEP);
+  // The desktop/mobile multiplier is `--side-travel`, a custom property set by
+  // a media query in globals.css, so the very first paint is already right and
+  // nothing has to remount when the viewport crosses the breakpoint.
+  const transform = useTransform(
+    progress,
+    (value) => `translateX(calc(${(offset * (1 - value)).toFixed(2)}px * var(--side-travel)))`,
+  );
   const opacity = useTransform(progress, (value) => 0.35 + 0.65 * value);
   const className =
     "whitespace-nowrap font-sans font-semibold uppercase leading-none tracking-[0.04em] text-frost/70 [font-size:clamp(1.4rem,5vw,6rem)]";
 
   if (frozen) return <li className={className}>{word}</li>;
   return (
-    <motion.li className={className} style={{ x, opacity }}>
+    <motion.li className={className} style={{ transform, opacity }}>
       {word}
     </motion.li>
   );

@@ -211,3 +211,41 @@ test.describe("on-chain contract table", () => {
     await expect(explorerLinks).toHaveCount(4);
   });
 });
+
+/**
+ * The hero stage pins one screen: the playfield above, the marketing copy in a
+ * glass strip below. The prompt row (the scroll hint, and the Replay button
+ * once the demo is won) is the last thing in the playfield, so its bottom edge
+ * is the boundary that must never cross the strip's top - if it does, the
+ * stage's `overflow-hidden` swallows it silently. The layout guarantees this
+ * structurally (`.stage-column` is a grid whose board row absorbs the slack
+ * and whose overflow goes upwards), and these assertions are what makes a
+ * future change to the strip's height fail loudly instead.
+ */
+test.describe("hero stage", () => {
+  const VIEWPORTS = [
+    { label: "1280x720", width: 1280, height: 720 },
+    { label: "390x844", width: 390, height: 844 },
+  ] as const;
+
+  for (const locale of ["en", "ko"] as const) {
+    for (const { label, width, height } of VIEWPORTS) {
+      test(`/${locale} keeps the prompt row above the copy strip at ${label}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto(`/${locale}`);
+
+        const prompt = page.locator(".stage-prompt");
+        const strip = page.locator(".stage-strip");
+        await expect(prompt).toBeVisible();
+        await expect(strip).toBeVisible();
+
+        const promptBox = await prompt.boundingBox();
+        const stripBox = await strip.boundingBox();
+        expect(promptBox).not.toBeNull();
+        expect(stripBox).not.toBeNull();
+        // One pixel of tolerance: the two edges are designed to meet exactly.
+        expect(promptBox!.y + promptBox!.height).toBeLessThanOrEqual(stripBox!.y + 1);
+      });
+    }
+  }
+});

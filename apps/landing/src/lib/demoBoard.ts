@@ -99,15 +99,19 @@ export function callsToWin(script: DemoScript): number {
 }
 
 /**
- * The seed the hero plays: it reaches five lines on call 16, which is the
- * fastest a 5x5 board can possibly be won. Five lines need at least 16 marked
- * cells - the cheapest five-line set is two opposite rows, one column and both
- * diagonals (see the witness in demoBoard.test.ts) - so no seed can do better,
- * and this one calls exactly those 16 cells first.
+ * The seed the hero plays. It is chosen for its PACING, not for its speed: the
+ * five lines complete on calls 6, 11, 13, 16 and 18, so every B-I-N-G-O letter
+ * lights on a turn of its own, the first one lights about a third of the way
+ * down the scroll, and the last three arrive as a crescendo. A faster seed is
+ * not a better one - the fastest win a 5x5 board admits is 16 calls (see the
+ * 16-marked-cells floor in demoBoard.test.ts), but such seeds daub in silence
+ * for a dozen turns and then light all five letters at the end, which reads as
+ * a stall followed by a flash.
  *
- * Picked by scanning seeds once in a throwaway script (not shipped). Wins that
- * fast are vanishingly rare, so the scan had to run well past the first
- * thousands: across seeds 1-5_000_000 exactly 1 seed wins in 16 calls (this
- * one, 257733), 31 win in 17 and 660 in 18; the bulk of seeds need 20-22.
+ * Picked by scanning seeds 1-3_000_000 in a throwaway script (not shipped),
+ * scoring each five-line schedule against evenly spread letter-lighting turns
+ * and rejecting any that wins later than call 19 or lights two letters on one
+ * turn. demoBoard.test.ts pins the schedule, so a change of seed or of the
+ * shuffle cannot quietly re-pace the hero.
  */
-export const DEMO_SEED = 257733;
+export const DEMO_SEED = 438411;

@@ -7,8 +7,9 @@ const LETTERS = ["B", "I", "N", "G", "O"] as const;
 
 /**
  * The extrusion behind each glyph, back to front. `step` multiplies the shared
- * `--stack-step` offset, so one variable halves the whole stack on small
- * screens (12 px steps on desktop, 6 px on a phone).
+ * `--stack-step` offset, which is in `em` - so the depth is always the same
+ * fraction of the glyph and a small sign reads as a small carved word rather
+ * than as a smear of layers under a thin letter.
  */
 const DEPTH_LAYERS = [
   { step: 3, className: "text-night-soft" },
@@ -37,14 +38,24 @@ export function StackedLetters({ lit, className = "" }: StackedLettersProps) {
   // "Adjust state during render" (react.dev, "You Might Not Need an Effect"):
   // only the letters that lit up on THIS render pop. Without it every letter
   // would bounce again on every scroll step.
+  //
+  // The DERIVED value has to live in state too. Calling a setter during render
+  // makes React throw away the JSX of that pass and re-render immediately, so
+  // the committed render is always one where `previousLit === lit`; a
+  // `Math.min(previousLit, lit)` recomputed after the adjustment would be
+  // `lit` every time and no letter would ever pop. Keeping `poppedFrom` in
+  // state carries the old count into the render that is actually committed.
   const [previousLit, setPreviousLit] = useState(lit);
-  if (previousLit !== lit) setPreviousLit(lit);
-  const poppedFrom = Math.min(previousLit, lit);
+  const [poppedFrom, setPoppedFrom] = useState(lit);
+  if (previousLit !== lit) {
+    setPoppedFrom(Math.min(previousLit, lit));
+    setPreviousLit(lit);
+  }
 
   return (
     <div
       aria-hidden
-      className={`flex select-none items-end justify-center gap-[1.5vw] [--stack-step:6px] sm:[--stack-step:12px] ${className}`}
+      className={`flex select-none items-end justify-center gap-[1.5vw] [--stack-step:0.09em] ${className}`}
     >
       {LETTERS.map((letter, index) => {
         const isLit = index < lit;

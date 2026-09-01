@@ -37,6 +37,7 @@ export function Hero({ locale }: HeroProps) {
         eyebrowScroll: t.stage.eyebrowScroll,
         tickerIdle: t.stage.tickerIdle,
         tickerCall: t.stage.tickerCall,
+        boardLabel: t.stage.boardLabel,
         status: t.stage.status,
         bingo: t.stage.bingo,
         replay: t.stage.replay,
@@ -48,10 +49,10 @@ export function Hero({ locale }: HeroProps) {
       <p className="font-display text-[11px] font-semibold uppercase tracking-[0.18em] text-ice/70 sm:text-xs">
         {t.hero.eyebrow}
       </p>
-      <h1 className="mt-1.5 font-display text-xl font-bold leading-tight tracking-tight text-frost sm:mt-2 sm:text-3xl">
+      <h1 className="mt-1.5 font-display text-2xl font-bold leading-tight tracking-tight text-frost sm:mt-2 sm:text-3xl md:text-4xl">
         {t.hero.headline}
       </h1>
-      <p className="mx-auto mt-2 max-w-2xl text-base text-ice/80">{t.hero.subheadline}</p>
+      <p className="stage-strip-detail mx-auto mt-2 max-w-2xl text-base text-ice/80">{t.hero.subheadline}</p>
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:mt-4 sm:gap-3">
         <a
@@ -71,7 +72,7 @@ export function Hero({ locale }: HeroProps) {
         </a>
       </div>
 
-      <ul className="mx-auto mt-3 flex max-w-3xl flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-ice/70 sm:mt-4 sm:gap-x-5 sm:text-sm">
+      <ul className="stage-strip-detail mx-auto mt-3 flex max-w-3xl flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-ice/70 sm:mt-4 sm:gap-x-5 sm:text-sm">
         {facts.map((fact) => (
           <li key={fact} className="whitespace-nowrap">
             {fact}
