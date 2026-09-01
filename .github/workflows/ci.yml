@@ -71,5 +71,9 @@ jobs:
         if: failure()
         with:
           name: landing-playwright-report
-          path: apps/landing/playwright-report
+          # The HTML report explains the failure; test-results/ carries the traces.
+          path: |
+            apps/landing/playwright-report
+            apps/landing/test-results
+          if-no-files-found: ignore
           retention-days: 7

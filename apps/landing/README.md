@@ -64,7 +64,9 @@ pnpm --filter @thebingofi/landing test:e2e
 ```
 
 It is chromium-only and not part of `pnpm test` — it needs a build and a browser, so it runs as its
-own `landing-e2e` job in CI.
+own `landing-e2e` job in CI. `playwright.config.ts` loads `apps/landing/.env` if it exists, so the suite
+asserts against the same `NEXT_PUBLIC_*` origins the build used; variables already set in the environment
+(CI) win over the file.
 
 ## Structure
 

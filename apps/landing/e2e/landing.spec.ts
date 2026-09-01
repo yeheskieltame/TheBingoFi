@@ -2,14 +2,15 @@ import { expect, test } from "@playwright/test";
 
 import { en } from "../src/i18n/en.ts";
 import { ko } from "../src/i18n/ko.ts";
+import { normalizeOrigin } from "../src/lib/env.ts";
 
 /**
- * Same env fallbacks the app itself uses (`src/lib/env.ts`) so the
- * assertions below track whatever origins the build was made with, rather
- * than hard-coding the local dev values.
+ * Same env fallbacks and trailing-slash normalisation the app itself uses
+ * (`src/lib/env.ts`) so the assertions below track whatever origins the build
+ * was made with, rather than hard-coding the local dev values.
  */
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3002";
+const APP_URL = normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000");
+const SITE_URL = normalizeOrigin(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3002");
 
 const SECTION_IDS = ["how-to-play", "modes", "skills", "social", "onchain"] as const;
 
@@ -173,6 +174,33 @@ test.describe("locale switcher", () => {
     await koLink.click();
     await expect(page).toHaveURL(/\/ko$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+  });
+});
+
+test.describe("deep links into the app", () => {
+  test("every mode card's Play now link targets the app root", async ({ page }) => {
+    await page.goto("/en");
+    const modeLinks = page.locator("#modes a[href]");
+    await expect(modeLinks).toHaveCount(4);
+    for (const href of await modeLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")))) {
+      expect(href).toBe(APP_URL);
+    }
+  });
+
+  test("the five community tiles deep link to their app surfaces", async ({ page }) => {
+    await page.goto("/en");
+    const tileLinks = page.locator("#social a[href]");
+    await expect(tileLinks).toHaveCount(5);
+    const hrefs = await tileLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")));
+    expect(hrefs.slice(0, 4)).toEqual([
+      `${APP_URL}/daily`,
+      `${APP_URL}/quests`,
+      `${APP_URL}/plaza`,
+      `${APP_URL}/market`,
+    ]);
+    // The profiles tile showcases the treasury's own profile, so only its shape is fixed.
+    expect(hrefs[4]?.startsWith(`${APP_URL}/profile/`)).toBe(true);
+    expect(hrefs[4]).toMatch(/\/profile\/0x[0-9a-fA-F]{40}$/);
   });
 });
 
