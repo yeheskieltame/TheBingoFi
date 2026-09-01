@@ -305,7 +305,43 @@ test.describe("scroll video hero", () => {
     });
   }
 
+  /**
+   * `sampleFilm` once the scrub has stopped moving. The playback time chases
+   * the scroll target exponentially and snaps only inside `SNAP`, so a single
+   * sample taken straight after a jump can still be a frame short of it. Two
+   * agreeing samples mean it has arrived. Bounded: five seconds of polling,
+   * then whatever it last saw.
+   */
+  async function settledFilm(page: Page) {
+    let previous = await sampleFilm(page);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await page.waitForTimeout(250);
+      const film = await sampleFilm(page);
+      if (film.canvasHash === previous.canvasHash && Math.abs(film.currentTime - previous.currentTime) < 0.01) {
+        return film;
+      }
+      previous = film;
+    }
+    return previous;
+  }
+
+  /** How long the frame bank gets to take the canvas, or to say that it cannot. */
+  const BANK_SETTLE_MS = 15_000;
+
   test("scrubbing the pin fades the wordmark, raises the beat, and moves the film", async ({ page }) => {
+    // The whole bank build — fetch, demux, decode a ten-second film — happens
+    // inside this test on a machine that supports it.
+    test.setTimeout(60_000);
+
+    // The single line the bank prints when it gives up. Watching for it turns
+    // "the bank has not taken the canvas yet" into "it never will", which is
+    // what lets the rewind below assert the exact thing for the layer that
+    // actually owns the picture instead of accepting either.
+    let bankGaveUp = false;
+    page.on("console", (message) => {
+      if (message.type() === "warning" && message.text().includes("frame bank unavailable")) bankGaveUp = true;
+    });
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/en");
 
@@ -336,24 +372,41 @@ test.describe("scroll video hero", () => {
         { message: "the film should have moved into the middle of the clip" },
       )
       .toBe(true);
-    const middle = await sampleFilm(page);
+    // Which layer owns the picture decides what "rewound" can be asserted
+    // about — once the bank has the canvas the element is never seeked again,
+    // so its `currentTime` proves nothing — so settle that question first.
+    const deadline = Date.now() + BANK_SETTLE_MS;
+    let bankOwnsPicture = false;
+    while (!bankOwnsPicture && !bankGaveUp && Date.now() < deadline) {
+      bankOwnsPicture = (await sampleFilm(page)).canvasOpacity === "1";
+      if (!bankOwnsPicture) await page.waitForTimeout(250);
+    }
 
-    // And it is reversible. Which layer rewinds depends on whether the frame
-    // bank finished building: while the video element is scrubbing, its
-    // playback position goes back to the first frame; once the bank owns the
-    // canvas the element is left where it was and the painted picture is what
-    // changes. Both are proof, neither is guaranteed, so accept either.
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // Back to the top of the pin: the wordmark returns and the film rewinds.
+    await scrollToProgress(page, 0);
     await expect(wordmark).toHaveCSS("opacity", "1");
+    const home = await settledFilm(page);
+    if (bankOwnsPicture) expect(home.canvasOpacity).toBe("1");
+    else expect(home.currentTime).toBeLessThan(0.2);
+
+    // And the pin is reversible frame for frame: going down and back up brings
+    // *that* picture back, not merely a different one from the middle — which
+    // a bank stuck a frame behind the scroll would also satisfy.
+    await scrollToProgress(page, 0.5);
+    const away = await settledFilm(page);
+    if (bankOwnsPicture) expect(away.canvasHash).not.toBe(home.canvasHash);
+    else expect(away.currentTime).toBeGreaterThan(3);
+
+    await scrollToProgress(page, 0);
     await expect
       .poll(
         async () => {
           const film = await sampleFilm(page);
-          return film.currentTime < 0.2 || (film.canvasOpacity === "1" && film.canvasHash !== middle.canvasHash);
+          return bankOwnsPicture ? film.canvasHash : String(film.currentTime < 0.2);
         },
-        { message: "the film should have returned to its first frame" },
+        { message: "the hero should be back on the very frame it started from" },
       )
-      .toBe(true);
+      .toBe(bankOwnsPicture ? home.canvasHash : "true");
   });
 
   test.describe("with reduced motion", () => {
@@ -369,10 +422,16 @@ test.describe("scroll video hero", () => {
 
       const state = await page.evaluate(() => ({
         currentTime: document.querySelector("video")?.currentTime ?? -1,
+        preload: document.querySelector("video")?.preload ?? "",
         canvasOpacities: [...document.querySelectorAll("canvas")].map((canvas) => getComputedStyle(canvas).opacity),
       }));
       expect(state.currentTime).toBe(0);
       expect(state.canvasOpacities).not.toContain("1");
+      // No bank is coming here, so the element is the only picture there will
+      // be: it is promoted from `metadata` to the whole file, which is the
+      // only path on which the film is downloaded by the element at all
+      // (plan Adaptation 10).
+      expect(state.preload).toBe("auto");
 
       // Only the video is stilled: the beats are the page's content, and they
       // still travel with the scroll.

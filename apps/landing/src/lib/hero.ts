@@ -9,15 +9,22 @@
  * imports `env.ts`, so the proxy path and its destination cannot drift.
  */
 
-/** The scrubbed hero film (h264 1920×1080, 24 fps, ~10 s). The CDN sends no CORS headers. */
+/**
+ * The scrubbed hero film (h264 1920×1080, 24 fps, ~10 s, 11.7 MB). The CDN does
+ * send `Access-Control-Allow-Origin: *` today, so a cross-origin `fetch` of it
+ * works — but the frame bank asks for the same-origin proxy below first, which
+ * is the rung that survives the host tightening its headers.
+ */
 export const VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260821_132241_f0feb221-ccb9-4dce-87b4-7dfa66adabb6.mp4";
 
 /**
  * Same-origin path for the same file, served through `next.config.ts`'s
  * `rewrites()`. The `<video>` element loads the CDN URL directly (a media
- * element needs no CORS), but Task 2's frame bank has to `fetch` the bytes and
- * read them — which does — so it goes through this bridge instead.
+ * element needs no CORS), but the frame bank has to `fetch` the bytes and read
+ * them — which does — so it goes through this bridge instead. The element is
+ * rendered `preload="metadata"` so that this fetch is the visit's only full
+ * download of the film (plan Adaptation 10).
  */
 export const VIDEO_PROXY_PATH = "/hero/scrub.mp4";
 

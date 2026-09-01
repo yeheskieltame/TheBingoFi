@@ -70,13 +70,18 @@ interface Mp4boxSample {
 
 interface Mp4boxFile {
   onReady: ((info: { readonly videoTracks: readonly Mp4boxVideoTrack[] }) => void) | null;
-  onError: ((error: unknown) => void) | null;
   onSamples: ((id: number, user: unknown, samples: readonly Mp4boxSample[]) => void) | null;
   appendBuffer(buffer: ArrayBuffer): void;
   flush(): void;
   start(): void;
-  getTrackById(id: number): Mp4boxTrak | undefined;
+  /** `null` before the `moov` box has been parsed — 0.5.2 returns it, never throws. */
+  getTrackById(id: number): Mp4boxTrak | null | undefined;
   setExtractionOptions(id: number, user: unknown, options: { nbSamples: number }): void;
+  // No `onError`, deliberately: 0.5.2 declares `this.onError` in the `ISOFile`
+  // constructor and never calls it, so a handler would be dead code documenting
+  // a mechanism that does not exist. A file this parser cannot read throws
+  // synchronously out of `appendBuffer`, which lands in `build()`'s own `catch`
+  // and reverts — the ladder is complete without it.
 }
 
 /**
@@ -147,10 +152,8 @@ function readGlobals(): Mp4boxNamespace | null {
   return { createFile: () => mp4box.createFile(), DataStream: dataStream };
 }
 
-function loadMp4Box(): Promise<Mp4boxNamespace> {
-  const existing = readGlobals();
-  if (existing) return Promise.resolve(existing);
-  mp4boxLoader ??= new Promise<Mp4boxNamespace>((resolve, reject) => {
+function injectMp4Box(): Promise<Mp4boxNamespace> {
+  return new Promise<Mp4boxNamespace>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = MP4BOX_SRC;
     script.async = true;
@@ -161,6 +164,19 @@ function loadMp4Box(): Promise<Mp4boxNamespace> {
     });
     script.addEventListener("error", () => reject(new Error("MP4Box script failed to load")));
     document.head.appendChild(script);
+  });
+}
+
+function loadMp4Box(): Promise<Mp4boxNamespace> {
+  const existing = readGlobals();
+  if (existing) return Promise.resolve(existing);
+  // One `<script>` per document — but a *rejected* load is deliberately not
+  // kept. A jsdelivr blip would otherwise disqualify the frame bank for the
+  // lifetime of the document, including every later mount; clearing the slot
+  // on rejection lets the next mount try the CDN again.
+  mp4boxLoader ??= injectMp4Box().catch((error: unknown) => {
+    mp4boxLoader = null;
+    throw error;
   });
   return mp4boxLoader;
 }
@@ -190,6 +206,15 @@ function codecDescription(mp4box: Mp4boxNamespace, file: Mp4boxFile, trackId: nu
 export function buildFrameBank(options: FrameBankOptions): FrameBank {
   const { canvas, signal } = options;
 
+  /**
+   * Every still is stored at the size it will be painted at — the hero canvas's
+   * own — and never at the film's. A 1920×1080 still is 2.25× the pixels of
+   * anything that can ever be seen: 2.25× the WebP bytes held for the page's
+   * lifetime, and 2.25× the memory of every live `ImageBitmap` in the LRU.
+   */
+  const stillWidth = canvas.width || FALLBACK_WIDTH;
+  const stillHeight = canvas.height || FALLBACK_HEIGHT;
+
   const frames: { ts: number; blob: Blob }[] = [];
   let timestamps: number[] = [];
   const lru = new Map<number, ImageBitmap | null>();
@@ -202,8 +227,12 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
   let reverted = false;
   let painted = false;
   let drawnIndex = -1;
+  /** The index the LRU plan was last run for; nothing can change it but a move. */
+  let plannedIndex = -1;
   /** The most recent time the host asked for, so `onReady` can paint the right frame. */
   let wanted = 0;
+  /** Set while a decode pass is running: how to unwind it from the outside. */
+  let abandonPass: ((error: Error) => void) | null = null;
 
   const watchdog = setTimeout(() => revert("watchdog"), WATCHDOG_MS);
 
@@ -211,6 +240,21 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
     for (const bitmap of lru.values()) bitmap?.close();
     lru.clear();
     drawnIndex = -1;
+    plannedIndex = -1;
+  }
+
+  /**
+   * Every checkpoint in `build()` runs through here. Once the signal is aborted
+   * or the bank has reverted, whatever has been decoded so far is memory nobody
+   * will ever paint — and carrying on would repopulate a bank that has already
+   * told its host it gave up, and could still reach `onReady()` after
+   * `onRevert()`. So the build stops dead, and drops what it was holding.
+   */
+  function buildAbandoned(): boolean {
+    if (!signal.aborted && !reverted) return false;
+    frames.length = 0;
+    timestamps = [];
+    return true;
   }
 
   /**
@@ -224,6 +268,11 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
     reverted = true;
     ready = false;
     clearTimeout(watchdog);
+    // A pass parked on its backpressure gate would otherwise wait for outputs
+    // that are no longer wanted, holding the decoder and its frames for as long
+    // as the page lives. Unwinding it lets `build()` reach its next checkpoint
+    // and drop everything.
+    abandonPass?.(new Error("reverted"));
     releaseBitmaps();
     frames.length = 0;
     timestamps = [];
@@ -257,25 +306,34 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
    * so the single scratch canvas is never written by two frames at once.
    */
   async function store(frame: VideoFrame): Promise<void> {
-    // Display size, NOT `codedWidth`/`codedHeight`. A 1080p h264 frame is coded
+    // A frame that arrives after the bank has given up is worth nothing but the
+    // ~3MB it holds. Close it and drop it rather than re-filling a bank whose
+    // host is already back on native seeking.
+    if (reverted || signal.aborted) {
+      frame.close();
+      return;
+    }
+    // Source rectangle: the *visible* picture only. A 1080p h264 frame is coded
     // at 1920×1088 — macroblocks are 16 rows tall and 1080 is not a multiple of
-    // 16 — while `drawImage` paints a VideoFrame at its *display* size. Sizing
-    // the scratch canvas to the coded height therefore leaves the last 8 rows
-    // unpainted, and every stored still carries a black band along its bottom
-    // edge that the hero then stretches to ~7px on a 900px screen.
-    const width = frame.displayWidth || FALLBACK_WIDTH;
-    const height = frame.displayHeight || FALLBACK_HEIGHT;
+    // 16 — and `drawImage` paints a VideoFrame at its *display* size, so those
+    // last 8 rows are padding. Taking `displayHeight` rows crops them; sizing
+    // the canvas to the coded height instead left them unpainted, and every
+    // stored still carried a black band the hero stretched to ~7px.
+    //
+    // Destination: the hero canvas's own size, so nothing is stored that the
+    // blit would only throw away again.
+    const sourceWidth = frame.codedWidth || FALLBACK_WIDTH;
+    const sourceHeight = frame.displayHeight || FALLBACK_HEIGHT;
     const ts = frame.timestamp;
     try {
-      scratch ??= document.createElement("canvas");
-      if (scratch.width !== width || scratch.height !== height) {
-        scratch.width = width;
-        scratch.height = height;
-        scratchContext = null;
+      if (!scratch) {
+        scratch = document.createElement("canvas");
+        scratch.width = stillWidth;
+        scratch.height = stillHeight;
       }
       scratchContext ??= scratch.getContext("2d", { alpha: false });
       if (!scratchContext) throw new Error("no 2D canvas context for the frame store");
-      scratchContext.drawImage(frame, 0, 0);
+      scratchContext.drawImage(frame, 0, 0, sourceWidth, sourceHeight, 0, 0, stillWidth, stillHeight);
     } finally {
       frame.close();
     }
@@ -283,30 +341,39 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
     const blob = await new Promise<Blob | null>((resolve) => {
       surface.toBlob(resolve, "image/webp", WEBP_QUALITY);
     });
-    if (blob) frames.push({ ts, blob });
+    if (blob && !reverted) frames.push({ ts, blob });
   }
 
   /* ---------------------------------------------------------------- decoding */
 
   /**
    * Feed every sample through one `VideoDecoder` pass, with backpressure: no
-   * more than `LEAD` chunks may be in flight ahead of the outputs that have
-   * come back, or a ten-second film queues a thousand frames at once and the
-   * tab is killed for memory.
+   * more than `LEAD` chunks may be in flight ahead of the frames that have been
+   * stored, or a ten-second film queues a thousand frames at once and the tab
+   * is killed for memory.
    */
   async function decodePass(config: VideoDecoderConfig, samples: readonly Mp4boxSample[]): Promise<void> {
     frames.length = 0;
 
-    let outputs = 0;
+    /**
+     * Frames that have been **stored** — drawn, closed and encoded — not frames
+     * the decoder has emitted. The difference is the whole point of the
+     * backpressure: WebP encoding is 2–3× slower than decoding, so a counter
+     * that advanced on emission let the feed run a whole film ahead of the
+     * encoder, and every frame queued behind the promise chain is a live
+     * `VideoFrame` holding ~3MB. Counting stored frames is what makes `LEAD`
+     * mean what §5e says it means.
+     */
+    let stored = 0;
     let waiter: { count: number; resolve: () => void } | null = null;
     const release = () => {
-      if (waiter && outputs >= waiter.count) {
+      if (waiter && stored >= waiter.count) {
         waiter.resolve();
         waiter = null;
       }
     };
     const until = (count: number) =>
-      outputs >= count
+      stored >= count
         ? Promise.resolve()
         : new Promise<void>((resolve) => {
             waiter = { count, resolve };
@@ -314,27 +381,34 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
 
     let chain: Promise<void> = Promise.resolve();
     let failure: Error | null = null;
+    // Deadlock safety: a decoder error, an abort, or a failed store all land
+    // here, and here the counter is taken past any count the feed loop can be
+    // waiting for — so the pending `until()` always resolves.
     const fail = (error: unknown) => {
       failure ??= error instanceof Error ? error : new Error(String(error));
-      outputs = Number.MAX_SAFE_INTEGER;
+      stored = Number.MAX_SAFE_INTEGER;
       release();
     };
 
     const decoder = new VideoDecoder({
       output: (frame) => {
-        outputs++;
-        chain = chain.then(() => store(frame)).catch(fail);
-        release();
+        chain = chain
+          .then(() => store(frame))
+          .then(() => {
+            stored++;
+            release();
+          }, fail);
       },
       error: fail,
     });
     const onAbort = () => fail(new Error("aborted"));
     signal.addEventListener("abort", onAbort);
+    abandonPass = fail;
 
     try {
       decoder.configure(config);
       for (let index = 0; index < samples.length; index++) {
-        if (failure) break;
+        if (failure || reverted) break;
         const sample = samples[index]!;
         decoder.decode(
           new EncodedVideoChunk({
@@ -351,6 +425,7 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
       await chain;
       if (failure) throw failure;
     } finally {
+      abandonPass = null;
       signal.removeEventListener("abort", onAbort);
       if (decoder.state !== "closed") decoder.close();
       // Drain whatever the output chain still holds before the next pass (or
@@ -364,7 +439,7 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
 
   async function build(): Promise<void> {
     const [bytes, mp4box] = await Promise.all([loadBytes(), loadMp4Box()]);
-    if (signal.aborted) return;
+    if (buildAbandoned()) return;
 
     // MP4Box reads the offset of the chunk it is given off the buffer itself.
     (bytes as ArrayBuffer & { fileStart: number }).fileStart = 0;
@@ -373,11 +448,7 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
     const samples: Mp4boxSample[] = [];
     let track: Mp4boxVideoTrack | undefined;
     let description: Uint8Array | undefined;
-    let demuxError: unknown;
 
-    file.onError = (error) => {
-      demuxError ??= error;
-    };
     file.onSamples = (_id, _user, delivered) => {
       for (const sample of delivered) samples.push(sample);
     };
@@ -389,11 +460,12 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
       file.start();
     };
 
+    // Synchronous: a file MP4Box cannot parse throws out of `appendBuffer` and
+    // is caught by this build's own `catch` (see the note by `Mp4boxFile`).
     file.appendBuffer(bytes);
     file.flush();
 
-    if (signal.aborted) return;
-    if (demuxError !== undefined) throw new Error(`MP4Box: ${String(demuxError)}`);
+    if (buildAbandoned()) return;
     if (!track) throw new Error("the file carries no video track");
     if (samples.length === 0) throw new Error("no samples were extracted");
 
@@ -407,14 +479,14 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
     try {
       await decodePass(config, samples);
     } catch (hardwareError) {
-      if (signal.aborted) return;
+      if (buildAbandoned()) return;
       // One retry down the ladder: some GPUs refuse this profile, and their
       // software decoder does not.
       console.info(`[hero] hardware decode failed (${String(hardwareError)}); retrying in software.`);
       await decodePass({ ...config, hardwareAcceleration: "prefer-software" }, samples);
     }
 
-    if (signal.aborted) return;
+    if (buildAbandoned()) return;
     if (frames.length === 0) throw new Error("the decoder produced no frames");
 
     frames.sort((a, b) => a.ts - b.ts);
@@ -431,8 +503,16 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
 
     const first = nearestIndex(timestamps, wanted * 1e6);
     const entry = frames[first];
-    if (entry) lru.set(first, await createImageBitmap(entry.blob));
-    if (signal.aborted) return;
+    if (entry) {
+      const bitmap = await createImageBitmap(entry.blob);
+      // The bank can be torn down or reverted while a bitmap is being made, and
+      // one that never reaches the LRU is nobody else's to close.
+      if (buildAbandoned()) {
+        bitmap.close();
+        return;
+      }
+      lru.set(first, bitmap);
+    }
 
     clearTimeout(watchdog);
     ready = true;
@@ -453,6 +533,8 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
       else bitmap.close();
     } catch {
       lru.delete(index);
+      // A key left the map without a plan; let the next draw make a new one.
+      plannedIndex = -1;
     }
   }
 
@@ -475,6 +557,13 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
         canvas.style.opacity = "1";
       }
     }
+
+    // The warm/evict plan cannot change while the index does not: `lruPlan`
+    // copies the key list and builds two Sets, and the map's key set only ever
+    // changes because a plan changed it. Repeating one at 60Hz on a still
+    // scroll is pure garbage collection.
+    if (index === plannedIndex) return;
+    plannedIndex = index;
 
     const plan = lruPlan(index, frames.length, [...lru.keys()], LRU_MAX);
     for (const candidate of plan.warm) {
@@ -503,6 +592,10 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
       releaseBitmaps();
       frames.length = 0;
       timestamps = [];
+      // Nothing will repaint this canvas, so it must not be left showing the
+      // last frame it painted — a mid-session switch to reduced motion tears
+      // the bank down while the hero stays on screen.
+      canvas.style.opacity = "0";
     },
   };
 }

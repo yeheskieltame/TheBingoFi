@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { buildFrameBank, type FrameBank } from "@/components/motion/frameBank";
 import { useReducedMotionFlag } from "@/components/motion/useReducedMotionFlag";
-import { HERO_HEIGHT_VH, LERP_TAU, OVERLAY_URL, SNAP, VIDEO_PROXY_PATH, VIDEO_URL } from "@/lib/hero";
+import { HERO_HEIGHT_VH, LERP_TAU, OVERLAY_URL, SNAP, VIDEO_PROXY_PATH, VIDEO_URL, WATCHDOG_MS } from "@/lib/hero";
 import { beatState, heroScroll, overlayOpacity, progressFor, smoothingFor } from "@/lib/scrub";
 
 export interface ScrollVideoHeroProps {
@@ -22,6 +22,9 @@ export interface ScrollVideoHeroProps {
 
 /** `HTMLMediaElement.HAVE_CURRENT_DATA` — the first frame is decoded and paintable. */
 const HAVE_CURRENT_DATA = 2;
+
+/** `HTMLMediaElement.HAVE_METADATA` — the duration is known; nothing is decoded yet. */
+const HAVE_METADATA = 1;
 
 /** The longest frame the smoothing will honour (s): a backgrounded tab must not jump. */
 const MAX_FRAME_SECONDS = 0.1;
@@ -122,6 +125,8 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
 
     let bank: FrameBank | null = null;
     const abort = new AbortController();
+    /** Whether the `<video>` element has been promoted to the whole file. */
+    let elementOwnsPicture = false;
 
     /** Reference §5b: the pin owns everything between its top and its last screen. */
     const measure = () => {
@@ -184,6 +189,41 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       }
     };
 
+    /**
+     * Ask the element for the frame the scroll is on, bypassing `paint`'s
+     * epsilon guard: at the top of the pin the drift is exactly zero, so the
+     * guard would never seek and the hero would stay blank.
+     */
+    const demandFrame = () => {
+      // Before metadata a seek is ignored; `onMetadata` calls back here.
+      if (video.readyState < HAVE_METADATA) return;
+      try {
+        video.currentTime = current;
+      } catch {
+        // Not seekable yet; `preload="auto"` alone still decodes a first frame.
+      }
+    };
+
+    /**
+     * Hand the picture back to the `<video>` element (plan Adaptation 10).
+     *
+     * The element is rendered `preload="metadata"` rather than the reference's
+     * `preload="auto"`, so the bank's own `fetch` of the same-origin proxy is
+     * the only full download of the 11.7MB film a visit makes — `auto` bought
+     * a second copy, on a second origin the HTTP cache cannot share it with.
+     * That economy only holds while a bank is coming. When one is skipped
+     * (reduced motion, no WebCodecs, a page that never finishes loading) or
+     * gives up, the element is the picture again: it needs the whole file, and
+     * it needs a seek before it paints anything at all, because
+     * `preload="metadata"` leaves `readyState` at `HAVE_METADATA`.
+     */
+    const releaseToElement = () => {
+      if (elementOwnsPicture) return;
+      elementOwnsPicture = true;
+      video.preload = "auto";
+      demandFrame();
+    };
+
     let frameHandle = 0;
     let previous = 0;
     const tick = (now: number) => {
@@ -215,23 +255,46 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
      * motion or the browser has no WebCodecs.
      */
     const buildBank = () => {
-      if (bank || reducedMotion || !pageLoaded) return;
-      if (typeof VideoDecoder === "undefined") return;
+      if (bank || reducedMotion) return;
+      if (typeof VideoDecoder === "undefined") {
+        // No WebCodecs: there will never be a bank, so the element is it.
+        releaseToElement();
+        return;
+      }
+      if (!pageLoaded) return;
       const duration = video.duration;
       if (!Number.isFinite(duration) || duration <= 0) return;
+      clearTimeout(startupWatchdog);
       bank = buildFrameBank({
         fetchUrl: VIDEO_PROXY_PATH,
         fallbackUrl: VIDEO_URL,
         duration,
         canvas,
         onReady: () => bank?.draw(current),
-        onRevert: () => paint(current),
+        onRevert: () => {
+          releaseToElement();
+          paint(current);
+        },
         signal: abort.signal,
       });
     };
 
+    /**
+     * The bank is not always even attempted: a page whose `load` never fires,
+     * or a film whose metadata never arrives, leaves the element sitting on
+     * `preload="metadata"` waiting for something that is not coming. Give that
+     * wait the same bound the bank's own build gets, then hand the picture
+     * back.
+     */
+    const startupWatchdog = setTimeout(() => {
+      if (!bank) releaseToElement();
+    }, WATCHDOG_MS);
+
     const onPageLoad = () => {
       pageLoaded = true;
+      // `load` is the last moment layout moves on its own (late fonts, the
+      // overlay PNG), so the pin's start is worth measuring again here.
+      onResize();
       buildBank();
     };
 
@@ -239,10 +302,21 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       onScroll();
       startLoop();
       buildBank();
+      // Metadata is the earliest a seek can be honoured; if the element has
+      // already been handed the picture, this is when it can paint one.
+      if (elementOwnsPicture) demandFrame();
     };
 
     measure();
     onScroll();
+    if (reducedMotion) {
+      // No loop and no bank, so nothing else will ever ask the element for a
+      // picture — and if the setting was turned on mid-session, the element is
+      // parked wherever the scrub left it while the previous run's canvas has
+      // just been hidden by its `dispose()`. `current` is 0 here, so this both
+      // gives the element the file and rewinds it to the first frame.
+      releaseToElement();
+    }
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     window.addEventListener("load", onPageLoad);
@@ -256,6 +330,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       window.removeEventListener("load", onPageLoad);
       video.removeEventListener("loadedmetadata", onMetadata);
       if (frameHandle !== 0) cancelAnimationFrame(frameHandle);
+      clearTimeout(startupWatchdog);
       abort.abort();
       bank?.dispose();
     };
@@ -264,13 +339,17 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
   return (
     <section ref={sectionRef} className="relative" style={{ height: `${HERO_HEIGHT_VH}vh` }}>
       <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#DADADA] will-change-transform">
-        {/* 1. The film. Never played — the rAF loop scrubs `currentTime`. */}
+        {/* 1. The film. Never played — the rAF loop scrubs `currentTime`.
+               `metadata`, not the reference's `auto`: the frame bank fetches
+               the same file itself, and two full downloads of 11.7MB on two
+               origins is a download too many. The engine promotes this to
+               `auto` the moment it knows no bank is coming (Adaptation 10). */}
         <video
           ref={videoRef}
           src={VIDEO_URL}
           muted
           playsInline
-          preload="auto"
+          preload="metadata"
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover"
           style={{ opacity: 0, background: "#DADADA" }}

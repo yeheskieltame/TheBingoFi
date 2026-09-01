@@ -30,6 +30,14 @@ CDN happens to send `Access-Control-Allow-Origin: *` today, so the bank's one re
 also works — but the same-origin path is what it asks for first, and it is the only rung that survives the
 host tightening its headers. The rewrite is a bridge for the hotlink and goes away with it.
 
+**The film is downloaded once per visit.** The two readers want the same 11.7 MB from two different origins,
+which no HTTP cache can share, so the `<video>` element is rendered `preload="metadata"` — enough for the
+duration the scrub engine needs, and nothing else — and the frame bank's `fetch` of `/hero/scrub.mp4` is the
+only full transfer. The element is promoted to `preload="auto"` (and seeked, since `preload="metadata"`
+decodes no picture at all) exactly when no bank is coming: under reduced motion, on a browser without
+`VideoDecoder`, if the page never reaches `load` inside the 45 s watchdog, or the moment a bank that was
+building gives up. This departs from the OBSIDIAN reference, which specifies `preload="auto"`.
+
 ## Routes
 
 | Path | Renders |
@@ -99,8 +107,10 @@ remaining seven are the `scroll video hero` block — the hero section owns exac
 and loads the reference film; at scroll 0 the wordmark, the Launch App link and the locale pair are all on
 screen with `documentElement.scrollWidth === innerWidth`, at 390×844 and 1440×900 on both locales;
 scrubbing to the middle of the pin fades the wordmark out, brings the `Premise` beat up (visible,
-interactive, and the only one exposed to assistive tech) and moves the film, reversibly; and under
-`prefers-reduced-motion` the film stays on frame 0 with no frame bank while the beats still travel.
+interactive, and the only one exposed to assistive tech) and moves the film — reversibly, and frame for
+frame: whichever layer owns the picture, going down the pin and back up returns the hero to the very frame
+it started on; and under `prefers-reduced-motion` the film stays on frame 0 with no frame bank (and the
+element promoted to `preload="auto"`) while the beats still travel.
 
 `playwright.config.ts` loads `apps/landing/.env` if it exists, so the suite
 asserts against the same `NEXT_PUBLIC_*` origins the build used; variables already set in the environment
@@ -159,8 +169,8 @@ all — the OBSIDIAN hero is hand-written plain TypeScript, and the curtain is C
 | File | What it does |
 | --- | --- |
 | `Navbar.tsx` | The chrome: the fixed `mix-blend-difference` bar (wordmark, `SEASON 01 / MMXXVI`, `FREE TO PLAY / NOTHING TO WAGER`, the `EN`/`KO` pair, Launch App, the hamburger) and the fullscreen menu it opens as a `clip-path` curtain — five links on an 80–400 ms stagger, the bottom row at 450 ms, `cubic-bezier(0.76,0,0.24,1)` throughout. Locks `body` scroll while open; `Escape` closes and returns focus to the hamburger. The curtain is a **sibling** of the bar, never a child: `mix-blend-difference` would invert the black scrim with it. |
-| `ScrollVideoHero.tsx` | The 500vh pinned hero: `<video>`, the frame bank's `<canvas>`, the cut-out overlay, the `<h1>` wordmark at `text-[17vw]`, the caption, and the four editorial beats. A passive `scroll` listener and one rAF loop write `opacity`/`transform`/`pointer-events` straight to refs — **zero React state, zero re-renders per frame** — using the pure functions in `src/lib/scrub.ts`. Playback time chases the scroll target exponentially (`LERP_TAU = 10`, snapping within `SNAP`). Each beat is `aria-hidden` unless it is inside the frame. |
-| `frameBank.ts` | The WebCodecs scrub engine: fetch the MP4 same-origin, demux with MP4Box (a lazy `<script>` from jsdelivr, never an npm dependency), decode every sample with `VideoDecoder` under a `LEAD = 20` backpressure window, store each frame as a WebP blob, and blit `ImageBitmap`s from a 28-entry LRU onto the canvas. Every failure — no WebCodecs, no bytes, a decoder that refuses twice (hardware, then `prefer-software`), a short decode, or a 45 s watchdog — reverts to the `<video>` element's own seeking with one `console.warn`. |
+| `ScrollVideoHero.tsx` | The 500vh pinned hero: `<video>`, the frame bank's `<canvas>`, the cut-out overlay, the `<h1>` wordmark at `text-[17vw]`, the caption, and the four editorial beats. A passive `scroll` listener and one rAF loop write `opacity`/`transform`/`pointer-events` straight to refs — **zero React state, zero re-renders per frame** — using the pure functions in `src/lib/scrub.ts`. Playback time chases the scroll target exponentially (`LERP_TAU = 10`, snapping within `SNAP`). Each beat is `aria-hidden` unless it is inside the frame. It also owns the element's `preload`: `metadata` while a bank may still arrive, `auto` plus a seek once none can (above). |
+| `frameBank.ts` | The WebCodecs scrub engine: fetch the MP4 same-origin, demux with MP4Box (a lazy `<script>` from jsdelivr, never an npm dependency), decode every sample with `VideoDecoder` under a `LEAD = 20` backpressure window that counts *stored* frames (so no more than 20 undisposed `VideoFrame`s exist at once), store each frame as a WebP blob **at the canvas's own 1280×720** — the picture is never kept larger than it is painted — and blit `ImageBitmap`s from a 28-entry LRU onto the canvas. Every failure — no WebCodecs, no bytes, a decoder that refuses twice (hardware, then `prefer-software`), a short decode, or a 45 s watchdog — reverts to the `<video>` element's own seeking with one `console.warn`, and a reverted build stops at its next checkpoint rather than filling a bank nobody will paint. |
 | `useReducedMotionFlag.ts` | `prefers-reduced-motion` as a live `useSyncExternalStore` subscription with a `false` server snapshot: never read during render, and a visitor who changes the setting mid-session gets the new behaviour without a reload. |
 | `SkillCarousel.tsx` | Phase 6's skill deck, markup unchanged but rendering without `.glass`'s card surface (deleted this task); Task 3 replaces it with a static editorial list. |
 | `TiltCard.tsx` | A plain wrapper now. Its pointer parallax was the last use of `motion`; the component survives only because `Modes`, `Social` and `SkillCarousel` still mount it, and Task 3 deletes all four together. |

@@ -19,13 +19,28 @@ import { useSyncExternalStore } from "react";
  */
 const QUERY = "(prefers-reduced-motion: reduce)";
 
-function subscribe(onChange: () => void): () => void {
-  const list = window.matchMedia(QUERY);
-  list.addEventListener("change", onChange);
-  return () => list.removeEventListener("change", onChange);
+/**
+ * One live `MediaQueryList` for the document, created on first use. React calls
+ * `getSnapshot` on every render and after every notification, and `matchMedia`
+ * allocates a fresh list object each call — so reading through a singleton is
+ * both cheaper and the only way `subscribe` and `getSnapshot` can be talking
+ * about the same object. Lazy rather than module-eval: this module is imported
+ * on the server, where `window` does not exist.
+ */
+let list: MediaQueryList | null = null;
+
+function query(): MediaQueryList {
+  list ??= window.matchMedia(QUERY);
+  return list;
 }
 
-const getSnapshot = () => window.matchMedia(QUERY).matches;
+function subscribe(onChange: () => void): () => void {
+  const media = query();
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+const getSnapshot = () => query().matches;
 
 /** Always `false` on the server and on the first client render. */
 const getServerSnapshot = () => false;
