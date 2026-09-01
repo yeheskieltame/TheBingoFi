@@ -103,6 +103,7 @@ export const ko: LandingDictionary = {
     subtitle: "매치 도중에 꺼내 쓰는 액티브 카드입니다. 온체인에서 소유하고 스탠다드 방에서 사용하세요.",
     counterLabel: "대응",
     chargeNote: "매치당 차지 1회",
+    carousel: { prev: "이전 스킬", next: "다음 스킬", cardOf: "스킬 {i}/{n}" },
     loadoutNote:
       "로드아웃에는 스킬을 최대 2개까지 넣을 수 있습니다. 모든 효과는 게임 서버에서 처리되며, 매치 중에 온체인에서 실행되는 것은 없습니다.",
   },

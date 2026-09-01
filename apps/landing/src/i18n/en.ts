@@ -104,6 +104,8 @@ export const en = {
     subtitle: "Active cards you play mid-match. Own them on-chain, use them in Standard rooms.",
     counterLabel: "Counter",
     chargeNote: "1 charge per match",
+    /** The deck's controls: button names, and the position counter template. */
+    carousel: { prev: "Previous skill", next: "Next skill", cardOf: "Skill {i} of {n}" },
     loadoutNote:
       "Up to 2 skills per loadout. Every effect resolves on the game server — nothing is executed on-chain during a match.",
   },

@@ -344,6 +344,116 @@
   }
 }
 
+/* -------------------------------------------------- sections below the hero */
+
+/*
+ * Everything under the stage. Layered in `components` for the same reason as
+ * the block above: a Tailwind utility written on the same element still wins,
+ * so `.glass rounded-none bg-night/80` is a legal way to say "this glass pane
+ * is a full-bleed bar".
+ */
+@layer components {
+  /*
+   * The deck's soft edge. On a phone the fan is wider than the column it sits
+   * in, and a hard clip cuts a neighbour's sentence in half mid-word; this
+   * fades it out instead. `no-repeat` + `100% 100%` matter: the default
+   * repeating mask would tile the gradient across everything that overflows
+   * the box and band it.
+   *
+   * It is deliberately a separate element from `.card-stage` below - a mask is
+   * a grouping property, and one on the element carrying `perspective`
+   * flattens the whole scene.
+   */
+  .deck-fade {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+  }
+
+  /*
+   * The skill deck's perspective stage. 1000px rather than the 1350px the
+   * plan sketched: at 1350 the difference between the active card's scale
+   * (1.20) and its neighbour's (1.06) is 12 %, and the deck reads as five
+   * cards in a row. At 1000 it is 1.28 against 1.09 - the front card is
+   * visibly nearer, which is the whole point of a perspective stage.
+   */
+  .card-stage {
+    perspective: 1000px;
+  }
+
+  .card-deck {
+    /*
+     * One card is never wider than the phone it is read on: at 390px the
+     * clamp lands on 56vw, and perspective scales the active card by ~1.2,
+     * so its painted width is ~261px inside a 358px column.
+     */
+    --card-w: clamp(11.5rem, 56vw, 16rem);
+    --card-h: calc(var(--card-w) * 1.34);
+    /* How wide the fan opens. A phone has no room for the full spread, so it
+       keeps the neighbours close and lets the outer pair fade off the edge. */
+    --deck-spread: 0.72;
+    /* Room for that same ~1.28 scale, so the active card never clips. */
+    height: calc(var(--card-h) * 1.32);
+    /* Without this the grandchildren are flattened and the deck is 2D. */
+    transform-style: preserve-3d;
+  }
+
+  @media (min-width: 1024px) {
+    .card-deck {
+      --deck-spread: 1;
+    }
+  }
+
+  .deck-card {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--card-w);
+    height: var(--card-h);
+    margin: calc(var(--card-h) / -2) 0 0 calc(var(--card-w) / -2);
+    transition:
+      transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.55s ease;
+    /*
+     * The card has a thickness: three thin edges stacked under the face, then
+     * one soft shadow on the floor. The two insets are `.glass`'s own
+     * highlight, repeated because a second `box-shadow` declaration replaces
+     * the first outright rather than adding to it.
+     */
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+      inset 0 1px 1px rgba(255, 255, 255, 0.1),
+      0 2px 0 -0.5px rgba(58, 124, 184, 0.28),
+      0 6px 0 -2px rgba(29, 77, 125, 0.7),
+      0 10px 0 -4px rgba(13, 41, 66, 0.9),
+      0 30px 50px -28px rgba(0, 0, 0, 0.95);
+  }
+
+  /*
+   * The how-to-play board. Same one-gap-drives-everything trick as
+   * `.stage-board`: the grid is square (five `aspect-square` cells plus four
+   * gaps), so `--cell` resolves to the same length read as a width or a
+   * height, and the bar behind the completed row lines up at any size.
+   */
+  .step-board {
+    --cell-gap: 0.25rem;
+    --cell: calc((100% - 4 * var(--cell-gap)) / 5);
+    gap: var(--cell-gap);
+  }
+
+  .step-line {
+    position: absolute;
+    top: -3px;
+    left: -3px;
+    width: calc(100% + 6px);
+    height: calc(var(--cell) + 6px);
+    pointer-events: none;
+  }
+}
+
 /* ------------------------------------------------------------ reduced motion */
 
 /*
@@ -362,6 +472,11 @@
 
   .animate-burst {
     opacity: 0;
+  }
+
+  /* The deck still turns - it just arrives instead of travelling. */
+  .deck-card {
+    transition: none;
   }
 
   .grain {

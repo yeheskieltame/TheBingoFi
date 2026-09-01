@@ -6,6 +6,7 @@ import { isLocale, LOCALES } from "@thebingofi/i18n/locale";
 import bg from "@thebingofi/ui/assets/bg.webp";
 
 import "../globals.css";
+import { Snowfield } from "@/components/motion/Snowfield";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getDictionary } from "@/i18n";
@@ -59,9 +60,16 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
           <Image src={bg} alt="" fill priority sizes="100vw" className="object-cover object-top" />
           <div className="absolute inset-0 bg-gradient-to-b from-night/45 via-night/80 to-night" />
         </div>
+        {/* Mounted after the backdrop and at the same depth, so the snow drifts
+            over the photograph and under every section. It renders nothing at
+            all on the server or under `prefers-reduced-motion: reduce`. */}
+        <Snowfield />
         <SiteHeader locale={locale} />
         {children}
         <SiteFooter locale={locale} />
+        {/* Film grain over everything, the header included. Pure CSS, no
+            request, and removed under `prefers-reduced-motion: reduce`. */}
+        <div aria-hidden className="grain" />
       </body>
     </html>
   );
