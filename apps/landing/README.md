@@ -76,6 +76,8 @@ src/
       page.tsx              the single landing page, composed from src/components
       not-found.tsx         bilingual static 404 (no client component needed for the locale param)
       opengraph-image.tsx   per-locale OG image
+      [...rest]/
+        page.tsx             catch-all for unknown sub-routes under a locale -> notFound()
     robots.ts, sitemap.ts   generated from NEXT_PUBLIC_SITE_URL
   proxy.ts                  Next 16 middleware — locale negotiation/redirect (see Routes above)
   components/                Hero, HowToPlay, Modes, Skills, Social, OnChain, SiteHeader, SiteFooter,
@@ -86,7 +88,11 @@ src/
     dictionary.test.ts       key-parity + leftover-Latin guards
   lib/
     contracts.ts              on-chain contract rows, from @thebingofi/chain
-    links.ts, localeRouting.ts, routeTypes.ts, env.ts, seo.ts
+    contracts.test.ts         contract row ordering
+    links.ts, routeTypes.ts, env.ts, seo.ts
+    links.test.ts              locale-path helpers
+    localeRouting.ts           the locale-routing decision behind proxy.ts
+    localeRouting.test.ts      locale-routing decision coverage
 e2e/
   landing.spec.ts             Playwright smoke suite (see above)
 ```
