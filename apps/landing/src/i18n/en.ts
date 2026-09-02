@@ -57,7 +57,7 @@ export const en = {
     copyright: "© THEBINGOFI MMXXVI",
   },
   hero: {
-    /** The wordmark IS the page's one `<h1>` (phase plan, Adaptation 3). */
+    /** The wordmark IS the page's one `<h1>` - the e2e suite asserts on it. */
     headline: "THEBINGOFI",
     /** The bottom-left caption, one array entry per printed line. */
     caption: ["STRATEGY REFINED:", "DRAFT THE BOARD, CALL THE NUMBER,", "TAKE THE LINE."],

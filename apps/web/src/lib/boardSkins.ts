@@ -8,16 +8,16 @@ export interface BoardSkin {
 
 /**
  * Board-number -> skin map, for MatchBoard/DraftBoard to paint a cell with
- * the owning player's skill artwork instead of a plain number (task brief:
- * "board cell uses the artwork of the skill NFT OWNED by the player, as a skin").
+ * the owning player's skill artwork instead of a plain number.
  *
  * Pure - takes exactly what it needs and nothing more:
  * - `metadata`: GET /metadata/:id.json per skillId (hooks/useSkillMetadata.ts).
  *   The featured number comes from that response's `attributes` array (an
  *   entry with `trait_type: "Featured Number"`, added server-side - see
  *   server/src/api/http.ts's EFFECT_FEATURED_NUMBER) - NEVER hardcoded here,
- *   per this task's brief. A skill without that attribute simply contributes
- *   no skin, not an error.
+ *   since the catalog (and each skill's Featured Number) can change
+ *   server-side without a client redeploy. A skill without that attribute
+ *   simply contributes no skin, not an error.
  * - `balances`: skillId -> on-chain balance (hooks/useSkillOwnership.ts).
  *   Only balance > 0n (actually owned) yields a skin.
  *

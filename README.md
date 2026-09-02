@@ -11,7 +11,7 @@ Principle: **on-chain = ownership & catalog; off-chain = all gameplay.** The ser
 ```mermaid
 flowchart LR
     subgraph FE["apps/web/ — Next.js (Vercel)"]
-        UI["Pages + Components<br/><i>markup, polished by the UI team</i>"]
+        UI["Pages + Components<br/><i>markup, styling, presentation</i>"]
         Hooks["hooks/ + lib/<br/><i>useRoom, api.ts, socket.ts</i>"]
         Wallet["wagmi/viem<br/><i>NFT purchase/claim only</i>"]
         UI --> Hooks

@@ -25,9 +25,12 @@ import { lruPlan, nearestIndex } from "@/lib/scrub";
 
 /**
  * The slice of MP4Box 0.5.2's UMD global that this module actually calls.
- * MP4Box ships no types and is loaded as a `<script>` rather than a dependency
- * (phase plan, "Dependency rules"), so the surface is declared by hand and kept
- * as narrow as the pipeline needs — nothing untyped escapes this file.
+ * MP4Box ships no types and is loaded as a lazy `<script>` (a pinned,
+ * SRI-hashed jsdelivr build — see lib/hero.ts's `MP4BOX_SRC`/
+ * `MP4BOX_INTEGRITY`) rather than an npm dependency, so it never bloats the
+ * page's JS bundle with a demuxer that only the frame bank needs; the
+ * surface is declared by hand here and kept as narrow as the pipeline
+ * needs — nothing untyped escapes this file.
  */
 interface Mp4boxDataStream {
   readonly buffer: ArrayBuffer;
@@ -104,7 +107,7 @@ declare global {
 /* ------------------------------------------------------------- public shape */
 
 export interface FrameBankOptions {
-  /** Same-origin path the bytes are read from (the Next rewrite, plan Adaptation 7). */
+  /** Same-origin path the bytes are read from — next.config.ts's `rewrites()` proxies it to the CDN. */
   readonly fetchUrl: string;
   /** The CDN URL, tried once if the proxy answers badly. Cross-origin, so CORS may end the build here. */
   readonly fallbackUrl: string;
@@ -210,10 +213,11 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
    * The host's `signal` covers only the unmount case (I-4). A watchdog or
    * error revert has to stop the in-flight `fetch` too, or the abandoned
    * request keeps streaming the 11.7MB file to nowhere and the visit pays
-   * for it twice — on exactly the connections Adaptation 10 exists to
-   * protect (N-1). This controller is the one thing both `revert()` and the
-   * host's own signal can abort; `loadBytes` reads only this one, and
-   * aborting it also aborts an in-progress `response.arrayBuffer()` read,
+   * for it twice — on exactly the slow/metered connections the single-
+   * download preload economy (ScrollVideoHero.tsx's `releaseToElement`)
+   * exists to protect (N-1). This controller is the one thing both
+   * `revert()` and the host's own signal can abort; `loadBytes` reads only
+   * this one, and aborting it also aborts an in-progress `response.arrayBuffer()` read,
    * not just the request (the Fetch spec ties body consumption to the same
    * signal).
    */

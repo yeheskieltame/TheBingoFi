@@ -77,8 +77,8 @@ not a "dumb component" violation, it is simply not fetch/socket state.
   Uncommon, everything else Common) + a map of Tailwind classes per tier
   (`TIER_BADGE_CLASS`) — shared by `/market`, `/plaza`
   (skill cards in chat) and `/profile` (collection) through `SkillTierBadge`.
-  Not an on-chain concept, purely a visual "premium feel" hook (task brief) —
-  the UI team is free to re-skin its classes.
+  Not an on-chain concept, purely a visual "premium feel" hook — the UI team
+  is free to re-skin its classes.
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
   en/ko store backed by localStorage with a small pub-sub (not React Context),
   so the `useLocale` hook re-renders every consumer the moment the language

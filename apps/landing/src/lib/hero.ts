@@ -25,7 +25,7 @@ export const VIDEO_URL =
  * element needs no CORS), but the frame bank has to `fetch` the bytes and read
  * them — which does — so it goes through this bridge instead. The element is
  * rendered `preload="metadata"` so that this fetch is the visit's only full
- * download of the film (plan Adaptation 10).
+ * download of the film.
  */
 export const VIDEO_PROXY_PATH = "/hero/scrub.mp4";
 

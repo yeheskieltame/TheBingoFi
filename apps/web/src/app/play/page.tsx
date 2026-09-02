@@ -191,14 +191,14 @@ function PlayScreen() {
   /**
    * "Share to Plaza" (CONCEPT.md §7.4b): builds a `result` PlazaAttachment
    * from real state already held by this room session (hooks/useRoom.ts's
-   * `state.match`/`state.matchEnded`) - never invented numbers, matching the
-   * task brief. `won`/`lines`/`calls` read straight off the viewer's own
-   * MatchView entry; `opponent` only names someone when it's unambiguous
-   * (the winner when this player lost, or the sole other player in a 1v1
-   * win - omitted for a >2-player win, where "the opponent" isn't a single
-   * person). Navigates to /plaza only after the plaza:send ack succeeds, so
-   * a rate-limit/validation error (hooks/usePlazaShare.ts's `error`) stays
-   * visible on this screen instead of being lost mid-navigation.
+   * `state.match`/`state.matchEnded`) - never invented numbers. `won`/`lines`/
+   * `calls` read straight off the viewer's own MatchView entry; `opponent`
+   * only names someone when it's unambiguous (the winner when this player
+   * lost, or the sole other player in a 1v1 win - omitted for a >2-player
+   * win, where "the opponent" isn't a single person). Navigates to /plaza
+   * only after the plaza:send ack succeeds, so a rate-limit/validation error
+   * (hooks/usePlazaShare.ts's `error`) stays visible on this screen instead
+   * of being lost mid-navigation.
    */
   function handleShareToPlaza() {
     const view = room.state.match;

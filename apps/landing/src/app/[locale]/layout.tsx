@@ -20,11 +20,11 @@ export function generateStaticParams() {
 }
 
 /**
- * The page's one family (phase plan, Adaptation 2). Inter Tight stands in for
- * the reference's Helvetica Neue: same grotesque proportions, a real Black at
- * 900 for the wordmark, and self-hosted by `next/font` rather than pulled from
- * a third-party font CDN at runtime. Korean glyphs fall through to the system
- * Hangul face, as they do everywhere else in the product.
+ * The page's one family. Inter Tight stands in for the reference's Helvetica
+ * Neue: same grotesque proportions, a real Black at 900 for the wordmark,
+ * and self-hosted by `next/font` rather than pulled from a third-party font
+ * CDN at runtime. Korean glyphs fall through to the system Hangul face, as
+ * they do everywhere else in the product.
  */
 const interTight = Inter_Tight({
   variable: "--font-display",

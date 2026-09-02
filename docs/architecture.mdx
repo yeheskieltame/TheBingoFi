@@ -14,7 +14,7 @@ The smart contracts only ever answer two questions: *what skills/skins exist* (t
 ```mermaid
 flowchart LR
     subgraph FE["apps/web/ (Next.js, Vercel)"]
-        UI["Pages + Components<br/><i>markup, polished by UI team</i>"]
+        UI["Pages + Components<br/><i>markup, styling, presentation</i>"]
         Hooks["hooks/ + lib/<br/><i>useRoom, api.ts, socket.ts</i>"]
         Wallet["wagmi/viem<br/><i>NFT purchase/claim only</i>"]
         UI --> Hooks
