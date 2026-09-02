@@ -28,7 +28,12 @@ export default function CallTicker({ calls }: CallTickerProps) {
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-xs uppercase tracking-wide text-ice/45">{t.calledNumbers}</h3>
-        <span className="font-mono text-xs tabular-nums text-ice/40">{calls.length}</span>
+        {/* M8 (Task 2 review round 1): the bare digit has no accessible tie to
+            what it counts on its own - reuse the heading's own dictionary
+            string as the label rather than inventing new copy. */}
+        <span aria-label={`${t.calledNumbers} ${calls.length}`} className="font-mono text-xs tabular-nums text-ice/40">
+          {calls.length}
+        </span>
       </div>
       {recent.length === 0 ? (
         <p className="text-xs text-ice/40">{t.noCallsYet}</p>

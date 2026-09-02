@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { diffJuice, type JuiceInputs } from "@/lib/juice";
+import type { JuiceInputs } from "@/lib/juice";
 import {
-  appendEvents,
+  advanceJuice,
   consumeEvent,
-  FIRST_JUICE_EVENT_ID,
   type IdentifiedJuiceEvent,
+  INITIAL_JUICE_QUEUE_STATE,
+  type JuiceQueueState,
   soundsFor,
-  withEventIds,
 } from "@/lib/juiceQueue";
 import { createSfx, type Sfx } from "@/lib/sfx";
 
@@ -27,10 +27,14 @@ export interface Juice {
  * The single subscription point between server state and everything that
  * moves or makes a noise during a match.
  *
- * It holds the previous snapshot in a ref and runs lib/juice.ts's pure diff
- * once per snapshot, so every animation and every sound is a REACTION to a
- * server view the client already received - never a prediction (CLAUDE.md:
- * the server is authoritative). Three properties are load-bearing:
+ * It holds the previous snapshot and the animation queue in a ref, and calls
+ * lib/juiceQueue.ts's `advanceJuice` - the pure diff-and-enqueue step - once
+ * per snapshot, so every animation and every sound is a REACTION to a server
+ * view the client already received - never a prediction (CLAUDE.md: the
+ * server is authoritative). This hook itself is now just a ref read, a call
+ * to `advanceJuice`/`consumeEvent`, and a ref write; the once-only contract
+ * `advanceJuice` implements is tested directly in juiceQueue.test.ts (Task 2
+ * review round 1, I2). Three properties are load-bearing:
  *
  *  - **Exactly once per event.** The diff runs inside an effect keyed on the
  *    view itself, and the previous snapshot lives in a ref that survives
@@ -44,11 +48,25 @@ export interface Juice {
  *    (never during SSR, and the AudioContext inside it still waits for the
  *    first user gesture - see lib/sfx.ts), and the mute button talks to it
  *    through this hook.
+ *
+ * M7 (Task 2 review round 1): this hook only ever sees the FINAL `match` of
+ * a React batch. If the socket layer causes two server messages to land in
+ * one flush, `advanceJuice` diffs prev straight to the second message's view
+ * - calls, marks and lines are set/prefix-diffed so they survive that (every
+ * call and mark in between is still present in the final `calledNumbers`/
+ * marks), but a `turn_changed`, or a `skill_pending` that appears and
+ * vanishes inside that one flush, is invisible: diffJuice only ever compares
+ * two endpoints, never an in-between state. Impossible today (the shortest
+ * such window, Nullify's, is 15s), but Task 3's `NullifyRing` inherits this
+ * assumption.
  */
 export function useJuice({ phase, match, myPlayerId }: JuiceInputs): Juice {
   const [events, setEvents] = useState<readonly IdentifiedJuiceEvent[]>([]);
-  const previousRef = useRef<JuiceInputs | null>(null);
-  const nextIdRef = useRef(FIRST_JUICE_EVENT_ID);
+  // The single source of truth for "what has already happened" - both the
+  // advance effect and `consume` below read it, mutate it synchronously, and
+  // write it back, then mirror `.queue` into `events` state to trigger a
+  // render. `events` itself is never read back by this hook, only handed out.
+  const stateRef = useRef<JuiceQueueState>(INITIAL_JUICE_QUEUE_STATE);
   const sfxRef = useRef<Sfx | null>(null);
   const listenersRef = useRef<Set<() => void>>(new Set());
 
@@ -89,26 +107,31 @@ export function useJuice({ phase, match, myPlayerId }: JuiceInputs): Juice {
 
   useEffect(() => {
     const next: JuiceInputs = { phase, match, myPlayerId };
-    const produced = diffJuice(previousRef.current, next);
-    previousRef.current = next;
-    if (produced.length === 0) return;
+    const { state, fresh } = advanceJuice(stateRef.current, next);
+    stateRef.current = state;
+    if (fresh.length === 0) return;
 
-    const { entries, nextId } = withEventIds(produced, nextIdRef.current);
-    nextIdRef.current = nextId;
-    setEvents((queue) => appendEvents(queue, entries));
+    setEvents(state.queue);
 
     // Sound is fanned out here rather than from the components, so a moment
     // that no component happens to render (or one whose animation is off
-    // under reduced motion) still sounds exactly once.
+    // under reduced motion, or one appendEvents filtered out of the queue
+    // entirely - see juiceQueue.ts's RENDERED_KINDS) still sounds exactly
+    // once.
     const sfx = sfxRef.current;
     if (sfx) {
-      for (const event of produced) {
+      for (const event of fresh) {
         for (const sound of soundsFor(event)) sfx.play(sound);
       }
     }
   }, [phase, match, myPlayerId]);
 
-  const consume = useCallback((id: number) => setEvents((queue) => consumeEvent(queue, id)), []);
+  const consume = useCallback((id: number) => {
+    const next = consumeEvent(stateRef.current.queue, id);
+    if (next === stateRef.current.queue) return; // already gone - no second render (idempotent, see consumeEvent's doc comment)
+    stateRef.current = { ...stateRef.current, queue: next };
+    setEvents(next);
+  }, []);
 
   const toggleMute = useCallback(() => {
     const sfx = sfxRef.current;

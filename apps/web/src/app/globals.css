@@ -105,8 +105,14 @@
   }
 }
 
+/*
+ * 0.35s, not the original 0.55s: Task 2 review round 1 (I1) - the drop is the
+ * first third of the chip's 650ms drop-hold-fade budget (drop 0.35s + hold
+ * ~0.2s + fade 0.1s, see CallStamp.tsx), so the digit it lands on is
+ * readable again within 650ms of the call.
+ */
 .animate-call-drop {
-  animation: call-drop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: call-drop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 /*

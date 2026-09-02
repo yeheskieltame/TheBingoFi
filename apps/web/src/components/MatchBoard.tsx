@@ -93,6 +93,14 @@ export default function MatchBoard({
    * had no signal at all for the moments that change no number: a Ghost Call
    * and a Wild Daub. Now each moment arrives once, with an id, and is dropped
    * again when it has been shown.
+   *
+   * The three `eventsOfKind` calls below are the consumer registry for
+   * lib/juiceQueue.ts's RENDERED_KINDS filter: `cells_marked`,
+   * `number_called` and `lines_completed` are the only kinds that ever reach
+   * this component's `juiceEvents`, because that's the only set
+   * `appendEvents` lets into the queue. Task 3/4: add a consumer here AND a
+   * kind to RENDERED_KINDS in the same change, or the new events never
+   * arrive.
    */
   const juiceEvents = juice?.events ?? NO_EVENTS;
   const consume = juice?.consume;

@@ -248,18 +248,28 @@ function PlayScreen() {
         {/*
          * Sound is on by default and only this button turns it off (reduced
          * motion deliberately does not - motion and audio are separate
-         * choices). `aria-pressed` carries the state, the label says what the
-         * button does, and the preference is persisted by lib/sfx.ts.
+         * choices). `aria-pressed` carries the state, and the preference is
+         * persisted by lib/sfx.ts.
+         *
+         * M5 (Task 2 review round 1): no `aria-label` here on purpose - an
+         * override would replace the accessible name outright, and
+         * `sound.aria` ("Toggle sound") does not contain the visible label
+         * text (WCAG 2.5.3 Label in Name). The two spans below are mutually
+         * exclusive by breakpoint (`sm:inline` / `sm:hidden`), so exactly one
+         * is ever in the accessibility tree and it always matches what's on
+         * screen, visible or not.
          */}
         <button
           type="button"
           aria-pressed={!juice.muted}
-          aria-label={strings[locale].sound.aria}
           onClick={juice.toggleMute}
           className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-night/50 px-3 py-1.5 font-display text-xs font-semibold text-ice/70 transition-colors hover:bg-white/10 hover:text-frost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frost"
         >
           {juice.muted ? <LuVolumeX aria-hidden className="size-4" /> : <LuVolume2 aria-hidden className="size-4" />}
           <span className="hidden sm:inline">{juice.muted ? strings[locale].sound.off : strings[locale].sound.on}</span>
+          <span className="sr-only sm:hidden">
+            {juice.muted ? strings[locale].sound.off : strings[locale].sound.on}
+          </span>
         </button>
       </div>
 
@@ -287,13 +297,25 @@ function PlayScreen() {
        * playing -> finished reads as one flow instead of a cut; reduced
        * motion collapses it to an instant swap (duration 0), and the
        * incoming section is fully interactive either way.
+       *
+       * M6 (Task 2 review round 1): this wrapper animating `y` makes it a
+       * new containing block for any `position: fixed` descendant. Nothing
+       * under it uses `fixed` today (Lobby/DraftBoard/MatchBoard/SkillPanel/
+       * MatchResult/LoadoutPicker all checked), so this is latent - but a
+       * future overlay meant to escape the page (Task 3's card-flight?)
+       * would get trapped inside this box instead.
        */}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={room.phase ?? "connecting"}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
+          // `pointerEvents: "none"` during exit (M2): `mode="wait"` keeps the
+          // outgoing section mounted for PHASE_FADE_SECONDS, and without this
+          // it stays clickable - e.g. "Lock board" could fire after the
+          // server has already moved the phase to `playing`. Harmless
+          // server-side (the emit is rejected), but a needless window.
+          exit={{ opacity: 0, y: -8, pointerEvents: "none" }}
           transition={{ duration: reduceMotion ? 0 : PHASE_FADE_SECONDS, ease: "easeOut" }}
         >
           {room.phase === null && <p className="text-center text-sm text-ice/55">{t.connecting}</p>}

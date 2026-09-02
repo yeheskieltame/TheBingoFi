@@ -1,4 +1,4 @@
-import type { JuiceEvent } from "./juice.ts";
+import { diffJuice, type JuiceEvent, type JuiceInputs } from "./juice.ts";
 import type { SfxName } from "./sfx.ts";
 
 /**
@@ -8,7 +8,9 @@ import type { SfxName } from "./sfx.ts";
  *
  * Pure and DOM-free on purpose - "did this event already fire?" is the one
  * thing an effect running twice (React StrictMode) must never get wrong, so
- * the rule lives here where a test can pin it instead of inside a hook.
+ * the rule lives here where a test can pin it instead of inside a hook
+ * (`advanceJuice` below IS that rule - useJuice.ts is a thin ref-read /
+ * call / ref-write wrapper over it, per Task 2 review round 1, I2).
  */
 
 /** A juice event plus the identity every consumer de-duplicates on. */
@@ -18,14 +20,28 @@ export interface IdentifiedJuiceEvent {
 }
 
 /**
- * How many un-consumed events the queue keeps. Only kinds that a component
- * actually renders are ever consumed (`number_called`, `cells_marked`,
- * `lines_completed` today), so the rest pile up until this cap evicts them -
- * oldest first, which is exactly the harmless direction: one server snapshot
- * produces a handful of events, so a live event would have to survive 32
- * newer ones inside its own ~500ms animation to be dropped.
+ * How many un-consumed events the queue keeps. `appendEvents` below only
+ * lets RENDERED_KINDS events in, so the cap bounds live, actually-animating
+ * moments - not every kind the diff can produce - and eviction (oldest
+ * first) is a true last resort rather than the queue's normal steady state.
  */
 export const JUICE_QUEUE_LIMIT = 32;
+
+/**
+ * The only kinds a juice component renders today (`CallStamp`,
+ * `MatchBoard`'s daub, `LineSweep` - see MatchBoard.tsx's `eventsOfKind`
+ * calls, kept beside this list on purpose). `appendEvents` drops everything
+ * else before it ever reaches the queue: `turn_changed` alone fires roughly
+ * once per call, and with no consumer to retire it, it would otherwise sit
+ * in the queue until eviction made room - the effective headroom for a kind
+ * that DOES render becomes "however many un-rendered events arrived since",
+ * not the full 32 slots (I3).
+ *
+ * Task 3/4: when you wire a consumer for `skill_pending` / `skill_resolved` /
+ * `match_won`, add its kind here in the SAME change - otherwise the new
+ * component's events never make it past this filter.
+ */
+const RENDERED_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set(["number_called", "cells_marked", "lines_completed"]);
 
 /** The first id `withEventIds` hands out; 0 stays free as "no event". */
 export const FIRST_JUICE_EVENT_ID = 1;
@@ -45,14 +61,24 @@ export function withEventIds(
   return { entries, nextId: nextId + events.length };
 }
 
-/** Appends a batch and trims the oldest overflow (see JUICE_QUEUE_LIMIT). Returns the same array when there is nothing to append. */
+/**
+ * Filters `entries` down to RENDERED_KINDS (I3), appends the survivors, and
+ * trims the oldest overflow (see JUICE_QUEUE_LIMIT). Returns the same array
+ * when nothing survives the filter - a batch that is entirely
+ * `turn_changed`, say, causes no state update at all.
+ *
+ * Sounds are unaffected: `soundsFor` fans out from the diff's raw output in
+ * useJuice.ts, never from this queue, so a filtered-out kind can still play
+ * its sound; only the animation-facing queue is kind-restricted.
+ */
 export function appendEvents(
   queue: readonly IdentifiedJuiceEvent[],
   entries: readonly IdentifiedJuiceEvent[],
   limit: number = JUICE_QUEUE_LIMIT,
 ): readonly IdentifiedJuiceEvent[] {
-  if (entries.length === 0) return queue;
-  const next = [...queue, ...entries];
+  const rendered = entries.filter((entry) => RENDERED_KINDS.has(entry.event.kind));
+  if (rendered.length === 0) return queue;
+  const next = [...queue, ...rendered];
   return next.length > limit ? next.slice(next.length - limit) : next;
 }
 
@@ -109,4 +135,69 @@ export function soundsFor(event: JuiceEvent): readonly SfxName[] {
     default:
       return [];
   }
+}
+
+/**
+ * Everything `advanceJuice` carries forward between snapshots: the previous
+ * inputs (for the next diff), the next free event id, and the animation
+ * queue itself. Owned entirely by useJuice.ts, one field per `useRef`/
+ * `useState` the hook used to manage by hand.
+ */
+export interface JuiceQueueState {
+  readonly previous: JuiceInputs | null;
+  readonly nextId: number;
+  readonly queue: readonly IdentifiedJuiceEvent[];
+}
+
+/** The state before the first snapshot has ever landed. */
+export const INITIAL_JUICE_QUEUE_STATE: JuiceQueueState = {
+  previous: null,
+  nextId: FIRST_JUICE_EVENT_ID,
+  queue: [],
+};
+
+export interface AdvanceJuiceResult {
+  readonly state: JuiceQueueState;
+  /**
+   * The events THIS call actually produced, oldest first - `[]` when `next`
+   * is identical (by `diffJuice`'s content-based comparison) to
+   * `state.previous`, which is exactly what makes this once-only under React
+   * StrictMode's double-invoke: the second call in `previous -> [effect A,
+   * effect B, cleanup A, effect A, effect B]` diffs `next` against a
+   * `state.previous` the first call already set to that same `next`, so it
+   * is a no-op. useJuice.ts fans sound out from `fresh`, never from
+   * `state.queue` (see `soundsFor`'s doc comment) - a kind `appendEvents`
+   * filters out of the queue must still sound exactly once.
+   */
+  readonly fresh: readonly JuiceEvent[];
+}
+
+/**
+ * The pure step at the heart of useJuice.ts (Task 2 review round 1, I2):
+ * diff one new snapshot against the carried-forward state, and return the
+ * next state plus what was freshly produced. Everything the hook used to do
+ * with a ref shuffle - "diff, stamp ids, append, remember" - is one call to
+ * this function, so the once-only contract can be pinned by a test instead
+ * of only argued from React semantics.
+ *
+ * Three invariants a caller can rely on, all exercised by juiceQueue.test.ts:
+ *  - Calling this twice with the SAME `next` (StrictMode's simulated
+ *    remount) returns `fresh: []` the second time, and a `state` whose
+ *    `queue` is the identical reference (nothing to append).
+ *  - A re-render between "diff produced events" and "the events were
+ *    consumed" cannot lose or duplicate anything: `state` is the only
+ *    carrier of what happened, there is no side channel.
+ *  - An unmount/remount (a fresh `INITIAL_JUICE_QUEUE_STATE`) treats the
+ *    next snapshot as a first sighting - the same rule `diffJuice(null, next)`
+ *    already applies to a genuine first mount or a mid-match join.
+ */
+export function advanceJuice(state: JuiceQueueState, next: JuiceInputs): AdvanceJuiceResult {
+  const produced = diffJuice(state.previous, next);
+  if (produced.length === 0) {
+    return { state: { ...state, previous: next }, fresh: [] };
+  }
+
+  const { entries, nextId } = withEventIds(produced, state.nextId);
+  const queue = appendEvents(state.queue, entries);
+  return { state: { previous: next, nextId, queue }, fresh: produced };
 }

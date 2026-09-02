@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { lineBarStyle } from "@/lib/lineGeometry";
 
@@ -21,6 +21,11 @@ const LINE_SWEEP_MS = 650;
 /** Slack so the fallback timer never cuts an animation that is still running. */
 const LINE_SWEEP_GRACE_MS = 120;
 
+/** `${id}-${lineIndex}` - the identity one Bar retires by (I4: an event id alone is not unique when a snapshot completes more than one line). */
+function barKey(id: number, lineIndex: number): string {
+  return `${id}-${lineIndex}`;
+}
+
 /**
  * A frost bar sweeping along each line that was just completed, over the
  * board grid.
@@ -29,39 +34,85 @@ const LINE_SWEEP_GRACE_MS = 120;
  * so the percentages in lib/lineGeometry.ts land on the right cells; it is
  * `pointer-events-none` and `aria-hidden` - the BINGO letters are the
  * accessible signal that a line completed.
+ *
+ * Retirement is per BAR, not per event (I4): a `lines_completed` event can
+ * carry several `lineIndexes` (a Double Call, or a call completing a row and
+ * a diagonal at once), each rendered as its own Bar. A finished bar hides
+ * only itself here (`hiddenKeys`, keyed on the `(id, lineIndex)` pair); the
+ * juice queue's event - and with it every sibling bar the parent still has
+ * in `lines` - is only consumed via the real `onDone(id)` once ALL of that
+ * event's bars have reported. Today every bar of one event starts together
+ * and shares one duration, so this settles in the same frame either way -
+ * but the aggregation is what keeps that true if a future stagger (per-line
+ * delay on a multi-line completion) makes the bars finish at different times.
  */
 export default function LineSweep({ lines, onDone }: LineSweepProps) {
-  if (lines.length === 0) return null;
+  const [hiddenKeys, setHiddenKeys] = useState<ReadonlySet<string>>(new Set());
+
+  const handleBarDone = useCallback((id: number, lineIndex: number) => {
+    // Idempotent by construction (a Bar reports via `animationend` AND its
+    // own fallback timer): setting a key that is already hidden is a no-op
+    // update, so React bails out rather than re-rendering or re-checking
+    // completion a second time.
+    setHiddenKeys((prev) => {
+      const key = barKey(id, lineIndex);
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    // Group the bars the parent still owes us by event id, and retire the id
+    // - calling the real `onDone`, never a local setState - the moment every
+    // bar in its group is hidden. `hiddenKeys` itself is not pruned here: a
+    // whole match completes at most twelve lines total across every player
+    // before someone wins BINGO, and LineSweep remounts at the next phase
+    // boundary (play/page.tsx's `key={room.phase}`), so the set's lifetime
+    // is one match, not the session.
+    const byId = new Map<number, readonly SweptLine[]>();
+    for (const line of lines) byId.set(line.id, [...(byId.get(line.id) ?? []), line]);
+
+    for (const [id, bars] of byId) {
+      if (bars.every((bar) => hiddenKeys.has(barKey(id, bar.lineIndex)))) onDone(id);
+    }
+  }, [lines, hiddenKeys, onDone]);
+
+  const visible = lines.filter((line) => !hiddenKeys.has(barKey(line.id, line.lineIndex)));
+  if (visible.length === 0) return null;
 
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-xl">
-      {lines.map((line) => (
-        // One event can complete two lines at once (a Double Call), so the
-        // event id alone is not a unique key - the pair is.
-        <Bar key={`${line.id}-${line.lineIndex}`} id={line.id} lineIndex={line.lineIndex} onDone={onDone} />
+      {visible.map((line) => (
+        <Bar key={barKey(line.id, line.lineIndex)} id={line.id} lineIndex={line.lineIndex} onBarDone={handleBarDone} />
       ))}
     </div>
   );
 }
 
 interface BarProps extends SweptLine {
-  readonly onDone: (id: number) => void;
+  readonly onBarDone: (id: number, lineIndex: number) => void;
 }
 
-function Bar({ id, lineIndex, onDone }: BarProps) {
+function Bar({ id, lineIndex, onBarDone }: BarProps) {
   useEffect(() => {
     // Reduced motion removes the sweep outright (globals.css sets
     // `display: none`), and a removed element fires no `animationend` - so
-    // the timer, not the event, is what guarantees the moment is retired.
-    const timer = setTimeout(() => onDone(id), LINE_SWEEP_MS + LINE_SWEEP_GRACE_MS);
+    // the timer, not the event, is what guarantees THIS bar is retired.
+    const timer = setTimeout(() => onBarDone(id, lineIndex), LINE_SWEEP_MS + LINE_SWEEP_GRACE_MS);
     return () => clearTimeout(timer);
-  }, [id, onDone]);
+  }, [id, lineIndex, onBarDone]);
 
   const style = lineBarStyle(lineIndex);
   if (!style) return null;
 
   return (
-    <span className="absolute overflow-hidden rounded-full" style={style} onAnimationEnd={() => onDone(id)}>
+    <span
+      className="absolute overflow-hidden rounded-full"
+      style={style}
+      onAnimationEnd={() => onBarDone(id, lineIndex)}
+    >
       <span className="block size-full animate-line-sweep" />
     </span>
   );

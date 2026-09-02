@@ -9,7 +9,7 @@ import { BOARD_DIM, LINES } from "@thebingofi/engine";
  * only stable description of "the middle of row 2" is a fraction of the grid
  * box. The 4px/6px `gap` between cells is deliberately ignored - it shifts a
  * cell centre by under 2% of the board, which is invisible under a bar that
- * is 14% thick and on screen for 0.65s.
+ * is 18% thick (LINE_BAR_THICKNESS_PERCENT below) and on screen for 0.65s.
  *
  * Index order is the engine's `LINES`: 0-4 rows, 5-9 columns, 10 the main
  * diagonal (top-left -> bottom-right), 11 the anti-diagonal.
