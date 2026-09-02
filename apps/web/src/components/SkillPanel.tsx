@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import type { MatchView, SkillResolvedPayload } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
@@ -60,6 +61,8 @@ export default function SkillPanel({
   const selectPrompt: Record<string, string> = t.selectPrompt;
   const loadout = view.loadout ?? [];
   const iAmAwaiting = view.pendingSkill?.awaiting.includes(viewerPlayerId) ?? false;
+  const reduceMotion = useReducedMotion();
+  const nullifyBannerRef = useRef<HTMLDivElement>(null);
 
   // A new pendingSkill instance is identified by playerId+effectType+how
   // many resolutions have happened so far (resolutions.length increases by
@@ -90,6 +93,25 @@ export default function SkillPanel({
     }, 250);
     return () => clearInterval(id);
   }, [pendingSignature]);
+
+  /*
+   * A 15s decision the player cannot see is a decision they will miss. This
+   * panel sits below the board and the skill hand, so on a 390x844 phone the
+   * banner opens ~320px past the fold (measured in the phase-8 QA pass) - the
+   * ring drains, the window closes, and nothing ever entered the viewport.
+   * When a window opens that THIS viewer has to answer, bring the banner into
+   * view; never for a bystander's window, never when it is already on screen
+   * (an unasked-for scroll is its own bug), and instantly - no smooth glide -
+   * under reduced motion.
+   */
+  useEffect(() => {
+    if (!pendingSignature || !iAmAwaiting) return;
+    const banner = nullifyBannerRef.current;
+    if (!banner) return;
+    const box = banner.getBoundingClientRect();
+    if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+    banner.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [pendingSignature, iAmAwaiting, reduceMotion]);
 
   if (loadout.length === 0 && !view.pendingSkill && resolutions.length === 0) return null;
 
@@ -125,36 +147,41 @@ export default function SkillPanel({
       )}
 
       {view.pendingSkill && (
-        // Keyed on the pending signature so a NEW window remounts the ring and
-        // restarts its CSS animation from full, instead of inheriting however
-        // much of the previous one had already drained.
-        <NullifyRing
-          key={pendingSignature ?? "pending"}
-          windowMs={NULLIFY_WINDOW_MS}
-          secondsLeft={secondsLeft}
-          label={`${t.pendingLabel}: ${effectNames[view.pendingSkill.effectType] ?? view.pendingSkill.effectType}`}
-        >
-          {iAmAwaiting && (
-            <div className="flex justify-center gap-2">
-              <button
-                type="button"
-                onClick={onNullify}
-                disabled={pending}
-                className="rounded-full bg-red-500 px-6 py-2 font-display text-sm font-bold text-white shadow-lg shadow-red-500/30 transition-colors hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {t.nullify}
-              </button>
-              <button
-                type="button"
-                onClick={onPass}
-                disabled={pending}
-                className="rounded-full border border-white/25 px-6 py-2 font-display text-sm font-semibold text-ice transition-colors hover:border-white/45 hover:text-frost disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {t.pass}
-              </button>
-            </div>
-          )}
-        </NullifyRing>
+        // The wrapper exists only to give the scroll-into-view effect above a
+        // stable handle: NullifyRing is a plain presentational component and
+        // stays one.
+        <div ref={nullifyBannerRef}>
+          {/* Keyed on the pending signature so a NEW window remounts the ring
+              and restarts its CSS animation from full, instead of inheriting
+              however much of the previous one had already drained. */}
+          <NullifyRing
+            key={pendingSignature ?? "pending"}
+            windowMs={NULLIFY_WINDOW_MS}
+            secondsLeft={secondsLeft}
+            label={`${t.pendingLabel}: ${effectNames[view.pendingSkill.effectType] ?? view.pendingSkill.effectType}`}
+          >
+            {iAmAwaiting && (
+              <div className="flex justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={onNullify}
+                  disabled={pending}
+                  className="rounded-full bg-red-500 px-6 py-2 font-display text-sm font-bold text-white shadow-lg shadow-red-500/30 transition-colors hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t.nullify}
+                </button>
+                <button
+                  type="button"
+                  onClick={onPass}
+                  disabled={pending}
+                  className="rounded-full border border-white/25 px-6 py-2 font-display text-sm font-semibold text-ice transition-colors hover:border-white/45 hover:text-frost disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {t.pass}
+                </button>
+              </div>
+            )}
+          </NullifyRing>
+        </div>
       )}
 
       {resolutions.length > 0 && (
