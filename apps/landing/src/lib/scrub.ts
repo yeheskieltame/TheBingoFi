@@ -9,8 +9,6 @@
  * deliberately never reaches React state.
  */
 
-import type { FilmMaskStops } from "@/lib/hero";
-
 /** How many beats share the pin, and therefore how many fifths follow the wordmark's. */
 const BEAT_COUNT = 4;
 
@@ -52,53 +50,6 @@ export function progressFor(scrollY: number, start: number, end: number): number
 /** Opacity of the wordmark and the caption: full at rest, gone by progress 0.125. */
 export function heroScroll(progress: number): number {
   return Math.max(0, 1 - progress * HERO_FADE_RATE);
-}
-
-/** Below this video time (s) the film is still its wide opening pose: the mask stays at `near`. */
-const FILM_ZOOM_START_S = 0.5;
-
-/** By this video time (s) the film has settled into its close, frame-filling pose: the mask is `far`. */
-const FILM_ZOOM_END_S = 1;
-
-/**
- * The hero film's edge mask — all six of `lib/hero.ts`'s `FilmMaskStops`
- * fields, i.e. the ellipse's own radii and centre as well as its fade
- * stops — linearly interpolated over `videoTime`, the film's own playback
- * position in seconds (what `ScrollVideoHero` calls `current`), not the
- * pin's scroll `progress`. Every field moves together: the mask is not just
- * fading at a fixed size, it is growing from `near`'s tight ellipse around
- * the wide-shot subject into `far`'s much larger one that only feathers the
- * close-pose frame's own outer margin (see `FILM_MASK_FAR`'s comment for why
- * that ellipse has to be bigger rather than switched off).
- *
- * `videoTime`, deliberately, not `progress` or `heroScroll`'s fraction:
- * `lib/hero.ts`'s `HERO_FILM_MASK` comment measures the film's own camera
- * settling into its close, frame-filling pose within the first second of
- * *playback* (`FILM_ZOOM_START_S`–`FILM_ZOOM_END_S`, from screenshots at a
- * matrix of scroll positions), and the mask exists to match whatever pose is
- * actually on screen. Scroll `progress` tracks that one-to-one only while
- * `current` is chasing `progress × duration` — true of ordinary scrolling,
- * false the moment `prefers-reduced-motion` pins the film to frame 0
- * forever: there `current` never leaves `0`, the wide pose never leaves the
- * screen, and a mask keyed to `progress` instead would grow itself into the
- * wide-shot ellipse from under a subject that is still the small, wide-shot
- * figure it was sized for — reintroducing the exact bare-grey-backdrop
- * failure this mask exists to prevent. Keyed to `videoTime`, reduced motion
- * needs no special case at all: `current` staying `0` forever is already
- * the input this returns `near` for forever.
- */
-export function filmMaskStops(videoTime: number, near: FilmMaskStops, far: FilmMaskStops): FilmMaskStops {
-  const span = FILM_ZOOM_END_S - FILM_ZOOM_START_S;
-  const t = Math.min(1, Math.max(0, (videoTime - FILM_ZOOM_START_S) / span));
-  const lerp = (from: number, to: number) => from + (to - from) * t;
-  return {
-    rx: lerp(near.rx, far.rx),
-    ry: lerp(near.ry, far.ry),
-    cx: lerp(near.cx, far.cx),
-    cy: lerp(near.cy, far.cy),
-    black: lerp(near.black, far.black),
-    transparent: lerp(near.transparent, far.transparent),
-  };
 }
 
 /** Opacity of the cut-out overlay: solid for 150px of scroll, then out over 30. */

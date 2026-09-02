@@ -108,18 +108,22 @@ export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
 
   return (
     <header>
-      {/* `mix-blend-difference` inverts correctly wherever the hero paints a
-          flat backdrop (the fixed night sky, the curtain's own scrim), but
-          the hero film is `mask-image`-feathered into that sky (Phase 7b
-          revision 2's edge mask) — and this engine cannot resolve a blend
-          against a graduated CSS mask, so it silently stops differencing and
-          the bar washes out to a near-flat mid-tone wherever the masked film
-          shows through (worst over its bright highlights). The film's own
-          mask cannot move: it is what keeps the sky owning the frame
-          perimeter (Phase 7b revision 3). `drop-shadow` is the escape hatch —
+      {/* `mix-blend-difference` inverts correctly over a flat backdrop (the
+          fixed night sky, the curtain's own scrim) but proved unreliable
+          over the hero media itself: Phase 7b revisions 2–3 found it
+          silently stopped differencing wherever the hero film sat behind a
+          `mask-image` — a browser blend-group quirk, not spec-mandated
+          behaviour — and the bar washed out to a near-flat mid-tone over the
+          film's bright highlights. Revision 4 removed that mask (the studio
+          floor is keyed per-pixel instead — `lib/hero.ts`'s
+          `HERO_MEDIA_BLEND`), but the hero media still is not a flat
+          backdrop: the frame bank's canvas now carries real per-pixel alpha
+          and the `<video>` fallback carries its own `mix-blend-mode:
+          multiply`, either of which could reintroduce the same failure mode
+          in some browser. `drop-shadow` sidesteps the question entirely —
           unlike the blend, it reads the bar's already-rendered alpha (a
-          glyph is opaque whether or not the blend under it broke), so it
-          always paints a true dark ring, tight to each letterform, with
+          glyph is opaque whether or not the blend under it is behaving), so
+          it always paints a true dark ring, tight to each letterform, with
           nothing washed. That ring is not a scrim: it never touches a pixel
           the text does not occupy, so the figure itself stays exactly as
           bright as the film renders it. */}

@@ -33,132 +33,124 @@ export const OVERLAY_URL =
   "https://thus-sweat-74219310.figma.site/_assets/v11/00ad4deaa54b762c872a70c72f90c221ddf982e9.png";
 
 /**
- * The night theme's hero mask (Phase 7b revision 3), shared by the `<video>`
- * and the frame bank's `<canvas>` so the two hide the same region the same
- * way — never the overlay `<img>`, whose own alpha channel already cuts the
- * subject out and needs no help.
+ * The night theme's hero treatment (Phase 7b revision 4 — the ellipse mask is
+ * gone).
  *
- * The scrub film is a studio render on a light-gray floor. Revision 1 hid
- * that floor behind a flat `#0a1526` tint over the *whole* frame plus a
- * `brightness(0.45)` grade — which darkened the subject too, and that is
- * exactly the direction rejected: the figure has to read bright and warm, not
- * dimmed to match a near-black ground. This mask hides the floor with alpha
- * instead of darkness: a radial ellipse roughly centred on the subject stays
- * fully opaque — the film shows there, ungraded-dark — and fades to fully
- * transparent past its edge, so `layout.tsx`'s fixed night-sky photo shows
- * through at the frame's margins instead of a flat grey studio floor.
+ * Revisions 1–3 tried to hide the scrub film's light-gray studio floor by
+ * darkening or masking the *whole rendered frame*: first a flat dark tint
+ * (which dimmed the subject too, rejected), then a `mask-image` ellipse that
+ * kept the studio floor ungraded-bright inside the subject's own silhouette
+ * and faded to the fixed night-sky photo only at the frame's edge. That mask
+ * produced a *worse* failure than either: a soft gray-white halo sitting on
+ * the night page — the "white blob spotlight" — because the ellipse
+ * necessarily kept the studio floor fully opaque wherever the subject's own
+ * bright wingtips reached, and a bright floor next to a bright subject reads
+ * as one blob, not two.
  *
- * A first cut sized the ellipse to a starting-point 62%/85% with a wide
- * 55%–78% fade band and produced exactly the failure this is meant to avoid:
- * because both numbers were large relative to the frame, the "faded" band
- * covered a huge fraction of it, so the alpha-blended grey-studio-into-navy-
- * sky read as one big soft halo around the figure rather than a clean edge.
+ * The correction (revision 4) is narrower than any of those: the studio floor
+ * is the *only* problem, and the figure itself should stay exactly as bright
+ * as the footage renders it, never darkened. So the fix is per-pixel, not a
+ * frame-wide grade or a fixed-shape mask:
  *
- * A `FilmMaskStops` value is a full ellipse — its own radii and centre, not
- * just its stops — because a single ellipse cannot fit the whole film: the
- * footage is a push-in (camera settling from a wide establishing shot into a
- * tight, frame-filling close pose within the first second or so of
- * *playback*, not of scroll — see `scrub.ts`'s `FILM_ZOOM_START_S`/
- * `FILM_ZOOM_END_S`) that keeps drifting for the rest of the ~10s clip, and
- * the subject's own on-screen extent grows the whole time. `FILM_MASK_NEAR`
- * is sized only a little past the *opening* frame's subject (which occupies
- * about x 381–1554, y 164–1080 of that frame, 1920×1080 — half extents of
- * ~30.5% of the width and ~42.5% of the height from centre): margin enough
- * that the wingtips stay inside the opaque zone, with the fade itself
- * (70%→95% of that radius) pushed close to the ellipse's own edge so the
- * transparent band is narrow in absolute frame pixels.
- *
- * `FILM_MASK_FAR` is sized for the close pose instead — revision 2 pushed the
- * far stops past the ellipse's own corner reach and turned the mask off
- * there instead, which was itself the bug this revision fixes: "off" left
- * the mask painting nothing at all once the film settled, so the light-gray
- * studio floor filled the whole frame edge-to-edge and the wordmark's bar
- * text (`SEASON 01`, `FREE TO PLAY`) washed out over it. Rather than turning
- * off, `FILM_MASK_FAR` is its own much larger ellipse (measured, not
- * guessed: every pixel of the subject's silhouette was sampled off the
- * actual close-pose frames at scroll 50% and 100% against their studio-gray
- * background, and `rx`/`ry`/`cx`/`cy` chosen so the ellipse's opaque zone —
- * its `black` stop — clears every one of those sampled subject pixels with
- * margin to spare) that only reaches the *outer* frame margin: the wide
- * establishing shot's whole "background" is gone by the close pose (most of
- * what used to be gray floor is now the subject's own hair and wings, which
- * still must never fade), so `FILM_MASK_FAR`'s opaque zone alone already
- * covers essentially the whole frame — what's left for its 80%→100% fade
- * band is only the true perimeter margin still clear of the subject at both
- * sampled poses: the frame's four corners (strongest at the top, since both
- * poses keep some clear gray above the crown/hair) and a sliver past them.
- * That is still enough for the night sky to read at the frame's edge and for
- * the bar text above it to sit on dark again, without the fade band ever
- * touching a feather (Adaptation note above `filmMaskStops`).
- *
- * `scrub.ts`'s `filmMaskStops` is what lets `ScrollVideoHero`'s `paint`
- * interpolate every one of `FILM_MASK_NEAR`'s six numbers toward
- * `FILM_MASK_FAR`'s over that same window, keyed to the film's own playback
- * position rather than scroll progress — see `filmMaskStops`'s own comment
- * for why that distinction is what keeps `prefers-reduced-motion` correct
- * too. `HERO_FILM_MASK` below is only `FILM_MASK_NEAR`'s CSS, for the
- * server-rendered opening frame (video time 0, before hydration) —
- * `ScrollVideoHero.paint` overwrites it from there.
- *
- * `black`/`transparent` (not `rgba(...)`) because a CSS mask reads its
- * image's *alpha* channel by default: opaque black is fully unmasked,
- * `transparent` is alpha 0 and fully hidden — the keywords are the mask's own
- * on/off switch, not a colour that paints anything.
+ * - The frame bank (`frameBank.ts`) is the primary picture whenever WebCodecs
+ *   is available — it already decodes every frame to a canvas before storing
+ *   it, so that is where a real cutout happens: `keyStudioFloor` there reads
+ *   each decoded frame's pixels and zeroes the alpha of ones that are both
+ *   bright and near-neutral (the flat gray floor), leaving the figure's own
+ *   colour and brightness untouched. The keyed stills are stored as WebP
+ *   *with* alpha, so the fixed night-sky photo (`layout.tsx`, `z-[-10]`)
+ *   shows through the true cutout at paint time — no blend maths, no darkened
+ *   figure, no mask geometry to size against a moving push-in.
+ * - The `<video>` element is never shown directly either, even before the
+ *   bank exists: `ScrollVideoHero`'s `paintVideoFrame` keys every frame the
+ *   element decodes into the SAME canvas the bank paints into
+ *   (`frameBank.ts`'s `paintKeyedStill`, which reuses `keyStudioFloor`) and
+ *   shows the canvas in the video's place. `HERO_MEDIA_BLEND`/
+ *   `HERO_FILM_FILTER` below were the first attempt at this — `multiply`ing
+ *   the raw video into the night sky as a cheap per-frame approximation, no
+ *   per-pixel work required — and were dropped as the *primary* mechanism
+ *   because they were not reliable: measured directly, repeatedly, across
+ *   independent page loads, the blend simply did not always resolve against
+ *   the fixed sky at all, painting the video's full bright studio frame with
+ *   no grading whatsoever — the exact "white blob" failure this revision
+ *   exists to remove, and on the highest-visibility path in the whole
+ *   component (frame 0, at rest, is what a `<video>` without a ready bank
+ *   shows on literally every page load, for the ~15–20s the bank takes to
+ *   build). `HERO_MEDIA_BLEND`/`HERO_FILM_FILTER` still exist, applied to the
+ *   `<video>` element in JSX, only as the last-resort styling for the one
+ *   case `paintVideoFrame` cannot key: no 2D canvas context at all. That case
+ *   has never been observed.
+ * - The overlay `<img>` gets neither: its own alpha channel already cuts the
+ *   subject out with nothing behind it, so it paints unfiltered.
  */
-export interface FilmMaskStops {
-  /** Horizontal radius, percent of the mask box's own width — the ellipse's `rx`. */
-  readonly rx: number;
-  /** Vertical radius, percent of the box's height — the ellipse's `ry`. */
-  readonly ry: number;
-  /** Ellipse centre, percent of the box's width. */
-  readonly cx: number;
-  /** Ellipse centre, percent of the box's height. */
-  readonly cy: number;
-  /** Where the gradient reaches fully opaque black, percent of the ellipse's own radius. */
-  readonly black: number;
-  /** Where the gradient reaches fully transparent, percent of the ellipse's own radius. */
-  readonly transparent: number;
-}
+export const HERO_MEDIA_BLEND = "multiply";
 
 /**
- * The film's opening-pose mask: a little past the wide shot's own subject
- * half-extents (see `HERO_FILM_MASK`'s comment), softened and enlarged a
- * touch past revision 2's `46%/58%` at `75%→92%` so a narrow mobile crop
- * (390px wide, most of the source frame's width cropped away by
- * `object-cover`) reads the boundary as a glow rather than a visible oval —
- * confirmed against `rev3-hero-p0-390.png`.
+ * The `<video>` element's own last-resort grade, layered on top of
+ * `HERO_MEDIA_BLEND` there — see that constant's comment for why this is a
+ * defensive fallback now, not the normal path. Never applied to the frame
+ * bank's canvas or the overlay.
  */
-export const FILM_MASK_NEAR: FilmMaskStops = { rx: 50, ry: 62, cx: 50, cy: 55, black: 70, transparent: 95 };
+export const HERO_FILM_FILTER = "contrast(1.1) brightness(1.05)";
 
 /**
- * The film's close-pose mask, once the zoom has settled — see
- * `HERO_FILM_MASK`'s comment for how `rx`/`ry`/`cx`/`cy` were measured off
- * the actual close-pose frames rather than guessed. The 80%→100% fade band
- * is 20 points wide (≥ the 15-point floor a narrower band already proved too
- * abrupt at, revision 1's halo) and its `black` stop clears every sampled
- * subject pixel with a small margin, so the whole band sits in plain
- * studio-gray — no ring, because there is no partly-lit subject edge for one
- * to form on.
+ * `keyStudioFloor`'s gates (`frameBank.ts`), as luma/saturation thresholds in
+ * 0…1, plus a spatial one. The studio floor is a flat, near-neutral light
+ * gray, so a pixel is only a KEY CANDIDATE when it is BOTH close to the
+ * floor's OWN measured brightness in THIS frame AND less saturated than
+ * `KEY_SATURATION_THRESHOLD` — the `AND` is what keeps a bright but colourful
+ * pixel (a lit gold highlight, pale skin with any warmth to it) from being
+ * mistaken for floor.
+ *
+ * "This frame's own measured brightness," not a fixed number: the footage's
+ * exposure drifts as the push-in proceeds — the floor itself measures
+ * luma ≈ 0.9 in the opening pose and only ≈ 0.65–0.75 by the close pose,
+ * confirmed by sampling actual frames across the clip. A single fixed
+ * threshold tuned for the opening pose therefore keys the opening floor
+ * perfectly and keys NOTHING at all by the close pose (every floor pixel
+ * simply reads as "too dark to be floor"), which is a total-failure
+ * regression, not just a soft edge — `frameBank.ts`'s `measureFloorLuma`
+ * exists to prevent exactly that: every stored frame samples its OWN floor
+ * brightness (small patches at the four corners, which stay clear of the
+ * subject for the entire clip — confirmed at the final frame too — taking
+ * their maximum so one corner brushed by hair or a wingtip cannot drag the
+ * estimate down) and keys relative to it. `KEY_LUMA_MARGIN` is how far below
+ * that measured floor brightness a pixel may sit and still be a key
+ * candidate; `KEY_LUMA_FEATHER` softens only that edge, over the band
+ * `[floorLuma − margin − feather, floorLuma − margin]`, so the cut has a
+ * soft edge on hair and feather tips instead of a hard cutout ring.
+ *
+ * Colour alone is not enough even with that fix: sampled directly against
+ * the source footage, the wings' own brightest highlights and the crown's
+ * specular gold repeatedly measure within a few luma points of the floor's
+ * own measured brightness in the SAME frame, at saturation ≈ 0.00–0.01 —
+ * statistically identical to the floor. No luma/saturation gate can separate
+ * "bright white feather" from "bright gray floor" when their colour values
+ * coincide; only `KEY_FLAT_OFFSET`/`KEY_FLAT_DELTA` can, because they differ
+ * in a THIRD way colour ignores: the floor is smooth (near-zero local luma
+ * variance across a 7px window, even allowing for compression noise), while
+ * every one of those bright figure regions carries visible texture
+ * (barb-to-barb feather detail, hair strands, the crown's facets) at local
+ * variance an order of magnitude higher. A key candidate is only actually
+ * keyed if it also passes this flatness check — comparing its luma to the
+ * four neighbours `KEY_FLAT_OFFSET` px away and requiring every difference to
+ * stay under `KEY_FLAT_DELTA`.
+ *
+ * All are measured starting points, not exact science — the crown's own
+ * brightest facets in particular measure so close to the floor, in both
+ * colour and local flatness, that some loss there is an accepted trade-off
+ * rather than something these five numbers can fully solve. Tune by eye
+ * against `night-mock-target.png` and a full scroll of the pin, not just its
+ * opening frame: loosen `KEY_FLAT_DELTA` (or shrink `KEY_FLAT_OFFSET`) if
+ * floor residue survives near feather tips; tighten either, or narrow
+ * `KEY_LUMA_MARGIN`, if a smooth, flatly-lit patch of fabric or hair gets
+ * eaten.
  */
-export const FILM_MASK_FAR: FilmMaskStops = { rx: 80, ry: 80, cx: 54, cy: 62, black: 80, transparent: 100 };
-
-/** Builds the mask's CSS from a `FilmMaskStops` value — `FILM_MASK_NEAR`/`FILM_MASK_FAR`, or `scrub.ts`'s `filmMaskStops` interpolation between them. */
-export function buildFilmMask(stops: FilmMaskStops): string {
-  return `radial-gradient(ellipse ${stops.rx}% ${stops.ry}% at ${stops.cx}% ${stops.cy}%, black ${stops.black}%, transparent ${stops.transparent}%)`;
-}
-
-/** The server-rendered mask at video time 0, the film's opening frame — see `HERO_FILM_MASK`'s comment above. */
-export const HERO_FILM_MASK = buildFilmMask(FILM_MASK_NEAR);
-
-/**
- * The film's own grade — deliberately gentle, now that the mask above (not
- * darkness) is what hides the studio floor. Revision 1's `brightness(0.45)`
- * had to pull the *whole* frame down far enough to read against a flat
- * `#0a1526` tint; the mask needs none of that, so this is just enough to
- * settle the near-white studio backdrop inside the masked ellipse without
- * dimming the figure it shares the frame with.
- */
-export const HERO_FILM_FILTER = "brightness(0.92)";
+export const KEY_LUMA_MARGIN = 0.11;
+export const KEY_LUMA_FEATHER = 0.06;
+export const KEY_SATURATION_THRESHOLD = 0.12;
+export const KEY_FLAT_OFFSET = 3;
+export const KEY_FLAT_DELTA = 0.04;
 
 /**
  * How much scroll the pinned hero owns. Five viewports: one for the wordmark,

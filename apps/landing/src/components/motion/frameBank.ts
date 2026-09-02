@@ -1,6 +1,17 @@
 "use client";
 
-import { LEAD, LRU_MAX, MP4BOX_INTEGRITY, MP4BOX_SRC, WATCHDOG_MS } from "@/lib/hero";
+import {
+  KEY_FLAT_DELTA,
+  KEY_FLAT_OFFSET,
+  KEY_LUMA_FEATHER,
+  KEY_LUMA_MARGIN,
+  KEY_SATURATION_THRESHOLD,
+  LEAD,
+  LRU_MAX,
+  MP4BOX_INTEGRITY,
+  MP4BOX_SRC,
+  WATCHDOG_MS,
+} from "@/lib/hero";
 import { lruPlan, nearestIndex } from "@/lib/scrub";
 
 /**
@@ -14,11 +25,19 @@ import { lruPlan, nearestIndex } from "@/lib/scrub";
  * every frame as a WebP blob. Painting is then a nearest-timestamp lookup plus
  * a blit from a small pool of live `ImageBitmap`s.
  *
+ * Phase 7b revision 4: `store()` also keys the scrub film's light-gray studio
+ * floor out of every frame before it is encoded — see `keyStudioFloor` below
+ * and `lib/hero.ts`'s `HERO_MEDIA_BLEND` comment for why the cut lives here
+ * and not in a CSS mask or blend mode. The stored WebP carries real alpha, so
+ * the fixed night-sky photo shows through the floor at paint time and the
+ * figure itself is never darkened.
+ *
  * Everything here is best-effort. A browser without WebCodecs, a CDN that will
  * not talk to us, a codec the decoder refuses, a machine that is simply too
  * slow — every one of those ends in `revert()`, which hides the canvas and
  * leaves the `<video>` element's own seeking in charge. The hero works either
- * way; the bank only makes it smooth.
+ * way; the bank only makes it smooth (and, only there, keyed rather than
+ * merely graded).
  */
 
 /* -------------------------------------------------------------- MP4Box types */
@@ -138,6 +157,192 @@ const WEBP_QUALITY = 0.82;
 
 /** Share of the film the bank must actually hold before it is allowed to take the canvas. */
 const MIN_COVERAGE = 0.9;
+
+/** `(r, g, b)` in 0…255 to Rec. 709 luma in 0…1 — `keyStudioFloor`'s shared metric. */
+function luma709(r: number, g: number, b: number): number {
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+/**
+ * Whether `(x, y)` sits in a spatially smooth patch: every one of its four
+ * `KEY_FLAT_OFFSET`-px neighbours (a pixel off the canvas is simply skipped,
+ * not treated as a mismatch) has luma within `KEY_FLAT_DELTA` of `centerLuma`.
+ * `lib/hero.ts`'s `KEY_FLAT_OFFSET`/`KEY_FLAT_DELTA` comment has the
+ * measurements behind this: it is what actually separates the studio floor
+ * from the figure's own brightest, most desaturated highlights, which colour
+ * alone cannot.
+ */
+function isFlatNeighborhood(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  centerLuma: number,
+): boolean {
+  const offsets: readonly [number, number][] = [
+    [KEY_FLAT_OFFSET, 0],
+    [-KEY_FLAT_OFFSET, 0],
+    [0, KEY_FLAT_OFFSET],
+    [0, -KEY_FLAT_OFFSET],
+  ];
+  for (const [dx, dy] of offsets) {
+    const nx = x + dx;
+    const ny = y + dy;
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+    const ni = (ny * width + nx) * 4;
+    const neighborLuma = luma709(data[ni]!, data[ni + 1]!, data[ni + 2]!);
+    if (Math.abs(neighborLuma - centerLuma) > KEY_FLAT_DELTA) return false;
+  }
+  return true;
+}
+
+/** Side length (px) of each corner sample patch `measureFloorLuma` averages. */
+const FLOOR_SAMPLE_PATCH = 6;
+
+/** How far in (px) from each edge the sample patches sit, clear of the frame's outermost, noisiest pixels. */
+const FLOOR_SAMPLE_INSET = 8;
+
+/**
+ * Estimate THIS frame's own studio-floor brightness by averaging a small
+ * patch at each of the four corners, then taking the median of the four
+ * averages. The push-in (`lib/hero.ts`'s `KEY_LUMA_MARGIN` comment) keeps all
+ * four corners clear of the subject for the entire clip — confirmed by
+ * sampling the source footage's final frame as well as its opening one — so
+ * this is a reliable per-frame reference even though the clip's own exposure
+ * drifts substantially between them. The median, not the mean, min, or max:
+ * it is insensitive to any ONE corner being an outlier (a stray hair, a
+ * compression artefact, a corner the vignette darkens more than the others)
+ * without silently dropping to an average dragged around by one bad reading.
+ */
+function measureFloorLuma(data: Uint8ClampedArray, width: number, height: number): number {
+  const corners: [number, number][] = [
+    [FLOOR_SAMPLE_INSET, FLOOR_SAMPLE_INSET],
+    [width - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH, FLOOR_SAMPLE_INSET],
+    [FLOOR_SAMPLE_INSET, height - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH],
+    [width - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH, height - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH],
+  ];
+  const patchAverages = corners.map(([startX, startY]) => {
+    let total = 0;
+    let count = 0;
+    for (let y = startY; y < startY + FLOOR_SAMPLE_PATCH; y++) {
+      for (let x = startX; x < startX + FLOOR_SAMPLE_PATCH; x++) {
+        const i = (y * width + x) * 4;
+        total += luma709(data[i]!, data[i + 1]!, data[i + 2]!);
+        count++;
+      }
+    }
+    return total / count;
+  });
+  patchAverages.sort((a, b) => a - b);
+  // Even count (4): the median is the mean of the two middle values.
+  return (patchAverages[1]! + patchAverages[2]!) / 2;
+}
+
+/**
+ * Zero the alpha of the scrub film's studio floor, in place, on whatever is
+ * currently painted into `context`'s `width × height` surface. Called once
+ * per decoded frame from `store()`, at build time, not per paint — the cost
+ * is paid once for the whole bank, not on every scroll frame.
+ *
+ * The floor is a flat, near-neutral light gray, so a pixel is only a KEY
+ * CANDIDATE when it clears BOTH of `lib/hero.ts`'s colour gates: luma within
+ * `KEY_LUMA_MARGIN` of THIS frame's own measured floor brightness
+ * (`measureFloorLuma`, which is why this reads relative to `floorLuma` rather
+ * than a fixed number — see its own comment and `KEY_LUMA_MARGIN`'s in
+ * `lib/hero.ts` for why the footage's drifting exposure makes that
+ * necessary) AND saturation below `KEY_SATURATION_THRESHOLD` — the `AND` is
+ * what keeps a bright but colourful pixel (a lit gold highlight, pale skin
+ * with any warmth to it) from being mistaken for floor. Colour alone is not
+ * enough, though: the wings' and crown's own brightest, most desaturated
+ * highlights repeatedly measure within a few luma points of the floor's own
+ * measured brightness in the SAME frame (see `KEY_FLAT_OFFSET`'s comment).
+ * `isFlatNeighborhood` is the third, deciding gate — only a candidate that is
+ * ALSO spatially smooth actually keys, which the floor is and the figure's
+ * own textured highlights are not. The luma gate is what feathers: a flat
+ * candidate stays fully opaque below `floorLuma − margin − feather`, is
+ * fully transparent at `floorLuma − margin` and above, and ramps linearly in
+ * between, so a genuinely flat floor edge dissolves into the sky instead of
+ * cutting out along a hard ring.
+ */
+function keyStudioFloor(context: CanvasRenderingContext2D, width: number, height: number): void {
+  const image = context.getImageData(0, 0, width, height);
+  const data = image.data;
+  const floorLuma = measureFloorLuma(data, width, height);
+  const threshold = floorLuma - KEY_LUMA_MARGIN;
+  const featherStart = threshold - KEY_LUMA_FEATHER;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const r = data[i]!;
+      const g = data[i + 1]!;
+      const b = data[i + 2]!;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const saturation = max === 0 ? 0 : (max - min) / max;
+      if (saturation >= KEY_SATURATION_THRESHOLD) continue; // coloured enough to be the subject, never the floor.
+
+      const pixelLuma = luma709(r, g, b);
+      if (pixelLuma <= featherStart) continue; // dark or mid-toned relative to this frame's floor: not it.
+
+      if (!isFlatNeighborhood(data, width, height, x, y, pixelLuma)) continue; // textured: a figure highlight, not the floor.
+
+      const keep = pixelLuma >= threshold ? 0 : 1 - (pixelLuma - featherStart) / KEY_LUMA_FEATHER;
+      data[i + 3] = Math.round(data[i + 3]! * keep);
+    }
+  }
+  context.putImageData(image, 0, 0);
+}
+
+/**
+ * Draw one frame from `source` (the `<video>` element, seeked to whatever
+ * time is wanted) into `canvas` and key its studio floor out, exactly like
+ * every still the frame bank itself stores — but as a single, synchronous
+ * paint, with no WebP round trip.
+ *
+ * This exists because `mix-blend-mode: multiply` on the `<video>` element
+ * (`lib/hero.ts`'s `HERO_MEDIA_BLEND`) turned out not to be the reliable
+ * fallback it was meant to be: measured directly, repeatedly, across
+ * multiple independent page loads, the blend does not resolve against the
+ * fixed sky at all in some fraction of them — the same bright, ungraded
+ * studio frame the frame bank exists to remove. That is not a rare edge
+ * case: it is what every visitor sees for the ~15–20s the bank takes to
+ * build (frame 0, the visible resting pose, is on this path for the WHOLE of
+ * that window on every page load), for the full session under
+ * `prefers-reduced-motion`, and permanently on a browser without WebCodecs.
+ * `ScrollVideoHero` calls this whenever the `<video>` settles on a frame the
+ * bank is not yet ready to paint instead, and shows the canvas in the
+ * video's place — the same keyed-canvas-over-the-fixed-sky compositing the
+ * bank itself relies on, which plain alpha compositing (not a blend mode)
+ * resolves correctly.
+ *
+ * Not called on every scrub frame while the film is actively moving without
+ * a bank — `keyStudioFloor`'s per-pixel pass is too expensive for 60Hz — only
+ * when the `<video>` element itself reports a new decoded frame (its own
+ * `seeked` event), which is naturally throttled to however fast the element
+ * can actually seek.
+ *
+ * Returns whether it actually painted. `false` if the canvas could not hand
+ * back a 2D context, or if `getImageData` throws — a cross-origin `<video>`
+ * without a CORS-clean fetch taints the canvas this way (`ScrollVideoHero`'s
+ * `<video>` sets `crossOrigin="anonymous"` specifically so it does not; this
+ * catch is the second line of defence, for a CDN response that stops sending
+ * `Access-Control-Allow-Origin` some day). Either way the caller must not
+ * swap the `<video>` out for a canvas it never painted into — that would show
+ * a blank or stale frame instead of a merely ungraded one.
+ */
+export function paintKeyedStill(canvas: HTMLCanvasElement, source: CanvasImageSource): boolean {
+  const context = canvas.getContext("2d", { alpha: true, willReadFrequently: true });
+  if (!context) return false; // no 2D context available; let the caller keep its own fallback showing.
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  try {
+    keyStudioFloor(context, canvas.width, canvas.height);
+  } catch {
+    return false; // most likely a tainted canvas (see the comment above); the raw video is the fallback.
+  }
+  return true;
+}
 
 /** One injection per document, shared by every bank built on the page. */
 let mp4boxLoader: Promise<Mp4boxNamespace> | null = null;
@@ -353,13 +558,25 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
         scratch.width = stillWidth;
         scratch.height = stillHeight;
       }
-      scratchContext ??= scratch.getContext("2d", { alpha: false });
+      // `{ alpha: true }` (Phase 7b revision 4): the studio floor key below
+      // writes real per-pixel transparency into this surface, and a
+      // `{ alpha: false }` context would discard it silently on `toBlob`.
+      // `willReadFrequently` because `keyStudioFloor` calls `getImageData` on
+      // this exact context once per decoded frame — the browser otherwise
+      // optimises the surface for GPU compositing instead of CPU readback,
+      // which is the wrong trade-off for a canvas whose entire job is that
+      // readback.
+      scratchContext ??= scratch.getContext("2d", { alpha: true, willReadFrequently: true });
       if (!scratchContext) throw new Error("no 2D canvas context for the frame store");
       scratchContext.drawImage(frame, 0, 0, sourceWidth, sourceHeight, 0, 0, stillWidth, stillHeight);
+      keyStudioFloor(scratchContext, stillWidth, stillHeight);
     } finally {
       frame.close();
     }
     const surface = scratch;
+    // WebP's own alpha channel carries the key — no separate mask asset, and
+    // Chromium's/Firefox's WebP encoder keeps alpha lossless regardless of
+    // `WEBP_QUALITY`, so the cutout edge is exact even though the RGB is not.
     const blob = await new Promise<Blob | null>((resolve) => {
       surface.toBlob(resolve, "image/webp", WEBP_QUALITY);
     });
@@ -569,7 +786,15 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
 
     const bitmap = lru.get(index);
     if (bitmap && index !== drawnIndex) {
-      context ??= canvas.getContext("2d", { alpha: false });
+      // `{ alpha: true }` (Phase 7b revision 4): each bitmap now carries the
+      // keyed studio floor as real transparency, and the display canvas has
+      // to preserve it so the fixed night-sky photo beneath the page shows
+      // through. `clearRect` first, or a pixel the new bitmap keys out would
+      // still show the *previous* bitmap's opaque pixel underneath it —
+      // `drawImage`'s default `source-over` composite blends onto whatever
+      // is already there, it does not replace it.
+      context ??= canvas.getContext("2d", { alpha: true });
+      context?.clearRect(0, 0, canvas.width, canvas.height);
       context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       drawnIndex = index;
       if (!painted) {
@@ -577,6 +802,10 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
         // The canvas carries `transition-opacity duration-200`, so the bank
         // dissolves into the video rather than cutting to it.
         canvas.style.opacity = "1";
+        // `data-picture-source` — see `ScrollVideoHero.tsx`'s `paintVideoFrame`
+        // for why this exists (it sets the same attribute to `"video"`) and
+        // who reads it (the e2e suite, not this app's own styling).
+        canvas.dataset.pictureSource = "bank";
       }
     }
 

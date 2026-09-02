@@ -1,17 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FILM_MASK_FAR, FILM_MASK_NEAR, LERP_TAU, LRU_MAX, SNAP } from "./hero.ts";
-import {
-  beatState,
-  filmMaskStops,
-  heroScroll,
-  lruPlan,
-  nearestIndex,
-  overlayOpacity,
-  progressFor,
-  smoothingFor,
-} from "./scrub.ts";
+import { LERP_TAU, LRU_MAX, SNAP } from "./hero.ts";
+import { beatState, heroScroll, lruPlan, nearestIndex, overlayOpacity, progressFor, smoothingFor } from "./scrub.ts";
 
 /** The pinned hero as the engine measures it: a 500vh section on a 900px viewport. */
 const START = 200;
@@ -48,39 +39,6 @@ test("heroScroll fades the wordmark out eight times faster than the scroll", () 
   assert.equal(heroScroll(0.125), 0, "gone exactly one eighth of the way through the pin");
   assert.equal(heroScroll(0.5), 0);
   assert.equal(heroScroll(1), 0);
-});
-
-test("filmMaskStops is FILM_MASK_NEAR before the film's zoom starts and FILM_MASK_FAR once it has settled", () => {
-  assert.deepEqual(
-    filmMaskStops(0, FILM_MASK_NEAR, FILM_MASK_FAR),
-    FILM_MASK_NEAR,
-    "frame 0 — reduced motion's forever",
-  );
-  assert.deepEqual(filmMaskStops(0.5, FILM_MASK_NEAR, FILM_MASK_FAR), FILM_MASK_NEAR, "still the wide pose");
-  assert.deepEqual(filmMaskStops(1, FILM_MASK_NEAR, FILM_MASK_FAR), FILM_MASK_FAR, "the close pose has settled");
-  assert.deepEqual(filmMaskStops(10, FILM_MASK_NEAR, FILM_MASK_FAR), FILM_MASK_FAR, "long past the zoom");
-});
-
-test("filmMaskStops is linear between FILM_ZOOM_START_S and FILM_ZOOM_END_S, across every field", () => {
-  const midpoint = filmMaskStops(0.75, FILM_MASK_NEAR, FILM_MASK_FAR);
-  closeTo(midpoint.rx, (FILM_MASK_NEAR.rx + FILM_MASK_FAR.rx) / 2, "rx halfway through the zoom");
-  closeTo(midpoint.ry, (FILM_MASK_NEAR.ry + FILM_MASK_FAR.ry) / 2, "ry halfway through the zoom");
-  closeTo(midpoint.cx, (FILM_MASK_NEAR.cx + FILM_MASK_FAR.cx) / 2, "cx halfway through the zoom");
-  closeTo(midpoint.cy, (FILM_MASK_NEAR.cy + FILM_MASK_FAR.cy) / 2, "cy halfway through the zoom");
-  closeTo(midpoint.black, (FILM_MASK_NEAR.black + FILM_MASK_FAR.black) / 2, "black halfway through the zoom");
-  closeTo(
-    midpoint.transparent,
-    (FILM_MASK_NEAR.transparent + FILM_MASK_FAR.transparent) / 2,
-    "transparent halfway through the zoom",
-  );
-});
-
-test("filmMaskStops's far ellipse never fades inside its own black stop — the fade band is a real, ≥15-point span", () => {
-  // Requirement (Phase 7b revision 3): the transition itself must stay wide
-  // and soft, never collapse into the halo-producing narrow band revision 1
-  // shipped.
-  assert.ok(FILM_MASK_FAR.transparent - FILM_MASK_FAR.black >= 15, "far stop span is wide enough to avoid a halo");
-  assert.ok(FILM_MASK_NEAR.transparent - FILM_MASK_NEAR.black >= 15, "near stop span is wide enough to avoid a halo");
 });
 
 test("overlayOpacity holds the cut-out for 150px, then drops it over the next 30", () => {

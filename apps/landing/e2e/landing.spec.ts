@@ -296,9 +296,23 @@ test.describe("scroll video hero", () => {
 
   /**
    * What the hero is currently showing, whichever layer owns it: the video
-   * element's playback position, plus a cheap hash of the canvas the WebCodecs
-   * frame bank paints when it is available. One of the two always moves with
-   * the scroll, and the test must not care which.
+   * element's playback position, plus a cheap hash of the canvas, plus WHICH
+   * of the two is actually feeding that canvas right now.
+   *
+   * `pictureSource` reads `canvas.dataset.pictureSource` (Phase 7b revision 4
+   * correction) — `"bank"` from `frameBank.ts`'s own `draw`, `"video"` from
+   * `ScrollVideoHero.tsx`'s `paintVideoFrame`. Both now key the studio floor
+   * out and paint the SAME canvas, so `canvasOpacity === "1"` (this suite's
+   * old signal) is "1" almost immediately on every run — frame 0, keyed from
+   * the `<video>` element, is on screen within milliseconds of load — and can
+   * no longer distinguish "the fast WebCodecs bank has taken over" from "the
+   * `<video>` element is still doing the (measurably slower, one real
+   * network-seek-and-decode per frame — see `frameBank.ts`'s own comment on
+   * `paintKeyedStill`) native-seek fallback". The rewind-and-compare
+   * assertion below is the one place in this suite that needs to tell those
+   * apart: only the bank is fast and precise enough to promise the canvas
+   * hash has actually changed, or come back to exactly what it was, inside
+   * this test's own timing budget.
    */
   async function sampleFilm(page: Page) {
     return page.evaluate(() => {
@@ -315,6 +329,7 @@ test.describe("scroll video hero", () => {
       return {
         currentTime: video?.currentTime ?? -1,
         canvasOpacity: canvas ? getComputedStyle(canvas).opacity : "0",
+        pictureSource: canvas?.dataset.pictureSource ?? "none",
         canvasHash,
       };
     });
@@ -377,12 +392,15 @@ test.describe("scroll video hero", () => {
     // Either proves the film is being scrubbed: the video element has seeked
     // into the middle of the clip, or the frame bank has taken the canvas.
     // Polled rather than asserted once — a seek across a 12MB remote file is
-    // not instant, and the bank may still be decoding.
+    // not instant, and the bank may still be decoding. `pictureSource`, not
+    // `canvasOpacity` — the canvas is already showing SOMETHING (frame 0,
+    // keyed from the `<video>` element) within milliseconds of load now, so
+    // opacity alone would pass this poll before any scrubbing happened at all.
     await expect
       .poll(
         async () => {
           const film = await sampleFilm(page);
-          return film.currentTime > 3 || film.canvasOpacity === "1";
+          return film.currentTime > 3 || film.pictureSource === "bank";
         },
         { message: "the film should have moved into the middle of the clip" },
       )
@@ -404,7 +422,7 @@ test.describe("scroll video hero", () => {
     const deadline = Date.now() + BANK_SETTLE_MS;
     let bankOwnsPicture = false;
     while (!bankOwnsPicture && !bankGaveUp && Date.now() < deadline) {
-      bankOwnsPicture = (await sampleFilm(page)).canvasOpacity === "1";
+      bankOwnsPicture = (await sampleFilm(page)).pictureSource === "bank";
       if (!bankOwnsPicture) await page.waitForTimeout(250);
     }
     if (bankOwnsPicture) {
@@ -412,10 +430,10 @@ test.describe("scroll video hero", () => {
       // ScrollVideoHero.tsx returns as soon as `bank.isReady()`, before ever
       // touching `video.currentTime` — so the element is frozen wherever the
       // last native seek left it (mid-clip, since that seek raced the bank's
-      // build), not reset to 0. Confirmed via canvas opacity only; a
-      // `currentTime` assertion here would depend on that race and be
-      // non-deterministic itself.
-      expect((await sampleFilm(page)).canvasOpacity).toBe("1");
+      // build), not reset to 0. Confirmed via `pictureSource`, not opacity
+      // (both sources set that to "1" now) or `currentTime` (that would
+      // depend on the exact race above and be non-deterministic itself).
+      expect((await sampleFilm(page)).pictureSource).toBe("bank");
     } else if (bankGaveUp) {
       // The bank reverted: its one warning fired, so the native <video>
       // element must be doing the scrubbing — assert that directly instead
@@ -440,13 +458,13 @@ test.describe("scroll video hero", () => {
       .poll(
         async () => {
           const film = await sampleFilm(page);
-          return film.canvasOpacity === "1" || film.currentTime < 0.2;
+          return film.pictureSource === "bank" || film.currentTime < 0.2;
         },
         { message: "the film should rewind to the top of the pin", timeout: 30_000 },
       )
       .toBe(true);
     const home = await settledFilm(page);
-    const canvasOwnsPicture = home.canvasOpacity === "1";
+    const canvasOwnsPicture = home.pictureSource === "bank";
 
     // And the pin is reversible frame for frame: going down and back up brings
     // *that* picture back, not merely a different one from the middle — which
@@ -500,9 +518,21 @@ test.describe("scroll video hero", () => {
         currentTime: document.querySelector("video")?.currentTime ?? -1,
         preload: document.querySelector("video")?.preload ?? "",
         canvasOpacities: [...document.querySelectorAll("canvas")].map((canvas) => getComputedStyle(canvas).opacity),
+        pictureSources: [...document.querySelectorAll("canvas")].map(
+          (canvas) => canvas.dataset.pictureSource ?? "none",
+        ),
       }));
       expect(state.currentTime).toBe(0);
-      expect(state.canvasOpacities).not.toContain("1");
+      // The canvas DOES own the picture even under reduced motion now (Phase
+      // 7b revision 4 correction): `paintVideoFrame` (`ScrollVideoHero.tsx`)
+      // keys the pinned frame 0 once and shows it from there, because the raw
+      // `<video>` element's own `mix-blend-mode` was found not to reliably
+      // resolve against the fixed sky. `pictureSource`, not opacity, is what
+      // still proves no bank built: `"bank"` only ever comes from
+      // `frameBank.ts`'s own `draw`, which `buildBank` never even attempts
+      // here (`if (bank || reducedMotion) return;`).
+      expect(state.pictureSources).not.toContain("bank");
+      expect(state.canvasOpacities).toContain("1");
       // No bank is coming here, so the element is the only picture there will
       // be: it is promoted from `metadata` to the whole file, which is the
       // only path on which the film is downloaded by the element at all

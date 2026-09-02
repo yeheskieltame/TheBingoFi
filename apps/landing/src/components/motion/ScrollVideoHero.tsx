@@ -2,15 +2,12 @@
 
 import { useEffect, useRef } from "react";
 
-import { buildFrameBank, type FrameBank } from "@/components/motion/frameBank";
+import { buildFrameBank, paintKeyedStill, type FrameBank } from "@/components/motion/frameBank";
 import { useReducedMotionFlag } from "@/components/motion/useReducedMotionFlag";
 import {
-  buildFilmMask,
-  FILM_MASK_FAR,
-  FILM_MASK_NEAR,
   HERO_FILM_FILTER,
-  HERO_FILM_MASK,
   HERO_HEIGHT_VH,
+  HERO_MEDIA_BLEND,
   LERP_TAU,
   OVERLAY_URL,
   SNAP,
@@ -18,7 +15,7 @@ import {
   VIDEO_URL,
   WATCHDOG_MS,
 } from "@/lib/hero";
-import { beatState, filmMaskStops, heroScroll, overlayOpacity, progressFor, smoothingFor } from "@/lib/scrub";
+import { beatState, heroScroll, overlayOpacity, progressFor, smoothingFor } from "@/lib/scrub";
 
 export interface ScrollVideoHeroProps {
   /** The `<h1>` — the wordmark itself (phase plan, Adaptation 3). */
@@ -59,32 +56,6 @@ const BEAT_LABEL = "microlabel text-[11px] tracking-[0.25em] uppercase";
 
 /** The dark cards beats 3 and 4 print their body on. */
 const BEAT_CARD = "bg-black/85 backdrop-blur-sm px-6 py-5 max-w-[340px] border border-white/5";
-
-/**
- * The edge mask shared by the `<video>` and the frame bank's `<canvas>`
- * (`lib/hero.ts`'s `HERO_FILM_MASK` — see that constant's own comment for why
- * this hides the studio floor instead of a dark grade, and for why neither
- * its stops nor its ellipse geometry are fixed: `paint` below overwrites
- * `maskImage`/`WebkitMaskImage` every frame with
- * `buildFilmMask(filmMaskStops(...))` — the mask grows from a small ellipse
- * around the wide-shot subject into a much larger one that only feathers the
- * close-pose frame's outer margin — so this object only supplies the
- * server-rendered default at video time 0 and the properties neither of them
- * touch. Both `mask`/`Webkit` properties are set because browsers still
- * disagree on which one a plain CSS gradient mask needs; `mask-size`/
- * `position`/`repeat` are pinned so the ellipse reads off the same 0–100%
- * box its own `at cx% cy%` is written against, not a repeating tile.
- */
-const FILM_MASK_STYLE = {
-  maskImage: HERO_FILM_MASK,
-  WebkitMaskImage: HERO_FILM_MASK,
-  maskSize: "100% 100%",
-  WebkitMaskSize: "100% 100%",
-  maskPosition: "center",
-  WebkitMaskPosition: "center",
-  maskRepeat: "no-repeat",
-  WebkitMaskRepeat: "no-repeat",
-} as const;
 
 /**
  * Whether the browser has been told to spend as few bytes as it can.
@@ -133,30 +104,6 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
 
   const reducedMotion = useReducedMotionFlag();
 
-  // The film starts transparent so the pin never flashes a black rectangle over
-  // the page while it loads. One reveal, then the listeners retire — the scrub
-  // fires `seeked` continuously and this must not become a per-frame write.
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    const reveal = () => {
-      video.style.opacity = "1";
-      video.removeEventListener("loadeddata", reveal);
-      video.removeEventListener("seeked", reveal);
-    };
-    video.addEventListener("loadeddata", reveal);
-    video.addEventListener("seeked", reveal);
-    // The element may already be ready by the time this effect runs (a warm
-    // cache decodes faster than hydration), in which case no event is coming.
-    if (video.readyState >= HAVE_CURRENT_DATA) reveal();
-
-    return () => {
-      video.removeEventListener("loadeddata", reveal);
-      video.removeEventListener("seeked", reveal);
-    };
-  }, []);
-
   useEffect(() => {
     const section = sectionRef.current;
     const video = videoRef.current;
@@ -188,6 +135,61 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
     const abort = new AbortController();
     /** Whether the `<video>` element has been promoted to the whole file. */
     let elementOwnsPicture = false;
+
+    /**
+     * The `<video>` element is never shown directly (Phase 7b revision 4
+     * correction) — `mix-blend-mode: multiply` on it (`lib/hero.ts`'s
+     * `HERO_MEDIA_BLEND`) turned out not to reliably resolve against the
+     * fixed sky at all (measured directly across repeated page loads; see
+     * `frameBank.ts`'s `paintKeyedStill` for the full account). Every time
+     * the element reports a newly decoded frame, this keys that frame into
+     * the SAME canvas the frame bank itself paints into and shows the canvas
+     * instead: correct alpha compositing against the sky, at the frame's own
+     * true brightness, with no blend maths to fail. The film starts
+     * transparent (both elements at `opacity: 0` from their JSX) so the pin
+     * never flashes a bare rectangle over the page while it loads; this is
+     * the first thing that can turn it visible.
+     *
+     * A no-op once the bank owns the picture (`bank.isReady()`) — from then
+     * on nothing seeks the element again (`paint`, below), so this simply
+     * stops being called in practice; the guard only matters for one seek
+     * that was already in flight when the bank became ready.
+     *
+     * Registered before anything below has a chance to trigger the first
+     * seek (`onMetadata`'s explicit `currentTime = 0`, or reduced motion's
+     * `releaseToElement`), so that very first frame is caught too, and never
+     * removed except on unmount — unlike the one-shot reveal it replaces,
+     * scrubbing keeps asking the element for new frames for as long as no
+     * bank is available to take over.
+     */
+    const paintVideoFrame = () => {
+      if (bank?.isReady()) return;
+      if (video.readyState < HAVE_CURRENT_DATA) return;
+      if (paintKeyedStill(canvas, video)) {
+        // `data-picture-source` (also set by the frame bank's own `draw`,
+        // `frameBank.ts`) is read by the e2e suite, not by any styling —
+        // `canvas.style.opacity` alone stopped being able to tell the two
+        // apart the moment this function started making it "1" too. Real
+        // consequence, not just a test hook: the native-seek path this
+        // function runs on is measurably slower per frame than the bank's
+        // own `draw` (a network round trip per seek vs. a `drawImage` from
+        // an already-decoded bitmap), so anything that needs to know WHICH
+        // is currently painting — this suite's rewind-and-compare assertion
+        // is the one case in the app that does — needs a real answer, not
+        // an opacity check that is now "1" either way.
+        canvas.dataset.pictureSource = "video";
+        canvas.style.opacity = "1";
+        video.style.opacity = "0";
+      } else {
+        // No 2D context somehow; the raw, ungraded picture beats none at all.
+        video.style.opacity = "1";
+      }
+    };
+    video.addEventListener("loadeddata", paintVideoFrame);
+    video.addEventListener("seeked", paintVideoFrame);
+    // The element may already be ready by the time this effect runs (a warm
+    // cache decodes faster than hydration), in which case no event is coming.
+    if (video.readyState >= HAVE_CURRENT_DATA) paintVideoFrame();
 
     /** Reference §5b: the pin owns everything between its top and its last screen. */
     const measure = () => {
@@ -238,33 +240,24 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
      */
     const paint = (time: number) => {
       // Told either way: the bank remembers the wanted time so its first paint
-      // lands on the frame the visitor is actually looking at.
+      // lands on the frame the visitor is actually looking at. The bank's own
+      // `draw` now also carries the studio-floor key (`frameBank.ts`'s
+      // `keyStudioFloor`, baked into each stored still), so there is nothing
+      // left for `paint` itself to mask or grade — the `<video>` element
+      // seeked below is likewise never shown raw; `paintVideoFrame` keys it
+      // into the same canvas the bank uses (see that function's own comment).
       bank?.draw(time);
 
-      // The edge mask is a function of `time`, not of scroll `progress` — see
-      // `scrub.ts`'s `filmMaskStops` for why — so it lives here rather than
-      // in `applyPositions`, which never sees the film's own playback
-      // position. This is also what gives reduced motion the right answer
-      // for free, the same way it gets the rest of `paint` for free: `tick`
-      // is the only caller (`startLoop` refuses to run it when
-      // `reducedMotion`), so `paint` — mask included — is simply never
-      // called there, and the mask keeps whatever `FILM_MASK_STYLE`'s static
-      // default already is, `FILM_MASK_NEAR`. That is exactly right: reduced
-      // motion pins the film to frame 0 forever (`releaseToElement`'s own
-      // `demandFrame` seeks the element there directly, without going
-      // through `paint`), so the mask sized for frame 0 never needs to move.
-      // `setProperty` with the literal CSS names, not the
-      // `maskImage`/`WebkitMaskImage` camelCase `HTMLElement.style` also
-      // accepts, because that spelling is a React JSX-style-object
-      // convention, not guaranteed on a plain DOM element written to outside
-      // JSX.
-      const mask = buildFilmMask(filmMaskStops(time, FILM_MASK_NEAR, FILM_MASK_FAR));
-      for (const layer of [video, canvas]) {
-        layer.style.setProperty("mask-image", mask);
-        layer.style.setProperty("-webkit-mask-image", mask);
+      if (bank?.isReady()) {
+        // Once the bank owns the picture nothing seeks the element again, so
+        // `paintVideoFrame` naturally stops firing too — but a seek already
+        // in flight when the bank became ready could still land after this
+        // point, so the element is hidden explicitly rather than left to
+        // however that race resolves. `<video>` is only ever visible again
+        // if the bank were torn down — see `dispose`.
+        video.style.opacity = "0";
+        return;
       }
-
-      if (bank?.isReady()) return;
       if (!video.seeking && Math.abs(video.currentTime - time) > SEEK_EPSILON) {
         try {
           video.currentTime = time;
@@ -448,6 +441,8 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       window.removeEventListener("resize", onResize);
       window.removeEventListener("load", onPageLoad);
       video.removeEventListener("loadedmetadata", onMetadata);
+      video.removeEventListener("loadeddata", paintVideoFrame);
+      video.removeEventListener("seeked", paintVideoFrame);
       if (frameHandle !== 0) cancelAnimationFrame(frameHandle);
       clearTimeout(startupWatchdog);
       abort.abort();
@@ -459,48 +454,68 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
     <section ref={sectionRef} className="relative" style={{ height: `${HERO_HEIGHT_VH}vh` }}>
       {/* Transparent (Phase 7b revision 2 — it used to carry `.night-ground`,
           its own opaque star tile): the layout's fixed night-sky photo is
-          this frame's real ground now, and it has to show through wherever
-          the masked video/canvas below don't paint. */}
+          this frame's real ground now, and the canvas below is keyed
+          per-pixel precisely so that photo shows through the studio floor. */}
       <div className="sticky top-0 h-screen w-full overflow-hidden will-change-transform">
-        {/* 1. The film. Never played — the rAF loop scrubs `currentTime`.
-               `metadata`, not the reference's `auto`: the frame bank fetches
-               the same file itself, and two full downloads of 11.7MB on two
-               origins is a download too many. The engine promotes this to
-               `auto` the moment it knows no bank is coming (Adaptation 10).
-               `HERO_FILM_FILTER` is the (now gentle) night grade and
-               `FILM_MASK_STYLE`/`HERO_FILM_MASK` is what hides the studio
-               floor — see `HERO_FILM_MASK`'s own comment in `lib/hero.ts`
-               for why a mask replaced revision 1's dark tint. */}
+        {/* 1. The film. Never played, and never shown directly — the rAF loop
+               scrubs `currentTime`, and every frame it decodes is keyed into
+               the canvas below and shown from there instead
+               (`ScrollVideoHero`'s `paintVideoFrame`, `frameBank.ts`'s
+               `paintKeyedStill`) — see `lib/hero.ts`'s `HERO_MEDIA_BLEND`
+               comment for why a `<video>`-side `mix-blend-mode` was tried
+               first and dropped as the primary mechanism. `preload="metadata"`,
+               not the reference's `auto`: the frame bank fetches the same
+               file itself, and two full downloads of 11.7MB on two origins is
+               a download too many. The engine promotes this to `auto` the
+               moment it knows no bank is coming (Adaptation 10).
+               `HERO_MEDIA_BLEND`/`HERO_FILM_FILTER` stay on this element only
+               as the last-resort styling for the one case `paintVideoFrame`
+               cannot key: no 2D canvas context at all — never observed, but
+               cheaper than leaving that case fully unstyled. */}
         <video
           ref={videoRef}
           src={VIDEO_URL}
+          // The CDN sends `Access-Control-Allow-Origin: *` (confirmed by
+          // curl), but that only makes a `fetch()` of the file CORS-clean —
+          // a `<video>` element fetches its own bytes separately, and
+          // WITHOUT this attribute that fetch runs in "no-cors" mode, which
+          // taints any canvas `paintVideoFrame` draws it into regardless of
+          // what the server sends. `getImageData` on a tainted canvas throws
+          // `SecurityError` — exactly the failure this attribute prevents.
+          crossOrigin="anonymous"
           muted
           playsInline
           preload="metadata"
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover"
-          style={{ opacity: 0, background: "#050a14", filter: HERO_FILM_FILTER, ...FILM_MASK_STYLE }}
+          style={{ opacity: 0, background: "#050a14", filter: HERO_FILM_FILTER, mixBlendMode: HERO_MEDIA_BLEND }}
         />
 
-        {/* 2. The frame bank's canvas: transparent until the bank owns the
-               picture. Same grade and mask as the video above — the two are
-               interchangeable, so they have to read as one figure. */}
+        {/* 2. The picture, whichever source is feeding it: transparent until
+               something has painted it, and per-pixel transparent even once
+               it has, because both `paintVideoFrame` and the frame bank's own
+               `draw` write through `keyStudioFloor` — every frame this shows
+               already has the studio floor keyed out, so it paints the
+               figure at its own true brightness straight over the fixed sky,
+               no blend mode and no grade. `paint` hides the `<video>` above
+               outright once the bank is ready (its own comment has why), so
+               this is never composited on top of it — always the sky. */}
         <canvas
           ref={canvasRef}
           width={1280}
           height={720}
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover transition-opacity duration-200"
-          style={{ opacity: 0, filter: HERO_FILM_FILTER, ...FILM_MASK_STYLE }}
+          style={{ opacity: 0 }}
         />
 
         {/* 3. The cut-out overlay, above the type so the subject crosses it.
-               No mask and no filter (Phase 7b revision 2): the user's own
-               words were that the figure must not be covered so it turns
-               dark and ugly, and this PNG's own alpha channel already cuts
-               the subject out — it needs no help hiding anything, and no
-               grade the video/canvas need to settle a studio floor that this
-               asset was never rendered with. */}
+               No mask, no filter, no blend mode: the user's own words were
+               that the figure must not be covered so it turns dark and ugly,
+               and this PNG's own alpha channel already cuts the subject out —
+               it needs no help hiding anything, and no grade the video/canvas
+               need to settle a studio floor that this asset was never
+               rendered with. */}
         <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-30">
           {/* eslint-disable-next-line @next/next/no-img-element -- a hotlinked
               third-party asset on a host that is not in `images.remotePatterns`;
