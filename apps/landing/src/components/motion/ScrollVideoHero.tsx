@@ -426,8 +426,8 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           {/* eslint-disable-next-line @next/next/no-img-element -- a hotlinked
               third-party asset on a host that is not in `images.remotePatterns`;
               `next/image` would proxy and re-encode a 1920×1080 RGBA cut-out
-              whose alpha the composite depends on. Replaced by a local Remotion
-              render later (see src/lib/hero.ts). */}
+              whose alpha the composite depends on. Replaced by a local
+              brand-film render later (see src/lib/hero.ts). */}
           <img src={OVERLAY_URL} alt="" aria-hidden className="h-full w-full object-cover" />
         </div>
 

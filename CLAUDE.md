@@ -59,7 +59,7 @@ packages/
   config/    shared tsconfig / ESLint / Prettier presets
 contracts/   Foundry project; export-artifacts.sh publishes generated ABIs into packages/chain
 docs/        public Mintlify whitepaper site — never put internal documents here
-engineering/ specs/ and plans/ (internal design documents live here)
+engineering/ specs/ (internal design documents live here)
 scripts/     repo-level scripts (check-language.mjs)
 ```
 
@@ -106,7 +106,8 @@ Business context: the project targets GASOK (the GIWA accelerator, https://giwa.
 - Game logic (bingo rules, skill resolution) is written as pure functions separated from transport/WebSocket so it stays easy to test.
 - Never store a private key in the repository. Use `.env` (already in `.gitignore`) and deploy via `forge script` with environment variables.
 - Language policy (spec §14): code, comments, logs, and documents are English; UI copy is `en` + `ko` only. `pnpm lang:check` (`scripts/check-language.mjs`) gates it in CI — add an entry to `scripts/check-language.allow` only for a genuine false positive, never to skip untranslated text. Korean copy policy: see the spec §8.4 (`engineering/specs/2026-08-31-monorepo-fe-split-design.md`).
-- The UI team's working agreement (which paths they own, the component/props contract) lives in `BRIEF.md`.
+- Both Next apps run Next.js 16 — read `node_modules/next/dist/docs` before writing Next-specific code.
+- `apps/web/README.md` carries the web app's component/props table and the `lib`+`hooks` vs `components`+`app` division of work; keep it current when a component's props change.
 
 ## Verify
 
@@ -120,14 +121,14 @@ pnpm --filter @thebingofi/landing test:e2e   # Playwright smoke suite (needs a b
 
 Test totals: engine 104 · server 170 (168 + 2 skipped) · web 181 · landing 37 unit + 31 Playwright · i18n 12 · chain 5 · contracts 52 (100% coverage).
 
-## Programme Status
+## History
 
-The restructure/localization/landing work is described in `engineering/specs/2026-08-31-monorepo-fe-split-design.md` (§16 lists the phases), with one plan per phase in `engineering/plans/`.
+The architecture spec is `engineering/specs/2026-08-31-monorepo-fe-split-design.md`.
 
-- Phases 1–4 (restructure, en/ko localization, landing app, English-only codebase) — implemented on stacked branches (`phase-1/restructure` → `phase-2/i18n-en-ko` → `phase-3/landing` → `phase-4/english`), pushed, awaiting pull requests. Merge order and compare-URL pattern: `DEPLOYMENT.md` "Production cutover (Phase 5)" step 1.
-- Phase 5 (production wiring, `phase-5/production-wiring`) — the runbook is written: `apps/web/vercel.json` and `apps/landing/vercel.json` (`turbo-ignore`), domain cutover, `ASSET_BASE_URL` repoint, branch protection. Ordered steps and the verification checklist: `DEPLOYMENT.md` "Production cutover (Phase 5)".
-- Phases 6–7 (landing redesign) — merged into `main` on 2026-09-02 (PRs #19, #20). The live landing is the Phase 7 "OBSIDIAN" editorial design (plan `engineering/plans/2026-09-01-phase-7-obsidian-landing.md`, Adaptations 1–12); Phase 6's scroll-played board hero (plan `2026-09-01-phase-6-landing-motion.md`) was superseded the same day. The hero footage is temporary reference material — a Remotion-rendered brand asset replaces it after review.
-- Phase 8 (match juice — the /play match made game-feel alive: view-diff events, synth SFX, honesty rules) — merged into `main` on 2026-09-02 (PR #22; plan `engineering/plans/2026-09-02-phase-8-match-juice.md`). Remaining juice surfaces (daily/quests/plaza/market/profile) reuse its vocabulary in a later phase.
+- Phases 1–5 (restructure, en/ko localization, the landing app, English-only codebase, production wiring) — merged into `main` on 2026-09-01.
+- Phase 6 (a scroll-played board hero) was superseded the same day by Phase 7, the "OBSIDIAN" editorial landing that is the production design; its Adaptations are in the git history.
+- Phase 8 (match juice — the /play match made game-feel alive: view-diff events, synth SFX, honesty rules) — merged on 2026-09-02. The remaining juice surfaces (daily/quests/plaza/market/profile) reuse its vocabulary in a later phase.
+- A night-theme experiment was retired unmerged.
 
 Actions only the user can perform (never attempt them autonomously): every dashboard/DNS/CLI step in `DEPLOYMENT.md` "Production cutover (Phase 5)" — switching the Vercel project `thebingofi` Root Directory to `apps/web` immediately before merging Phase 1; creating the Vercel project `landing`; setting DNS records at the registrar; setting the `ASSET_BASE_URL` env var on Railway; configuring GitHub branch protection; authenticating `gh` so the pull requests can be opened; and the native-speaker Korean review that is a launch gate.
 

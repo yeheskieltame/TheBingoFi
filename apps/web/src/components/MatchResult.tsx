@@ -94,8 +94,8 @@ const NO_EVENTS: readonly IdentifiedJuiceEvent[] = [];
  * Dumb: the match:ended screen - winner (or the reason the match was
  * cancelled), rematch, and the way back home.
  *
- * Built as a moment, not just a notification (BRIEF.md §4 P1: "A win/lose
- * screen worth screenshotting."): the panel enters with a spring, the
+ * Built as a moment, not just a notification - a win/lose screen worth
+ * screenshotting: the panel enters with a spring, the
  * B-I-N-G-O letters light up in full, the winner's name becomes the biggest
  * element. A cancelled match doesn't get the celebration treatment - nobody
  * won there.

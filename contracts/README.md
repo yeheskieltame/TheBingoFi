@@ -200,7 +200,7 @@ decay**, computed on the fly by `Marketplace.priceOf(skillId)`.
   triggered by hand when sweeping revenue; there is no automated script/cron
   yet.
 - **Secondary transfers** (`setApprovalForAll`/`safeTransferFrom`) — a P2P
-  user-to-user marketplace is not in scope yet (see `BRIEF.md`).
+  user-to-user marketplace is not in scope yet (see `CONCEPT.md`).
 
 ## Events for the Indexer / Server
 

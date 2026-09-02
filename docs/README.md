@@ -2,7 +2,7 @@
 
 Whitepaper / documentation site for TheBingoFi, built with [Mintlify](https://mintlify.com). Content lives in the `.mdx` files in this folder; site config is `docs.json`.
 
-This folder is self-contained: it does not import or depend on `contracts/`, `apps/server/`, or `apps/web/`. all facts (contract addresses, prices, test counts, API shapes) are written directly into the `.mdx` pages, sourced from `CONCEPT.md`, `README.md`, `contracts/README.md`, `apps/server/API.md`, and `BRIEF.md` at the repo root.
+This folder is self-contained: it does not import or depend on `contracts/`, `apps/server/`, or `apps/web/`. all facts (contract addresses, prices, test counts, API shapes) are written directly into the `.mdx` pages, sourced from `CONCEPT.md`, `README.md`, `contracts/README.md`, and `apps/server/API.md` at the repo root.
 
 ## Preview locally
 

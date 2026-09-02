@@ -6,12 +6,12 @@ Next.js frontend (App Router, TS strict) for TheBingoFi. Every core flow
 guest play without a wallet stays 100% supported (CLAUDE.md); a wallet is
 only used for `standard` mode (loadout) and `/market`.
 
-**Visual status**: a utilitarian Tailwind layout (spacing/hierarchy/loading-
-error-disabled states/basic responsiveness), NOT the final design system — the
-UI team is free to re-skin `components/`+`app/*` however they like (swap
-classes, markup, styling) as long as the **logic stays in `hooks/`+`lib/`** and
-components keep receiving data through props/hook return values (see "Division
-of work" below).
+**Visual status**: `/play` carries the phase 8 match juice; the other surfaces
+are still a utilitarian Tailwind layout (spacing/hierarchy/loading-error-
+disabled states/basic responsiveness). Re-skinning `components/`+`app/*` is free
+(swap classes, markup, styling) as long as the **logic stays in `hooks/`+`lib/`**
+and components keep receiving data through props/hook return values (see
+"Division of work" below).
 
 Read `../../CLAUDE.md` too (game rules & project architecture),
 `../server/API.md` (the full API contract — realtime + wallet link + loadout +
