@@ -108,9 +108,25 @@ export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
 
   return (
     <header>
+      {/* `mix-blend-difference` inverts correctly wherever the hero paints a
+          flat backdrop (the fixed night sky, the curtain's own scrim), but
+          the hero film is `mask-image`-feathered into that sky (Phase 7b
+          revision 2's edge mask) — and this engine cannot resolve a blend
+          against a graduated CSS mask, so it silently stops differencing and
+          the bar washes out to a near-flat mid-tone wherever the masked film
+          shows through (worst over its bright highlights). The film's own
+          mask cannot move: it is what keeps the sky owning the frame
+          perimeter (Phase 7b revision 3). `drop-shadow` is the escape hatch —
+          unlike the blend, it reads the bar's already-rendered alpha (a
+          glyph is opaque whether or not the blend under it broke), so it
+          always paints a true dark ring, tight to each letterform, with
+          nothing washed. That ring is not a scrim: it never touches a pixel
+          the text does not occupy, so the figure itself stays exactly as
+          bright as the film renders it. */}
       <nav
         aria-label={labels.nav}
         className={`pointer-events-none fixed left-0 right-0 top-0 z-[60] flex items-start justify-between px-5 pb-4 pt-4 mix-blend-difference md:px-10 md:pt-5 ${BAR_TEXT}`}
+        style={{ filter: "drop-shadow(0 0 2px rgba(0,0,0,0.9)) drop-shadow(0 0 6px rgba(0,0,0,0.6))" }}
       >
         <p className="pointer-events-auto">
           <span className="font-medium">{labels.brand}</span> <span className="opacity-50">©</span>
