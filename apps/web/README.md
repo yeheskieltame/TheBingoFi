@@ -196,6 +196,12 @@ Existing (logic unchanged, only new actions added — see below):
   button).
 - `hooks/useDraftBoard.ts` — arranges the board: `selectCell` (click 2 cells to
   swap) and **`swapCells(a, b)`** (also used by drag & drop in `DraftBoard`).
+- **`hooks/useJuice.ts`** — the match "juice" subscription: keeps the previous
+  server snapshot in a ref, runs `lib/juice.ts`'s pure diff once per snapshot,
+  and hands out `{ events, consume, muted, toggleMute }`. Every animation and
+  every sound is a REACTION to a view that already arrived, each event carries
+  a monotonic id so it fires exactly once (React StrictMode included), and the
+  hook owns the single `lib/sfx.ts` instance behind the mute button.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -330,11 +336,14 @@ apps/server/API.md).
 | `Header` | (none — reads wagmi/locale directly) | every page (`app/layout.tsx`) |
 | `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider) |
 | `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play` (lobby phase) |
-| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`) | `Lobby`, `/play` (draft phase) |
+| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play` (draft phase) |
 | `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |
 | `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play` (draft phase), `/daily` (without `skins`) |
-| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, skins?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard` | `/play` (playing phase) |
+| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp and the line sweep, and is optional — without it the board renders identically, just still | `/play` (playing phase) |
 | `BingoLetters` | `count, compact?` (1 line = B ... 5 = BINGO) | `MatchBoard` |
+| `match/CallStamp` | `calls ({id, value}[]), onDone` — the called number drops onto the board and stamps; `pointer-events-none`, `aria-hidden` | `MatchBoard` |
+| `match/LineSweep` | `lines ({id, lineIndex}[]), onDone` — a frost beam along each newly completed engine `LINES` index (`lib/lineGeometry.ts`) | `MatchBoard` |
+| `match/CallTicker` | `calls (number[])` — the last 8 calls, newest first, in one non-wrapping row | `MatchBoard` |
 | `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onActivateSkill, onCancelSelection, onNullify, onPass` | `/play` (playing phase) |
 | `MatchResult` | `winnerId, reason?, players, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` | `/play` (finished phase) |
 | `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play` |

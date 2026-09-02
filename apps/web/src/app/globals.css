@@ -131,11 +131,19 @@
 
 .animate-line-sweep {
   animation: line-sweep 0.65s ease-out both;
+  /*
+   * Glacier glow, not frost white: a completed line is made of MARKED cells,
+   * which are already snow white, so a white bar travelling along it is
+   * invisible exactly where it matters. The blue reads over the white cells
+   * and over the dark board alike (it is the same glow the mode cards use).
+   */
   background: linear-gradient(
     90deg,
-    rgba(248, 251, 255, 0) 0%,
-    rgba(248, 251, 255, 0.85) 50%,
-    rgba(248, 251, 255, 0) 100%
+    rgba(120, 190, 255, 0) 30%,
+    rgba(120, 190, 255, 1) 46%,
+    rgba(248, 251, 255, 1) 50%,
+    rgba(120, 190, 255, 1) 54%,
+    rgba(120, 190, 255, 0) 70%
   );
 }
 
