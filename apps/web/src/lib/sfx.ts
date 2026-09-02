@@ -115,6 +115,7 @@ export interface SfxOptions {
 const SILENCE = 0.0001;
 
 export function createSfx(options: SfxOptions = {}): Sfx {
+  armGestureWatch();
   const createContext = options.createContext ?? (() => new AudioContext());
   const storage = options.storage === undefined ? defaultStorage() : options.storage;
   const hasUserGesture = options.hasUserGesture ?? defaultHasUserGesture;
@@ -211,7 +212,16 @@ function rememberUserGesture(): void {
   window.removeEventListener("keydown", rememberUserGesture, true);
 }
 
-if (typeof window !== "undefined") {
+let gestureWatchArmed = false;
+
+/**
+ * Attached on the first createSfx() call, not at import time: a module-level
+ * listener would be an import side effect (and a `window` touch in any
+ * non-browser context that merely imports this file).
+ */
+function armGestureWatch(): void {
+  if (gestureWatchArmed || typeof window === "undefined") return;
+  gestureWatchArmed = true;
   window.addEventListener("pointerdown", rememberUserGesture, true);
   window.addEventListener("keydown", rememberUserGesture, true);
 }
