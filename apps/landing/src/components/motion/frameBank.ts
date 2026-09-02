@@ -12,6 +12,7 @@ import {
   MP4BOX_SRC,
   WATCHDOG_MS,
 } from "@/lib/hero";
+import { keepBorderConnected } from "@/lib/keyMask";
 import { lruPlan, nearestIndex } from "@/lib/scrub";
 
 /**
@@ -31,6 +32,21 @@ import { lruPlan, nearestIndex } from "@/lib/scrub";
  * and not in a CSS mask or blend mode. The stored WebP carries real alpha, so
  * the fixed night-sky photo shows through the floor at paint time and the
  * figure itself is never darkened.
+ *
+ * Revision 6: the colour/flatness key in `keyStudioFloor` looks at each pixel
+ * alone, so a bright, flat, desaturated highlight on the wings, dress or
+ * shoulders can pass its gates exactly as the real floor does and gets keyed
+ * out as a hole inside the figure. `lib/keyMask.ts`'s `keepBorderConnected`
+ * closes that off by construction: the studio always touches the frame's own
+ * border and the figure never encloses it, so any key candidate the flood
+ * fill cannot reach FROM the border is restored to opaque instead of cut.
+ *
+ * Revision 7: that border is the top edge and the two sides only — never the
+ * bottom's interior. The figure always exits the frame through the bottom in
+ * this footage, so fabric there can pass the same gates, and seeding the
+ * bottom used to cut ragged bites out of the hem. The bottom's own two
+ * corners still seed, through the side columns, so a wide shot where the
+ * floor visibly reaches them keys exactly as before.
  *
  * Everything here is best-effort. A browser without WebCodecs, a CDN that will
  * not talk to us, a codec the decoder refuses, a machine that is simply too
@@ -240,6 +256,15 @@ function measureFloorLuma(data: Uint8ClampedArray, width: number, height: number
 }
 
 /**
+ * The candidate mask `keyStudioFloor` builds each call, reused across frames
+ * for the same reason `keyMask.ts`'s own flood-fill buffer is: one
+ * `width × height` allocation for the whole bank instead of one per frame.
+ * `store()` runs the whole pipeline serialised (its own comment), so there is
+ * never a second call in flight to race this against.
+ */
+let keyCandidateMask: Uint8Array | null = null;
+
+/**
  * Zero the alpha of the scrub film's studio floor, in place, on whatever is
  * currently painted into `context`'s `width × height` surface. Called once
  * per decoded frame from `store()`, at build time, not per paint — the cost
@@ -259,11 +284,26 @@ function measureFloorLuma(data: Uint8ClampedArray, width: number, height: number
  * measured brightness in the SAME frame (see `KEY_FLAT_OFFSET`'s comment).
  * `isFlatNeighborhood` is the third, deciding gate — only a candidate that is
  * ALSO spatially smooth actually keys, which the floor is and the figure's
- * own textured highlights are not. The luma gate is what feathers: a flat
- * candidate stays fully opaque below `floorLuma − margin − feather`, is
- * fully transparent at `floorLuma − margin` and above, and ramps linearly in
- * between, so a genuinely flat floor edge dissolves into the sky instead of
- * cutting out along a hard ring.
+ * own textured highlights are not.
+ *
+ * None of those three gates looks past its own pixel, though, so a bright,
+ * flat, desaturated highlight INSIDE the figure's own silhouette can pass
+ * all three exactly as the real floor does — Phase 7b revision 5's black
+ * speckle holes in the wings, dress and shoulders. `keepBorderConnected`
+ * (`lib/keyMask.ts`) is the fourth gate, and the one that actually decides:
+ * the studio floor always touches this frame's own border and the figure
+ * never grows large enough to enclose it, so only the candidates the flood
+ * fill can reach FROM the border are really floor. Every other candidate —
+ * an interior island the fill never reaches — is restored to fully opaque
+ * instead, making an interior hole impossible by construction rather than
+ * merely unlikely.
+ *
+ * The luma gate is what feathers, and only for candidates the fill keeps: a
+ * flat, border-reached candidate stays fully opaque below
+ * `floorLuma − margin − feather`, is fully transparent at
+ * `floorLuma − margin` and above, and ramps linearly in between, so a
+ * genuinely flat floor edge dissolves into the sky instead of cutting out
+ * along a hard ring.
  */
 function keyStudioFloor(context: CanvasRenderingContext2D, width: number, height: number): void {
   const image = context.getImageData(0, 0, width, height);
@@ -271,22 +311,56 @@ function keyStudioFloor(context: CanvasRenderingContext2D, width: number, height
   const floorLuma = measureFloorLuma(data, width, height);
   const threshold = floorLuma - KEY_LUMA_MARGIN;
   const featherStart = threshold - KEY_LUMA_FEATHER;
+
+  const pixelCount = width * height;
+  if (keyCandidateMask === null || keyCandidateMask.length !== pixelCount) {
+    keyCandidateMask = new Uint8Array(pixelCount);
+  }
+  const candidates = keyCandidateMask;
+
+  // Pass 1: the original three colour/flatness gates, unchanged — but recorded
+  // into a candidate mask instead of touching alpha directly, since a
+  // candidate is not yet known to be real floor until the border-connectivity
+  // pass below has had a say.
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
+      const p = y * width + x;
+      const i = p * 4;
       const r = data[i]!;
       const g = data[i + 1]!;
       const b = data[i + 2]!;
       const max = Math.max(r, g, b);
       const min = Math.min(r, g, b);
       const saturation = max === 0 ? 0 : (max - min) / max;
-      if (saturation >= KEY_SATURATION_THRESHOLD) continue; // coloured enough to be the subject, never the floor.
+      if (saturation >= KEY_SATURATION_THRESHOLD) {
+        candidates[p] = 0; // coloured enough to be the subject, never the floor.
+        continue;
+      }
 
       const pixelLuma = luma709(r, g, b);
-      if (pixelLuma <= featherStart) continue; // dark or mid-toned relative to this frame's floor: not it.
+      if (pixelLuma <= featherStart) {
+        candidates[p] = 0; // dark or mid-toned relative to this frame's floor: not it.
+        continue;
+      }
 
-      if (!isFlatNeighborhood(data, width, height, x, y, pixelLuma)) continue; // textured: a figure highlight, not the floor.
+      candidates[p] = isFlatNeighborhood(data, width, height, x, y, pixelLuma) ? 1 : 0; // textured: a figure highlight, not the floor.
+    }
+  }
 
+  // Pass 2: keep only the candidates the flood fill can reach from the
+  // border — see the function doc above for why an unreached one is always a
+  // figure highlight, never real floor.
+  const reachable = keepBorderConnected(candidates, width, height);
+
+  // Pass 3: feather and cut alpha, but only for the survivors. Every other
+  // pixel — never a candidate, or a candidate the fill restored — is left
+  // exactly as `drawImage` painted it: fully opaque.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = y * width + x;
+      if (reachable[p] !== 1) continue;
+      const i = p * 4;
+      const pixelLuma = luma709(data[i]!, data[i + 1]!, data[i + 2]!);
       const keep = pixelLuma >= threshold ? 0 : 1 - (pixelLuma - featherStart) / KEY_LUMA_FEATHER;
       data[i + 3] = Math.round(data[i + 3]! * keep);
     }
