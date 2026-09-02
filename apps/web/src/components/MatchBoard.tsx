@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { markedCellsFor } from "@thebingofi/engine";
 import type { MatchView } from "@thebingofi/protocol";
 import Image from "next/image";
@@ -12,10 +12,13 @@ import { strings } from "@/i18n";
 import type { BoardSkin } from "@/lib/boardSkins";
 import { eventsOfKind, type IdentifiedJuiceEvent } from "@/lib/juiceQueue";
 import { displayName } from "@/lib/playerName";
+import { skillCastFrom } from "@/lib/skillCast";
 import BingoLetters from "@/components/BingoLetters";
 import CallStamp from "@/components/match/CallStamp";
 import CallTicker from "@/components/match/CallTicker";
 import LineSweep from "@/components/match/LineSweep";
+import SkillCastCard from "@/components/match/SkillCastCard";
+import SkillHand from "@/components/match/SkillHand";
 
 export interface MatchBoardProps {
   readonly view: MatchView;
@@ -25,6 +28,8 @@ export interface MatchBoardProps {
   /** WILD_DAUB/CELL_SWAP cell selection in progress, if any - see hooks/useRoom.ts. While set, own board cells select skill targets instead of calling numbers. */
   readonly skillSelection?: SkillSelectionState | null;
   readonly onSelectSkillCell?: (index: number) => void;
+  /** A skill card was played - /play's handleActivateSkill (arms a cell selection, or casts straight away). Omitted -> no hand is rendered. */
+  readonly onActivateSkill?: (effectType: string) => void;
   /** Board-number -> owned-skill artwork (hooks/useBoardSkins.ts), empty when no skill is owned/wallet isn't connected - cosmetic only, see lib/boardSkins.ts. */
   readonly skins?: ReadonlyMap<number, BoardSkin>;
   /** In-match juice (hooks/useJuice.ts). Omitted -> the board renders exactly as it always did, just without the animations. */
@@ -67,12 +72,16 @@ export default function MatchBoard({
   pending,
   skillSelection,
   onSelectSkillCell,
+  onActivateSkill,
   skins,
   juice,
 }: MatchBoardProps) {
   const locale = useLocale();
   const dict = strings[locale];
   const t = dict.play.match;
+  // Indexed by a runtime effectType, so it needs the string index signature
+  // the dictionary's literal shape does not carry (same pattern as SkillPanel).
+  const effectNames: Record<string, string> = dict.play.skills.effectNames;
   const calledSet = new Set(view.calledNumbers);
   const isMyTurn = view.status === "in_progress" && view.currentTurnPlayerId === playerId;
   const currentTurnPlayer = view.players.find((p) => p.playerId === view.currentTurnPlayerId);
@@ -85,6 +94,20 @@ export default function MatchBoard({
   const canCall = isMyTurn && !selecting && !pending;
 
   /*
+   * WHEN A SKILL MAY BE PLAYED. This is SkillPanel's old `skillsDisabled`,
+   * moved here with the hand and otherwise unchanged - a pending request, not
+   * my turn, a skill already awaiting a Nullify decision, or a cell selection
+   * already in progress. `(skillSelection ?? null) !== null` rather than a
+   * plain truthiness test so an OMITTED prop reads exactly as the `null` the
+   * panel used to receive.
+   *
+   * It lives beside `isMyTurn`/`pending`/`view.pendingSkill` on purpose: this
+   * component already holds every value the rule reads, so the rule now has
+   * exactly one definition instead of two components agreeing by hand.
+   */
+  const skillsDisabled = pending || !isMyTurn || view.pendingSkill !== undefined || (skillSelection ?? null) !== null;
+
+  /*
    * The three in-match animations are EVENT-driven (lib/juice.ts diffs two
    * server snapshots), not render-diffed. The old code compared this render's
    * marks against the previous render's, which cannot tell "the server just
@@ -94,13 +117,14 @@ export default function MatchBoard({
    * and a Wild Daub. Now each moment arrives once, with an id, and is dropped
    * again when it has been shown.
    *
-   * The three `eventsOfKind` calls below are the consumer registry for
+   * The `eventsOfKind` calls below are the consumer registry for
    * lib/juiceQueue.ts's RENDERED_KINDS filter: `cells_marked`,
-   * `number_called` and `lines_completed` are the only kinds that ever reach
-   * this component's `juiceEvents`, because that's the only set
-   * `appendEvents` lets into the queue. Task 3/4: add a consumer here AND a
-   * kind to RENDERED_KINDS in the same change, or the new events never
-   * arrive.
+   * `number_called`, `lines_completed`, `skill_pending` and `skill_resolved`
+   * are the only kinds that ever reach this component's `juiceEvents`,
+   * because that's the only set `appendEvents` lets into the queue. Task 4:
+   * add a consumer here AND a kind to RENDERED_KINDS in the same change, or
+   * the new events never arrive - and, just as important, a kind added
+   * WITHOUT a consumer here sits in the queue until eviction (I3).
    */
   const juiceEvents = juice?.events ?? NO_EVENTS;
   const consume = juice?.consume;
@@ -116,6 +140,30 @@ export default function MatchBoard({
         entry.event.lineIndexes.map((lineIndex) => ({ id: entry.id, lineIndex })),
       ),
     [juiceEvents],
+  );
+
+  /*
+   * The played skill card. `view.pendingSkill` is the third input alongside
+   * the two event streams, and it is what closes the card when a
+   * `skill:resolved` never reaches this client - see lib/skillCast.ts's doc
+   * for the rule table.
+   */
+  const stillPending = view.pendingSkill !== undefined;
+  const cast = useMemo(
+    () =>
+      skillCastFrom(
+        eventsOfKind(juiceEvents, "skill_pending").map((entry) => ({ id: entry.id, ...entry.event })),
+        eventsOfKind(juiceEvents, "skill_resolved").map((entry) => ({ id: entry.id, ...entry.event })),
+        stillPending,
+      ),
+    [juiceEvents, stillPending],
+  );
+  const castCaster = cast ? view.players.find((player) => player.playerId === cast.playerId) : undefined;
+  const consumeCast = useCallback(
+    (ids: readonly number[]) => {
+      for (const id of ids) consume?.(id);
+    },
+    [consume],
   );
 
   // The daub is a class on a cell that is already rendered, so unlike the
@@ -290,8 +338,23 @@ export default function MatchBoard({
               </div>
               <LineSweep lines={sweeps} onDone={consume ?? noop} />
               <CallStamp calls={callStamps} onDone={consume ?? noop} />
+              {/* Above both (z-30, see the component): a skill being played is
+                  the loudest thing that can happen on this board. */}
+              <SkillCastCard
+                cast={cast}
+                name={cast ? (effectNames[cast.effectType] ?? cast.effectType) : ""}
+                casterName={castCaster ? displayName(castCaster, dict) : ""}
+                onDone={consumeCast}
+              />
             </div>
           </div>
+        )}
+
+        {/* The hand at the board's bottom edge - close enough that a player
+            deciding whether to spend a charge can see both at once, which is
+            the entire point of a hand. */}
+        {onActivateSkill && (
+          <SkillHand loadout={view.loadout ?? []} disabled={skillsDisabled} onPlay={onActivateSkill} />
         )}
       </div>
 

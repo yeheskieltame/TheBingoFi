@@ -173,6 +173,54 @@
 }
 
 /*
+ * The Nullify window's depleting ring (components/match/NullifyRing.tsx).
+ *
+ * HONESTY NOTE: the duration is set inline from the component's own constant
+ * and is an APPROXIMATION of the server's 15s window measured from the moment
+ * this client rendered the pending skill - it cannot account for network
+ * latency or clock skew, and the AUTHORITATIVE end of the window is always
+ * the server's skill:resolved / match:state broadcast. The ring is decoration
+ * over that: it disappears with the banner the instant the server says the
+ * window closed, whatever it still had left to draw.
+ *
+ * `--nullify-ring-circumference` is supplied inline by the component (it is
+ * derived from the SVG radius, so the two can never drift apart).
+ */
+@keyframes nullify-ring {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: var(--nullify-ring-circumference);
+  }
+}
+
+.animate-nullify-ring {
+  animation: nullify-ring 15s linear both;
+}
+
+/*
+ * "Lock board": a press that stamps. Unlike everything else in this file this
+ * is a REACTION TO A CLICK, not to a server view - the board is only really
+ * locked once draft:submit's ack lands, so the stamp deliberately says "your
+ * press registered", nothing more.
+ */
+@keyframes stamp-press {
+  0% {
+    transform: scale(0.96);
+    box-shadow: 0 0 0 0 rgba(248, 251, 255, 0.75);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 16px rgba(248, 251, 255, 0);
+  }
+}
+
+.animate-stamp {
+  animation: stamp-press 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/*
  * Ambient breathing ring for the player whose turn it is. A pulse, NOT a
  * countdown: MatchView carries no turn deadline, so anything that looked like
  * a timer would be inventing state the server never sent.
@@ -212,7 +260,17 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-call-drop,
   .animate-card-slam,
+  .animate-stamp,
   .animate-turn-pulse {
+    animation: none;
+  }
+
+  /*
+   * The ring keeps its resting state (a full amber circle - `stroke-dashoffset`
+   * never leaves 0) instead of being removed: it is the shape that says "a
+   * decision is open", and the seconds inside it stay live either way.
+   */
+  .animate-nullify-ring {
     animation: none;
   }
 

@@ -26,6 +26,20 @@ const lines = (from: number, to: number, lineIndexes: number[] = [0]): JuiceEven
   lineIndexes,
 });
 const turnChanged = (playerId: string): JuiceEvent => ({ kind: "turn_changed", playerId, isMe: true });
+const skillPending = (byMe: boolean, effectType = "WILD_DAUB"): JuiceEvent => ({
+  kind: "skill_pending",
+  effectType,
+  playerId: byMe ? "me" : "foe",
+  byMe,
+  awaitingMe: !byMe,
+});
+const skillResolved = (nullified: boolean, byMe = true): JuiceEvent => ({
+  kind: "skill_resolved",
+  effectType: "WILD_DAUB",
+  playerId: byMe ? "me" : "foe",
+  byMe,
+  nullified,
+});
 
 /** Minimal MatchView fixture, mirroring lib/juice.test.ts's local helper. */
 function match(over: Partial<MatchView> = {}): MatchView {
@@ -44,7 +58,7 @@ function match(over: Partial<MatchView> = {}): MatchView {
 
 /** Minimal JuiceInputs fixture, mirroring lib/juice.test.ts's local helper. */
 function inputs(over: Partial<JuiceInputs> = {}): JuiceInputs {
-  return { phase: "playing", match: match(), myPlayerId: "me", ...over };
+  return { phase: "playing", match: match(), myPlayerId: "me", resolutions: [], ...over };
 }
 
 test("withEventIds labels a batch with consecutive ids and reports the next free one", () => {
@@ -184,15 +198,41 @@ test("soundsFor: a swap that completes one line and breaks another sweeps but do
   assert.deepEqual(soundsFor(lines(1, 1, [5])), []);
 });
 
-test("soundsFor: the kinds Tasks 3 and 4 own are silent here", () => {
+test("soundsFor: my own card landing thocks, an opponent's is silent", () => {
+  assert.deepEqual(soundsFor(skillPending(true)), ["daub"]);
+  // The amber banner already pulses for a skill I have to answer; a sound I
+  // cannot act on would just be noise.
+  assert.deepEqual(soundsFor(skillPending(false)), []);
+});
+
+test("soundsFor: only a NULLIFIED resolution clashes", () => {
+  assert.deepEqual(soundsFor(skillResolved(true)), ["clash"]);
+  assert.deepEqual(soundsFor(skillResolved(false)), []);
+  // Whose skill it was makes no difference - the clash is the sound of the
+  // card being smashed, not of who smashed it.
+  assert.deepEqual(soundsFor(skillResolved(true, false)), ["clash"]);
+});
+
+test("soundsFor: the kinds Task 4 owns are still silent here", () => {
   const silent: readonly JuiceEvent[] = [
     { kind: "phase_changed", from: "draft", to: "playing" },
     { kind: "turn_changed", playerId: "p1", isMe: true },
-    { kind: "skill_pending", effectType: "WILD_DAUB", byMe: false, awaitingMe: true },
-    { kind: "skill_resolved", nullified: false },
     { kind: "match_won", winnerId: "p1", isMe: true },
   ];
-  for (const event of silent) assert.deepEqual(soundsFor(event), [], `${event.kind} should be silent in Task 2`);
+  for (const event of silent) assert.deepEqual(soundsFor(event), [], `${event.kind} has no sound yet`);
+});
+
+test("appendEvents lets the skill kinds through, now that SkillCastCard renders them (Task 3)", () => {
+  // The other half of RENDERED_KINDS' contract: a kind is only allowed into
+  // the queue in the same change that gives it a consumer to retire it.
+  const batch = withEventIds([skillPending(true), turnChanged("foe"), skillResolved(true)], 1);
+  assert.deepEqual(
+    appendEvents([], batch.entries).map((entry) => ({ id: entry.id, kind: entry.event.kind })),
+    [
+      { id: 1, kind: "skill_pending" },
+      { id: 3, kind: "skill_resolved" },
+    ],
+  );
 });
 
 /*

@@ -29,19 +29,26 @@ export const JUICE_QUEUE_LIMIT = 32;
 
 /**
  * The only kinds a juice component renders today (`CallStamp`,
- * `MatchBoard`'s daub, `LineSweep` - see MatchBoard.tsx's `eventsOfKind`
- * calls, kept beside this list on purpose). `appendEvents` drops everything
- * else before it ever reaches the queue: `turn_changed` alone fires roughly
- * once per call, and with no consumer to retire it, it would otherwise sit
- * in the queue until eviction made room - the effective headroom for a kind
- * that DOES render becomes "however many un-rendered events arrived since",
- * not the full 32 slots (I3).
+ * `MatchBoard`'s daub, `LineSweep`, `SkillCastCard` - see MatchBoard.tsx's
+ * `eventsOfKind` calls, kept beside this list on purpose). `appendEvents`
+ * drops everything else before it ever reaches the queue: `turn_changed`
+ * alone fires roughly once per call, and with no consumer to retire it, it
+ * would otherwise sit in the queue until eviction made room - the effective
+ * headroom for a kind that DOES render becomes "however many un-rendered
+ * events arrived since", not the full 32 slots (I3).
  *
- * Task 3/4: when you wire a consumer for `skill_pending` / `skill_resolved` /
- * `match_won`, add its kind here in the SAME change - otherwise the new
- * component's events never make it past this filter.
+ * Task 4: when you wire a consumer for `match_won`, add its kind here in the
+ * SAME change - otherwise the new component's events never make it past this
+ * filter. `skill_pending`/`skill_resolved` were added by Task 3 together with
+ * their consumer (MatchBoard's `SkillCastCard`), which is what retires them.
  */
-const RENDERED_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set(["number_called", "cells_marked", "lines_completed"]);
+const RENDERED_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set([
+  "number_called",
+  "cells_marked",
+  "lines_completed",
+  "skill_pending",
+  "skill_resolved",
+]);
 
 /** The first id `withEventIds` hands out; 0 stays free as "no event". */
 export const FIRST_JUICE_EVENT_ID = 1;
@@ -118,11 +125,18 @@ export function eventsOfKind<K extends JuiceEvent["kind"]>(
  *    from`): a Cell Swap can complete one line while breaking another, and
  *    that snapshot gets its sweep but no chime, because no BINGO letter lit
  *    up. The chime must agree with what the player can see.
+ *  - `daub` again on MY OWN `skill_pending`: the card leaving my hand and
+ *    landing on the board is a physical thock, and it is deliberately the
+ *    same voice the board's own marks use rather than a new synth (the plan
+ *    caps the palette at six sounds). An OPPONENT's pending skill is silent -
+ *    the amber banner already pulses for it, and a sound I cannot act on is
+ *    noise.
+ *  - `clash` only on a `skill_resolved` whose `nullified` is true. That flag
+ *    is the server's own `skill:resolved` payload (lib/juice.ts feeds
+ *    useRoom's `skillResolutions` into the diff), never a guess derived from
+ *    the view - a skill that simply resolved has no clash to play.
  *
- * `clash` (Task 3) comes from useRoom's `skillResolutions`, not from here -
- * a MatchView cannot tell a Nullify from a skill that simply resolved (see
- * lib/juice.ts's note on `skill_resolved.nullified`). `win`/`lose` (Task 4)
- * belong to the result sequence.
+ * `win`/`lose` (Task 4) belong to the result sequence.
  */
 export function soundsFor(event: JuiceEvent): readonly SfxName[] {
   switch (event.kind) {
@@ -132,6 +146,10 @@ export function soundsFor(event: JuiceEvent): readonly SfxName[] {
       return ["daub"];
     case "lines_completed":
       return event.to > event.from ? ["letter"] : [];
+    case "skill_pending":
+      return event.byMe ? ["daub"] : [];
+    case "skill_resolved":
+      return event.nullified ? ["clash"] : [];
     default:
       return [];
   }

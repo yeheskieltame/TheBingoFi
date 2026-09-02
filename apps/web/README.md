@@ -51,10 +51,10 @@ enough — there is no need (and it is better not) to touch anything in
 A few small components hold **local, UI-only state** that is purely cosmetic
 (it never touches socket/fetch): the "copied" button in `Lobby` (copy the room
 code) uses a local `useState`, and `SkillPanel`'s 15-second Nullify window
-countdown uses `useState`+`useEffect` (see the comment in that file — the
-countdown is a client-side approximation, the server never sends an exact
-deadline). This is not a "dumb component" violation, it is simply not
-fetch/socket state.
+countdown uses `useState`+`useEffect` (see the comment in that file, and
+`match/NullifyRing.tsx` for the ring that draws it — the countdown is a
+client-side approximation, the server never sends an exact deadline). This is
+not a "dumb component" violation, it is simply not fetch/socket state.
 
 ### Detail on each new file in `lib/`
 
@@ -198,10 +198,16 @@ Existing (logic unchanged, only new actions added — see below):
   swap) and **`swapCells(a, b)`** (also used by drag & drop in `DraftBoard`).
 - **`hooks/useJuice.ts`** — the match "juice" subscription: keeps the previous
   server snapshot in a ref, runs `lib/juice.ts`'s pure diff once per snapshot,
-  and hands out `{ events, consume, muted, toggleMute }`. Every animation and
-  every sound is a REACTION to a view that already arrived, each event carries
-  a monotonic id so it fires exactly once (React StrictMode included), and the
-  hook owns the single `lib/sfx.ts` instance behind the mute button.
+  and hands out `{ events, consume, play, muted, toggleMute }`. Every animation
+  and every sound is a REACTION to a view that already arrived, each event
+  carries a monotonic id so it fires exactly once (React StrictMode included),
+  and the hook owns the single `lib/sfx.ts` instance behind the mute button.
+  Its inputs include `useRoom`'s `state.skillResolutions`: a `MatchView` cannot
+  tell a Nullify from a skill that simply resolved, so the server's own
+  `skill:resolved` payloads are what drive the `clash`. `play(name)` is for
+  DIRECT user-action feedback only (a button press) — server moments must go
+  through `lib/juiceQueue.ts`'s `soundsFor`, which is what keeps them
+  exactly-once.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -339,12 +345,15 @@ apps/server/API.md).
 | `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play` (draft phase) |
 | `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |
 | `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play` (draft phase), `/daily` (without `skins`) |
-| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp and the line sweep, and is optional — without it the board renders identically, just still | `/play` (playing phase) |
+| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`) | `/play` (playing phase) |
 | `BingoLetters` | `count, compact?` (1 line = B ... 5 = BINGO) | `MatchBoard` |
 | `match/CallStamp` | `calls ({id, value}[]), onDone` — the called number drops onto the board and stamps; `pointer-events-none`, `aria-hidden` | `MatchBoard` |
 | `match/LineSweep` | `lines ({id, lineIndex}[]), onDone` — a frost beam along each newly completed engine `LINES` index (`lib/lineGeometry.ts`) | `MatchBoard` |
 | `match/CallTicker` | `calls (number[])` — the last 8 calls, newest first, in one non-wrapping row | `MatchBoard` |
-| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onActivateSkill, onCancelSelection, onNullify, onPass` | `/play` (playing phase) |
+| `match/SkillHand` | `loadout (SkillInstance[]), disabled, onPlay` — your own loadout as a fanned hand of cards (`lib/handFan.ts`) at the board's bottom edge, charges as pips, keyboard-operable; `disabled` is the whole `<fieldset>`'s state | `MatchBoard` |
+| `match/SkillCastCard` | `cast (SkillCast \| null), name, casterName, onDone` — the played card flying to the board centre, holding through the Nullify window, then fading (resolved) or smashing amber (nullified); `pointer-events-none`, `aria-hidden` | `MatchBoard` |
+| `match/NullifyRing` | `windowMs, secondsLeft, label, children` — the existing amber `pulse-glow` banner plus a 15s depleting SVG ring; the ring is an APPROXIMATION (see the file's honesty note), the server's broadcast is the authority | `SkillPanel` |
+| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play` (playing phase) |
 | `MatchResult` | `winnerId, reason?, players, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` | `/play` (finished phase) |
 | `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play` |
 | `DailyResult` | `number, score, callsToBingo, shareCard, copied, onCopy` | `/daily` |

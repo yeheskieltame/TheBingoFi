@@ -4,6 +4,7 @@ import type { MatchView, SkillResolvedPayload } from "@thebingofi/protocol";
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillSelectionState } from "@/hooks/useRoom";
 import { strings, type LocaleStrings } from "@/i18n";
+import NullifyRing from "@/components/match/NullifyRing";
 
 export interface SkillPanelProps {
   readonly view: MatchView;
@@ -11,8 +12,6 @@ export interface SkillPanelProps {
   readonly pending: boolean;
   readonly selection: SkillSelectionState | null;
   readonly resolutions: readonly SkillResolvedPayload[];
-  /** Skill button clicked - DOUBLE_CALL/GHOST_CALL cast immediately, WILD_DAUB/CELL_SWAP start cell selection (see /play's page.tsx). */
-  readonly onActivateSkill: (effectType: string) => void;
   readonly onCancelSelection: () => void;
   readonly onNullify: () => void;
   readonly onPass: () => void;
@@ -22,19 +21,25 @@ export interface SkillPanelProps {
  * Server/API.md's Nullify window is 15s; the server never sends an exact
  * deadline, so this is a client-only, cosmetic countdown started the moment
  * a new pendingSkill is observed (see `pendingSignature` below) - not
- * authoritative, purely a "hurry up" UX cue.
+ * authoritative, purely a "hurry up" UX cue. components/match/NullifyRing.tsx
+ * draws the same number as a depleting ring and carries the full honesty note.
  */
 const NULLIFY_WINDOW_MS = 15_000;
 
 /**
- * Dumb: the in-match skill panel - own loadout with charges (button per
- * skill), status of an armed Double/Ghost Call, the pending-skill Nullify
- * banner (only shows Nullify/Pass buttons when the viewer is actually in
- * `awaiting`, plus a countdown - see NULLIFY_WINDOW_MS above), and a short
- * history of skill:resolved events this session. WILD_DAUB/CELL_SWAP cell
- * picking itself happens on MatchBoard's own board grid (see its
- * skillSelection/onSelectSkillCell props) - this panel only starts/cancels
- * that selection.
+ * Dumb: the in-match skill panel - the status of an armed Double/Ghost Call,
+ * the pending-skill Nullify banner (components/match/NullifyRing.tsx: the same
+ * amber pulse-glow banner as before, now with a depleting ring; it only shows
+ * Nullify/Pass buttons when the viewer is actually in `awaiting`), and a short
+ * history of skill:resolved events this session.
+ *
+ * The own loadout is NOT here any more: a hand of cards you play from has to
+ * sit at the board's bottom edge to be usable, and this panel renders below
+ * the called-number ticker and the player list. It moved to
+ * components/match/SkillHand.tsx, rendered by MatchBoard directly under the
+ * grid - which already holds every value the "can I play a skill right now?"
+ * rule reads (see MatchBoard's `skillsDisabled`). WILD_DAUB/CELL_SWAP cell
+ * picking has always happened on that same board grid.
  */
 export default function SkillPanel({
   view,
@@ -42,7 +47,6 @@ export default function SkillPanel({
   pending,
   selection,
   resolutions,
-  onActivateSkill,
   onCancelSelection,
   onNullify,
   onPass,
@@ -55,7 +59,6 @@ export default function SkillPanel({
   const effectNames: Record<string, string> = t.effectNames;
   const selectPrompt: Record<string, string> = t.selectPrompt;
   const loadout = view.loadout ?? [];
-  const isMyTurn = view.status === "in_progress" && view.currentTurnPlayerId === viewerPlayerId;
   const iAmAwaiting = view.pendingSkill?.awaiting.includes(viewerPlayerId) ?? false;
 
   // A new pendingSkill instance is identified by playerId+effectType+how
@@ -90,38 +93,9 @@ export default function SkillPanel({
 
   if (loadout.length === 0 && !view.pendingSkill && resolutions.length === 0) return null;
 
-  const skillsDisabled = pending || !isMyTurn || view.pendingSkill !== undefined || selection !== null;
-
   return (
     <section className="space-y-3 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md">
       <h2 className="font-display text-lg font-bold text-frost">{t.title}</h2>
-
-      {loadout.length > 0 && (
-        <fieldset disabled={skillsDisabled}>
-          <legend className="mb-2 text-xs uppercase tracking-wide text-ice/45">{t.yourSkills}</legend>
-          <ul className="flex flex-wrap gap-2">
-            {loadout.map((instance, index) => (
-              <li
-                key={`${instance.effectType}-${index}`}
-                className="flex items-center gap-2 rounded-full border border-white/12 bg-white/6 py-1 pl-3 pr-1 text-sm text-frost/85"
-              >
-                <span>
-                  {effectNames[instance.effectType] ?? instance.effectType} (
-                  {t.chargesLeft.replace("{count}", String(instance.chargesLeft))})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onActivateSkill(instance.effectType)}
-                  disabled={instance.chargesLeft <= 0}
-                  className="rounded-full bg-glacier-deep px-3 py-1 font-display text-xs font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  {t.use}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      )}
 
       {selection && (
         <p className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-sm text-amber-200">
@@ -151,18 +125,15 @@ export default function SkillPanel({
       )}
 
       {view.pendingSkill && (
-        <div
-          role="alert"
-          className="animate-pulse-slow space-y-3 rounded-2xl border-2 border-amber-400/70 bg-amber-500/15 p-4 text-center shadow-[0_0_30px_-5px_rgba(251,191,36,0.45)]"
+        // Keyed on the pending signature so a NEW window remounts the ring and
+        // restarts its CSS animation from full, instead of inheriting however
+        // much of the previous one had already drained.
+        <NullifyRing
+          key={pendingSignature ?? "pending"}
+          windowMs={NULLIFY_WINDOW_MS}
+          secondsLeft={secondsLeft}
+          label={`${t.pendingLabel}: ${effectNames[view.pendingSkill.effectType] ?? view.pendingSkill.effectType}`}
         >
-          <p className="font-display text-base font-bold text-amber-200">
-            {t.pendingLabel}: {effectNames[view.pendingSkill.effectType] ?? view.pendingSkill.effectType}
-            {secondsLeft !== null && (
-              <span className="ml-2 inline-flex size-8 items-center justify-center rounded-full bg-amber-400 font-display text-sm font-bold text-glacier-ink">
-                {secondsLeft}
-              </span>
-            )}
-          </p>
           {iAmAwaiting && (
             <div className="flex justify-center gap-2">
               <button
@@ -183,7 +154,7 @@ export default function SkillPanel({
               </button>
             </div>
           )}
-        </div>
+        </NullifyRing>
       )}
 
       {resolutions.length > 0 && (

@@ -201,6 +201,9 @@ export const en = {
       yourSkills: "Your Skills",
       use: "Use",
       chargesLeft: "{count} charges left",
+      // Shown on a hand card with no charges left, where the charge pips
+      // would otherwise be (components/match/SkillHand.tsx).
+      spent: "Spent",
       selectPrompt: {
         WILD_DAUB: "Pick 1 cell on your board to daub",
         CELL_SWAP: "Pick 2 cells on your board to swap",

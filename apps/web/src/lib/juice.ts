@@ -1,5 +1,5 @@
 import { LINES, markedCellsFor } from "@thebingofi/engine";
-import type { MatchView, RoomPhase } from "@thebingofi/protocol";
+import type { MatchView, RoomPhase, SkillResolvedPayload } from "@thebingofi/protocol";
 
 /**
  * The match "juice" layer: turns two consecutive server snapshots into a list
@@ -22,15 +22,23 @@ export type JuiceEvent =
       lineIndexes: readonly number[]; /* newly completed, engine LINES order */
     }
   | { kind: "turn_changed"; playerId: string; isMe: boolean }
-  | { kind: "skill_pending"; effectType: string; byMe: boolean; awaitingMe: boolean }
-  | { kind: "skill_resolved"; nullified: boolean }
+  | { kind: "skill_pending"; effectType: string; playerId: string; byMe: boolean; awaitingMe: boolean }
+  | { kind: "skill_resolved"; effectType: string; playerId: string; byMe: boolean; nullified: boolean }
   | { kind: "match_won"; winnerId: string; isMe: boolean };
 
-/** One snapshot of everything the juice layer reads, straight off useRoom (`phase`, `state.match`, `state.playerId`). */
+/** One snapshot of everything the juice layer reads, straight off useRoom (`phase`, `state.match`, `state.playerId`, `state.skillResolutions`). */
 export interface JuiceInputs {
   readonly phase: RoomPhase | null;
   readonly match: MatchView | null;
   readonly myPlayerId: string | null;
+  /**
+   * useRoom's `state.skillResolutions` - the append-only log of `skill:resolved`
+   * socket payloads received this session. A MatchView cannot tell a Nullify
+   * from a skill that simply resolved (see `skill_resolved` below), so this is
+   * the ONLY honest source for that distinction; it is diffed as a prefix, the
+   * same way `calledNumbers` is.
+   */
+  readonly resolutions: readonly SkillResolvedPayload[];
 }
 
 /**
@@ -57,7 +65,9 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
 
   const before = prev?.match ?? null;
   const after = next.match;
-  if (!before || !after) return events;
+  // `prev` is re-tested (not just `before`) so TypeScript narrows it for the
+  // `prev.resolutions` prefix diff further down; `before` alone cannot do that.
+  if (!prev || !before || !after) return events;
   // Two snapshots of DIFFERENT matches have nothing in common to diff (one
   // match's call list is not a prefix of another's), so the newer one counts
   // as a first sighting - the same rule as `prev.match === null`. Unreachable
@@ -115,6 +125,35 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
     });
   }
 
+  /*
+   * `skill_resolved` comes from the SERVER'S OWN `skill:resolved` payloads
+   * (useRoom's `state.skillResolutions`), never from `pendingSkill`
+   * disappearing out of the view. Two reasons, both load-bearing:
+   *
+   *  - a MatchView carries no record of HOW a pending skill ended -
+   *    `pendingSkill` simply vanishes whether an opponent Nullified it,
+   *    everyone passed, or the server's 15s window timed out
+   *    (PendingSkillView in protocol/views.ts has only playerId/effectType/
+   *    awaiting) - so a view-derived `nullified` could only ever be a guess.
+   *    SkillResolvedPayload carries the real flag.
+   *  - a skill that never opens a window at all (CELL_SWAP, or any skill used
+   *    with no Nullify-capable opponent - see the server's skill:use handler)
+   *    produces no `pendingSkill` to vanish, yet still resolves and still
+   *    deserves its moment.
+   *
+   * The list is append-only per session, so a prefix diff (exactly what
+   * `calledNumbers` gets above) yields each resolution exactly once.
+   */
+  for (const resolution of next.resolutions.slice(prev.resolutions.length)) {
+    events.push({
+      kind: "skill_resolved",
+      effectType: resolution.effectType,
+      playerId: resolution.playerId,
+      byMe: resolution.playerId === next.myPlayerId,
+      nullified: resolution.nullified,
+    });
+  }
+
   const wasPending = before.pendingSkill;
   const isPending = after.pendingSkill;
   // Identity is (caster, effectType) only: `awaiting` shrinking as opponents
@@ -129,25 +168,11 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
     isPending &&
     wasPending.playerId === isPending.playerId &&
     wasPending.effectType === isPending.effectType;
-  if (wasPending && !samePending) {
-    /*
-     * `nullified` is ALWAYS false here, on purpose. A MatchView carries no
-     * record of how a pending skill ended: `pendingSkill` simply disappears
-     * whether an opponent Nullified it, everyone passed, or the server's 15s
-     * window timed out (PendingSkillView in protocol/views.ts has only
-     * playerId/effectType/awaiting). The only authoritative signal is the
-     * separate `skill:resolved` socket event, whose SkillResolvedPayload does
-     * carry `nullified` - useRoom already collects those in
-     * `state.skillResolutions`. Task 3 keys the clash sound off that list;
-     * guessing here from board side effects would be inventing data the
-     * server never sent.
-     */
-    events.push({ kind: "skill_resolved", nullified: false });
-  }
   if (isPending && !samePending) {
     events.push({
       kind: "skill_pending",
       effectType: isPending.effectType,
+      playerId: isPending.playerId,
       byMe: isPending.playerId === next.myPlayerId,
       awaitingMe: next.myPlayerId !== null && isPending.awaiting.includes(next.myPlayerId),
     });

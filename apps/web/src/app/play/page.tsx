@@ -52,7 +52,15 @@ function PlayScreen() {
   const room = useRoom();
   // The one place server state turns into animation and sound. Everything it
   // reports is a reaction to a view that already arrived - see hooks/useJuice.ts.
-  const juice = useJuice({ phase: room.phase, match: room.state.match, myPlayerId: room.state.playerId });
+  const juice = useJuice({
+    phase: room.phase,
+    match: room.state.match,
+    myPlayerId: room.state.playerId,
+    // The server's own skill:resolved log. A MatchView cannot tell a Nullify
+    // from a skill that simply resolved, so this is the only honest source for
+    // the clash - see lib/juice.ts's `skill_resolved`.
+    resolutions: room.state.skillResolutions,
+  });
   const reduceMotion = useReducedMotion();
   const draft = useDraftBoard();
   const wallet = useWallet();
@@ -86,6 +94,23 @@ function PlayScreen() {
   );
 
   const [selectedSkillIds, setSelectedSkillIds] = useState<number[]>([]);
+  /**
+   * Purely visual: "Lock board" was pressed. Unlike everything the juice layer
+   * drives, this is a REACTION TO A CLICK, not to a server view - the board is
+   * only really locked once draft:submit's ack lands and the player's
+   * `hasSubmittedBoard` flips - so the stamp says "your press registered", and
+   * the section swap below is what says "the server agreed". Reset when the
+   * draft section remounts at the next phase.
+   */
+  const [lockStamped, setLockStamped] = useState(false);
+
+  /** The stamp + its thock, then the real emit - nothing about the submit itself changes. */
+  function handleLockBoard() {
+    setLockStamped(true);
+    // Direct user-action feedback, not a server moment (see useJuice's `play`).
+    juice.play("daub");
+    room.submitDraft(draft.numbers);
+  }
 
   useEffect(() => {
     if (attemptedJoin.current) return;
@@ -357,7 +382,19 @@ function PlayScreen() {
           {room.phase === "draft" && room.state.lobby && (
             <section className="space-y-4 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
               {me?.hasSubmittedBoard ? (
-                <p className="text-center text-sm text-ice/70">{t.draft.locked}</p>
+                /*
+                 * THE stamp. It is deliberately on the CONFIRMATION, not on
+                 * the button: the whole draft body is replaced the moment
+                 * draft:submit's ack lands (measured locally at under one
+                 * 12fps video frame), so an animation on the button never
+                 * survives its own click - and stamping the server's answer
+                 * is the honest moment anyway. `animate-stamp` plays once,
+                 * on mount, because this element only ever mounts when the
+                 * board really is locked.
+                 */
+                <p className="animate-stamp mx-auto w-fit rounded-full border border-frost/35 bg-white/8 px-6 py-2 text-center text-sm text-ice/80">
+                  {t.draft.locked}
+                </p>
               ) : (
                 <>
                   {/* Draft phase heading: DraftBoard itself only renders the grid. */}
@@ -372,14 +409,27 @@ function PlayScreen() {
                     validationError={draft.validation.error}
                     skins={boardSkins}
                   />
-                  <button
-                    type="button"
-                    onClick={() => room.submitDraft(draft.numbers)}
-                    disabled={room.state.pending || !draft.validation.valid}
-                    className="mx-auto block rounded-full bg-glacier-deep px-10 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+                  {/*
+                   * The stamp is on this WRAPPER, not on the button: clicking
+                   * sets `room.state.pending` synchronously, so the button is
+                   * already at `disabled:opacity-30` by the first animated
+                   * frame and swallowed the flash. The wrapper is never
+                   * disabled, so the squash and the ring read at full strength
+                   * while the request is in flight.
+                   */}
+                  <span
+                    className={`mx-auto block w-fit rounded-full ${lockStamped ? "animate-stamp" : ""}`}
+                    onAnimationEnd={() => setLockStamped(false)}
                   >
-                    {t.draft.lockBoard}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleLockBoard}
+                      disabled={room.state.pending || !draft.validation.valid}
+                      className="block rounded-full bg-glacier-deep px-10 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      {t.draft.lockBoard}
+                    </button>
+                  </span>
                 </>
               )}
               <PlayerList
@@ -399,6 +449,7 @@ function PlayScreen() {
                 pending={room.state.pending}
                 skillSelection={room.state.skillSelection}
                 onSelectSkillCell={room.selectSkillCell}
+                onActivateSkill={handleActivateSkill}
                 skins={boardSkins}
                 juice={juice}
               />
@@ -408,7 +459,6 @@ function PlayScreen() {
                 pending={room.state.pending}
                 selection={room.state.skillSelection}
                 resolutions={room.state.skillResolutions}
-                onActivateSkill={handleActivateSkill}
                 onCancelSelection={room.cancelSkillSelection}
                 onNullify={() => room.respondSkill(true)}
                 onPass={() => room.respondSkill(false)}

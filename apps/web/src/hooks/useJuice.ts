@@ -11,7 +11,7 @@ import {
   type JuiceQueueState,
   soundsFor,
 } from "@/lib/juiceQueue";
-import { createSfx, type Sfx } from "@/lib/sfx";
+import { createSfx, type Sfx, type SfxName } from "@/lib/sfx";
 
 /** What /play hands to the juice components. `events` only ever holds moments that still owe the player an animation. */
 export interface Juice {
@@ -19,6 +19,17 @@ export interface Juice {
   readonly events: readonly IdentifiedJuiceEvent[];
   /** "I have shown this one" - idempotent, so an animationend plus its fallback timer is safe. */
   readonly consume: (id: number) => void;
+  /**
+   * Plays one sound RIGHT NOW, for direct user-action feedback only - a
+   * button the player just pressed ("Lock board"), the same way `toggleMute`
+   * answers its own click below.
+   *
+   * Never use this for a server-state moment. Those go through `soundsFor`
+   * (lib/juiceQueue.ts), which is what makes them exactly-once under
+   * StrictMode and re-renders; a component calling this on a state change
+   * would re-introduce precisely the double-fire this hook exists to prevent.
+   */
+  readonly play: (name: SfxName) => void;
   readonly muted: boolean;
   readonly toggleMute: () => void;
 }
@@ -60,7 +71,7 @@ export interface Juice {
  * such window, Nullify's, is 15s), but Task 3's `NullifyRing` inherits this
  * assumption.
  */
-export function useJuice({ phase, match, myPlayerId }: JuiceInputs): Juice {
+export function useJuice({ phase, match, myPlayerId, resolutions }: JuiceInputs): Juice {
   const [events, setEvents] = useState<readonly IdentifiedJuiceEvent[]>([]);
   // The single source of truth for "what has already happened" - both the
   // advance effect and `consume` below read it, mutate it synchronously, and
@@ -106,7 +117,7 @@ export function useJuice({ phase, match, myPlayerId }: JuiceInputs): Juice {
   }, []);
 
   useEffect(() => {
-    const next: JuiceInputs = { phase, match, myPlayerId };
+    const next: JuiceInputs = { phase, match, myPlayerId, resolutions };
     const { state, fresh } = advanceJuice(stateRef.current, next);
     stateRef.current = state;
     if (fresh.length === 0) return;
@@ -124,13 +135,21 @@ export function useJuice({ phase, match, myPlayerId }: JuiceInputs): Juice {
         for (const sound of soundsFor(event)) sfx.play(sound);
       }
     }
-  }, [phase, match, myPlayerId]);
+    // `resolutions` (useRoom's append-only skill:resolved log) is a dependency
+    // in its own right: the nullify path broadcasts match:state BEFORE
+    // skill:resolved, so the resolution can land in a flush where `match` did
+    // not change at all - keyed on `match` alone, the clash would never fire.
+  }, [phase, match, myPlayerId, resolutions]);
 
   const consume = useCallback((id: number) => {
     const next = consumeEvent(stateRef.current.queue, id);
     if (next === stateRef.current.queue) return; // already gone - no second render (idempotent, see consumeEvent's doc comment)
     stateRef.current = { ...stateRef.current, queue: next };
     setEvents(next);
+  }, []);
+
+  const play = useCallback((name: SfxName) => {
+    sfxRef.current?.play(name);
   }, []);
 
   const toggleMute = useCallback(() => {
@@ -145,7 +164,7 @@ export function useJuice({ phase, match, myPlayerId }: JuiceInputs): Juice {
     if (!next) sfx.play("call");
   }, []);
 
-  return useMemo(() => ({ events, consume, muted, toggleMute }), [events, consume, muted, toggleMute]);
+  return useMemo(() => ({ events, consume, play, muted, toggleMute }), [events, consume, play, muted, toggleMute]);
 }
 
 function notify(listeners: ReadonlySet<() => void>): void {

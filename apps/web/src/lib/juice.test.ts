@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { MatchView } from "@thebingofi/protocol";
+import type { MatchView, SkillResolvedPayload } from "@thebingofi/protocol";
 
 import { diffJuice, type JuiceEvent, type JuiceInputs, newlyCompletedLineIndexes } from "./juice.ts";
 
@@ -37,7 +37,12 @@ function match(over: Partial<MatchView> = {}): MatchView {
 }
 
 function inputs(over: Partial<JuiceInputs> = {}): JuiceInputs {
-  return { phase: "playing", match: match(), myPlayerId: "me", ...over };
+  return { phase: "playing", match: match(), myPlayerId: "me", resolutions: [], ...over };
+}
+
+/** One `skill:resolved` socket payload, as useRoom appends it to `state.skillResolutions`. */
+function resolution(over: Partial<SkillResolvedPayload> = {}): SkillResolvedPayload {
+  return { playerId: "foe", effectType: "WILD_DAUB", nullified: false, ...over };
 }
 
 function kinds(events: readonly JuiceEvent[]): readonly string[] {
@@ -218,16 +223,18 @@ test("diffJuice: un-marking emits nothing (a plain re-render shows the cell goin
 });
 
 test("diffJuice: a skill-only turn (marks change, calledNumbers does not) still reports the mark", () => {
-  // Wild Daub with a Nullify window: the window closes and a cell lights up.
+  // Wild Daub with a Nullify window: the window closes, the server's
+  // skill:resolved lands, and a cell lights up.
   const prev = inputs({
     match: match({ pendingSkill: { playerId: "me", effectType: "WILD_DAUB", awaiting: ["foe"] } }),
   });
-  const next = inputs({ match: match({ daubedCells: [7] }) });
+  const next = inputs({ match: match({ daubedCells: [7] }), resolutions: [resolution({ playerId: "me" })] });
 
   assert.deepEqual(kinds(diffJuice(prev, next)), ["cells_marked", "skill_resolved"]);
 
   // The common path in Casual / VS Bot: nobody can Nullify, so the server
-  // resolves the skill immediately and no pendingSkill is ever seen.
+  // resolves the skill immediately and no pendingSkill is ever seen - the
+  // resolution alone still produces the moment.
   const immediate = diffJuice(inputs(), inputs({ match: match({ daubedCells: [7] }) }));
   assert.deepEqual(immediate, [{ kind: "cells_marked", indexes: [7] }]);
 });
@@ -267,7 +274,7 @@ test("diffJuice: a pendingSkill appearing emits skill_pending with byMe/awaiting
 
   assert.deepEqual(kinds(events), ["skill_pending"]);
   assert.deepEqual(only(events, "skill_pending"), [
-    { kind: "skill_pending", effectType: "WILD_DAUB", byMe: false, awaitingMe: true },
+    { kind: "skill_pending", effectType: "WILD_DAUB", playerId: "foe", byMe: false, awaitingMe: true },
   ]);
 });
 
@@ -278,27 +285,62 @@ test("diffJuice: my own pendingSkill is byMe and never awaitingMe", () => {
   });
 
   assert.deepEqual(only(diffJuice(prev, next), "skill_pending"), [
-    { kind: "skill_pending", effectType: "DOUBLE_CALL", byMe: true, awaitingMe: false },
+    { kind: "skill_pending", effectType: "DOUBLE_CALL", playerId: "me", byMe: true, awaitingMe: false },
   ]);
 });
 
-test("diffJuice: a pendingSkill disappearing emits skill_resolved (nullified unknown from the view)", () => {
+test("diffJuice: a pendingSkill merely disappearing emits nothing - the view cannot tell how it ended", () => {
+  // PendingSkillView has only playerId/effectType/awaiting: a window that
+  // vanishes could have been Nullified, passed on, or timed out. Guessing
+  // here would be inventing data the server never sent.
   const prev = inputs({
     match: match({ pendingSkill: { playerId: "foe", effectType: "WILD_DAUB", awaiting: ["me"] } }),
   });
-  const next = inputs();
-  const events = diffJuice(prev, next);
 
-  assert.deepEqual(kinds(events), ["skill_resolved"]);
-  assert.deepEqual(only(events, "skill_resolved"), [{ kind: "skill_resolved", nullified: false }]);
+  assert.deepEqual(kinds(diffJuice(prev, inputs())), []);
 });
 
-test("diffJuice: one pendingSkill replaced by another emits resolved then pending", () => {
+test("diffJuice: skill_resolved comes from the server's own skill:resolved payloads", () => {
+  const prev = inputs({
+    match: match({ pendingSkill: { playerId: "foe", effectType: "WILD_DAUB", awaiting: ["me"] } }),
+  });
+  const nullified = diffJuice(prev, inputs({ resolutions: [resolution({ nullified: true })] }));
+
+  assert.deepEqual(kinds(nullified), ["skill_resolved"]);
+  assert.deepEqual(only(nullified, "skill_resolved"), [
+    { kind: "skill_resolved", effectType: "WILD_DAUB", playerId: "foe", byMe: false, nullified: true },
+  ]);
+
+  // My own skill resolving normally: byMe true, nullified false.
+  assert.deepEqual(
+    only(
+      diffJuice(inputs(), inputs({ resolutions: [resolution({ playerId: "me", effectType: "CELL_SWAP" })] })),
+      "skill_resolved",
+    ),
+    [{ kind: "skill_resolved", effectType: "CELL_SWAP", playerId: "me", byMe: true, nullified: false }],
+  );
+});
+
+test("diffJuice: resolutions are prefix-diffed, so each one fires exactly once", () => {
+  const first = [resolution({ effectType: "WILD_DAUB" })];
+  const both = [...first, resolution({ playerId: "me", effectType: "GHOST_CALL", nullified: true })];
+  const prev = inputs({ resolutions: first });
+
+  // Nothing new in an unchanged list...
+  assert.deepEqual(kinds(diffJuice(prev, inputs({ resolutions: first }))), []);
+  // ...and only the appended entry when it grows.
+  assert.deepEqual(only(diffJuice(prev, inputs({ resolutions: both })), "skill_resolved"), [
+    { kind: "skill_resolved", effectType: "GHOST_CALL", playerId: "me", byMe: true, nullified: true },
+  ]);
+});
+
+test("diffJuice: one pendingSkill replaced by another emits pending for the new one", () => {
   const prev = inputs({
     match: match({ pendingSkill: { playerId: "foe", effectType: "WILD_DAUB", awaiting: ["me"] } }),
   });
   const next = inputs({
     match: match({ pendingSkill: { playerId: "me", effectType: "GHOST_CALL", awaiting: ["foe"] } }),
+    resolutions: [resolution()],
   });
 
   assert.deepEqual(kinds(diffJuice(prev, next)), ["skill_resolved", "skill_pending"]);
@@ -383,6 +425,7 @@ test("diffJuice: many changes in one snapshot emit in a stable order", () => {
       currentTurnPlayerId: "foe",
       winnerId: "me",
     }),
+    resolutions: [resolution({ playerId: "me", effectType: "DOUBLE_CALL" })],
   });
 
   assert.deepEqual(kinds(diffJuice(prev, next)), [

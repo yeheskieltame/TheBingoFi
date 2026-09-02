@@ -185,6 +185,7 @@ export const ko: AppDictionary = {
       yourSkills: "내 스킬",
       use: "사용",
       chargesLeft: "{count}회 남음",
+      spent: "소진됨",
       selectPrompt: {
         WILD_DAUB: "내 보드에서 마킹할 셀 1칸을 고르세요",
         CELL_SWAP: "내 보드에서 서로 바꿀 셀 2칸을 고르세요",
