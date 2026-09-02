@@ -52,6 +52,47 @@ export function heroScroll(progress: number): number {
   return Math.max(0, 1 - progress * HERO_FADE_RATE);
 }
 
+/** Below this video time (s) the film is still its wide opening pose: the mask stays at `near`. */
+const FILM_ZOOM_START_S = 0.5;
+
+/** By this video time (s) the film has settled into its close, frame-filling pose: the mask is `far`. */
+const FILM_ZOOM_END_S = 1;
+
+/**
+ * The hero film's edge-mask stops (percent of its ellipse's own radius, see
+ * `lib/hero.ts`'s `FILM_MASK_NEAR`/`FILM_MASK_FAR`), linearly interpolated
+ * over `videoTime` — the film's own playback position in seconds, i.e. what
+ * `ScrollVideoHero` calls `current`, not the pin's scroll `progress`.
+ *
+ * `videoTime`, deliberately, not `progress` or `heroScroll`'s fraction:
+ * `lib/hero.ts`'s `HERO_FILM_MASK` comment measures the film's own camera
+ * settling into its close, frame-filling pose within the first second of
+ * *playback* (`FILM_ZOOM_START_S`–`FILM_ZOOM_END_S`, from screenshots at a
+ * matrix of scroll positions), and the mask exists to match whatever pose is
+ * actually on screen. Scroll `progress` tracks that one-to-one only while
+ * `current` is chasing `progress × duration` — true of ordinary scrolling,
+ * false the moment `prefers-reduced-motion` pins the film to frame 0
+ * forever: there `current` never leaves `0`, the wide pose never leaves the
+ * screen, and a mask keyed to `progress` instead would fade itself out from
+ * under a subject that is still the small, wide-shot figure it was sized
+ * for — reintroducing the exact bare-grey-backdrop failure this mask exists
+ * to prevent, just without the halo. Keyed to `videoTime`, reduced motion
+ * needs no special case at all: `current` staying `0` forever is already
+ * the input this returns `near` for forever.
+ */
+export function filmMaskStops(
+  videoTime: number,
+  near: { readonly black: number; readonly transparent: number },
+  far: { readonly black: number; readonly transparent: number },
+): { black: number; transparent: number } {
+  const span = FILM_ZOOM_END_S - FILM_ZOOM_START_S;
+  const t = Math.min(1, Math.max(0, (videoTime - FILM_ZOOM_START_S) / span));
+  return {
+    black: near.black + (far.black - near.black) * t,
+    transparent: near.transparent + (far.transparent - near.transparent) * t,
+  };
+}
+
 /** Opacity of the cut-out overlay: solid for 150px of scroll, then out over 30. */
 export function overlayOpacity(scrollPx: number): number {
   return Math.max(0, 1 - Math.max(0, scrollPx - OVERLAY_HOLD_PX) / OVERLAY_FADE_PX);

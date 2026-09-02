@@ -57,14 +57,12 @@ export async function generateMetadata({ params }: LocaleParams): Promise<Metada
 /**
  * The root layout — `[locale]` is the first segment of every route.
  *
- * The `#050a14` night ground is written three times on purpose: as an inline
- * style on `<html>` (the browser paints it before any stylesheet arrives, so
- * there is no light flash), as a Tailwind utility on `<body>`, and once more
- * in `globals.css`. All three stay a flat colour rather than the textured
- * `.night-ground` treatment (see `globals.css`) — a flash guard has to be
- * cheap, and the ground is covered within a frame by the hero, a section or
- * the footer, each of which paints its own starfield. `style={{ margin: 0 }}`
- * on the body is the same guard for the user-agent margin.
+ * The `#050a14` night ground is written twice on purpose: as an inline style
+ * on `<html>` (the browser paints it before any stylesheet arrives, so there
+ * is no light flash) and as a Tailwind utility on `<body>`. Both stay a flat
+ * colour — a flash guard has to be cheap, and the whole page's real ground is
+ * the fixed sky photo below, which needs a frame to have loaded into before it
+ * can paint anything at all.
  */
 export default async function LocaleLayout({ children, params }: LocaleParams & { children: React.ReactNode }) {
   const { locale } = await params;
@@ -72,6 +70,29 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
   return (
     <html lang={locale} className={`${interTight.variable} h-full antialiased`} style={{ background: "#050a14" }}>
       <body className="min-h-full overflow-x-hidden bg-[#050a14] font-sans text-white" style={{ margin: 0 }}>
+        {/* The page's one background, behind every route this layout wraps
+            (Phase 7b revision 2): a real Milky Way photo rather than a CSS
+            starfield — it already has real stars, so `globals.css` no longer
+            draws its own dots. `fixed`, not the hero's old per-section
+            `.night-ground` tiles, so one sky reads as one sky the whole
+            length of the page instead of restarting at each section boundary.
+            `background-size: cover` would work as well; a plain `<img>` is
+            used instead so the browser's own image cache — not a CSS
+            background-image, which some devtools and extensions treat
+            differently — serves it. `background-attachment: fixed` is
+            deliberately avoided: it is broken (does not stay put) on iOS
+            Safari, so the fixed positioning lives on the wrapping `<div>`
+            instead. `-z-10` puts it behind `SiteBar` and every route; nothing
+            above it needs its own opaque background unless its own text
+            needs the contrast. */}
+        <div aria-hidden className="fixed inset-0 -z-10">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed
+              full-bleed background painted once per page load; next/image's
+              responsive `sizes`/`srcset` machinery buys nothing over a single
+              91KB asset already sized for the viewport, and `fill` would add
+              a wrapper this file does not otherwise need. */}
+          <img src="/night-sky.webp" alt="" aria-hidden className="h-full w-full object-cover" />
+        </div>
         <SiteBar locale={locale} />
         {children}
       </body>

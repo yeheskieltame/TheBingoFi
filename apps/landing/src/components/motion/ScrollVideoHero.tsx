@@ -5,10 +5,12 @@ import { useEffect, useRef } from "react";
 import { buildFrameBank, type FrameBank } from "@/components/motion/frameBank";
 import { useReducedMotionFlag } from "@/components/motion/useReducedMotionFlag";
 import {
+  buildFilmMask,
+  FILM_MASK_FAR,
+  FILM_MASK_NEAR,
+  HERO_FILM_FILTER,
+  HERO_FILM_MASK,
   HERO_HEIGHT_VH,
-  HERO_MEDIA_FILTER,
-  HERO_TINT_COLOR,
-  HERO_TINT_OPACITY,
   LERP_TAU,
   OVERLAY_URL,
   SNAP,
@@ -16,7 +18,7 @@ import {
   VIDEO_URL,
   WATCHDOG_MS,
 } from "@/lib/hero";
-import { beatState, heroScroll, overlayOpacity, progressFor, smoothingFor } from "@/lib/scrub";
+import { beatState, filmMaskStops, heroScroll, overlayOpacity, progressFor, smoothingFor } from "@/lib/scrub";
 
 export interface ScrollVideoHeroProps {
   /** The `<h1>` — the wordmark itself (phase plan, Adaptation 3). */
@@ -57,6 +59,30 @@ const BEAT_LABEL = "microlabel text-[11px] tracking-[0.25em] uppercase";
 
 /** The dark cards beats 3 and 4 print their body on. */
 const BEAT_CARD = "bg-black/85 backdrop-blur-sm px-6 py-5 max-w-[340px] border border-white/5";
+
+/**
+ * The edge mask shared by the `<video>` and the frame bank's `<canvas>`
+ * (`lib/hero.ts`'s `HERO_FILM_MASK` — see that constant's own comment for why
+ * this hides the studio floor instead of a dark grade, and for why its stops
+ * are not fixed: `applyPositions` below overwrites `maskImage`/
+ * `WebkitMaskImage` every frame with `buildFilmMask(filmMaskStops(...))`, so
+ * this object only supplies the server-rendered default at progress 0 and
+ * the properties neither of them touch). Both `mask`/`Webkit` properties are
+ * set because browsers still disagree on which one a plain CSS gradient mask
+ * needs; `mask-size`/`position`/`repeat` are pinned so the ellipse reads off
+ * the same 0–100% box the gradient's own `at 50% 56%` is written against,
+ * not a repeating tile.
+ */
+const FILM_MASK_STYLE = {
+  maskImage: HERO_FILM_MASK,
+  WebkitMaskImage: HERO_FILM_MASK,
+  maskSize: "100% 100%",
+  WebkitMaskSize: "100% 100%",
+  maskPosition: "center",
+  WebkitMaskPosition: "center",
+  maskRepeat: "no-repeat",
+  WebkitMaskRepeat: "no-repeat",
+} as const;
 
 /**
  * Whether the browser has been told to spend as few bytes as it can.
@@ -212,6 +238,30 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       // Told either way: the bank remembers the wanted time so its first paint
       // lands on the frame the visitor is actually looking at.
       bank?.draw(time);
+
+      // The edge mask is a function of `time`, not of scroll `progress` — see
+      // `scrub.ts`'s `filmMaskStops` for why — so it lives here rather than
+      // in `applyPositions`, which never sees the film's own playback
+      // position. This is also what gives reduced motion the right answer
+      // for free, the same way it gets the rest of `paint` for free: `tick`
+      // is the only caller (`startLoop` refuses to run it when
+      // `reducedMotion`), so `paint` — mask included — is simply never
+      // called there, and the mask keeps whatever `FILM_MASK_STYLE`'s static
+      // default already is, `FILM_MASK_NEAR`. That is exactly right: reduced
+      // motion pins the film to frame 0 forever (`releaseToElement`'s own
+      // `demandFrame` seeks the element there directly, without going
+      // through `paint`), so the mask sized for frame 0 never needs to move.
+      // `setProperty` with the literal CSS names, not the
+      // `maskImage`/`WebkitMaskImage` camelCase `HTMLElement.style` also
+      // accepts, because that spelling is a React JSX-style-object
+      // convention, not guaranteed on a plain DOM element written to outside
+      // JSX.
+      const mask = buildFilmMask(filmMaskStops(time, FILM_MASK_NEAR, FILM_MASK_FAR));
+      for (const layer of [video, canvas]) {
+        layer.style.setProperty("mask-image", mask);
+        layer.style.setProperty("-webkit-mask-image", mask);
+      }
+
       if (bank?.isReady()) return;
       if (!video.seeking && Math.abs(video.currentTime - time) > SEEK_EPSILON) {
         try {
@@ -405,15 +455,20 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
 
   return (
     <section ref={sectionRef} className="relative" style={{ height: `${HERO_HEIGHT_VH}vh` }}>
-      <div className="night-ground sticky top-0 h-screen w-full overflow-hidden will-change-transform">
+      {/* Transparent (Phase 7b revision 2 — it used to carry `.night-ground`,
+          its own opaque star tile): the layout's fixed night-sky photo is
+          this frame's real ground now, and it has to show through wherever
+          the masked video/canvas below don't paint. */}
+      <div className="sticky top-0 h-screen w-full overflow-hidden will-change-transform">
         {/* 1. The film. Never played — the rAF loop scrubs `currentTime`.
                `metadata`, not the reference's `auto`: the frame bank fetches
                the same file itself, and two full downloads of 11.7MB on two
                origins is a download too many. The engine promotes this to
                `auto` the moment it knows no bank is coming (Adaptation 10).
-               `HERO_MEDIA_FILTER` is the night grade (see the constant's own
-               comment in `lib/hero.ts` for why `mix-blend-mode: multiply`
-               against the page's near-black ground was tried and rejected). */}
+               `HERO_FILM_FILTER` is the (now gentle) night grade and
+               `FILM_MASK_STYLE`/`HERO_FILM_MASK` is what hides the studio
+               floor — see `HERO_FILM_MASK`'s own comment in `lib/hero.ts`
+               for why a mask replaced revision 1's dark tint. */}
         <video
           ref={videoRef}
           src={VIDEO_URL}
@@ -422,73 +477,35 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           preload="metadata"
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover"
-          style={{ opacity: 0, background: "#050a14", filter: HERO_MEDIA_FILTER }}
+          style={{ opacity: 0, background: "#050a14", filter: HERO_FILM_FILTER, ...FILM_MASK_STYLE }}
         />
 
-        {/* 2. The frame bank's canvas: transparent until the bank owns the picture. */}
+        {/* 2. The frame bank's canvas: transparent until the bank owns the
+               picture. Same grade and mask as the video above — the two are
+               interchangeable, so they have to read as one figure. */}
         <canvas
           ref={canvasRef}
           width={1280}
           height={720}
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover transition-opacity duration-200"
-          style={{ opacity: 0, filter: HERO_MEDIA_FILTER }}
-        />
-
-        {/* 2b. The night tint for the film layers above — `.night-ground`
-               itself (colour, top glow AND the star field), laid over the
-               graded video and canvas at `HERO_TINT_OPACITY` rather than
-               blended, so it can't hit multiply's floor. Reusing the class
-               here rather than a flat colour is what puts the star field
-               ON the hero: `object-cover` means the video is opaque and
-               full-bleed, so the sticky frame's own `.night-ground`
-               underneath it (below) is otherwise never visible. Unpositioned
-               z-index, so it stacks (in DOM order) above the video and
-               canvas but still under the z-10 wordmark. */}
-        <div
-          aria-hidden
-          className="night-ground pointer-events-none absolute inset-0"
-          style={{ opacity: HERO_TINT_OPACITY }}
+          style={{ opacity: 0, filter: HERO_FILM_FILTER, ...FILM_MASK_STYLE }}
         />
 
         {/* 3. The cut-out overlay, above the type so the subject crosses it.
-               Graded the same way as the film so the two read as one figure.
-               Its tint can't be the film's flat rect: this layer's own alpha
-               channel is the whole point — it is what keeps the wordmark
-               underneath legible through the gaps — and a flat rect on top
-               would tint those gaps too, dimming the type. Masked to the same
-               PNG's own alpha instead (no second asset: it is the same URL,
-               already warm in cache from the `<img>` below), so only the
-               subject the cut-out actually paints gets the tint. */}
+               No mask and no filter (Phase 7b revision 2): the user's own
+               words were that the figure must not be covered so it turns
+               dark and ugly, and this PNG's own alpha channel already cuts
+               the subject out — it needs no help hiding anything, and no
+               grade the video/canvas need to settle a studio floor that this
+               asset was never rendered with. */}
         <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-30">
           {/* eslint-disable-next-line @next/next/no-img-element -- a hotlinked
               third-party asset on a host that is not in `images.remotePatterns`;
               `next/image` would proxy and re-encode a 1920×1080 RGBA cut-out
               whose alpha the composite depends on. Replaced by a local Remotion
               render later (see src/lib/hero.ts). */}
-          <img
-            src={OVERLAY_URL}
-            alt=""
-            aria-hidden
-            className="h-full w-full object-cover"
-            style={{ filter: HERO_MEDIA_FILTER }}
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{
-              backgroundColor: HERO_TINT_COLOR,
-              opacity: HERO_TINT_OPACITY,
-              WebkitMaskImage: `url(${OVERLAY_URL})`,
-              maskImage: `url(${OVERLAY_URL})`,
-              WebkitMaskSize: "cover",
-              maskSize: "cover",
-              WebkitMaskPosition: "center",
-              maskPosition: "center",
-              WebkitMaskRepeat: "no-repeat",
-              maskRepeat: "no-repeat",
-            }}
-          />
+          <img src={OVERLAY_URL} alt="" aria-hidden className="h-full w-full object-cover" />
         </div>
 
         {/* 4. The wordmark. Below the overlay on purpose: the cut-out subject

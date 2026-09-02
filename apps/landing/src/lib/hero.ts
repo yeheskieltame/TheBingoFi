@@ -33,38 +33,93 @@ export const OVERLAY_URL =
   "https://thus-sweat-74219310.figma.site/_assets/v11/00ad4deaa54b762c872a70c72f90c221ddf982e9.png";
 
 /**
- * The night theme's media grade (Phase 7b), shared by the `<video>`, the
- * frame bank's `<canvas>` and the overlay `<img>` so the three read as one
- * consistently-toned figure.
+ * The night theme's hero mask (Phase 7b revision 2), shared by the `<video>`
+ * and the frame bank's `<canvas>` so the two hide the same region the same
+ * way — never the overlay `<img>`, whose own alpha channel already cuts the
+ * subject out and needs no help.
  *
- * `mix-blend-mode: multiply` was tried first, against the page's own
- * `#050a14` ground, and rejected: the film is a near-white studio render
- * (backdrop ~215, wings ~150, even the crown's brightest gold highlight is a
- * blown-out 255), and multiply's result can never exceed the darker of its
- * two inputs. Against a ground this close to black, every one of those
- * pixels — highlight included — lands within a few RGB values of the ground
- * colour itself, which reads as a flat black rectangle with no figure in it
- * at all, let alone a warm crown. This filter chain plus `HERO_TINT_COLOR`
- * laid over the media as a plain (non-blended) translucent layer is the
- * brief's sanctioned fallback: a `brightness`/`contrast`/`saturate` grade
- * pulls the whole image down and flat, and the flat tint pulls the hue
- * toward navy, without multiply's hard floor at "whatever the ground is".
+ * The scrub film is a studio render on a light-gray floor. Revision 1 hid
+ * that floor behind a flat `#0a1526` tint over the *whole* frame plus a
+ * `brightness(0.45)` grade — which darkened the subject too, and that is
+ * exactly the direction rejected: the figure has to read bright and warm, not
+ * dimmed to match a near-black ground. This mask hides the floor with alpha
+ * instead of darkness: a radial ellipse roughly centred on the subject (which
+ * occupies about x 381–1554, y 164–1080 of the film's opening frame,
+ * 1920×1080 — half extents of ~30.5% of the width and ~42.5% of the height
+ * from that centre) stays fully opaque — the film shows there, ungraded-dark
+ * — and fades to fully transparent past its edge, so `layout.tsx`'s fixed
+ * night-sky photo shows through at the frame's margins instead of a flat
+ * grey studio floor.
  *
- * Even this fallback cannot make the crown read as vividly gold as the mock —
- * that would need recolouring the crown independently of the wings, and a
- * uniform filter chain cannot target one region of a flat video differently
- * from another. `saturate` is tuned as high as it goes before the studio grey
- * backdrop stops reading as flat and near-black; what is left is a muted
- * warm-bronze crown against cooler navy wings — closer than a fully desaturated
- * grade gets, not the mock's bright gold.
+ * A first cut sized the ellipse to a starting-point 62%/85% with a wide
+ * 55%–78% fade band and produced exactly the failure this is meant to avoid:
+ * because both numbers were large relative to the frame, the "faded" band
+ * covered a huge fraction of it, so the alpha-blended grey-studio-into-navy-
+ * sky read as one big soft halo around the figure rather than a clean edge.
+ * `FILM_MASK_ELLIPSE` sizes the ellipse only a little past the subject's own
+ * half-extents (46%/58%, vs. the subject's 30.5%/42.5% — margin enough that
+ * the wingtips stay inside the opaque zone), and `FILM_MASK_NEAR` pushes the
+ * fade itself (75%→92% of that smaller radius) close to the ellipse's own
+ * edge, so the transparent band is narrow in absolute frame pixels: sky
+ * starts reading as sky within roughly a tenth of the frame past the
+ * subject, not nearly half of it.
+ *
+ * That ellipse is sized for the film's *opening* pose only. The footage
+ * itself is a push-in: within its first second or so of *playback* (not of
+ * scroll — screenshots at video time 0.01–0.5s hold the opening pose, 1s+ is
+ * already the close one; see `scrub.ts`'s `FILM_ZOOM_START_S`/
+ * `FILM_ZOOM_END_S`) the camera settles into a tight, frame-filling shot it
+ * holds for the rest of the ~10s clip, and at that scale the subject reaches
+ * past `FILM_MASK_ELLIPSE`'s edge on every side — an ellipse sized for the
+ * wide shot recreates the same halo around the close one, just bigger,
+ * because there the "background" the mask fades into is mostly the
+ * subject's own hair and wings. `FILM_MASK_NEAR`/`FILM_MASK_FAR` and
+ * `scrub.ts`'s `filmMaskStops` are what let `ScrollVideoHero`'s `paint` fade
+ * the mask itself out over that same window, keyed to the film's own
+ * playback position rather than scroll progress — see `filmMaskStops`'s own
+ * comment for why that distinction is what keeps `prefers-reduced-motion`
+ * correct too, and for why `FILM_MASK_FAR`'s numbers put the mask past the
+ * ellipse's own corner reach, i.e. off. `HERO_FILM_MASK` below is only
+ * `FILM_MASK_NEAR`'s CSS, for the server-rendered opening frame (video time
+ * 0, before hydration) — `ScrollVideoHero.paint` overwrites it from there.
+ *
+ * `black`/`transparent` (not `rgba(...)`) because a CSS mask reads its
+ * image's *alpha* channel by default: opaque black is fully unmasked,
+ * `transparent` is alpha 0 and fully hidden — the keywords are the mask's own
+ * on/off switch, not a colour that paints anything.
  */
-export const HERO_MEDIA_FILTER = "brightness(0.45) contrast(1.18) saturate(0.95)";
+const FILM_MASK_ELLIPSE = "ellipse 46% 58% at 50% 56%";
 
-/** The flat tint laid over the graded media — `.night-ground`'s gradient's own top stop. */
-export const HERO_TINT_COLOR = "#0a1526";
+/** `FILM_MASK_ELLIPSE`'s stops before the film's zoom starts — its opening pose. See `HERO_FILM_MASK`'s comment. */
+export const FILM_MASK_NEAR = { black: 75, transparent: 92 };
 
-/** Opacity of `HERO_TINT_COLOR`'s layer: enough to read as navy, not enough to go flat. */
-export const HERO_TINT_OPACITY = 0.62;
+/**
+ * `FILM_MASK_ELLIPSE`'s stops once the film's zoom has settled — pushed past
+ * the ellipse's own furthest reach (its corner, at
+ * `√((50/46)² + (50/58)²) ≈ 139%` of its own radius) so that, in effect, the
+ * mask no longer does anything anywhere in frame: the film's close pose
+ * fills the frame past the wide-shot ellipse's edge in every direction, so
+ * "off" is the only setting that does not cut it.
+ */
+export const FILM_MASK_FAR = { black: 150, transparent: 170 };
+
+/** Builds the mask's CSS from a `{ black, transparent }` stop pair — `FILM_MASK_NEAR`/`FILM_MASK_FAR`, or `scrub.ts`'s `filmMaskStops` interpolation between them. */
+export function buildFilmMask(stops: { readonly black: number; readonly transparent: number }): string {
+  return `radial-gradient(${FILM_MASK_ELLIPSE}, black ${stops.black}%, transparent ${stops.transparent}%)`;
+}
+
+/** The server-rendered mask at video time 0, the film's opening frame — see `HERO_FILM_MASK`'s comment above. */
+export const HERO_FILM_MASK = buildFilmMask(FILM_MASK_NEAR);
+
+/**
+ * The film's own grade — deliberately gentle, now that the mask above (not
+ * darkness) is what hides the studio floor. Revision 1's `brightness(0.45)`
+ * had to pull the *whole* frame down far enough to read against a flat
+ * `#0a1526` tint; the mask needs none of that, so this is just enough to
+ * settle the near-white studio backdrop inside the masked ellipse without
+ * dimming the figure it shares the frame with.
+ */
+export const HERO_FILM_FILTER = "brightness(0.92)";
 
 /**
  * How much scroll the pinned hero owns. Five viewports: one for the wordmark,

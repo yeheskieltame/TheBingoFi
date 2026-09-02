@@ -10,13 +10,15 @@ import { brandVocabulary } from "@thebingofi/i18n";
  * Styled in the page's editorial grammar (the Phase 7 landing plan's design
  * system, night-repainted in Phase 7b) rather than left to inherit `<body>`'s
  * white — the body text colour is meant for the hero's dark surfaces, and
- * since Phase 7b this page's own `.night-ground` is one of them too.
+ * this page renders inside `LocaleLayout`, so its fixed night-sky photo is
+ * one of them too (Phase 7b revision 2 — no `.night-ground` tile of its own
+ * any more; that class is gone).
  */
 export default function NotFound() {
   return (
     <main
       id="content"
-      className="night-ground min-h-screen text-[#e9e4d6] flex flex-col justify-center px-6 md:px-12 lg:px-16 pt-24 pb-16"
+      className="min-h-screen text-[#e9e4d6] flex flex-col justify-center px-6 md:px-12 lg:px-16 pt-24 pb-16"
     >
       <h1
         lang="en"
