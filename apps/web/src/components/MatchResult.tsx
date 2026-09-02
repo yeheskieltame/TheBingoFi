@@ -246,7 +246,15 @@ export default function MatchResult({
 
   return (
     <motion.section
-      initial={{ opacity: 0, scale: 0.92, y: 16 }}
+      /*
+       * The card's own rise (the plan's `result-rise`). `initial={false}`
+       * mounts it straight in its `animate` state - no transform, no spring -
+       * which is what reduced motion asks for: the phase-8 QA pass found this
+       * entrance and the BINGO row's below were the only two transforms in the
+       * match that still played with `prefers-reduced-motion: reduce`. They
+       * predate phase 8; the phase's own components all gate themselves.
+       */
+      initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 16 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 320, damping: 26 }}
       className={`relative overflow-hidden rounded-3xl border p-5 text-center backdrop-blur-md sm:p-8 ${
@@ -284,7 +292,8 @@ export default function MatchResult({
         {winnerId ? (
           <>
             <motion.div
-              initial={{ scale: 0.6, opacity: 0 }}
+              /* See the section's comment: settled on the first frame under reduced motion. */
+              initial={reduceMotion ? false : { scale: 0.6, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ delay: 0.12, type: "spring", stiffness: 300, damping: 18 }}
               className="flex justify-center"
