@@ -63,15 +63,17 @@ const BEAT_CARD = "bg-black/85 backdrop-blur-sm px-6 py-5 max-w-[340px] border b
 /**
  * The edge mask shared by the `<video>` and the frame bank's `<canvas>`
  * (`lib/hero.ts`'s `HERO_FILM_MASK` — see that constant's own comment for why
- * this hides the studio floor instead of a dark grade, and for why its stops
- * are not fixed: `applyPositions` below overwrites `maskImage`/
- * `WebkitMaskImage` every frame with `buildFilmMask(filmMaskStops(...))`, so
- * this object only supplies the server-rendered default at progress 0 and
- * the properties neither of them touch). Both `mask`/`Webkit` properties are
- * set because browsers still disagree on which one a plain CSS gradient mask
- * needs; `mask-size`/`position`/`repeat` are pinned so the ellipse reads off
- * the same 0–100% box the gradient's own `at 50% 56%` is written against,
- * not a repeating tile.
+ * this hides the studio floor instead of a dark grade, and for why neither
+ * its stops nor its ellipse geometry are fixed: `paint` below overwrites
+ * `maskImage`/`WebkitMaskImage` every frame with
+ * `buildFilmMask(filmMaskStops(...))` — the mask grows from a small ellipse
+ * around the wide-shot subject into a much larger one that only feathers the
+ * close-pose frame's outer margin — so this object only supplies the
+ * server-rendered default at video time 0 and the properties neither of them
+ * touch. Both `mask`/`Webkit` properties are set because browsers still
+ * disagree on which one a plain CSS gradient mask needs; `mask-size`/
+ * `position`/`repeat` are pinned so the ellipse reads off the same 0–100%
+ * box its own `at cx% cy%` is written against, not a repeating tile.
  */
 const FILM_MASK_STYLE = {
   maskImage: HERO_FILM_MASK,
