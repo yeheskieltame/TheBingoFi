@@ -385,6 +385,55 @@ renders markup + calls the callbacks passed down from `app/*/page.tsx` (which
 orchestrates the hooks). `Header` reads `useWallet`/`useLocale` directly
 because wallet/locale state does not belong to any single page/hook.
 
+## Match juice (phase 8)
+
+Every animation and sound in a match is a REACTION to a server view change,
+never a prediction. The chain is one way:
+
+1. `hooks/useJuice.ts` keeps the previous `{ phase, match, myPlayerId,
+   resolutions }` snapshot in a ref and runs `lib/juice.ts`'s pure
+   `diffJuice(prev, next)` once per new snapshot.
+2. `diffJuice` returns `JuiceEvent`s — `phase_changed`, `number_called`,
+   `cells_marked`, `lines_completed`, `turn_changed`, `skill_pending`,
+   `skill_resolved`, `match_won` — each with a monotonic id.
+3. `lib/juiceQueue.ts`'s `advanceJuice` admits only the kinds a component
+   actually consumes, caps the queue, and retires an event when its consumer
+   calls `consume(ids)` — so every effect fires exactly once, never twice on
+   a re-render.
+4. Consumers are dumb components: `MatchBoard` (daub, `match/CallStamp`,
+   `match/LineSweep`, `match/CallTicker`, `match/SkillHand`,
+   `match/SkillCastCard`), `SkillPanel` (`match/NullifyRing`) and
+   `MatchResult` (`match/WinBurst`, the count-up in `lib/winSequence.ts`).
+5. Sounds fan out from one pure table, `soundsFor(event)` — keeping them in a
+   single function is what makes "exactly once" testable.
+
+**Honesty rules (the server is authoritative).** No fake timers and no
+invented numbers. There is no turn deadline in `MatchView`, so the active
+turn gets a *pulse*, not a countdown. The Nullify ring may draw 15 s only
+because the server's window really is 15 s (`DEFAULT_NULLIFY_TIMEOUT_MS`); it
+is labelled an approximation, and the authority over when the window ends is
+the server's broadcast alone. The result card counts up lines and calls — the
+two figures the finished `MatchView` actually carries — not an XP number no
+payload contains. Nothing is marked optimistically: a cell daubs because
+`cells_marked` said the server marked it.
+
+**SFX** (`lib/sfx.ts`): six sounds synthesised with plain oscillators and gain
+envelopes, no audio files. Sound is ON by default; the `AudioContext` is
+constructed lazily and only after a real user gesture (autoplay policy), and
+the mute button on `/play` (`aria-pressed`, both locales) persists to
+`localStorage` under `SFX_STORAGE_KEY` — an unreadable storage falls back to
+ON. Reduced motion does NOT mute: motion and sound are separate accessibility
+choices, and mute is the only control over audio.
+
+**Reduced motion**: every new keyframe is switched off in the same
+`@media (prefers-reduced-motion: reduce)` block in `globals.css` that defines
+it, the phase cross-fade collapses to `duration: 0`, `DraftBoard` drops
+`layout` so a swap is an instant re-render, and the result card mounts
+settled — full BINGO and the final numbers on its first frame. Verified with
+a full VS Bot match under Playwright `reducedMotion: "reduce"`: zero CSS
+animations and zero JS-driven motion at every sample, the game fully
+playable.
+
 ## Types from the server (do not duplicate)
 
 - `import type { ... } from "@thebingofi/protocol"` — every Socket.IO event
@@ -405,7 +454,7 @@ because wallet/locale state does not belong to any single page/hook.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 53 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 181 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 

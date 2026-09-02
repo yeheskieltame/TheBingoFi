@@ -119,7 +119,7 @@ pnpm test:contracts                          # forge test
 pnpm --filter @thebingofi/landing test:e2e   # Playwright smoke suite (needs a build)
 ```
 
-Test totals: engine 104 · server 170 (168 + 2 skipped) · web 53 · landing 37 unit + 31 Playwright · i18n 12 · chain 5 · contracts 52 (100% coverage).
+Test totals: engine 104 · server 170 (168 + 2 skipped) · web 181 · landing 37 unit + 31 Playwright · i18n 12 · chain 5 · contracts 52 (100% coverage).
 
 ## Programme Status
 
@@ -128,6 +128,7 @@ The restructure/localization/landing work is described in `engineering/specs/202
 - Phases 1–4 (restructure, en/ko localization, landing app, English-only codebase) — implemented on stacked branches (`phase-1/restructure` → `phase-2/i18n-en-ko` → `phase-3/landing` → `phase-4/english`), pushed, awaiting pull requests. Merge order and compare-URL pattern: `DEPLOYMENT.md` "Production cutover (Phase 5)" step 1.
 - Phase 5 (production wiring, `phase-5/production-wiring`) — the runbook is written: `apps/web/vercel.json` and `apps/landing/vercel.json` (`turbo-ignore`), domain cutover, `ASSET_BASE_URL` repoint, branch protection. Ordered steps and the verification checklist: `DEPLOYMENT.md` "Production cutover (Phase 5)".
 - Phases 6–7 (landing redesign) — merged into `main` on 2026-09-02 (PRs #19, #20). The live landing is the Phase 7 "OBSIDIAN" editorial design (plan `engineering/plans/2026-09-01-phase-7-obsidian-landing.md`, Adaptations 1–12); Phase 6's scroll-played board hero (plan `2026-09-01-phase-6-landing-motion.md`) was superseded the same day. The hero footage is temporary reference material — a Remotion-rendered brand asset replaces it after review.
+- Phase 8 (match juice, `phase-8/match-juice`) — `apps/web`'s `/play` match made to feel like a game: a pure view-diff event layer (`src/lib/juice.ts`) drives every animation and a zero-asset Web Audio synth, all as reactions to server state. Plan `engineering/plans/2026-09-02-phase-8-match-juice.md`. PR pending.
 
 Actions only the user can perform (never attempt them autonomously): every dashboard/DNS/CLI step in `DEPLOYMENT.md` "Production cutover (Phase 5)" — switching the Vercel project `thebingofi` Root Directory to `apps/web` immediately before merging Phase 1; creating the Vercel project `landing`; setting DNS records at the registrar; setting the `ASSET_BASE_URL` env var on Railway; configuring GitHub branch protection; authenticating `gh` so the pull requests can be opened; and the native-speaker Korean review that is a launch gate.
 
