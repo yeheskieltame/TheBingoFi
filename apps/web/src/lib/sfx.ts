@@ -34,6 +34,13 @@ export const SFX_MASTER_GAIN = 0.15;
 /** Ramp-up time to a note's peak; long enough to avoid a click, short enough to still read as percussive. */
 export const SFX_ATTACK_SECONDS = 0.008;
 
+/**
+ * Every note of one play() call is scheduled a hair in the future rather than
+ * at exactly `currentTime`, where the browser would start mid-attack and clip
+ * the ramp into a click.
+ */
+export const SFX_LOOKAHEAD_SECONDS = 0.002;
+
 export const SFX_STORAGE_KEY = "thebingofi.sound";
 
 /**
@@ -134,7 +141,11 @@ export function createSfx(options: SfxOptions = {}): Sfx {
       const ctx = ensureContext();
       if (!ctx) return;
       try {
-        for (const tone of SFX_TONES[name]) scheduleTone(ctx, tone);
+        // One clock read per sound: every tone's `at` offset is relative to
+        // the same moment, so a multi-note arpeggio keeps its intervals even
+        // if `currentTime` advances between notes.
+        const startTime = ctx.currentTime + SFX_LOOKAHEAD_SECONDS;
+        for (const tone of SFX_TONES[name]) scheduleTone(ctx, tone, startTime);
       } catch {
         // A blocked/exhausted Web Audio implementation must never break a
         // click handler - the match is played without sound.
@@ -156,8 +167,8 @@ export function createSfx(options: SfxOptions = {}): Sfx {
   };
 }
 
-function scheduleTone(ctx: AudioContext, tone: SfxTone): void {
-  const envelope = envelopeFor(tone, ctx.currentTime);
+function scheduleTone(ctx: AudioContext, tone: SfxTone, startTime: number): void {
+  const envelope = envelopeFor(tone, startTime);
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(SILENCE, envelope.startAt);
   gain.gain.exponentialRampToValueAtTime(envelope.peakGain, envelope.peakAt);
@@ -185,13 +196,29 @@ function defaultStorage(): SfxStorageLike | null {
 
 /**
  * True once the page has seen a real user gesture, which is when creating an
- * AudioContext actually yields a running one. Browsers without the User
- * Activation API report `true`: creating the context there is still safe (it
- * just starts suspended and `resume()` takes effect at the next gesture).
+ * AudioContext actually yields a running one. `navigator.userActivation`
+ * answers directly where it exists; on browsers without the User Activation
+ * API (Firefox < 120, Safari < 17.4) we watch for the first pointer/key event
+ * ourselves rather than assuming a gesture already happened, so no context is
+ * ever constructed before one (Phase 8 plan: "created/resumed only after the
+ * first user gesture").
  */
+let sawUserGesture = false;
+
+function rememberUserGesture(): void {
+  sawUserGesture = true;
+  window.removeEventListener("pointerdown", rememberUserGesture, true);
+  window.removeEventListener("keydown", rememberUserGesture, true);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", rememberUserGesture, true);
+  window.addEventListener("keydown", rememberUserGesture, true);
+}
+
 function defaultHasUserGesture(): boolean {
   const nav = globalThis.navigator as (Navigator & { userActivation?: { hasBeenActive: boolean } }) | undefined;
-  return nav?.userActivation?.hasBeenActive ?? true;
+  return nav?.userActivation?.hasBeenActive ?? sawUserGesture;
 }
 
 /** Sound is ON unless the player explicitly turned it off - an unreadable storage means ON. */

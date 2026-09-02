@@ -5,6 +5,7 @@ import {
   createSfx,
   envelopeFor,
   SFX_ATTACK_SECONDS,
+  SFX_LOOKAHEAD_SECONDS,
   SFX_MASTER_GAIN,
   SFX_NAMES,
   SFX_STORAGE_KEY,
@@ -12,29 +13,40 @@ import {
   type SfxName,
 } from "./sfx.ts";
 
-/** Records every scheduled note so a test can assert what play() asked the Web Audio graph to do, without any real audio. */
-interface StubScheduledNote {
+/**
+ * The stub records the two halves of a scheduled note separately - each node
+ * writes only into its OWN record - so the assertions cannot silently depend
+ * on the order in which scheduleTone creates the gain and the oscillator.
+ */
+interface StubGain {
+  gainPoints: { value: number; when: number }[];
+}
+
+interface StubOscillator {
   wave: string;
   freq: number;
   detune: number;
   startAt: number;
   stopAt: number;
-  gainPoints: { value: number; when: number }[];
 }
 
 interface StubContext {
   currentTime: number;
   state: string;
-  notes: StubScheduledNote[];
+  gains: StubGain[];
+  oscillators: StubOscillator[];
   resumed: number;
   closed: number;
 }
 
-function stubContext(state = "running"): { ctx: StubContext; audio: AudioContext } {
-  const ctx: StubContext = { currentTime: 10, state, notes: [], resumed: 0, closed: 0 };
+/** `driftPerRead` advances the clock on every `currentTime` read, so a per-note read is visible as drift. */
+function stubContext(state = "running", driftPerRead = 0): { ctx: StubContext; audio: AudioContext } {
+  const ctx: StubContext = { currentTime: 10, state, gains: [], oscillators: [], resumed: 0, closed: 0 };
   const audio = {
     get currentTime() {
-      return ctx.currentTime;
+      const now = ctx.currentTime;
+      ctx.currentTime += driftPerRead;
+      return now;
     },
     get state() {
       return ctx.state;
@@ -49,44 +61,38 @@ function stubContext(state = "running"): { ctx: StubContext; audio: AudioContext
       return Promise.resolve();
     },
     createGain() {
-      const note: StubScheduledNote = {
-        wave: "",
-        freq: 0,
-        detune: 0,
-        startAt: 0,
-        stopAt: 0,
-        gainPoints: [],
-      };
-      ctx.notes.push(note);
-      const record = (value: number, when: number) => note.gainPoints.push({ value, when });
+      const record: StubGain = { gainPoints: [] };
+      ctx.gains.push(record);
+      const point = (value: number, when: number) => record.gainPoints.push({ value, when });
       return {
-        gain: { setValueAtTime: record, exponentialRampToValueAtTime: record },
+        gain: { setValueAtTime: point, exponentialRampToValueAtTime: point },
         connect() {},
         disconnect() {},
-        __note: note,
       };
     },
     createOscillator() {
+      const record: StubOscillator = { wave: "", freq: 0, detune: 0, startAt: 0, stopAt: 0 };
+      ctx.oscillators.push(record);
       return {
         set type(value: string) {
-          last(ctx.notes).wave = value;
+          record.wave = value;
         },
         frequency: {
           setValueAtTime(value: number) {
-            last(ctx.notes).freq = value;
+            record.freq = value;
           },
         },
         detune: {
           setValueAtTime(value: number) {
-            last(ctx.notes).detune = value;
+            record.detune = value;
           },
         },
         connect() {},
         start(when: number) {
-          last(ctx.notes).startAt = when;
+          record.startAt = when;
         },
         stop(when: number) {
-          last(ctx.notes).stopAt = when;
+          record.stopAt = when;
         },
       };
     },
@@ -94,8 +100,10 @@ function stubContext(state = "running"): { ctx: StubContext; audio: AudioContext
   return { ctx, audio: audio as unknown as AudioContext };
 }
 
-function last(notes: readonly StubScheduledNote[]): StubScheduledNote {
-  return notes[notes.length - 1]!;
+/** One scheduled note = the i-th oscillator with the i-th gain envelope. */
+function notes(ctx: StubContext): readonly (StubOscillator & { gainPoints: StubGain["gainPoints"] })[] {
+  assert.equal(ctx.oscillators.length, ctx.gains.length, "every note is exactly one oscillator and one gain node");
+  return ctx.oscillators.map((oscillator, i) => ({ ...oscillator, gainPoints: ctx.gains[i]!.gainPoints }));
 }
 
 function memoryStorage(initial?: string) {
@@ -134,6 +142,12 @@ test("SFX_TONES defines a playable note table for every sound", () => {
     const end = Math.max(...tones.map((tone) => tone.at + tone.duration));
     assert.ok(end <= 1.2, `${name} runs ${end}s, too long for in-match feedback`);
   }
+});
+
+test("SFX_MASTER_GAIN stays quiet: this plays dozens of times per match", () => {
+  // The plan's design system says "volume master ~ 0.15"; the ceiling is here
+  // so nobody can raise the whole palette without the suite noticing.
+  assert.ok(SFX_MASTER_GAIN > 0 && SFX_MASTER_GAIN <= 0.2, `master gain ${SFX_MASTER_GAIN} is too loud`);
 });
 
 test("SFX_TONES: win is a four-note ascending arpeggio, clash is a detuned pair", () => {
@@ -211,20 +225,47 @@ test("createSfx: play() schedules one note per tone, once the context exists", (
   sfx.play("letter");
 
   assert.equal(created, 1, "the AudioContext is created once and reused");
-  assert.equal(ctx.notes.length, SFX_TONES.letter.length * 2);
+  const scheduled = notes(ctx);
+  assert.equal(scheduled.length, SFX_TONES.letter.length * 2);
 
-  const [first] = ctx.notes;
   const tone = SFX_TONES.letter[0]!;
-  const envelope = envelopeFor(tone, ctx.currentTime);
-  assert.equal(first!.wave, tone.wave);
-  assert.equal(first!.freq, tone.freq);
-  assert.equal(first!.startAt, envelope.startAt);
-  assert.equal(first!.stopAt, envelope.endAt);
+  const envelope = envelopeFor(tone, ctx.currentTime + SFX_LOOKAHEAD_SECONDS);
+  const first = scheduled[0]!;
+  assert.equal(first.wave, tone.wave);
+  assert.equal(first.freq, tone.freq);
+  assert.equal(first.startAt, envelope.startAt);
+  assert.equal(first.stopAt, envelope.endAt);
   assert.deepEqual(
-    first!.gainPoints.map((point) => point.when),
+    first.gainPoints.map((point) => point.when),
     [envelope.startAt, envelope.peakAt, envelope.endAt],
   );
-  assert.equal(first!.gainPoints[1]!.value, envelope.peakGain);
+  assert.equal(first.gainPoints[1]!.value, envelope.peakGain);
+});
+
+test("createSfx: every note of one sound is anchored to a single clock read", () => {
+  // The clock advances a full second on every read: if scheduleTone read
+  // `currentTime` per tone, the arpeggio would smear across four seconds.
+  const { ctx, audio } = stubContext("running", 1);
+  const base = ctx.currentTime;
+  const sfx = createSfx({ storage: null, hasUserGesture: () => true, createContext: () => audio });
+
+  sfx.play("win");
+
+  assert.deepEqual(
+    notes(ctx).map((note) => note.startAt),
+    SFX_TONES.win.map((tone) => base + SFX_LOOKAHEAD_SECONDS + tone.at),
+  );
+});
+
+test("createSfx: a note never starts exactly at currentTime (the attack would click)", () => {
+  const { ctx, audio } = stubContext();
+  const base = ctx.currentTime;
+  const sfx = createSfx({ storage: null, hasUserGesture: () => true, createContext: () => audio });
+
+  sfx.play("call");
+
+  assert.ok(SFX_LOOKAHEAD_SECONDS > 0 && SFX_LOOKAHEAD_SECONDS <= 0.005);
+  assert.equal(notes(ctx)[0]!.startAt, base + SFX_LOOKAHEAD_SECONDS);
 });
 
 test("createSfx: a suspended context is resumed on first use", () => {
@@ -236,14 +277,17 @@ test("createSfx: a suspended context is resumed on first use", () => {
   assert.equal(ctx.resumed, 1);
 });
 
-test("createSfx: a muted instance schedules nothing", () => {
+test("createSfx: muting stops the schedule and unmuting starts it again", () => {
   const { ctx, audio } = stubContext();
   const sfx = createSfx({ storage: null, hasUserGesture: () => true, createContext: () => audio });
 
   sfx.setMuted(true);
   sfx.play("win");
+  assert.equal(notes(ctx).length, 0);
 
-  assert.equal(ctx.notes.length, 0);
+  sfx.setMuted(false);
+  sfx.play("win");
+  assert.equal(notes(ctx).length, SFX_TONES.win.length);
 });
 
 test("createSfx: an unusable Web Audio implementation never throws at the call site", () => {
@@ -267,4 +311,22 @@ test("createSfx: dispose() closes the context and is safe when nothing was creat
   assert.equal(ctx.closed, 1);
 
   assert.doesNotThrow(() => createSfx({ storage: null }).dispose());
+});
+
+test("createSfx: play() after dispose() opens a fresh context instead of throwing", () => {
+  // dispose() is a release, not a kill switch: a remounted hook keeps working.
+  let created = 0;
+  const sfx = createSfx({
+    storage: null,
+    hasUserGesture: () => true,
+    createContext: () => {
+      created++;
+      return stubContext().audio;
+    },
+  });
+
+  sfx.play("call");
+  sfx.dispose();
+  assert.doesNotThrow(() => sfx.play("call"));
+  assert.equal(created, 2);
 });

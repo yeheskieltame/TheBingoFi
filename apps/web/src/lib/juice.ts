@@ -14,6 +14,7 @@ import type { MatchView, RoomPhase } from "@thebingofi/protocol";
 export type JuiceEvent =
   | { kind: "phase_changed"; from: RoomPhase | null; to: RoomPhase }
   | { kind: "number_called"; value: number; cellIndex: number | null /* on MY board */; byMe: boolean }
+  | { kind: "cells_marked"; indexes: readonly number[] /* newly marked cells on MY board, ascending */ }
   | {
       kind: "lines_completed";
       from: number;
@@ -37,14 +38,16 @@ export interface JuiceInputs {
  * consumers (a single snapshot can carry all of them - e.g. a Double Call
  * that lands two numbers, completes a line and wins the match):
  *
- *   phase -> number_called (in calledNumbers order) -> lines_completed
- *   -> turn_changed -> skill_resolved -> skill_pending -> match_won
+ *   phase -> number_called (in calledNumbers order) -> cells_marked
+ *   -> lines_completed -> turn_changed -> skill_resolved -> skill_pending
+ *   -> match_won
  *
  * `prev === null` (the very first snapshot, or a mid-match join) emits ONLY
  * `phase_changed`: there is no "before" to compare against, and replaying 30
  * calls of juice at once would be noise, not feedback. The same guard applies
- * per-field: a match that appears out of nowhere (`prev.match === null`)
- * replays no calls, no lines and no win.
+ * per-field: a match that appears out of nowhere (`prev.match === null`, or a
+ * board that was redacted and is now present) replays no marks, no lines and
+ * no win.
  */
 export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly JuiceEvent[] {
   const events: JuiceEvent[] = [];
@@ -55,6 +58,12 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
   const before = prev?.match ?? null;
   const after = next.match;
   if (!before || !after) return events;
+  // Two snapshots of DIFFERENT matches have nothing in common to diff (one
+  // match's call list is not a prefix of another's), so the newer one counts
+  // as a first sighting - the same rule as `prev.match === null`. Unreachable
+  // today ("Play again" resets `state.match` to null first), kept so the
+  // invariant lives here instead of in the caller.
+  if (before.code !== after.code) return events;
 
   // The caller of a number is whoever's turn it was in the PREVIOUS snapshot -
   // by the time the new view lands the turn has usually already moved on.
@@ -65,14 +74,37 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
   }
 
   // Marks are derived exactly the way MatchBoard renders them (called +
-  // own ghost numbers + own daubed cells over the OWN board), so the sweep,
-  // the letters and the cells can never disagree about what the player sees.
-  const beforeMarks = marksOf(before);
-  const afterMarks = marksOf(after);
-  const lineIndexes = newlyCompletedLineIndexes(beforeMarks, afterMarks);
-  if (lineIndexes.length > 0) {
-    const from = completedLineCount(beforeMarks);
-    events.push({ kind: "lines_completed", from, to: from + lineIndexes.length, lineIndexes });
+  // own ghost numbers + own daubed cells over the OWN board), so the daub,
+  // the sweep, the letters and the cells can never disagree about what the
+  // player sees. Both snapshots must carry a board: a redacted -> present
+  // board is a first sighting, not 12 cells lighting up at once.
+  if (before.board && after.board) {
+    const beforeMarks = marksOf(before);
+    const afterMarks = marksOf(after);
+    // One honest signal for every way a cell of MINE can become marked: an
+    // ordinary call, a Ghost Call (never enters the shared `calledNumbers`),
+    // a Wild Daub (index-based, no number involved) and the cells a Cell Swap
+    // moves a called number into. Un-marking (a swap moving a mark away)
+    // emits nothing - there is no "un-daub" moment to play, and the plain
+    // re-render already shows the cell going dark.
+    const indexes = newlyMarkedCellIndexes(beforeMarks, afterMarks);
+    if (indexes.length > 0) events.push({ kind: "cells_marked", indexes });
+
+    const lineIndexes = newlyCompletedLineIndexes(beforeMarks, afterMarks);
+    if (lineIndexes.length > 0) {
+      // `from`/`to` are the REAL completed-line counts of the two mark arrays,
+      // never `from + lineIndexes.length`: a Cell Swap can break one line
+      // while completing another, and the letters on screen come from the
+      // server's own `countCompletedLinesForPlayer`. `from === to` therefore
+      // happens, and still emits - a new line is worth its sweep even when
+      // the BINGO letters do not change.
+      events.push({
+        kind: "lines_completed",
+        from: completedLineCount(beforeMarks),
+        to: completedLineCount(afterMarks),
+        lineIndexes,
+      });
+    }
   }
 
   if (after.currentTurnPlayerId && after.currentTurnPlayerId !== before.currentTurnPlayerId) {
@@ -85,6 +117,13 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
 
   const wasPending = before.pendingSkill;
   const isPending = after.pendingSkill;
+  // Identity is (caster, effectType) only: `awaiting` shrinking as opponents
+  // respond is the SAME window, so it re-emits nothing. Two consequences for
+  // the consumers: a resolve-then-recast of one skill by one player inside a
+  // single snapshot pair reads as "unchanged" (charges are 1/match, so this
+  // is theoretical), and `awaitingMe` going true -> false when I respond
+  // produces no event - a Nullify prompt must read `pendingSkill.awaiting`
+  // off the view, not wait for one.
   const samePending =
     wasPending &&
     isPending &&
@@ -122,10 +161,11 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
 }
 
 /**
- * Which of the engine's 12 LINES became fully marked between two mark arrays,
- * in LINES order (rows, then columns, then the two diagonals). Only additions
- * are reported - a line can never un-complete, but comparing sets rather than
- * counts keeps the answer right even if a skill ever reshuffles cells.
+ * Which of the engine's 12 LINES are fully marked in `nextMarks` but were not
+ * in `prevMarks`, in LINES order (rows, then columns, then the two diagonals).
+ * Sets, not counts: a Cell Swap moves marks around, so a line CAN un-complete
+ * while another completes - only the additions are moments worth showing, and
+ * the counts on the event come from the mark arrays themselves.
  */
 export function newlyCompletedLineIndexes(
   prevMarks: readonly boolean[],
@@ -138,7 +178,16 @@ export function newlyCompletedLineIndexes(
   return added;
 }
 
-/** Mirror of MatchBoard's `markedCellsFor(view.board, calledSet, ghostSet, daubedCells)`; empty when the viewer has no board (spectator-ish views). */
+/** Cell indexes that flipped unmarked -> marked, ascending. Additions only: see the `cells_marked` comment above. */
+function newlyMarkedCellIndexes(prevMarks: readonly boolean[], nextMarks: readonly boolean[]): readonly number[] {
+  const added: number[] = [];
+  for (let i = 0; i < nextMarks.length; i++) {
+    if (nextMarks[i] === true && prevMarks[i] !== true) added.push(i);
+  }
+  return added;
+}
+
+/** Mirror of MatchBoard's `markedCellsFor(view.board, calledSet, ghostSet, daubedCells)`; empty when the viewer has no board (the caller guards). */
 function marksOf(view: MatchView): readonly boolean[] {
   if (!view.board) return [];
   return markedCellsFor(

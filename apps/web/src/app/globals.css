@@ -84,7 +84,9 @@
  * interrupted animation) never hides or delays game state.
  *
  * All of them are transform/opacity/box-shadow only (no layout properties), and
- * all run <= 650ms except the ambient turn-pulse loop.
+ * all run <= 650ms except the ambient `turn-pulse` loop and the one-shot
+ * `win-burst` (0.9s, the length the plan's motion vocabulary specifies for the
+ * winning moment).
  */
 
 /* The called number drops onto the board and stamps, with a small overshoot. */
