@@ -369,6 +369,52 @@ function keyStudioFloor(context: CanvasRenderingContext2D, width: number, height
 }
 
 /**
+ * Whether `context`'s surface holds a genuinely decoded frame, not a blank one.
+ *
+ * The bug this exists to catch (found by instrumenting a flaky p100-scrub
+ * repro, not by inspection — see `paintKeyedStill`'s own comment): a `<video>`
+ * can report `readyState === HAVE_ENOUGH_DATA` and real `videoWidth`/
+ * `videoHeight` while the compositor texture behind it is not actually
+ * sample-able yet, and `drawImage()` on it neither throws nor no-ops — it
+ * paints solid black, silently, as if that were the frame. `keyStudioFloor`
+ * cannot tell that apart from a genuinely dark shot: an all-black image has
+ * luma 0 at every pixel including its four "floor" corners, so `floorLuma`
+ * measures 0 too, nothing clears the darkness gate, the flood fill finds the
+ * whole frame flat and border-connected, and every pixel keys fully
+ * transparent — turning a bad draw into a confidently blank canvas instead of
+ * an obviously-wrong black one. The four corners sampled here are the same
+ * ones `measureFloorLuma` reads; the real studio floor is a light gray in
+ * every frame of this footage, at every corner, so a corner that reads as
+ * pure black is a frame that never actually decoded, not a dim real one.
+ */
+function hasDecodedContent(context: CanvasRenderingContext2D, width: number, height: number): boolean {
+  const corners: [number, number][] = [
+    [FLOOR_SAMPLE_INSET, FLOOR_SAMPLE_INSET],
+    [width - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH, FLOOR_SAMPLE_INSET],
+    [FLOOR_SAMPLE_INSET, height - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH],
+    [width - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH, height - FLOOR_SAMPLE_INSET - FLOOR_SAMPLE_PATCH],
+  ];
+  return corners.some(([x, y]) => {
+    const { data } = context.getImageData(x, y, FLOOR_SAMPLE_PATCH, FLOOR_SAMPLE_PATCH);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i]! > 2 || data[i + 1]! > 2 || data[i + 2]! > 2) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * Scratch canvas `paintKeyedStill` draws and keys onto before the display
+ * canvas is ever touched — one instance, reused across calls, the same
+ * pattern `store()` below uses for the bank's own build-time scratch. Sized
+ * lazily to whatever the display canvas turns out to be; `ScrollVideoHero`'s
+ * canvas has fixed `width`/`height` attributes for the life of the page, so
+ * in practice this is allocated once and never resized again.
+ */
+let stillScratch: HTMLCanvasElement | null = null;
+let stillScratchContext: CanvasRenderingContext2D | null = null;
+
+/**
  * Draw one frame from `source` (the `<video>` element, seeked to whatever
  * time is wanted) into `canvas` and key its studio floor out, exactly like
  * every still the frame bank itself stores — but as a single, synchronous
@@ -396,8 +442,23 @@ function keyStudioFloor(context: CanvasRenderingContext2D, width: number, height
  * `seeked` event), which is naturally throttled to however fast the element
  * can actually seek.
  *
+ * Everything up through the key runs on the SCRATCH canvas, never the
+ * display one — draw, validate, key, all off-screen. The display canvas is
+ * touched only in the last two lines, and only once every step before them
+ * has actually succeeded: cleared and repainted in the same synchronous
+ * pair, from a scratch surface that is already a complete, keyed frame. A
+ * failure anywhere upstream — no context, a black non-frame
+ * (`hasDecodedContent`), a tainted canvas — returns `false` with the display
+ * canvas exactly as it was; the previous frame stays up rather than a torn
+ * or blank one replacing it (found live: an instant scrub to the pin's end
+ * could catch this function between `drawImage` and the key, on the video's
+ * own black-frame race described in `hasDecodedContent`'s comment, and leave
+ * the canvas fully transparent — the fixed night sky with no figure at all —
+ * for as long as the video stayed wedged on that non-frame).
+ *
  * Returns whether it actually painted. `false` if the canvas could not hand
- * back a 2D context, or if `getImageData` throws — a cross-origin `<video>`
+ * back a 2D context, if the source has not really decoded yet even though it
+ * claims to have, or if `getImageData` throws — a cross-origin `<video>`
  * without a CORS-clean fetch taints the canvas this way (`ScrollVideoHero`'s
  * `<video>` sets `crossOrigin="anonymous"` specifically so it does not; this
  * catch is the second line of defence, for a CDN response that stops sending
@@ -406,15 +467,29 @@ function keyStudioFloor(context: CanvasRenderingContext2D, width: number, height
  * a blank or stale frame instead of a merely ungraded one.
  */
 export function paintKeyedStill(canvas: HTMLCanvasElement, source: CanvasImageSource): boolean {
-  const context = canvas.getContext("2d", { alpha: true, willReadFrequently: true });
-  if (!context) return false; // no 2D context available; let the caller keep its own fallback showing.
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  if (!stillScratch || stillScratch.width !== canvas.width || stillScratch.height !== canvas.height) {
+    stillScratch = document.createElement("canvas");
+    stillScratch.width = canvas.width;
+    stillScratch.height = canvas.height;
+    stillScratchContext = stillScratch.getContext("2d", { alpha: true, willReadFrequently: true });
+  }
+  const scratch = stillScratch;
+  const scratchContext = stillScratchContext;
+  if (!scratchContext) return false; // no 2D context available; let the caller keep its own fallback showing.
+
   try {
-    keyStudioFloor(context, canvas.width, canvas.height);
+    scratchContext.clearRect(0, 0, scratch.width, scratch.height);
+    scratchContext.drawImage(source, 0, 0, scratch.width, scratch.height);
+    if (!hasDecodedContent(scratchContext, scratch.width, scratch.height)) return false;
+    keyStudioFloor(scratchContext, scratch.width, scratch.height);
   } catch {
     return false; // most likely a tainted canvas (see the comment above); the raw video is the fallback.
   }
+
+  const context = canvas.getContext("2d", { alpha: true });
+  if (!context) return false; // no 2D context available; let the caller keep its own fallback showing.
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(scratch, 0, 0);
   return true;
 }
 
@@ -859,6 +934,11 @@ export function buildFrameBank(options: FrameBankOptions): FrameBank {
     if (index < 0) return;
 
     const bitmap = lru.get(index);
+    // Audited for the p100-scrub blank canvas (`paintKeyedStill`'s own comment
+    // has the actual cause, which was there, not here): this `clearRect` is
+    // already strictly inside the `bitmap &&` branch below, so an LRU miss on
+    // a jump to an un-warmed index takes neither branch and leaves whatever
+    // was last drawn on screen — a stale frame, never a cleared one.
     if (bitmap && index !== drawnIndex) {
       // `{ alpha: true }` (Phase 7b revision 4): each bitmap now carries the
       // keyed studio floor as real transparency, and the display canvas has
