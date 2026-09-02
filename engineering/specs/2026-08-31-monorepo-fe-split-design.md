@@ -238,7 +238,7 @@ The server never produces text for humans. It produces data (`LocalizedText` for
 
 ### 8.3 Landing (`apps/landing`)
 
-- Server Components throughout; no client locale store. Locale comes from the URL.
+- Server Components for content, metadata and locale (no client locale store); motion lives in isolated `"use client"` leaf islands that receive resolved strings as props.
 - Routes: `src/app/[locale]/layout.tsx` (`generateStaticParams` → `en`, `ko`; `dynamicParams = false`; `<html lang={locale}>`), `src/app/[locale]/page.tsx`, `src/app/[locale]/not-found.tsx`, `src/app/[locale]/opengraph-image.tsx` (per-locale OG image via `ImageResponse`), `src/app/sitemap.ts`, `src/app/robots.ts`.
 - `src/proxy.ts` (Next 16 name for middleware): for `/` and any path without a locale prefix → redirect to `/${locale}${path}` where locale = `NEXT_LOCALE` cookie if valid, else `negotiateLocale(Accept-Language)`. On any request that already carries a valid locale prefix, set `NEXT_LOCALE` to it (so the switcher — a plain `<Link href="/ko">` — persists the choice). Matcher excludes `_next`, `api`, files with extensions, and the redirect paths in 9.3.
 - Metadata per locale: `title`, `description`, `openGraph`, `alternates.canonical`, `alternates.languages` (`en`, `ko`, `x-default` → `en`), absolute URLs from `NEXT_PUBLIC_SITE_URL`.

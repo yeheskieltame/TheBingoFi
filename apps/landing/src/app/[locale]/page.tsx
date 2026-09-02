@@ -3,10 +3,12 @@ import { isLocale } from "@thebingofi/i18n/locale";
 
 import { Hero } from "@/components/Hero";
 import { HowToPlay } from "@/components/HowToPlay";
+import { Marquee } from "@/components/Marquee";
 import { Modes } from "@/components/Modes";
 import { OnChain } from "@/components/OnChain";
 import { Skills } from "@/components/Skills";
 import { Social } from "@/components/Social";
+import { getDictionary } from "@/i18n";
 import type { LocaleParams } from "@/lib/routeTypes";
 
 /**
@@ -22,6 +24,7 @@ export default async function LandingPage({ params }: LocaleParams) {
   return (
     <main id="content" className="flex-1">
       <Hero locale={locale} />
+      <Marquee words={getDictionary(locale).marquee.words} />
       <HowToPlay locale={locale} />
       <Modes locale={locale} />
       <Skills locale={locale} />
