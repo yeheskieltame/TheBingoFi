@@ -21,18 +21,9 @@ export function tierForMaxSupply(maxSupply: bigint): SkillTier {
 }
 
 /**
- * Tailwind classes per tier - deliberately minimal (task brief: "different
- * tier styling as a premium HOOK, the UI team will make it prettier"). Border goes on
- * the card container, badge on the small tier label - see SkillTierBadge.tsx
- * and each page's skill card component.
+ * Tailwind classes for the small tier label - see SkillTierBadge.tsx and each
+ * page's skill card component.
  */
-export const TIER_BORDER_CLASS: Record<SkillTier, string> = {
-  common: "border-slate-800",
-  uncommon: "border-emerald-700",
-  rare: "border-indigo-600",
-  superRare: "border-amber-500",
-};
-
 export const TIER_BADGE_CLASS: Record<SkillTier, string> = {
   common: "bg-slate-800 text-slate-300",
   uncommon: "bg-emerald-900/60 text-emerald-300",

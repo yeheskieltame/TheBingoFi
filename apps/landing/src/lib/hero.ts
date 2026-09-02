@@ -1,7 +1,8 @@
 /**
  * The hero film and its overlay. Both are the OBSIDIAN reference's own assets,
- * hotlinked as-is while the design is reviewed; a Remotion-rendered brand asset
- * replaces them later (phase plan, "Assets"). Keep the URLs byte-exact — the
+ * hotlinked as-is while the design is reviewed; a purpose-rendered brand asset
+ * replaces them later (see the README's "The hero's assets"). Keep the URLs
+ * byte-exact — the
  * `<video src>` is asserted in the Playwright suite and the rewrite below is
  * built from the same constant.
  *
@@ -24,7 +25,7 @@ export const VIDEO_URL =
  * element needs no CORS), but the frame bank has to `fetch` the bytes and read
  * them — which does — so it goes through this bridge instead. The element is
  * rendered `preload="metadata"` so that this fetch is the visit's only full
- * download of the film (plan Adaptation 10).
+ * download of the film.
  */
 export const VIDEO_PROXY_PATH = "/hero/scrub.mp4";
 

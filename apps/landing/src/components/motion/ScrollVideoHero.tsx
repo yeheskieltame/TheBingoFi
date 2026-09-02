@@ -8,7 +8,11 @@ import { HERO_HEIGHT_VH, LERP_TAU, OVERLAY_URL, SNAP, VIDEO_PROXY_PATH, VIDEO_UR
 import { beatState, heroScroll, overlayOpacity, progressFor, smoothingFor } from "@/lib/scrub";
 
 export interface ScrollVideoHeroProps {
-  /** The `<h1>` — the wordmark itself (phase plan, Adaptation 3). */
+  /**
+   * The `<h1>` — the wordmark itself: the e2e suite asserts on the `h1`
+   * element's text (`hero.headline`), so it has to be the page's real
+   * heading, not a styled `<div>`.
+   */
   readonly headline: string;
   /** The bottom-left caption, one entry per printed line. */
   readonly caption: readonly string[];
@@ -227,7 +231,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
     };
 
     /**
-     * Hand the picture back to the `<video>` element (plan Adaptation 10).
+     * Hand the picture back to the `<video>` element.
      *
      * The element is rendered `preload="metadata"` rather than the reference's
      * `preload="auto"`, so the bank's own `fetch` of the same-origin proxy is
@@ -258,8 +262,8 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
     };
 
     /**
-     * Reduced motion pins the film to frame 0 (plan, Adaptation 9), and a film
-     * that never moves needs no render loop — the beats still travel, because
+     * Reduced motion pins the film to frame 0, and a film that never moves
+     * needs no render loop — the beats still travel, because
      * they are the page's content and only the video is stilled.
      */
     const startLoop = () => {
@@ -297,9 +301,9 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
       if (bank || reducedMotion) return;
       if (prefersLessData()) {
         /*
-         * Data Saver (plan, Adaptation 12). This is the one skip that does NOT
-         * promote the element: `releaseToElement()` would set `preload="auto"`
-         * and pull the whole 11.7MB film down unprompted, which is precisely
+         * Data Saver. This is the one skip that does NOT promote the element:
+         * `releaseToElement()` would set `preload="auto"` and pull the whole
+         * 11.7MB film down unprompted, which is precisely
          * what the visitor asked the browser not to do. `preload="metadata"`
          * plus the seeks `paint` already makes fetches only the byte ranges the
          * scroll actually visits, so the hero still scrubs — coarser, and for a
@@ -399,7 +403,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
                `metadata`, not the reference's `auto`: the frame bank fetches
                the same file itself, and two full downloads of 11.7MB on two
                origins is a download too many. The engine promotes this to
-               `auto` the moment it knows no bank is coming (Adaptation 10). */}
+               `auto` the moment it knows no bank is coming. */}
         <video
           ref={videoRef}
           src={VIDEO_URL}
@@ -426,8 +430,8 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           {/* eslint-disable-next-line @next/next/no-img-element -- a hotlinked
               third-party asset on a host that is not in `images.remotePatterns`;
               `next/image` would proxy and re-encode a 1920×1080 RGBA cut-out
-              whose alpha the composite depends on. Replaced by a local Remotion
-              render later (see src/lib/hero.ts). */}
+              whose alpha the composite depends on. Replaced by a local
+              brand-film render later (see src/lib/hero.ts). */}
           <img src={OVERLAY_URL} alt="" aria-hidden className="h-full w-full object-cover" />
         </div>
 

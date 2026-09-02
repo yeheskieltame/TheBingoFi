@@ -44,7 +44,6 @@ Gameplay rules, the game engine, the contracts, and the server's behaviour do no
 | `web/src/lib/chain.ts` imports `../../../contracts/abi/*.json` and `../../../contracts/deployments/91342.json` | Relative path out of the package. |
 | `server/` reads `contracts/deployments/91342.json` by filesystem path at boot (`index.ts`, `chain/defaultVerifier.ts`) | Runtime dependency on repo layout. |
 | `giwaSepolia` `defineChain` duplicated in `web/src/lib/chain.ts` and `server/src/chain/config.ts` | Drift risk. |
-| `video/` copies assets from `web/public` and imports the deployments JSON by relative path | Tolerated — `video/` is a standalone tool, not an app to extract; paths are repointed. |
 | Server owns user-facing text: quest titles (`"Play 3 matches"` — formerly Indonesian copy), daily share-card text with an `id\|en` locale, free-text ack errors, `"Bot Lv3"` nicknames, Indonesian console warnings | Blocks Korean UI and violates the data-not-sentences principle. |
 | ~62 source files and ~2,500 lines of Markdown contain Indonesian | Team language is English; partner market is Korean. |
 | No CI, no formatter, no Turborepo, single Vercel project | Production baseline missing. |
@@ -68,12 +67,11 @@ Repository facts relevant to sequencing: only `main` exists, no open branches; N
 │   └── config/           @thebingofi/config    shared tsconfig, ESLint, Prettier presets
 ├── contracts/            Foundry project (unchanged); export-artifacts.sh publishes into packages/chain
 ├── docs/                 Mintlify whitepaper site (public; unchanged in structure)
-├── engineering/          specs/ and plans/ (this document lives here)
-├── video/                Remotion intro film (standalone npm project; paths repointed)
+├── engineering/          specs/ (this document lives here)
 ├── scripts/              repo-level scripts (check-language.mjs)
 ├── .github/workflows/    ci.yml, contracts.yml
 ├── turbo.json  pnpm-workspace.yaml  package.json  .node-version  .prettierrc  .editorconfig
-├── railway.json  .railwayignore  DEPLOYMENT.md  CLAUDE.md  CONCEPT.md  README.md  BRIEF.md
+├── railway.json  .railwayignore  DEPLOYMENT.md  CLAUDE.md  CONCEPT.md  README.md
 ```
 
 Package names are unchanged where they exist (`@thebingofi/web`, `@thebingofi/server`) so deploy filters keep working. Directory names change; package names do not.
@@ -141,7 +139,7 @@ All packages are **just-in-time TypeScript**: `package.json` `exports` point at 
 - **Purpose:** the shared visual foundation both Next apps build on; the seed of the design system the UI team owns.
 - **Contents:**
   - `styles/theme.css` — the Tailwind v4 `@theme` block from today's `web/src/app/globals.css` (colour tokens `night`, `frost`, `snow`, `ice`, `glacier*`; font variables) plus the global button-cursor rules. Game-specific keyframes (`daub-pop`, `letter-pop`, `pulse-glow`) stay in `apps/web/src/app/globals.css`.
-  - `assets/` — `logo.svg`, `skills/{wild-daub,double-call,ghost-call,cell-swap,nullify}.webp` (512×512, generated from the PNG masters with `cwebp -q 82`), `cards/{vs-player,vs-bot,create-room,open-room,card-marketplace}.webp`, `bg.webp`, `portrait-bg.webp`. Imported as static images (`import art from "@thebingofi/ui/assets/skills/wild-daub.webp"`) so Next optimises them and neither app duplicates them in `public/`.
+  - `assets/` — `logo.svg`, `skills/{wild-daub,double-call,ghost-call,cell-swap,nullify}.webp` (512×512, generated from the PNG masters with `cwebp -q 82`), `cards/{vs-player,vs-bot,create-room,open-room}.webp`. Imported as static images (`import art from "@thebingofi/ui/assets/skills/wild-daub.webp"`) so Next optimises them and neither app duplicates them in `public/`.
   - `src/` — `Logo`, `SkillArt` (effectType → artwork), `Button`, `Pill`. Presentational only; no data fetching, no wallet, no socket.
 - **Consumers' CSS:** each app's `globals.css` is `@import "tailwindcss"; @import "@thebingofi/ui/styles/theme.css"; @source "../../../../packages/ui/src";` — the `@source` line is required for Tailwind v4 to see class names used inside the package.
 - **NFT metadata masters** (`apps/web/public/assets/skills/*.png`, 768×768) stay in the app because `GET /metadata/:id.json` points wallets at those URLs. Moving them to a dedicated asset origin is follow-up §17.
@@ -171,7 +169,7 @@ All packages are **just-in-time TypeScript**: `package.json` `exports` point at 
 - **Turborepo** (`turbo.json`): tasks `build` (`dependsOn: ["^build"]`, outputs `.next/**` minus cache, `dist/**`), `typecheck` (`dependsOn: ["^typecheck"]`), `lint`, `test`, `format:check`, `dev` (`persistent`, uncached). Per-task `env` declares what affects output: `apps/web#build` → `NEXT_PUBLIC_SERVER_URL`, `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_*_ADDRESS`; `apps/landing#build` → `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SITE_URL`; `apps/server#test` → `RUN_CHAIN_TESTS`, `RUN_DB_TESTS`, `DATABASE_URL`. Remote cache via Vercel (`turbo login && turbo link`) is recommended but not required.
 - **Root `package.json`:** `packageManager: "pnpm@10.33.2"` (Corepack pin), `engines.node >=24`, scripts `build/lint/typecheck/test/format/format:check` delegating to `turbo run`, `dev` = `turbo run dev --filter=@thebingofi/web --filter=@thebingofi/server`, `dev:landing`.
 - **Ports:** web 3000, server 3001, landing 3002.
-- **Next apps:** `transpilePackages: ["@thebingofi/engine", "@thebingofi/protocol", "@thebingofi/chain", "@thebingofi/ui", "@thebingofi/i18n"]`; `turbopack.root` set to the repository root so the stray `video/package-lock.json` cannot confuse workspace-root inference.
+- **Next apps:** `transpilePackages: ["@thebingofi/engine", "@thebingofi/protocol", "@thebingofi/chain", "@thebingofi/ui", "@thebingofi/i18n"]`; `turbopack.root` set to the repository root so workspace-root inference cannot pick a subdirectory.
 - **Server dev:** `node --watch src/index.ts`. Node strips types natively; workspace packages resolve through pnpm symlinks to real paths under `packages/`, which is outside any `node_modules` directory, so Node's "no type stripping inside node_modules" rule does not apply. Phase 1 verifies this with a boot smoke test.
 - **Server production:** `build` = `tsup src/index.ts --format esm --platform node --target node24` with `noExternal: ["@thebingofi/engine", "@thebingofi/protocol", "@thebingofi/chain"]` (workspace packages are inlined; `pg`, `socket.io`, `viem` stay external) → `dist/index.js`; `start` = `node dist/index.js`. Rationale: any pruned or containerised deploy would place JIT `.ts` packages under `node_modules`, where Node refuses to strip types; bundling removes that failure class entirely. `import.meta.main` (used to guard boot) is supported by Node 24 and left untouched by the bundler.
 - **`apps/server/package.json`** loses its `./protocol` and `./engine` exports (moved). It is never imported by anything.
@@ -328,8 +326,8 @@ The server never produces text for humans. It produces data (`LocalizedText` for
 
 ## 14. Codebase language policy
 
-- All source comments, identifiers, commit-facing documentation, logs, and on-screen video captions are English. UI text is `en` and `ko` only.
-- `scripts/check-language.mjs` scans tracked text files (`.ts .tsx .js .mjs .cjs .sol .md .mdx .css .json .yml .yaml .sh .toml .sql .txt`, plus `.env.example` and extension-less dotfiles such as `.gitignore`) for whole-word, case-insensitive matches against a stop-list of Indonesian function and content words (`scripts/lib/language.mjs`, ~195 entries: `yang, untuk, dengan, tidak, supaya, karena, sudah, belum, hanya, kalau, jadi, bisa, saat, lewat, tiap, semua, adalah, akan, harus, wajib, bukan, sendiri, pemain, papan, angka, giliran, dipakai, tanpa, dalam, sehingga, agar, tetap, jangan, lihat, pakai, tambah, ubah, hapus, …`). Exclusions: `node_modules`, `pnpm-lock.yaml`, `video/public`, `contracts/lib`, `contracts/out`, binary files, and an explicit allowlist file (`scripts/check-language.allow`) for genuine false positives. Output is `file:line: word`; non-zero exit fails CI.
+- All source comments, identifiers, commit-facing documentation, and logs are English. UI text is `en` and `ko` only.
+- `scripts/check-language.mjs` scans tracked text files (`.ts .tsx .js .mjs .cjs .sol .md .mdx .css .json .yml .yaml .sh .toml .sql .txt`, plus `.env.example` and extension-less dotfiles such as `.gitignore`) for whole-word, case-insensitive matches against a stop-list of Indonesian function and content words (`scripts/lib/language.mjs`, ~195 entries: `yang, untuk, dengan, tidak, supaya, karena, sudah, belum, hanya, kalau, jadi, bisa, saat, lewat, tiap, semua, adalah, akan, harus, wajib, bukan, sendiri, pemain, papan, angka, giliran, dipakai, tanpa, dalam, sehingga, agar, tetap, jangan, lihat, pakai, tambah, ubah, hapus, …`). Exclusions: `node_modules`, `pnpm-lock.yaml`, `contracts/lib`, `contracts/out`, binary files, and an explicit allowlist file (`scripts/check-language.allow`) for genuine false positives. Output is `file:line: word`; non-zero exit fails CI.
 - Translation glossary (used by every agent in Phase 4 for consistency): draft phase, call (a number), called numbers, mark/marked cell, daub, line, B-I-N-G-O letters, board, seat, room code, host, loadout, charge, Nullify window, turn, opponent, guest play, wallet link, entitlement, share card, streak, season.
 
 ## 15. Testing strategy
@@ -350,7 +348,7 @@ The server never produces text for humans. It produces data (`LocalizedText` for
 
 ### Phase 1 — Restructure (no behaviour change)
 
-Moves per §4; packages `engine` (without `EngineError`), `protocol` (types moved, nothing added), `chain`, `ui` (tokens + assets + `Logo`, `SkillArt`), `i18n` (locale primitives with `LOCALES = ["id","en"]` **temporarily**, so the app keeps working until Phase 2), `config`; Turborepo; server `tsup` build; Prettier commit; CI workflows; dependency-rule lint; `video/` paths repointed; root `README`, `CLAUDE.md`, `BRIEF.md` updated for paths (still their current language — Phase 4 translates).
+Moves per §4; packages `engine` (without `EngineError`), `protocol` (types moved, nothing added), `chain`, `ui` (tokens + assets + `Logo`, `SkillArt`), `i18n` (locale primitives with `LOCALES = ["id","en"]` **temporarily**, so the app keeps working until Phase 2), `config`; Turborepo; server `tsup` build; Prettier commit; CI workflows; dependency-rule lint; root `README` and `CLAUDE.md` updated for paths (still their current language — Phase 4 translates).
 **Acceptance:** 264 server-side tests pass in their new homes; `turbo run lint typecheck test build format:check` green for every workspace; `apps/web` route list identical to before; manual smoke — VS Bot match to victory, Quick Match across two tabs, `/market` catalog loads, `/daily` plays; `node --watch` server boot smoke; Railway frozen-lockfile scratch check passes; preview deploys of both apps succeed from the branch.
 
 ### Phase 2 — Localization foundation and server text removal
@@ -365,7 +363,7 @@ Moves per §4; packages `engine` (without `EngineError`), `protocol` (types move
 
 ### Phase 4 — English-only codebase
 
-Parallel agents, one per directory group, each with the glossary: `apps/web/src`, `apps/server/src`, `packages/*`, `video/src` (+ re-render captions), root Markdown (`README`, `CLAUDE.md`, `CONCEPT.md`, `BRIEF.md`), `apps/server/API.md`, `contracts/README.md`, `apps/web/README.md`, `video/README.md`, `contracts/deployments/README.md`. `CLAUDE.md` is rewritten around the new layout. `scripts/check-language.mjs` + CI job added last and must pass.
+Parallel agents, one per directory group, each with the glossary: `apps/web/src`, `apps/server/src`, `packages/*`, root Markdown (`README`, `CLAUDE.md`, `CONCEPT.md`), `apps/server/API.md`, `contracts/README.md`, `apps/web/README.md`, `contracts/deployments/README.md`. `CLAUDE.md` is rewritten around the new layout. `scripts/check-language.mjs` + CI job added last and must pass.
 **Acceptance:** language check passes on the whole repository; `docs/` (already English) cross-references still resolve; test counts unchanged.
 
 ### Phase 5 — Production wiring
@@ -378,14 +376,12 @@ Vercel landing project + domains; existing project Root Directory + `app.` domai
 | Risk | Mitigation |
 |---|---|
 | Node refuses to strip types under `node_modules` | Dev relies on pnpm symlink real paths (verified by boot smoke in Phase 1); production server is bundled, so no `.ts` is loaded at runtime. Fallback if the smoke fails: switch `engine`/`protocol`/`chain` to compiled `dist` — `erasableSyntaxOnly` guarantees no source change is needed. |
-| Turbopack picks the wrong workspace root (extra `video/package-lock.json`) | `turbopack.root` set explicitly in both Next configs. |
 | Tailwind v4 misses classes used inside `packages/ui` | `@source` directive in each app's `globals.css`; a smoke check that `Button` renders with expected classes in the built CSS. |
 | Vercel Root-Directory switch leaves a broken window | Validate the branch with a temporary duplicate project first; switch and merge back-to-back; Vercel instant rollback available. |
 | Railway `--frozen-lockfile` with ignored workspace dirs | Scratch-copy verification before merge; fallback is an explicit `pnpm install --filter @thebingofi/server...`. |
 | pnpm `--frozen-lockfile` on Vercel after workspace changes | Lockfile regenerated and committed in Phase 1; CI runs the same command. |
 | Korean copy quality | Consistent glossary and register; single-file review surface; native review is a launch gate. |
 | Share links on the old domain break | Landing redirects (§9.3) cover every app path, query preserved. |
-| UI team disruption from path moves | Only `main` exists today; BRIEF updated with new paths; announce before merge. |
 | Protocol break in §7.3 (share card) | Client and server change ship in the same PR (Phase 2); the app is deployed after the server. |
 
 ## 18. Follow-ups (explicitly out of this design)

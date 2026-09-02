@@ -6,12 +6,12 @@ Next.js frontend (App Router, TS strict) for TheBingoFi. Every core flow
 guest play without a wallet stays 100% supported (CLAUDE.md); a wallet is
 only used for `standard` mode (loadout) and `/market`.
 
-**Visual status**: a utilitarian Tailwind layout (spacing/hierarchy/loading-
-error-disabled states/basic responsiveness), NOT the final design system — the
-UI team is free to re-skin `components/`+`app/*` however they like (swap
-classes, markup, styling) as long as the **logic stays in `hooks/`+`lib/`** and
-components keep receiving data through props/hook return values (see "Division
-of work" below).
+**Visual status**: `/play` carries the phase 8 match juice; the other surfaces
+are still a utilitarian Tailwind layout (spacing/hierarchy/loading-error-
+disabled states/basic responsiveness). Re-skinning `components/`+`app/*` is free
+(swap classes, markup, styling) as long as the **logic stays in `hooks/`+`lib/`**
+and components keep receiving data through props/hook return values (see
+"Division of work" below).
 
 Read `../../CLAUDE.md` too (game rules & project architecture),
 `../server/API.md` (the full API contract — realtime + wallet link + loadout +
@@ -60,7 +60,7 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 
 - `lib/chain.ts` — the web-side chain wiring, and the only place the app
   touches chain configuration. The chain definition (GIWA Sepolia, id 91342),
-  the generated ABIs (`marketplaceAbi`/`skillCollectionAbi`/`skillFactoryAbi`/
+  the generated ABIs (`marketplaceAbi`/`skillCollectionAbi`/
   `skillRegistryAbi`), the committed deployment addresses, and the display
   helpers (`truncateAddress`/`explorerAddressUrl`/`explorerTxUrl`/
   `decodeEffectType`, bytes32 on-chain -> string "WILD_DAUB" etc.) all come from
@@ -75,10 +75,10 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 - `lib/skillTier.ts` — skill rarity tier classification derived purely from the
   on-chain `maxSupply` (`tierForMaxSupply`: ≤10 Super Rare, ≤100 Rare, ≤500
   Uncommon, everything else Common) + a map of Tailwind classes per tier
-  (`TIER_BORDER_CLASS`/`TIER_BADGE_CLASS`) — shared by `/market`, `/plaza`
+  (`TIER_BADGE_CLASS`) — shared by `/market`, `/plaza`
   (skill cards in chat) and `/profile` (collection) through `SkillTierBadge`.
-  Not an on-chain concept, purely a visual "premium feel" hook (task brief) —
-  the UI team is free to re-skin its classes.
+  Not an on-chain concept, purely a visual "premium feel" hook — the UI team
+  is free to re-skin its classes.
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
   en/ko store backed by localStorage with a small pub-sub (not React Context),
   so the `useLocale` hook re-renders every consumer the moment the language

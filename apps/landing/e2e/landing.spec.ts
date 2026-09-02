@@ -237,8 +237,8 @@ test.describe("scroll video hero", () => {
 
     const hero = page.locator("section:has(video)");
     await expect(hero.locator("video")).toHaveAttribute("src", VIDEO_URL);
-    // Adaptation 10: the element must not compete with the bank's own fetch
-    // for the same 11.7MB file. Asserted before any scrolling, so a later
+    // The element must not compete with the bank's own fetch for the same
+    // 11.7MB file. Asserted before any scrolling, so a later
     // revert (which promotes this to "auto") cannot race the check (N-6).
     await expect(hero.locator("video")).toHaveAttribute("preload", "metadata");
 
@@ -505,8 +505,7 @@ test.describe("scroll video hero", () => {
       expect(state.canvasOpacities).not.toContain("1");
       // No bank is coming here, so the element is the only picture there will
       // be: it is promoted from `metadata` to the whole file, which is the
-      // only path on which the film is downloaded by the element at all
-      // (plan Adaptation 10).
+      // only path on which the film is downloaded by the element at all.
       expect(state.preload).toBe("auto");
 
       // Only the video is stilled: the beats are the page's content, and they

@@ -20,7 +20,7 @@ function getServerSnapshot(): string | null {
 /**
  * SSR-safe read of the last stored, stable accountId (see lib/storage.ts,
  * lib/identity.ts) - NOT the ephemeral per-room playerId (see
- * lib/storage.ts's `getStoredPlayerId`, unrelated). Using
+ * lib/storage.ts's `setStoredPlayerId`, unrelated). Using
  * useSyncExternalStore instead of `useState` + `useEffect` avoids a
  * hydration mismatch: it renders `null` (the server snapshot) during SSR
  * and the first client pass, then reconciles to the real localStorage

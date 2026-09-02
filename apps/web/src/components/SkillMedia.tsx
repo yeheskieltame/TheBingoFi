@@ -22,8 +22,8 @@ export interface SkillMediaProps {
  * rarer it is, the more 'alive' the asset (static -> animated -> full
  * effect)".
  *
- * Uses plain <img>/<video> rather than next/image on purpose (task brief) -
- * the URL's domain isn't known/configurable ahead of time, and next/image's
+ * Uses plain <img>/<video> rather than next/image on purpose - the URL's
+ * domain isn't known/configurable ahead of time, and next/image's
  * remotePatterns allowlist would need a real asset host to be useful.
  */
 export default function SkillMedia({
@@ -53,7 +53,7 @@ export default function SkillMedia({
 
   if (imageUrl && !imageBroken) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- external, per-skill placeholder URL (task brief: plain <img> + onError fallback, not next/image)
+      // eslint-disable-next-line @next/next/no-img-element -- external, per-skill placeholder URL: plain <img> + onError fallback, not next/image
       <img
         src={imageUrl}
         alt={label}

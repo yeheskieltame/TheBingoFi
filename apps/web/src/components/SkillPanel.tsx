@@ -4,7 +4,7 @@ import type { MatchView, SkillResolvedPayload } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillSelectionState } from "@/hooks/useRoom";
-import { strings, type LocaleStrings } from "@/i18n";
+import { strings, type AppDictionary } from "@/i18n";
 import NullifyRing from "@/components/match/NullifyRing";
 
 export interface SkillPanelProps {
@@ -53,7 +53,7 @@ export default function SkillPanel({
   onPass,
 }: SkillPanelProps) {
   const locale = useLocale();
-  const t: LocaleStrings["play"]["skills"] = strings[locale].play.skills;
+  const t: AppDictionary["play"]["skills"] = strings[locale].play.skills;
   // Both are indexed by a runtime effectType, so they need the string index
   // signature the dictionary's literal shape does not carry on its own (same
   // pattern as LoadoutPicker/SkillMarketCard).

@@ -13,9 +13,6 @@ export type { Locale };
  */
 export type AppDictionary = Translated<typeof en>;
 
-/** Back-compat alias: this type used to be a hand-written interface in strings.ts. */
-export type LocaleStrings = AppDictionary;
-
 export const dictionaries: Record<Locale, AppDictionary> = { en, ko };
 
 /** Back-compat alias - `strings[locale]` is how every component reads its copy. */

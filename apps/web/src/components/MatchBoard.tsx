@@ -53,8 +53,9 @@ const noop = () => undefined;
 
 /**
  * Keeps skinned-cell numbers legible over arbitrary artwork regardless of the
- * per-state scrim color below (task brief's "number legibility is the core
- * of the game"): a dark drop shadow plus a wider soft glow behind the glyph.
+ * per-state scrim color below - number legibility is the core of the game,
+ * so it's non-negotiable: a dark drop shadow plus a wider soft glow behind
+ * the glyph.
  */
 const SKIN_TEXT_SHADOW = "[text-shadow:0_1px_2px_rgba(0,0,0,0.85),0_0_6px_rgba(0,0,0,0.6)]";
 

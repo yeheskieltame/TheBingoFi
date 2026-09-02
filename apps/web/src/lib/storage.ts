@@ -56,10 +56,6 @@ export function setStoredNickname(nickname: string): void {
 }
 
 /** Ephemeral per-room seat id from the last room:create/join/quick/createBot ack - NOT the stable accountId, see this module's doc comment above. */
-export function getStoredPlayerId(): string | null {
-  return readKey(PLAYER_ID_KEY);
-}
-
 export function setStoredPlayerId(playerId: string): void {
   writeKey(PLAYER_ID_KEY, playerId);
 }

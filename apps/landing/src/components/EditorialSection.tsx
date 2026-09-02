@@ -11,7 +11,7 @@ export interface EditorialSectionProps {
 /**
  * The shell every content section below the hero is built on: a hairline, an
  * eyebrow, a display `<h2>`, and the section's own body — one editorial
- * grammar on the page's flat `#DADADA` ground (phase plan, Adaptation 6).
+ * grammar on the page's flat `#DADADA` ground.
  *
  * The eyebrow is the section's nav label, never a number: the five sections
  * are a table of contents, not a sequence, and numbering them would promise an

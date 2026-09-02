@@ -11,7 +11,7 @@ Principle: **on-chain = ownership & catalog; off-chain = all gameplay.** The ser
 ```mermaid
 flowchart LR
     subgraph FE["apps/web/ — Next.js (Vercel)"]
-        UI["Pages + Components<br/><i>markup, polished by the UI team</i>"]
+        UI["Pages + Components<br/><i>markup, styling, presentation</i>"]
         Hooks["hooks/ + lib/<br/><i>useRoom, api.ts, socket.ts</i>"]
         Wallet["wagmi/viem<br/><i>NFT purchase/claim only</i>"]
         UI --> Hooks
@@ -93,11 +93,10 @@ packages/
   config/      Shared tsconfig / ESLint / Prettier presets
 contracts/     Solidity (Foundry) — SkillRegistry, SkillFactory, SkillCollection, Marketplace
 docs/          Whitepaper (Mintlify)
-engineering/   Design specs and implementation plans
-video/         Intro film (Remotion; standalone npm project)
+engineering/   Design specs
 ```
 
-Apps depend only on `@thebingofi/*` packages — never on each other. Packages export TypeScript source; Next compiles them, the server bundles them with `tsup`. `video/` deliberately stays outside the workspace with its own `node_modules/` (see `video/README.md`) so the Railway deploy never installs the render toolchain.
+Apps depend only on `@thebingofi/*` packages — never on each other. Packages export TypeScript source; Next compiles them, the server bundles them with `tsup`.
 
 ## Develop
 
@@ -120,7 +119,7 @@ pnpm test:contracts                        # forge test
 pnpm --filter @thebingofi/landing test:e2e # Playwright smoke suite (separate CI job, needs a build)
 ```
 
-Test totals: engine 104, server 170 (168 + 2 opt-in skipped — chain integration and Postgres), web 53, landing 37 unit + 31 Playwright, i18n 12, chain 5, contracts 52 (coverage 100%).
+Test totals: engine 104, server 170 (168 + 2 opt-in skipped — chain integration and Postgres), web 181, landing 37 unit + 31 Playwright, i18n 12, chain 5, contracts 52 (coverage 100%).
 
 ## API for the FE
 
