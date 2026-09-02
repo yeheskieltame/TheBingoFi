@@ -135,10 +135,22 @@ export default function DraftBoard({
                 ? { duration: 0 }
                 : {
                     ...CELL_SPRING,
-                    // Only a shuffle cascades. A two-cell swap trades places
-                    // at once - staggering it would read as one cell chasing
-                    // the other.
-                    delay: cascading ? draftCascadeDelaySeconds(index, numbers.length) : 0,
+                    // The stagger belongs to the LAYOUT animation (the FLIP
+                    // move a shuffle/swap triggers) ONLY - `transition` is
+                    // also the default for `animate`/`whileHover`/`whileTap`
+                    // on this same element, and `cascading` only changes on
+                    // the next swap/shuffle, so a top-level `delay` would
+                    // leave every hover/tap/select lifted this cell makes
+                    // between now and then waiting out the cascade offset
+                    // too (review I1). Scoping it under `layout` keeps those
+                    // interactions on the plain `CELL_SPRING`.
+                    layout: {
+                      ...CELL_SPRING,
+                      // Only a shuffle cascades. A two-cell swap trades places
+                      // at once - staggering it would read as one cell chasing
+                      // the other.
+                      delay: cascading ? draftCascadeDelaySeconds(index, numbers.length) : 0,
+                    },
                   },
               // The selected cell rides above its neighbours while it is lifted.
               className: selected ? "relative z-10" : "relative",

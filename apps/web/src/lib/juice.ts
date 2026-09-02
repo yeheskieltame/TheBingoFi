@@ -143,7 +143,18 @@ export function diffJuice(prev: JuiceInputs | null, next: JuiceInputs): readonly
    *
    * The list is append-only per session, so a prefix diff (exactly what
    * `calledNumbers` gets above) yields each resolution exactly once.
+   *
+   * The diff assumes `next.resolutions` only grows. `useRoom`'s "reset"
+   * action can shrink it back to `[]`, but it does so by returning
+   * `initialState` wholesale, which nulls `state.match` in the very same
+   * dispatch - so a genuine shrink is already caught by the `!before ||
+   * !after` guard above, before this loop ever runs. This guard is pure
+   * defense against that coupling changing later: a shrink here is treated
+   * as a first sighting (same rule as `prev.match === null`) rather than
+   * risking a shrink-then-append inside one flush silently swallowing the
+   * appended resolution (review M3).
    */
+  if (next.resolutions.length < prev.resolutions.length) return events;
   for (const resolution of next.resolutions.slice(prev.resolutions.length)) {
     events.push({
       kind: "skill_resolved",

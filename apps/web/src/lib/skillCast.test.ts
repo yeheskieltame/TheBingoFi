@@ -103,6 +103,23 @@ test("skillCastFrom: the newest of each stream wins", () => {
   assert.equal(cast?.outcome, "resolved");
 });
 
+test("skillCastFrom: a resolution older than the pending event belongs to the previous cast", () => {
+  // The retirement timer keeps a resolved/nullified cast's events in the
+  // queue for ~640ms (SETTLE_MS 300 + EXIT_MS 340, SkillCastCard.tsx) after
+  // its outcome lands. If a NEW skill_pending is queued inside that window,
+  // its id is greater than the stale resolution's id - the guard must drop
+  // the stale resolution rather than pair it with the new cast.
+  const cast = skillCastFrom([pending({ id: 5 })], [resolved({ id: 2, nullified: true })], true);
+
+  assert.deepEqual(cast, {
+    ids: [5],
+    effectType: "WILD_DAUB",
+    playerId: "me",
+    byMe: true,
+    outcome: "pending",
+  });
+});
+
 test("skillCastKey: stays stable when the resolution lands on an already-flying card", () => {
   // The whole point: the key must not change at the moment the card is
   // supposed to be animating OUT, or it remounts and re-flies instead.

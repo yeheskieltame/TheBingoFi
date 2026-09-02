@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { SKILL_ART, SkillArt } from "@thebingofi/ui";
 
@@ -39,9 +39,11 @@ const EXIT_MS = 340;
  * open. The window can run for 15s, and the plan's readability rule is that
  * an overlay never obscures a cell at rest - so the card recedes to a ghost of
  * itself over the board's centre and comes back to full strength only for its
- * resolve/clash exit.
+ * resolve/clash exit. 0.3, not 0.4: this is the card's RESTING state for the
+ * whole window (review M1) - low enough that the digits underneath (12/5/1 in
+ * frames/t3/clash.png) read clearly rather than merely legibly.
  */
-const HELD_OPACITY = 0.4;
+const HELD_OPACITY = 0.3;
 
 /**
  * The played skill card, flying from the hand to the centre of the board.
@@ -86,16 +88,31 @@ export default function SkillCastCard({ cast, name, casterName, onDone }: SkillC
     return () => clearTimeout(timer);
   }, [settled, key]);
 
-  const ids = cast?.ids;
+  // A ref, not a dependency: `cast.ids` gets a fresh array identity on every
+  // `juiceEvents` change, including an UNRELATED number_called/cells_marked
+  // entering or leaving the queue while this same cast is exiting. Depending
+  // on it directly would clear and restart the retirement timer mid-exit,
+  // making the retirement time non-deterministic (review M2) - `key` and
+  // `cast.outcome` are what actually identify "this cast, in this state".
+  // Kept in sync by its own no-deps effect, not a write during render (the
+  // react-hooks/refs rule forbids that), so the timer below always reads the
+  // latest ids without listing them as a dependency.
+  const idsRef = useRef(cast?.ids);
   useEffect(() => {
-    if (!leaving || !ids) return;
+    idsRef.current = cast?.ids;
+  });
+
+  useEffect(() => {
+    if (!leaving) return;
     // A timer, not `onAnimationComplete`: under reduced motion the exit is
     // instant and there may be no animation to complete, and the card must be
     // retired from the juice queue either way. `consume` is idempotent, so an
     // extra call would be harmless anyway.
-    const timer = setTimeout(() => onDone(ids), EXIT_MS);
+    const timer = setTimeout(() => {
+      if (idsRef.current) onDone(idsRef.current);
+    }, EXIT_MS);
     return () => clearTimeout(timer);
-  }, [leaving, ids, onDone]);
+  }, [leaving, key, cast?.outcome, onDone]);
 
   if (!cast) return null;
 

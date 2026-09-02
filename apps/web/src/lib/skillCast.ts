@@ -72,7 +72,11 @@ export function skillCastFrom(
   stillPending: boolean,
 ): SkillCast | null {
   const cast = pending.at(-1) ?? null;
-  const resolution = resolved.at(-1) ?? null;
+  const newest = resolved.at(-1) ?? null;
+  // A resolution older than the pending event belongs to the PREVIOUS cast
+  // (its card has not been retired yet - the queue only retires it ~640ms
+  // after its outcome is known) - never to this one (review I2).
+  const resolution = newest && cast && newest.id < cast.id ? null : newest;
   if (!cast && !resolution) return null;
 
   const ids = [cast?.id, resolution?.id].filter((id): id is number => id !== undefined);
