@@ -37,10 +37,12 @@ export const JUICE_QUEUE_LIMIT = 32;
  * headroom for a kind that DOES render becomes "however many un-rendered
  * events arrived since", not the full 32 slots (I3).
  *
- * Task 4: when you wire a consumer for `match_won`, add its kind here in the
- * SAME change - otherwise the new component's events never make it past this
- * filter. `skill_pending`/`skill_resolved` were added by Task 3 together with
- * their consumer (MatchBoard's `SkillCastCard`), which is what retires them.
+ * A kind is only ever added here in the SAME change that gives it a consumer
+ * to retire it: `skill_pending`/`skill_resolved` came with Task 3's
+ * `SkillCastCard`, and `match_won` with Task 4's `MatchResult` win sequence.
+ * `phase_changed` and `turn_changed` are still driven straight off the view
+ * (a value read from the view is correct on the first frame and after a
+ * reconnect), so they stay out.
  */
 const RENDERED_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set([
   "number_called",
@@ -48,7 +50,47 @@ const RENDERED_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set([
   "lines_completed",
   "skill_pending",
   "skill_resolved",
+  "match_won",
 ]);
+
+/**
+ * The kinds whose ONLY consumer is the board (MatchBoard's daub, CallStamp,
+ * LineSweep, SkillCastCard). When the playing phase ends, that component
+ * unmounts and nothing is left to retire them - so they are dropped at the
+ * phase boundary instead of lingering until eviction and then animating on a
+ * board that belongs to the NEXT match ("Play Again" reuses this hook
+ * instance). See `advanceJuice`.
+ *
+ * `match_won` is deliberately NOT in this set: it is produced in the same
+ * batch as the phase change it survives, and its consumer - the result card -
+ * is the thing that phase change mounts.
+ */
+const IN_MATCH_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set([
+  "number_called",
+  "cells_marked",
+  "lines_completed",
+  "skill_pending",
+  "skill_resolved",
+]);
+
+/**
+ * True when this batch takes the board off the screen: any phase change to
+ * something other than `playing`. Entering `playing` is deliberately not a
+ * boundary - the board is about to mount, and in-match events arriving in
+ * that same batch have a consumer waiting for them.
+ */
+export function leavesPlayingPhase(events: readonly JuiceEvent[]): boolean {
+  return events.some((event) => event.kind === "phase_changed" && event.to !== "playing");
+}
+
+/**
+ * Drops every in-match kind. Returns the SAME array when nothing matched, so
+ * a phase change with an already-empty board queue causes no state update.
+ */
+export function dropInMatchEvents(queue: readonly IdentifiedJuiceEvent[]): readonly IdentifiedJuiceEvent[] {
+  const next = queue.filter((entry) => !IN_MATCH_KINDS.has(entry.event.kind));
+  return next.length === queue.length ? queue : next;
+}
 
 /** The first id `withEventIds` hands out; 0 stays free as "no event". */
 export const FIRST_JUICE_EVENT_ID = 1;
@@ -135,8 +177,13 @@ export function eventsOfKind<K extends JuiceEvent["kind"]>(
  *    is the server's own `skill:resolved` payload (lib/juice.ts feeds
  *    useRoom's `skillResolutions` into the diff), never a guess derived from
  *    the view - a skill that simply resolved has no clash to play.
- *
- * `win`/`lose` (Task 4) belong to the result sequence.
+ *  - `win` or `lose` on `match_won`, chosen by `isMe`. It is HERE and not in
+ *    MatchResult on purpose: this table is the single place a sound is
+ *    chosen, which is what makes "exactly once" a property of `advanceJuice`
+ *    (tested) rather than of a component's render count. The note therefore
+ *    fires the moment the winning view lands - about one phase cross-fade
+ *    (175ms) before the result card is on screen, so the sound leads the
+ *    sequence it belongs to.
  */
 export function soundsFor(event: JuiceEvent): readonly SfxName[] {
   switch (event.kind) {
@@ -150,6 +197,8 @@ export function soundsFor(event: JuiceEvent): readonly SfxName[] {
       return event.byMe ? ["daub"] : [];
     case "skill_resolved":
       return event.nullified ? ["clash"] : [];
+    case "match_won":
+      return [event.isMe ? "win" : "lose"];
     default:
       return [];
   }
@@ -208,6 +257,11 @@ export interface AdvanceJuiceResult {
  *  - An unmount/remount (a fresh `INITIAL_JUICE_QUEUE_STATE`) treats the
  *    next snapshot as a first sighting - the same rule `diffJuice(null, next)`
  *    already applies to a genuine first mount or a mid-match join.
+ *  - Leaving the playing phase retires every in-match kind, queued OR
+ *    arriving in that same batch (see IN_MATCH_KINDS). Sounds are unaffected:
+ *    `fresh` is the diff's raw output, so the winning call still ticks, its
+ *    cells still thock and the fifth line still chimes - only the animations
+ *    nobody is left to draw are dropped.
  */
 export function advanceJuice(state: JuiceQueueState, next: JuiceInputs): AdvanceJuiceResult {
   const produced = diffJuice(state.previous, next);
@@ -216,6 +270,9 @@ export function advanceJuice(state: JuiceQueueState, next: JuiceInputs): Advance
   }
 
   const { entries, nextId } = withEventIds(produced, state.nextId);
-  const queue = appendEvents(state.queue, entries);
+  const boardLeaving = leavesPlayingPhase(produced);
+  const carried = boardLeaving ? dropInMatchEvents(state.queue) : state.queue;
+  const admitted = boardLeaving ? dropInMatchEvents(entries) : entries;
+  const queue = appendEvents(carried, admitted);
   return { state: { previous: next, nextId, queue }, fresh: produced };
 }

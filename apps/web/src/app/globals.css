@@ -257,6 +257,40 @@
   animation: win-burst 0.9s ease-out both;
 }
 
+/*
+ * One dot of the win burst. DOM nodes, not a canvas (the plan caps them at
+ * 60, and components/match/WinBurst.tsx renders 48): each one travels out
+ * from the card's centre along its own bearing and fades, then the whole
+ * batch is removed from the DOM on `animationend` (with a timer fallback, for
+ * the cases where no such event ever arrives).
+ *
+ * The three custom properties are supplied inline per particle from
+ * lib/winSequence.ts's `winParticles`, which is deterministic - the same card
+ * always produces the same burst.
+ */
+@keyframes win-particle {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  /* Held at full opacity for most of the travel: fading from the first frame
+     made the dots read as dust rather than as confetti thrown outward. */
+  62% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) translate(var(--particle-x), var(--particle-y)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+.animate-win-particle {
+  animation: win-particle var(--particle-duration) cubic-bezier(0.17, 0.72, 0.36, 1) var(--particle-delay) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-call-drop,
   .animate-card-slam,
@@ -280,7 +314,8 @@
    * result card), so they are removed outright rather than frozen.
    */
   .animate-line-sweep,
-  .animate-win-burst {
+  .animate-win-burst,
+  .animate-win-particle {
     animation: none;
     display: none;
   }

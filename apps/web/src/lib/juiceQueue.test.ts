@@ -8,11 +8,13 @@ import {
   advanceJuice,
   appendEvents,
   consumeEvent,
+  dropInMatchEvents,
   eventsOfKind,
   FIRST_JUICE_EVENT_ID,
   type IdentifiedJuiceEvent,
   INITIAL_JUICE_QUEUE_STATE,
   JUICE_QUEUE_LIMIT,
+  leavesPlayingPhase,
   soundsFor,
   withEventIds,
 } from "./juiceQueue.ts";
@@ -33,6 +35,9 @@ const skillPending = (byMe: boolean, effectType = "WILD_DAUB"): JuiceEvent => ({
   byMe,
   awaitingMe: !byMe,
 });
+const won = (isMe: boolean): JuiceEvent => ({ kind: "match_won", winnerId: isMe ? "me" : "foe", isMe });
+/** Board where cell i holds number i+1, so a called value's cell index is always value - 1. */
+const BOARD: readonly number[] = Array.from({ length: 25 }, (_, index) => index + 1);
 const skillResolved = (nullified: boolean, byMe = true): JuiceEvent => ({
   kind: "skill_resolved",
   effectType: "WILD_DAUB",
@@ -213,13 +218,17 @@ test("soundsFor: only a NULLIFIED resolution clashes", () => {
   assert.deepEqual(soundsFor(skillResolved(true, false)), ["clash"]);
 });
 
-test("soundsFor: the kinds Task 4 owns are still silent here", () => {
+test("soundsFor: my win arpeggios, someone else's win is my lose note", () => {
+  assert.deepEqual(soundsFor({ kind: "match_won", winnerId: "me", isMe: true }), ["win"]);
+  assert.deepEqual(soundsFor({ kind: "match_won", winnerId: "foe", isMe: false }), ["lose"]);
+});
+
+test("soundsFor: the view-derived kinds stay silent - they have no moment of their own", () => {
   const silent: readonly JuiceEvent[] = [
     { kind: "phase_changed", from: "draft", to: "playing" },
     { kind: "turn_changed", playerId: "p1", isMe: true },
-    { kind: "match_won", winnerId: "p1", isMe: true },
   ];
-  for (const event of silent) assert.deepEqual(soundsFor(event), [], `${event.kind} has no sound yet`);
+  for (const event of silent) assert.deepEqual(soundsFor(event), [], `${event.kind} has no sound`);
 });
 
 test("appendEvents lets the skill kinds through, now that SkillCastCard renders them (Task 3)", () => {
@@ -325,4 +334,90 @@ test("advanceJuice: unmount/remount (a fresh INITIAL_JUICE_QUEUE_STATE) treats t
     ["phase_changed"],
   );
   assert.deepEqual(result.state.queue, []);
+});
+
+test("appendEvents lets match_won through, now that MatchResult renders it (Task 4)", () => {
+  // The other half of RENDERED_KINDS' contract, again: the kind was admitted
+  // in the same change that gave it a consumer to retire it.
+  const batch = withEventIds([turnChanged("foe"), won(true)], 1);
+  assert.deepEqual(
+    appendEvents([], batch.entries).map((entry) => ({ id: entry.id, kind: entry.event.kind })),
+    [{ id: 2, kind: "match_won" }],
+  );
+});
+
+/*
+ * M4 (Task 3 review, parked for Task 4): the board's own events must not
+ * outlive the board.
+ */
+
+test("leavesPlayingPhase: only a phase change AWAY from playing is a boundary", () => {
+  assert.equal(leavesPlayingPhase([{ kind: "phase_changed", from: "playing", to: "finished" }]), true);
+  assert.equal(leavesPlayingPhase([{ kind: "phase_changed", from: "playing", to: "lobby" }]), true);
+  assert.equal(leavesPlayingPhase([{ kind: "phase_changed", from: "draft", to: "playing" }]), false);
+  assert.equal(leavesPlayingPhase([called(7), marked(6)]), false);
+});
+
+test("dropInMatchEvents keeps match_won and returns the SAME array when there is nothing to drop", () => {
+  const { entries } = withEventIds([called(7), skillPending(true), won(true)], 1);
+  assert.deepEqual(
+    dropInMatchEvents(entries).map((entry) => entry.event.kind),
+    ["match_won"],
+  );
+
+  const nothingToDrop = withEventIds([won(true)], 1).entries;
+  assert.equal(dropInMatchEvents(nothingToDrop), nothingToDrop);
+});
+
+test("advanceJuice: leaving the playing phase clears the board's stale events but keeps the win", () => {
+  // A real end-of-match flush: match:state (the winning call, its cells, the
+  // fifth line, winnerId) and match:ended land together, so the phase change
+  // and the win are diffed in ONE batch.
+  const playing = inputs({
+    phase: "playing",
+    match: match({ calledNumbers: [7], board: BOARD, currentTurnPlayerId: "me" }),
+  });
+  // Something the board was still animating when the match ended.
+  const started = inputs({ phase: "playing", match: match({ calledNumbers: [], board: BOARD }) });
+  const midMatch = advanceJuice({ ...INITIAL_JUICE_QUEUE_STATE, previous: started }, playing);
+  assert.deepEqual(
+    midMatch.state.queue.map((entry) => entry.event.kind),
+    ["number_called", "cells_marked"],
+  );
+
+  const finished = inputs({
+    phase: "finished",
+    match: match({ calledNumbers: [7, 13], board: BOARD, currentTurnPlayerId: "me", winnerId: "me" }),
+  });
+  const result = advanceJuice(midMatch.state, finished);
+
+  // The sounds are untouched - the last call still ticks, its cell still
+  // thocks, and the win note plays.
+  assert.deepEqual(
+    result.fresh.map((event) => event.kind),
+    ["phase_changed", "number_called", "cells_marked", "match_won"],
+  );
+  // But the board is gone, so only the result card's own event is queued.
+  assert.deepEqual(
+    result.state.queue.map((entry) => entry.event.kind),
+    ["match_won"],
+  );
+});
+
+test("advanceJuice: entering the playing phase clears nothing (the board is about to mount)", () => {
+  // Synthetic pair: a real draft snapshot carries no match, which diffJuice
+  // treats as a first sighting - this one exists to exercise the boundary
+  // rule itself, which must fire on the DIRECTION of the phase change and not
+  // merely on there being one.
+  const draft = inputs({ phase: "draft", match: match({ calledNumbers: [], board: BOARD }) });
+  const playing = inputs({ phase: "playing", match: match({ calledNumbers: [7], board: BOARD }) });
+  const stale = withEventIds([called(3)], 9).entries;
+  const seeded = { previous: draft, nextId: 10, queue: stale };
+
+  const result = advanceJuice(seeded, playing);
+
+  assert.deepEqual(
+    result.state.queue.map((entry) => entry.event.kind),
+    ["number_called", "number_called", "cells_marked"],
+  );
 });

@@ -266,6 +266,19 @@ function PlayScreen() {
   const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
   const isHost = room.state.lobby?.hostId === room.state.playerId;
 
+  /*
+   * What the result card counts up. Both numbers come STRAIGHT off the
+   * finished MatchView - the viewer's own completed lines and how many
+   * numbers the room called - which is the same pair handleShareToPlaza
+   * already sends to the Plaza. Nothing the server sends carries XP or a
+   * season-point figure (match:ended is `{ winnerId, reason? }`), so there is
+   * none to show and none is invented here.
+   */
+  const finishedView = room.state.match;
+  const finishedMe = finishedView?.players.find((player) => player.playerId === room.state.playerId);
+  const finishedStats =
+    finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: finishedView.calledNumbers.length } : undefined;
+
   return (
     <main className="mx-auto max-w-3xl space-y-5 py-4">
       <div className="flex items-center justify-center gap-3">
@@ -471,6 +484,14 @@ function PlayScreen() {
               winnerId={room.state.matchEnded?.winnerId ?? room.state.match?.winnerId ?? null}
               reason={room.state.matchEnded?.reason}
               players={room.state.match?.players ?? room.state.lobby?.players ?? []}
+              viewerPlayerId={room.state.playerId}
+              // The same two real numbers handleShareToPlaza sends to the
+              // Plaza, read straight off the finished view - never invented.
+              stats={finishedStats}
+              // The `match_won` event starts the win/lose sequence; the
+              // win/lose NOTE comes from useJuice's own sound table, not from
+              // the card.
+              juice={juice}
               onBackToLanding={() => router.push("/")}
               onPlayAgain={handlePlayAgain}
               // Only offered for an organically completed match (a real

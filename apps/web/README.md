@@ -207,7 +207,9 @@ Existing (logic unchanged, only new actions added — see below):
   `skill:resolved` payloads are what drive the `clash`. `play(name)` is for
   DIRECT user-action feedback only (a button press) — server moments must go
   through `lib/juiceQueue.ts`'s `soundsFor`, which is what keeps them
-  exactly-once.
+  exactly-once (the win arpeggio and the lose note included). Leaving the
+  playing phase retires every board-only event still in the queue, so a
+  half-finished daub never animates on the next match's board.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -354,7 +356,7 @@ apps/server/API.md).
 | `match/SkillCastCard` | `cast (SkillCast \| null), name, casterName, onDone` — the played card flying to the board centre, holding through the Nullify window, then fading (resolved) or smashing amber (nullified); `pointer-events-none`, `aria-hidden` | `MatchBoard` |
 | `match/NullifyRing` | `windowMs, secondsLeft, label, children` — the existing amber `pulse-glow` banner plus a 15s depleting SVG ring; the ring is an APPROXIMATION (see the file's honesty note), the server's broadcast is the authority | `SkillPanel` |
 | `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play` (playing phase) |
-| `MatchResult` | `winnerId, reason?, players, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` | `/play` (finished phase) |
+| `MatchResult` | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play` (finished phase) |
 | `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play` |
 | `DailyResult` | `number, score, callsToBingo, shareCard, copied, onCopy` | `/daily` |
 | `DailyLeaderboard` | `entries (DailyLeaderboardEntry[])` | `/daily` |
