@@ -113,7 +113,8 @@ function Chip({ id, value, index, onDone }: ChipProps) {
         // either. The blue body is the same "just called" colour the ticker's
         // newest chip wears. size-14 (56px, I1) sits inside one board cell
         // (the smallest cell pitch is ~61px) instead of covering it and its
-        // eight neighbours.
+        // eight neighbours. The chip is anchored to the BOARD'S centre, not to
+        // the called cell - it does not track cell positions (NEW-M10).
         className="flex size-14 animate-call-drop items-center justify-center rounded-2xl bg-glacier-deep font-display text-xl font-bold tabular-nums text-frost shadow-2xl shadow-night/80 ring-4 ring-frost"
         style={{ animationDelay: `${delay}ms` }}
       >
