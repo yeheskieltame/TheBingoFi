@@ -10,7 +10,7 @@
 
 ## Design system (binding)
 
-- **Palette/type unchanged:** night/frost/glacier as today; amber stays the Nullify-only interrupt colour (existing convention); Baloo 2 display, Nunito body.
+- **Palette/type unchanged:** night/frost/glacier as today; amber is reserved for the Nullify interrupt and, at 20% of the particle mix, the winner's burst (decided in the Task 4 review — the win is the one other moment hot enough to earn it); Baloo 2 display, Nunito body.
 - **Motion vocabulary:** existing `daub-pop` 0.45s and `letter-pop` 0.5s cubic-bezier(0.34,1.56,0.64,1) stay canonical; new keyframes — `call-drop` 0.55s (the called-number chip drops + stamps, slight overshoot), `line-sweep` 0.65s (a frost gradient bar sweeps along the completed line), `card-slam` 0.4s (skill card lands at centre, 1.06 → 1 with a 4px shadow thump), `turn-pulse` 1.8s infinite (active player's ring breathes), `win-burst` 0.9s, `result-rise` (MatchResult already uses a motion spring — keep). Springs `{ stiffness: 120, damping: 20 }`. The five-line win sequence totals ≤ 2.5 s (letters cascade 5 × 120 ms stagger → burst → name grows → XP counts up).
 - **Readability rules:** effects run ≤ 650 ms except ambient loops (turn-pulse, the existing `pulse-glow`); overlays are `pointer-events-none` and never cover a cell's digit at rest; the board's state must be correct the instant an animation is skipped (reduced motion) or interrupted.
 - **Particles:** DOM nodes only (no canvas), ≤ 60, absolutely positioned in the result card, removed on animation end.
