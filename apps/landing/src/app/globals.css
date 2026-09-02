@@ -1,13 +1,15 @@
 @import "tailwindcss";
 
 /*
- * OBSIDIAN — the landing's editorial foundation (Phase 7).
+ * NIGHT — the landing's editorial foundation (Phase 7b), repainting OBSIDIAN's
+ * flat #DADADA ground as a deep starry sky.
  *
- * The page is type, one video, hairlines and black on a single flat #DADADA
- * ground. There are no gradients, no glass, no grain and no ambient motion
- * here: everything the page draws is written as a Tailwind utility on the
- * element that needs it, so this file holds only the four things a utility
- * cannot say — the theme's font, the document's own chrome, the Korean
+ * The page is still type, one video and hairlines, cream instead of black, on
+ * a near-black navy ground rather than a flat light one. Everything the page
+ * draws is written as a Tailwind utility on the element that needs it, so this
+ * file holds only the things a utility cannot say — the theme's font, the
+ * night ground itself (`.night-ground`, unlayered so it always wins — see the
+ * note above `.microlabel` below), the document's own chrome, the Korean
  * micro-label tracking, and the reduced-motion switch.
  */
 
@@ -42,12 +44,12 @@
 
   html {
     scroll-behavior: auto;
-    background: #dadada;
+    background: #050a14;
   }
 
   body {
     font-family: var(--font-display, "Helvetica Neue"), "Helvetica Neue", Helvetica, Arial, sans-serif;
-    background: #dadada;
+    background: #050a14;
     color: #ffffff;
     overflow-x: hidden;
   }
@@ -68,6 +70,48 @@
     width: 0;
     background: transparent;
   }
+}
+
+/* ------------------------------------------------------------- night ground */
+
+/*
+ * `.night-ground` is the page's one real surface: the hero's sticky frame,
+ * every `EditorialSection`, and the `not-found` page all carry it (Phase 7b).
+ * Unlayered, like `.microlabel` below, so it always beats whatever Tailwind
+ * utility a caller also puts on the element — none of them fight it today,
+ * but the fallback `bg-[#050a14]` flash guards on `html`/`body` are exactly
+ * that kind of utility, and this rule is written to survive sitting beside one.
+ *
+ * Three layers, painted back to front: a sparse, low-opacity star field (six
+ * 1–1.5px dots, one per `radial-gradient`, each on its OWN tile size — a
+ * shared tile would repeat all six together on one visible 200×200 grid,
+ * which reads as a lattice rather than a sky; six mutually-prime-ish sizes
+ * mean the combined pattern does not repeat as a whole for many screens'
+ * worth of scroll); a top-to-bottom blend from `#0a1526` into the base
+ * `#050a14` (the "very subtle nebula glow" the mock reads at the top of the
+ * frame); and the flat base colour under both, for the moment before the
+ * gradient's stop finishes covering it. No image asset, no canvas — every
+ * layer is a CSS gradient.
+ */
+.night-ground {
+  background-color: #050a14;
+  background-image:
+    radial-gradient(1.4px 1.4px at 20px 30px, rgba(255, 255, 255, 0.85), transparent 60%),
+    radial-gradient(1px 1px at 75px 120px, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 130px 45px, rgba(255, 255, 255, 0.5), transparent 60%),
+    radial-gradient(1.5px 1.5px at 170px 160px, rgba(255, 255, 255, 0.75), transparent 60%),
+    radial-gradient(1px 1px at 45px 180px, rgba(255, 255, 255, 0.4), transparent 60%),
+    radial-gradient(1.2px 1.2px at 110px 8px, rgba(255, 255, 255, 0.55), transparent 60%),
+    linear-gradient(to bottom, #0a1526, #050a14 55%);
+  background-repeat: repeat, repeat, repeat, repeat, repeat, repeat, no-repeat;
+  background-size:
+    173px 211px,
+    229px 157px,
+    191px 263px,
+    239px 179px,
+    167px 233px,
+    281px 199px,
+    100% 100%;
 }
 
 /* -------------------------------------------------------------- micro-labels */

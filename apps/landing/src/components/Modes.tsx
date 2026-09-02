@@ -32,36 +32,40 @@ export function Modes({ locale }: ModesProps) {
 
   return (
     <EditorialSection id="modes" label={t.nav.modes} title={t.modes.title}>
-      <p className="max-w-2xl text-base font-light leading-[1.7] text-black/85 md:text-lg">{t.modes.subtitle}</p>
+      <p className="max-w-2xl text-base font-light leading-[1.7] text-white/85 md:text-lg">{t.modes.subtitle}</p>
 
-      <ul className="mt-12 border-t border-black/10">
+      <ul className="mt-12 border-t border-white/10">
         {MODE_KEYS.map((key) => {
           const art = CARD_ART[key];
           return (
             <li
               key={key}
-              className="grid items-center gap-6 border-b border-black/10 py-6 md:grid-cols-[96px_1fr_auto] md:gap-10"
+              className="grid items-center gap-6 border-b border-white/10 py-6 md:grid-cols-[96px_1fr_auto] md:gap-10"
             >
+              {/* The night ground reads the card art's own colour better than
+                  it read against OBSIDIAN's light one, so the resting state
+                  is toned down rather than fully desaturated — full grayscale
+                  on a dark ground looked flat and lifeless in review. */}
               <Image
                 src={art}
                 alt=""
                 width={ART_WIDTH}
                 height={Math.round((ART_WIDTH * art.height) / art.width)}
-                className="grayscale transition duration-500 hover:grayscale-0"
+                className="opacity-70 grayscale-[0.4] transition duration-500 hover:opacity-100 hover:grayscale-0"
               />
               <div className="flex flex-col gap-2">
                 <h3 className="text-xl font-medium">{modes[key].title}</h3>
-                <p className="max-w-md text-sm font-light text-black/75">{modes[key].desc}</p>
+                <p className="max-w-md text-sm font-light text-white/75">{modes[key].desc}</p>
               </div>
               <a
                 href={APP_URL}
                 aria-label={`${modes[key].title} · ${t.modes.playCta}`}
-                className="microlabel group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
+                className="microlabel group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-white/80 transition-colors duration-300 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
                 {t.modes.playCta}
                 <span
                   aria-hidden
-                  className="h-px w-8 bg-black/40 transition-all duration-300 group-hover:w-12 group-hover:bg-black"
+                  className="h-px w-8 bg-white/40 transition-all duration-300 group-hover:w-12 group-hover:bg-white"
                 />
               </a>
             </li>

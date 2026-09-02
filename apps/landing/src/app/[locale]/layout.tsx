@@ -57,18 +57,21 @@ export async function generateMetadata({ params }: LocaleParams): Promise<Metada
 /**
  * The root layout — `[locale]` is the first segment of every route.
  *
- * The `#DADADA` ground is written three times on purpose: as an inline style on
- * `<html>` (the browser paints it before any stylesheet arrives, so there is no
- * white flash), as a Tailwind utility on `<body>`, and once more in
- * `globals.css`. `style={{ margin: 0 }}` on the body is the same guard for the
- * user-agent margin.
+ * The `#050a14` night ground is written three times on purpose: as an inline
+ * style on `<html>` (the browser paints it before any stylesheet arrives, so
+ * there is no light flash), as a Tailwind utility on `<body>`, and once more
+ * in `globals.css`. All three stay a flat colour rather than the textured
+ * `.night-ground` treatment (see `globals.css`) — a flash guard has to be
+ * cheap, and the ground is covered within a frame by the hero, a section or
+ * the footer, each of which paints its own starfield. `style={{ margin: 0 }}`
+ * on the body is the same guard for the user-agent margin.
  */
 export default async function LocaleLayout({ children, params }: LocaleParams & { children: React.ReactNode }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   return (
-    <html lang={locale} className={`${interTight.variable} h-full antialiased`} style={{ background: "#DADADA" }}>
-      <body className="min-h-full overflow-x-hidden bg-[#DADADA] font-sans text-white" style={{ margin: 0 }}>
+    <html lang={locale} className={`${interTight.variable} h-full antialiased`} style={{ background: "#050a14" }}>
+      <body className="min-h-full overflow-x-hidden bg-[#050a14] font-sans text-white" style={{ margin: 0 }}>
         <SiteBar locale={locale} />
         {children}
       </body>

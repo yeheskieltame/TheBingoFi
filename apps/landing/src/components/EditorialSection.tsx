@@ -11,7 +11,8 @@ export interface EditorialSectionProps {
 /**
  * The shell every content section below the hero is built on: a hairline, an
  * eyebrow, a display `<h2>`, and the section's own body — one editorial
- * grammar on the page's flat `#DADADA` ground (phase plan, Adaptation 6).
+ * grammar on the page's starry night `.night-ground` (phase plan, Adaptation
+ * 6; repainted for the night theme in Phase 7b).
  *
  * The eyebrow is the section's nav label, never a number: the five sections
  * are a table of contents, not a sequence, and numbering them would promise an
@@ -25,13 +26,13 @@ export function EditorialSection({ id, label, title, children }: EditorialSectio
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className="relative scroll-mt-24 bg-[#DADADA] px-6 py-20 text-black md:px-12 md:py-28 lg:px-16"
+      className="night-ground relative scroll-mt-24 px-6 py-20 text-[#e9e4d6] md:px-12 md:py-28 lg:px-16"
     >
-      <div className="mb-10 h-px w-full bg-black/10" />
-      <p className="microlabel mb-5 text-[11px] uppercase tracking-[0.25em] text-black/60">{label}</p>
+      <div className="mb-10 h-px w-full bg-white/10" />
+      <p className="microlabel mb-5 text-[11px] uppercase tracking-[0.25em] text-white/60">{label}</p>
       <h2
         id={`${id}-title`}
-        className="display-heading max-w-5xl text-[9vw] font-black uppercase leading-[0.9] tracking-[-0.03em] text-black md:text-[5vw]"
+        className="display-heading max-w-5xl text-[9vw] font-black uppercase leading-[0.9] tracking-[-0.03em] text-[#e9e4d6] md:text-[5vw]"
       >
         {title}
       </h2>

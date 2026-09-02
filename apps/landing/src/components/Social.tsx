@@ -33,25 +33,25 @@ export function Social({ locale }: SocialProps) {
 
   return (
     <EditorialSection id="social" label={t.nav.social} title={t.social.title}>
-      <p className="max-w-2xl text-base font-light leading-[1.7] text-black/85 md:text-lg">{t.social.subtitle}</p>
+      <p className="max-w-2xl text-base font-light leading-[1.7] text-white/85 md:text-lg">{t.social.subtitle}</p>
 
-      <ul className="mt-12 border-t border-black/10">
+      <ul className="mt-12 border-t border-white/10">
         {TILE_KEYS.map((key) => (
           <li
             key={key}
-            className="grid items-center gap-4 border-b border-black/10 py-6 md:grid-cols-[220px_1fr_auto] md:gap-10"
+            className="grid items-center gap-4 border-b border-white/10 py-6 md:grid-cols-[220px_1fr_auto] md:gap-10"
           >
             <h3 className="text-lg font-medium">{tiles[key].title}</h3>
-            <p className="max-w-md text-sm font-light text-black/75">{tiles[key].body}</p>
+            <p className="max-w-md text-sm font-light text-white/75">{tiles[key].body}</p>
             <a
               href={hrefs[key]}
               aria-label={`${tiles[key].title} · ${t.social.openInApp}`}
-              className="microlabel group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-black/80 transition-colors duration-300 hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
+              className="microlabel group inline-flex items-center gap-3 text-[11px] uppercase tracking-[0.25em] text-white/80 transition-colors duration-300 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
             >
               {t.social.openInApp}
               <span
                 aria-hidden
-                className="h-px w-8 bg-black/40 transition-all duration-300 group-hover:w-12 group-hover:bg-black"
+                className="h-px w-8 bg-white/40 transition-all duration-300 group-hover:w-12 group-hover:bg-white"
               />
             </a>
           </li>

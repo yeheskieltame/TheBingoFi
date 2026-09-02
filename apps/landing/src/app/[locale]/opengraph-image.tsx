@@ -21,9 +21,11 @@ export function generateStaticParams() {
   return LOCALES.map((locale) => ({ locale }));
 }
 
-/** The page's ground and its ink — the only two colours the site has. */
-const GROUND = "#DADADA";
-const INK = "#000000";
+/** The page's night ground and its two inks (Phase 7b — see `globals.css`'s `.night-ground`). */
+const GROUND = "#050a14";
+const GROUND_TOP = "#0a1526";
+const CREAM = "#e9e4d6";
+const NAVY = "#16294a";
 
 /** The Inter Tight Black the page sets its wordmark in (`layout.tsx`). */
 const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Inter+Tight:wght@900&display=swap";
@@ -70,7 +72,11 @@ export default async function OpengraphImage({ params }: LocaleParams) {
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        background: GROUND,
+        // The card's own night ground (Phase 7b): a flat top-to-bottom blend
+        // rather than `.night-ground`'s star field — Satori renders a
+        // gradient cleanly, but six tiled `radial-gradient`s is the kind of
+        // CSS this renderer (not a browser) is not guaranteed to reproduce.
+        background: `linear-gradient(to bottom, ${GROUND_TOP}, ${GROUND} 60%)`,
         padding: 72,
         fontFamily: display ? "Inter Tight" : "sans-serif",
       }}
@@ -83,7 +89,7 @@ export default async function OpengraphImage({ params }: LocaleParams) {
           fontSize: 20,
           letterSpacing: 20 * tracking,
           textTransform: "uppercase",
-          color: "rgba(0,0,0,0.8)",
+          color: "rgba(233,228,214,0.8)",
         }}
       >
         <div style={{ display: "flex" }}>{t.bar.season}</div>
@@ -91,7 +97,10 @@ export default async function OpengraphImage({ params }: LocaleParams) {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column" }}>
-        {/* The wordmark, exactly as the hero sets it: black, tight, flush. */}
+        {/* The wordmark, tri-toned exactly as the hero sets it: "THE" and "FI"
+            in cream, "BINGO" in navy. `t.hero.headline` is pinned to the
+            literal "THEBINGOFI" (`KO_INTENTIONALLY_LATIN`), so these are the
+            hero's own fixed offsets, not a parsing routine. */}
         <div
           style={{
             display: "flex",
@@ -99,13 +108,16 @@ export default async function OpengraphImage({ params }: LocaleParams) {
             fontWeight: 900,
             letterSpacing: 186 * -0.04,
             lineHeight: 0.75,
-            color: INK,
             textTransform: "uppercase",
           }}
         >
-          {t.hero.headline}
+          <span style={{ color: CREAM }}>{t.hero.headline.slice(0, 3)}</span>
+          <span style={{ color: NAVY }}>{t.hero.headline.slice(3, 8)}</span>
+          <span style={{ color: CREAM }}>{t.hero.headline.slice(8)}</span>
         </div>
-        <div style={{ display: "flex", width: "100%", height: 1, background: "rgba(0,0,0,0.2)", marginTop: 36 }} />
+        <div
+          style={{ display: "flex", width: "100%", height: 1, background: "rgba(233,228,214,0.2)", marginTop: 36 }}
+        />
         <div
           style={{
             display: "flex",
@@ -113,7 +125,7 @@ export default async function OpengraphImage({ params }: LocaleParams) {
             fontSize: 22,
             letterSpacing: 22 * tracking,
             textTransform: "uppercase",
-            color: "rgba(0,0,0,0.8)",
+            color: "rgba(233,228,214,0.8)",
           }}
         >
           {brandVocabulary[locale].tagline}

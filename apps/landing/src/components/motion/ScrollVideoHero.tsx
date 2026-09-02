@@ -4,7 +4,18 @@ import { useEffect, useRef } from "react";
 
 import { buildFrameBank, type FrameBank } from "@/components/motion/frameBank";
 import { useReducedMotionFlag } from "@/components/motion/useReducedMotionFlag";
-import { HERO_HEIGHT_VH, LERP_TAU, OVERLAY_URL, SNAP, VIDEO_PROXY_PATH, VIDEO_URL, WATCHDOG_MS } from "@/lib/hero";
+import {
+  HERO_HEIGHT_VH,
+  HERO_MEDIA_FILTER,
+  HERO_TINT_COLOR,
+  HERO_TINT_OPACITY,
+  LERP_TAU,
+  OVERLAY_URL,
+  SNAP,
+  VIDEO_PROXY_PATH,
+  VIDEO_URL,
+  WATCHDOG_MS,
+} from "@/lib/hero";
 import { beatState, heroScroll, overlayOpacity, progressFor, smoothingFor } from "@/lib/scrub";
 
 export interface ScrollVideoHeroProps {
@@ -394,12 +405,15 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
 
   return (
     <section ref={sectionRef} className="relative" style={{ height: `${HERO_HEIGHT_VH}vh` }}>
-      <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#DADADA] will-change-transform">
+      <div className="night-ground sticky top-0 h-screen w-full overflow-hidden will-change-transform">
         {/* 1. The film. Never played — the rAF loop scrubs `currentTime`.
                `metadata`, not the reference's `auto`: the frame bank fetches
                the same file itself, and two full downloads of 11.7MB on two
                origins is a download too many. The engine promotes this to
-               `auto` the moment it knows no bank is coming (Adaptation 10). */}
+               `auto` the moment it knows no bank is coming (Adaptation 10).
+               `HERO_MEDIA_FILTER` is the night grade (see the constant's own
+               comment in `lib/hero.ts` for why `mix-blend-mode: multiply`
+               against the page's near-black ground was tried and rejected). */}
         <video
           ref={videoRef}
           src={VIDEO_URL}
@@ -408,7 +422,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           preload="metadata"
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover"
-          style={{ opacity: 0, background: "#DADADA" }}
+          style={{ opacity: 0, background: "#050a14", filter: HERO_MEDIA_FILTER }}
         />
 
         {/* 2. The frame bank's canvas: transparent until the bank owns the picture. */}
@@ -418,17 +432,63 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           height={720}
           aria-hidden
           className="absolute inset-0 h-full w-full object-cover transition-opacity duration-200"
-          style={{ opacity: 0 }}
+          style={{ opacity: 0, filter: HERO_MEDIA_FILTER }}
         />
 
-        {/* 3. The cut-out overlay, above the type so the subject crosses it. */}
+        {/* 2b. The night tint for the film layers above — `.night-ground`
+               itself (colour, top glow AND the star field), laid over the
+               graded video and canvas at `HERO_TINT_OPACITY` rather than
+               blended, so it can't hit multiply's floor. Reusing the class
+               here rather than a flat colour is what puts the star field
+               ON the hero: `object-cover` means the video is opaque and
+               full-bleed, so the sticky frame's own `.night-ground`
+               underneath it (below) is otherwise never visible. Unpositioned
+               z-index, so it stacks (in DOM order) above the video and
+               canvas but still under the z-10 wordmark. */}
+        <div
+          aria-hidden
+          className="night-ground pointer-events-none absolute inset-0"
+          style={{ opacity: HERO_TINT_OPACITY }}
+        />
+
+        {/* 3. The cut-out overlay, above the type so the subject crosses it.
+               Graded the same way as the film so the two read as one figure.
+               Its tint can't be the film's flat rect: this layer's own alpha
+               channel is the whole point — it is what keeps the wordmark
+               underneath legible through the gaps — and a flat rect on top
+               would tint those gaps too, dimming the type. Masked to the same
+               PNG's own alpha instead (no second asset: it is the same URL,
+               already warm in cache from the `<img>` below), so only the
+               subject the cut-out actually paints gets the tint. */}
         <div ref={overlayRef} className="pointer-events-none absolute inset-0 z-30">
           {/* eslint-disable-next-line @next/next/no-img-element -- a hotlinked
               third-party asset on a host that is not in `images.remotePatterns`;
               `next/image` would proxy and re-encode a 1920×1080 RGBA cut-out
               whose alpha the composite depends on. Replaced by a local Remotion
               render later (see src/lib/hero.ts). */}
-          <img src={OVERLAY_URL} alt="" aria-hidden className="h-full w-full object-cover" />
+          <img
+            src={OVERLAY_URL}
+            alt=""
+            aria-hidden
+            className="h-full w-full object-cover"
+            style={{ filter: HERO_MEDIA_FILTER }}
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0"
+            style={{
+              backgroundColor: HERO_TINT_COLOR,
+              opacity: HERO_TINT_OPACITY,
+              WebkitMaskImage: `url(${OVERLAY_URL})`,
+              maskImage: `url(${OVERLAY_URL})`,
+              WebkitMaskSize: "cover",
+              maskSize: "cover",
+              WebkitMaskPosition: "center",
+              maskPosition: "center",
+              WebkitMaskRepeat: "no-repeat",
+              maskRepeat: "no-repeat",
+            }}
+          />
         </div>
 
         {/* 4. The wordmark. Below the overlay on purpose: the cut-out subject
@@ -443,8 +503,20 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
              * 1399.1 px, i.e. flush with the bar's own `px-10` gutters. One
              * step up (18vw) is 99.9 vw and has no air left at all.
              */}
-            <h1 className="select-none text-[17vw] font-black uppercase leading-[0.75] tracking-[-0.04em] text-black">
-              {headline}
+            <h1 className="select-none text-[17vw] font-black uppercase leading-[0.75] tracking-[-0.04em]">
+              {/*
+               * Tri-tone wordmark (Phase 7b, the mock): "THE" and "FI" in
+               * cream, "BINGO" in a navy just light enough to read tone-on-
+               * tone against the night ground. `headline` is pinned to the
+               * literal string "THEBINGOFI" (`KO_INTENTIONALLY_LATIN` in
+               * both dictionaries), so these are fixed offsets rather than a
+               * wordmark-parsing routine — and their concatenation is
+               * `headline` again, character for character, so the e2e
+               * suite's `toHaveText(headline)` still holds.
+               */}
+              <span className="text-[#e9e4d6]">{headline.slice(0, 3)}</span>
+              <span className="text-[#16294a]">{headline.slice(3, 8)}</span>
+              <span className="text-[#e9e4d6]">{headline.slice(8)}</span>
             </h1>
           </div>
         </div>
@@ -461,7 +533,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
          * `heroScroll` opacity and the same drift to both layers.
          */}
         <div ref={captionRef} data-hero-layer="caption" className="pointer-events-none absolute inset-0 z-40">
-          <p className="microlabel absolute bottom-6 left-6 text-[9px] uppercase leading-[1.8] tracking-[0.15em] text-black/80 md:bottom-8 md:left-10 md:text-[10px]">
+          <p className="microlabel absolute bottom-6 left-6 text-[9px] uppercase leading-[1.8] tracking-[0.15em] text-[#e9e4d6]/80 md:bottom-8 md:left-10 md:text-[10px]">
             {caption.map((line, index) => (
               <span key={line}>
                 {line}
@@ -482,8 +554,8 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
           style={BEAT_REST}
         >
           <div className="mt-12 max-w-md md:mt-20">
-            <p className={`${BEAT_LABEL} mb-5 text-black/60`}>{beats.origin.label}</p>
-            <p className="text-base font-light leading-[1.7] text-black/85 md:text-lg">{beats.origin.body}</p>
+            <p className={`${BEAT_LABEL} mb-5 text-[#e9e4d6]/60`}>{beats.origin.label}</p>
+            <p className="text-base font-light leading-[1.7] text-[#e9e4d6]/85 md:text-lg">{beats.origin.body}</p>
           </div>
         </div>
 
@@ -501,7 +573,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
         </div>
 
         <div ref={skillsRef} data-beat="skills" aria-hidden className={BEAT_LAYER} style={BEAT_REST}>
-          <p className="absolute right-6 top-12 max-w-[320px] text-right text-sm font-light leading-[1.7] text-black/75 md:right-12 md:top-16 md:text-[15px] lg:right-16">
+          <p className="absolute right-6 top-12 max-w-[320px] text-right text-sm font-light leading-[1.7] text-[#e9e4d6]/75 md:right-12 md:top-16 md:text-[15px] lg:right-16">
             {beats.skills.aside}
           </p>
           <div className={`absolute bottom-12 left-6 md:bottom-16 md:left-12 lg:left-16 ${BEAT_CARD}`}>
@@ -511,7 +583,7 @@ export function ScrollVideoHero({ headline, caption, beats }: ScrollVideoHeroPro
         </div>
 
         <div ref={findRef} data-beat="find" aria-hidden className={`${BEAT_LAYER} flex items-center`} style={BEAT_REST}>
-          <h2 className="display-heading select-none pl-6 text-[20vw] font-black uppercase leading-[0.82] tracking-[-0.03em] text-neutral-900 md:pl-12 md:text-[15vw] lg:pl-16">
+          <h2 className="display-heading select-none pl-6 text-[20vw] font-black uppercase leading-[0.82] tracking-[-0.03em] text-[#e9e4d6] md:pl-12 md:text-[15vw] lg:pl-16">
             {beats.find.map((line, index) => (
               <span key={line}>
                 {line}

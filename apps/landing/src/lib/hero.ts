@@ -33,6 +33,40 @@ export const OVERLAY_URL =
   "https://thus-sweat-74219310.figma.site/_assets/v11/00ad4deaa54b762c872a70c72f90c221ddf982e9.png";
 
 /**
+ * The night theme's media grade (Phase 7b), shared by the `<video>`, the
+ * frame bank's `<canvas>` and the overlay `<img>` so the three read as one
+ * consistently-toned figure.
+ *
+ * `mix-blend-mode: multiply` was tried first, against the page's own
+ * `#050a14` ground, and rejected: the film is a near-white studio render
+ * (backdrop ~215, wings ~150, even the crown's brightest gold highlight is a
+ * blown-out 255), and multiply's result can never exceed the darker of its
+ * two inputs. Against a ground this close to black, every one of those
+ * pixels — highlight included — lands within a few RGB values of the ground
+ * colour itself, which reads as a flat black rectangle with no figure in it
+ * at all, let alone a warm crown. This filter chain plus `HERO_TINT_COLOR`
+ * laid over the media as a plain (non-blended) translucent layer is the
+ * brief's sanctioned fallback: a `brightness`/`contrast`/`saturate` grade
+ * pulls the whole image down and flat, and the flat tint pulls the hue
+ * toward navy, without multiply's hard floor at "whatever the ground is".
+ *
+ * Even this fallback cannot make the crown read as vividly gold as the mock —
+ * that would need recolouring the crown independently of the wings, and a
+ * uniform filter chain cannot target one region of a flat video differently
+ * from another. `saturate` is tuned as high as it goes before the studio grey
+ * backdrop stops reading as flat and near-black; what is left is a muted
+ * warm-bronze crown against cooler navy wings — closer than a fully desaturated
+ * grade gets, not the mock's bright gold.
+ */
+export const HERO_MEDIA_FILTER = "brightness(0.45) contrast(1.18) saturate(0.95)";
+
+/** The flat tint laid over the graded media — `.night-ground`'s gradient's own top stop. */
+export const HERO_TINT_COLOR = "#0a1526";
+
+/** Opacity of `HERO_TINT_COLOR`'s layer: enough to read as navy, not enough to go flat. */
+export const HERO_TINT_OPACITY = 0.62;
+
+/**
  * How much scroll the pinned hero owns. Five viewports: one for the wordmark,
  * one for each of the four editorial beats (Task 2's `applyPositions` splits
  * the progress into fifths on exactly this assumption).
