@@ -46,7 +46,3 @@ docs/export/
 # local dev scripts (player bots) — do not push
 .local/
 
-# video: copied assets (sourced from apps/web/public & docs/images, see
-# video/scripts/sync-assets.mjs) and render output. Both can be regenerated.
-video/public/
-video/out/

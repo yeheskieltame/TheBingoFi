@@ -61,7 +61,6 @@ contracts/   Foundry project; export-artifacts.sh publishes generated ABIs into 
 docs/        public Mintlify whitepaper site — never put internal documents here
 engineering/ specs/ and plans/ (internal design documents live here)
 scripts/     repo-level scripts (check-language.mjs)
-video/       Remotion intro film (standalone npm project, outside the pnpm workspace)
 ```
 
 - `contracts/` — Solidity with Foundry.

@@ -235,8 +235,6 @@ export const TEXT_EXTENSIONS = Object.freeze([
 export const EXCLUDED_PREFIXES = Object.freeze([
   "node_modules/",
   "pnpm-lock.yaml",
-  "video/public/",
-  "video/package-lock.json",
   "contracts/lib/",
   "contracts/out/",
   ".superpowers/",

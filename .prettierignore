@@ -9,9 +9,6 @@ contracts/lib
 contracts/out
 contracts/cache
 contracts/broadcast
-video/public
-video/out
-video/node_modules
 packages/chain/abi
 packages/chain/deployments
 docs

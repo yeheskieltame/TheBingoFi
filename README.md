@@ -93,11 +93,10 @@ packages/
   config/      Shared tsconfig / ESLint / Prettier presets
 contracts/     Solidity (Foundry) — SkillRegistry, SkillFactory, SkillCollection, Marketplace
 docs/          Whitepaper (Mintlify)
-engineering/   Design specs and implementation plans
-video/         Intro film (Remotion; standalone npm project)
+engineering/   Design specs
 ```
 
-Apps depend only on `@thebingofi/*` packages — never on each other. Packages export TypeScript source; Next compiles them, the server bundles them with `tsup`. `video/` deliberately stays outside the workspace with its own `node_modules/` (see `video/README.md`) so the Railway deploy never installs the render toolchain.
+Apps depend only on `@thebingofi/*` packages — never on each other. Packages export TypeScript source; Next compiles them, the server bundles them with `tsup`.
 
 ## Develop
 

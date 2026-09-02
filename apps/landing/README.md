@@ -33,9 +33,9 @@ The overlay PNG is **4.24 MB** (1920×1080 RGBA, hotlinked as-is), full-bleed an
 the 11.7 MB film — it is the subject of Lighthouse's `image-delivery-insight` audit (see Bundle below) and a
 share of `total-byte-weight`/`largest-contentful-paint`, not the film.
 
-Both are placeholders and both go away together. The follow-up is a **Remotion-rendered brand film**
-(the `video/` project at the repo root already renders the intro) plus a cut-out of its own first frame,
-delivered as a ≤ 300 KB alpha WebP/AVIF cutout alongside the Remotion asset; when it lands, `src/lib/hero.ts`
+Both are placeholders and both go away together. The follow-up is a **purpose-rendered brand film**
+plus a cut-out of its own first frame, delivered as a ≤ 300 KB alpha WebP/AVIF cutout alongside the film;
+when it lands, `src/lib/hero.ts`
 points at it, `next.config.ts` loses the rewrite, and this section is deleted. Nothing else in the hero
 changes — the scrub engine only needs a URL and a duration.
 
@@ -279,7 +279,7 @@ The performance audits that still fail split between the hero's two hotlinked as
 drives `largest-contentful-paint` and most of `total-byte-weight`, and the 4.24 MB overlay PNG (see "The
 hero's assets" above) is what `image-delivery-insight` is about — it is an image audit, so the film cannot
 be its subject. `legacy-javascript-insight` and `render-blocking-insight` are from the Next runtime. The
-hero's assets are the page; the Remotion replacement plus the ≤ 300 KB overlay cutout is where those
+hero's assets are the page; the brand-film replacement plus the ≤ 300 KB overlay cutout is where those
 numbers move.
 
 ## How copy is organised
