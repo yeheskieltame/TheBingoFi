@@ -209,7 +209,10 @@ Existing (logic unchanged, only new actions added — see below):
   through `lib/juiceQueue.ts`'s `soundsFor`, which is what keeps them
   exactly-once (the win arpeggio and the lose note included). Leaving the
   playing phase retires every board-only event still in the queue, so a
-  half-finished daub never animates on the next match's board.
+  half-finished daub never animates on the next match's board; leaving the
+  finished phase retires an un-consumed `match_won` the same way, so "Play
+  Again" clicked inside the celebration window can't leave a stale win riding
+  into the next match's queue (Task 4 review round 1, C1).
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 

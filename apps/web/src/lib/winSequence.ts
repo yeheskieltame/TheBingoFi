@@ -186,3 +186,77 @@ export const LOSE_DIM_MS = 700;
 
 /** How opaque that wash starts. */
 export const LOSE_DIM_OPACITY = 0.55;
+
+/**
+ * What `scheduleWinSequence` below runs from - captured by MatchResult.tsx at
+ * ARM time (when `armedFor` is set), never read live when the effect fires.
+ *
+ * This is the fix for Task 4 review round 1's I1: `lines`/`calls` are plain
+ * numbers, not object identity, so a `useEffect` that closed over them
+ * directly had no way to tell "the value I scheduled with" from "the value
+ * that happens to be in scope right now" - a single late `match:state` during
+ * the celebration window could re-run the effect and restart the whole
+ * timeline from t=0. A schedule built from this snapshot instead cannot be
+ * affected by anything that happens after arming: there is no live value left
+ * for it to read.
+ */
+export interface ArmedWinSequence {
+  readonly celebrating: boolean;
+  readonly lines: number;
+  readonly calls: number;
+}
+
+/** The state setters (plus `consume`) `scheduleWinSequence` drives, in MatchResult.tsx's own state shape. */
+export interface WinSequenceCallbacks {
+  readonly setLit: (step: number) => void;
+  readonly setBurst: (on: boolean) => void;
+  readonly setShownLines: (value: number) => void;
+  readonly setShownCalls: (value: number) => void;
+  readonly consume: () => void;
+}
+
+/**
+ * Schedules every timer the win sequence needs, from `armed` alone - the
+ * function has no other source of `lines`/`calls`/`celebrating` to read, so
+ * "the schedule is exactly what was armed" is a property of its signature,
+ * not of a dependency array. Pure aside from `setTimeout` itself: no DOM, no
+ * React, so winSequence.test.ts can pin the exact ms/value pairs with
+ * `node:test`'s mock timers.
+ *
+ * Returns the cleanup function - clears every timer, the same contract a
+ * `useEffect` return value has.
+ */
+export function scheduleWinSequence(armed: ArmedWinSequence, callbacks: WinSequenceCallbacks): () => void {
+  const { celebrating, lines, calls } = armed;
+  const { setLit, setBurst, setShownLines, setShownCalls, consume } = callbacks;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const at = (ms: number, run: () => void) => timers.push(setTimeout(run, ms));
+
+  if (celebrating) {
+    // B, I, N, G, O - stepping BingoLetters' own `count` rather than
+    // reimplementing it, so each letter plays the very same `letter-pop` it
+    // plays mid-match, and the accessible "n/5 BINGO" label the component
+    // already carries stays truthful the whole way up.
+    for (let step = 1; step <= WIN_LETTER_COUNT; step += 1) {
+      at((step - 1) * WIN_LETTER_STAGGER_MS, () => setLit(step));
+    }
+    at(WIN_BURST_DELAY_MS, () => setBurst(true));
+    for (const tick of countUpSteps(0, lines, COUNT_UP_MS)) {
+      at(WIN_COUNT_UP_DELAY_MS + tick.atMs, () => setShownLines(tick.value));
+    }
+    for (const tick of countUpSteps(0, calls, COUNT_UP_MS)) {
+      at(WIN_COUNT_UP_DELAY_MS + tick.atMs, () => setShownCalls(tick.value));
+    }
+  }
+
+  // "I have shown this one" - at the END of the sequence, not at its start:
+  // the queue entry is what keeps `celebrating` true, and consuming early
+  // would take the burst down with it. A card that plays nothing (a defeat,
+  // reduced motion, a reconnect) retires the event on the next tick so it
+  // never rides into the next match.
+  at(celebrating ? WIN_SEQUENCE_TOTAL_MS : 0, consume);
+
+  return () => {
+    for (const timer of timers) clearTimeout(timer);
+  };
+}

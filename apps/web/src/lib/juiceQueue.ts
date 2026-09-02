@@ -61,9 +61,10 @@ const RENDERED_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set([
  * board that belongs to the NEXT match ("Play Again" reuses this hook
  * instance). See `advanceJuice`.
  *
- * `match_won` is deliberately NOT in this set: it is produced in the same
- * batch as the phase change it survives, and its consumer - the result card -
- * is the thing that phase change mounts.
+ * `match_won` is deliberately NOT in this set - it is produced in the same
+ * batch as the phase change TO `finished`, and its consumer (the result card)
+ * is the thing that phase change mounts. It gets the mirrored treatment
+ * below instead: FINISHED_ONLY_KINDS/`leavesFinishedPhase`.
  */
 const IN_MATCH_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set([
   "number_called",
@@ -89,6 +90,48 @@ export function leavesPlayingPhase(events: readonly JuiceEvent[]): boolean {
  */
 export function dropInMatchEvents(queue: readonly IdentifiedJuiceEvent[]): readonly IdentifiedJuiceEvent[] {
   const next = queue.filter((entry) => !IN_MATCH_KINDS.has(entry.event.kind));
+  return next.length === queue.length ? queue : next;
+}
+
+/**
+ * The kinds whose ONLY consumer is the result card (MatchResult), which
+ * exists only in the `finished` phase - today just `match_won`. The mirror of
+ * IN_MATCH_KINDS, added for Task 4 review round 1's C1: without this, an
+ * unconsumed `match_won` rides straight into the next match.
+ *
+ * The leak was real, not exotic: MatchResult's card only consumes its
+ * `match_won` at the END of the celebration sequence
+ * (WIN_SEQUENCE_TOTAL_MS ~= 1.77s), but "Play Again" is on the card from its
+ * first frame and takes the phase out of `finished` well before that -
+ * `leaveRoom` -> `dispatch({type:"reset"})` (hooks/useRoom.ts) drops the room
+ * phase to `null` immediately. The effect's cleanup only clears its own
+ * timers; nothing else was ever responsible for retiring the event, and
+ * `dropInMatchEvents` deliberately preserves `match_won` (see above). The
+ * next match's `match_won` would then queue BEHIND the stale one, and the
+ * result card - reading `eventsOfKind(events, "match_won")[0]` - would arm on
+ * the stale id, replay the whole sequence a second time, and only THEN see
+ * the real one and re-arm again.
+ */
+const FINISHED_ONLY_KINDS: ReadonlySet<JuiceEvent["kind"]> = new Set(["match_won"]);
+
+/**
+ * True when this batch takes the result card off the screen: any phase
+ * change to something other than `finished`. The exact mirror of
+ * `leavesPlayingPhase` - same asymmetric `to`-only check (not `from ===
+ * "finished"`): a `reset` can carry `phase: null` (no "before" to compare
+ * against `to`), so keying on the destination alone is what still catches
+ * `finished -> null -> <next phase>` correctly.
+ */
+export function leavesFinishedPhase(events: readonly JuiceEvent[]): boolean {
+  return events.some((event) => event.kind === "phase_changed" && event.to !== "finished");
+}
+
+/**
+ * Drops every finished-only kind. Returns the SAME array when nothing
+ * matched, mirroring `dropInMatchEvents`.
+ */
+export function dropFinishedEvents(queue: readonly IdentifiedJuiceEvent[]): readonly IdentifiedJuiceEvent[] {
+  const next = queue.filter((entry) => !FINISHED_ONLY_KINDS.has(entry.event.kind));
   return next.length === queue.length ? queue : next;
 }
 
@@ -262,6 +305,10 @@ export interface AdvanceJuiceResult {
  *    `fresh` is the diff's raw output, so the winning call still ticks, its
  *    cells still thock and the fifth line still chimes - only the animations
  *    nobody is left to draw are dropped.
+ *  - Leaving the `finished` phase retires `match_won` the same way (see
+ *    FINISHED_ONLY_KINDS/`leavesFinishedPhase`, Task 4 review round 1, C1):
+ *    "Play Again" inside the celebration window can no longer leave a stale
+ *    `match_won` in the queue for the NEXT match's win to queue up behind.
  */
 export function advanceJuice(state: JuiceQueueState, next: JuiceInputs): AdvanceJuiceResult {
   const produced = diffJuice(state.previous, next);
@@ -271,8 +318,15 @@ export function advanceJuice(state: JuiceQueueState, next: JuiceInputs): Advance
 
   const { entries, nextId } = withEventIds(produced, state.nextId);
   const boardLeaving = leavesPlayingPhase(produced);
-  const carried = boardLeaving ? dropInMatchEvents(state.queue) : state.queue;
-  const admitted = boardLeaving ? dropInMatchEvents(entries) : entries;
+  const finishedLeaving = leavesFinishedPhase(produced);
+
+  const dropStale = (queue: readonly IdentifiedJuiceEvent[]) => {
+    const afterBoard = boardLeaving ? dropInMatchEvents(queue) : queue;
+    return finishedLeaving ? dropFinishedEvents(afterBoard) : afterBoard;
+  };
+
+  const carried = dropStale(state.queue);
+  const admitted = dropStale(entries);
   const queue = appendEvents(carried, admitted);
   return { state: { previous: next, nextId, queue }, fresh: produced };
 }

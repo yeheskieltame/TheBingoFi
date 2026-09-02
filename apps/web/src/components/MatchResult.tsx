@@ -13,16 +13,12 @@ import { errorMessage, type UiError } from "@/i18n/errors";
 import { eventsOfKind, type IdentifiedJuiceEvent } from "@/lib/juiceQueue";
 import { displayName } from "@/lib/playerName";
 import {
-  COUNT_UP_MS,
-  countUpSteps,
+  type ArmedWinSequence,
   LOSE_DIM_MS,
   LOSE_DIM_OPACITY,
-  WIN_BURST_DELAY_MS,
-  WIN_COUNT_UP_DELAY_MS,
+  scheduleWinSequence,
   WIN_LETTER_COUNT,
-  WIN_LETTER_STAGGER_MS,
   WIN_NAME_DELAY_MS,
-  WIN_SEQUENCE_TOTAL_MS,
 } from "@/lib/winSequence";
 
 export interface MatchResultPlayer {
@@ -146,9 +142,14 @@ export default function MatchResult({
 
   const events = juice?.events ?? NO_EVENTS;
   const consume = juice?.consume;
-  // There is only ever one `match_won` per match (diffJuice emits it when
-  // `winnerId` first appears), so the first is the only one.
-  const winEventId = useMemo(() => eventsOfKind(events, "match_won")[0]?.id, [events]);
+  // The NEWEST `match_won`, not the first (`.at(-1)`, not `[0]`) - the
+  // belt-and-braces half of the Task 4 review round 1 C1 fix. juiceQueue.ts's
+  // `leavesFinishedPhase` retires a `match_won` the moment the phase leaves
+  // `finished`, so at most one should ever be queued - but this selector must
+  // still never be able to arm on a leaked older id if that retirement were
+  // ever bypassed.
+  const wonEvents = useMemo(() => eventsOfKind(events, "match_won"), [events]);
+  const winEventId = wonEvents.at(-1)?.id;
 
   /*
    * The whole sequence's state, in one render-phase adjustment rather than an
@@ -170,54 +171,78 @@ export default function MatchResult({
   const [shownLines, setShownLines] = useState(stats?.lines ?? 0);
   const [shownCalls, setShownCalls] = useState(stats?.calls ?? 0);
 
+  const lines = stats?.lines ?? 0;
+  const calls = stats?.calls ?? 0;
+
+  /*
+   * What the effect below schedules from - captured HERE, at arm time, in
+   * the SAME render-phase block that sets `armedFor`, not read live when the
+   * effect fires (Task 4 review round 1, I1). `lines`/`calls` are values, not
+   * object identity, so an effect that closed over them directly had no way
+   * to tell "the value armed with" from "whatever is in scope when it
+   * happens to re-run" - a single late `match:state` during the celebration
+   * window could have restarted the whole timeline from t=0. `armed` only
+   * ever changes together with `armedFor` (both set inside the same `if`
+   * below), so listing it as a dependency below cannot reintroduce that: a
+   * `stats` prop changing on its own no longer has anything to reach.
+   *
+   * A plain `useRef` mutated during render would do the same job, but this
+   * codebase's lint config (`react-hooks/refs`) forbids writing `.current`
+   * outside an effect/handler - `useState` is the sanctioned way to stash a
+   * render-phase snapshot here, same as every other piece of this sequence's
+   * state.
+   */
+  const [armed, setArmed] = useState<ArmedWinSequence & { readonly staleWonIds: readonly number[] }>({
+    celebrating: false,
+    lines: 0,
+    calls: 0,
+    // Any match_won OTHER than the one that just armed is stale by
+    // construction - retired in the effect below too (C1's remedy 2), even
+    // though `leavesFinishedPhase` (juiceQueue.ts) should already have
+    // dropped it from the queue before it could ever reach this block.
+    staleWonIds: [],
+  });
+
   if (winEventId !== undefined && armedFor !== winEventId) {
     const celebrate = iWon && reduceMotion !== true;
     setArmedFor(winEventId);
     setCelebrating(celebrate);
     // The defeat's dim is the only motion a loss gets, and it is skipped
-    // under reduced motion like everything else.
-    setDimming(!iWon && winnerId !== null && reduceMotion !== true);
+    // under reduced motion like everything else - and it never plays without
+    // a known viewer (M2): `viewerPlayerId` omitted means neither win nor
+    // loss, per this component's own doc comment above, not the defeat
+    // treatment `iWon === false` would otherwise imply.
+    setDimming(viewerPlayerId != null && !iWon && winnerId !== null && reduceMotion !== true);
     setLit(celebrate ? 0 : WIN_LETTER_COUNT);
     setShownLines(celebrate ? 0 : (stats?.lines ?? 0));
     setShownCalls(celebrate ? 0 : (stats?.calls ?? 0));
+    setArmed({
+      celebrating: celebrate,
+      lines,
+      calls,
+      staleWonIds: wonEvents.filter((entry) => entry.id !== winEventId).map((entry) => entry.id),
+    });
   }
-
-  const lines = stats?.lines ?? 0;
-  const calls = stats?.calls ?? 0;
 
   useEffect(() => {
     if (armedFor === null) return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const at = (ms: number, run: () => void) => timers.push(setTimeout(run, ms));
-
-    if (celebrating) {
-      // B, I, N, G, O - stepping BingoLetters' own `count` rather than
-      // reimplementing it, so each letter plays the very same `letter-pop`
-      // it plays mid-match, and the accessible "n/5 BINGO" label the
-      // component already carries stays truthful the whole way up.
-      for (let step = 1; step <= WIN_LETTER_COUNT; step += 1) {
-        at((step - 1) * WIN_LETTER_STAGGER_MS, () => setLit(step));
-      }
-      at(WIN_BURST_DELAY_MS, () => setBurst(true));
-      for (const tick of countUpSteps(0, lines, COUNT_UP_MS)) {
-        at(WIN_COUNT_UP_DELAY_MS + tick.atMs, () => setShownLines(tick.value));
-      }
-      for (const tick of countUpSteps(0, calls, COUNT_UP_MS)) {
-        at(WIN_COUNT_UP_DELAY_MS + tick.atMs, () => setShownCalls(tick.value));
-      }
-    }
+    for (const staleId of armed.staleWonIds) consume?.(staleId);
 
     // "I have shown this one" - at the END of the sequence, not at its start:
     // the queue entry is what keeps `celebrating` true, and consuming early
     // would take the burst down with it. A card that plays nothing (a defeat,
     // reduced motion, a reconnect) retires the event on the next tick so it
-    // never rides into the next match.
-    at(celebrating ? WIN_SEQUENCE_TOTAL_MS : 0, () => consume?.(armedFor));
-
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-    };
-  }, [armedFor, celebrating, lines, calls, consume]);
+    // never rides into the next match. scheduleWinSequence (lib/winSequence.ts)
+    // owns the timers now; this effect only supplies the captured `armed`
+    // snapshot and the setters.
+    return scheduleWinSequence(armed, {
+      setLit,
+      setBurst,
+      setShownLines,
+      setShownCalls,
+      consume: () => consume?.(armedFor),
+    });
+  }, [armedFor, armed, consume]);
 
   return (
     <motion.section

@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  type ArmedWinSequence,
   COUNT_UP_MS,
   countUpSteps,
+  scheduleWinSequence,
   WIN_BURST_FALLBACK_MS,
   WIN_LETTER_COUNT,
   WIN_LETTER_STAGGER_MS,
@@ -101,8 +103,11 @@ test("winParticles mixes the three tones, with amber the minority", () => {
   const amber = tones.filter((tone) => tone === "amber").length;
   assert.ok(tones.includes("frost") && tones.includes("glacier") && amber > 0);
   // Amber is the Nullify colour everywhere else - it is an accent here, never
-  // the burst's identity.
-  assert.ok(amber / tones.length <= 0.25, "amber must stay a minority of the burst");
+  // the burst's identity. 0.2, not 0.25 (Task 4 review round 1, M1): the
+  // amended plan's own bound is 20%, and the implementation sits at 18.75% (9
+  // of 48) - a looser test bound would let a future `PARTICLE_TONES` edit
+  // push amber past what the plan allows and still stay green.
+  assert.ok(amber / tones.length <= 0.2, "amber must stay a minority of the burst");
 });
 
 test("the whole win sequence settles inside the plan's 2.5s budget", () => {
@@ -115,4 +120,134 @@ test("the whole win sequence settles inside the plan's 2.5s budget", () => {
   // The burst's fallback timer must outlast the animation it is insuring,
   // or it would retire particles that are still on screen.
   assert.ok(WIN_BURST_FALLBACK_MS > WIN_PARTICLE_END_MS);
+});
+
+/*
+ * scheduleWinSequence (Task 4 review round 1, I1): the win sequence's timer
+ * schedule as a pure function of `armed` alone - MatchResult.tsx's effect now
+ * depends on `armedFor` alone and captures `lines`/`calls`/`celebrating` into
+ * a ref at arm time, so "a changed stat value after arming cannot restart or
+ * re-time the schedule" is provable here with real timers (node:test's mock
+ * timers) instead of only argued from a dependency array no test can see.
+ */
+
+function armed(overrides: Partial<ArmedWinSequence> = {}): ArmedWinSequence {
+  return { celebrating: true, lines: 5, calls: 20, ...overrides };
+}
+
+test("scheduleWinSequence: celebrating runs the full cascade, burst, and count-up, then consumes exactly once at the end", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const lit: number[] = [];
+  let burstOn = false;
+  const shownLines: number[] = [];
+  const shownCalls: number[] = [];
+  let consumeCalls = 0;
+
+  scheduleWinSequence(armed({ lines: 5, calls: 17 }), {
+    setLit: (step) => lit.push(step),
+    setBurst: (on) => {
+      burstOn = on;
+    },
+    setShownLines: (value) => shownLines.push(value),
+    setShownCalls: (value) => shownCalls.push(value),
+    consume: () => {
+      consumeCalls += 1;
+    },
+  });
+
+  t.mock.timers.tick(WIN_SEQUENCE_TOTAL_MS - 1);
+  assert.equal(consumeCalls, 0, "consume must not fire before the sequence ends");
+
+  t.mock.timers.tick(1);
+  assert.deepEqual(lit, [1, 2, 3, 4, 5]);
+  assert.equal(burstOn, true);
+  assert.equal(shownLines.at(-1), 5);
+  assert.equal(shownCalls.at(-1), 17);
+  assert.equal(consumeCalls, 1, "consume fires exactly once");
+});
+
+test("scheduleWinSequence: not celebrating (a defeat, reduced motion, a reconnect) touches nothing but consume, immediately", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let litCalls = 0;
+  let burstCalls = 0;
+  let consumeCalls = 0;
+
+  scheduleWinSequence(armed({ celebrating: false, lines: 2, calls: 9 }), {
+    setLit: () => {
+      litCalls += 1;
+    },
+    setBurst: () => {
+      burstCalls += 1;
+    },
+    setShownLines: () => {
+      throw new Error("must not run the count-up when not celebrating");
+    },
+    setShownCalls: () => {
+      throw new Error("must not run the count-up when not celebrating");
+    },
+    consume: () => {
+      consumeCalls += 1;
+    },
+  });
+
+  t.mock.timers.tick(0);
+  assert.equal(litCalls, 0);
+  assert.equal(burstCalls, 0);
+  assert.equal(consumeCalls, 1);
+});
+
+test("scheduleWinSequence: the returned cleanup clears every timer - nothing fires after it runs", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let fired = false;
+  const cleanup = scheduleWinSequence(armed({ lines: 5, calls: 5 }), {
+    setLit: () => {
+      fired = true;
+    },
+    setBurst: () => {
+      fired = true;
+    },
+    setShownLines: () => {
+      fired = true;
+    },
+    setShownCalls: () => {
+      fired = true;
+    },
+    consume: () => {
+      fired = true;
+    },
+  });
+
+  cleanup();
+  t.mock.timers.tick(WIN_SEQUENCE_TOTAL_MS + 1000);
+  assert.equal(fired, false, "a cleaned-up schedule must never touch a setter, including consume");
+});
+
+test("scheduleWinSequence reads `armed` once, at call time - mutating the same object afterward cannot reach an in-flight schedule (I1)", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  // A plain mutable object, not the readonly ArmedWinSequence type - this
+  // simulates exactly what I1 flagged: a live value changing WHILE the
+  // sequence is mid-flight. MatchResult.tsx never mutates its captured ref
+  // this way, but the fix's whole point is that scheduleWinSequence would not
+  // notice even if something did - the values are destructured once, at call
+  // time, into the closures below.
+  const mutable = { celebrating: true, lines: 5, calls: 20 };
+  const shownLines: number[] = [];
+  const shownCalls: number[] = [];
+
+  scheduleWinSequence(mutable, {
+    setLit: () => {},
+    setBurst: () => {},
+    setShownLines: (value) => shownLines.push(value),
+    setShownCalls: (value) => shownCalls.push(value),
+    consume: () => {},
+  });
+
+  mutable.lines = 999;
+  mutable.calls = 999;
+
+  t.mock.timers.tick(WIN_SEQUENCE_TOTAL_MS);
+
+  assert.equal(shownLines.at(-1), 5, "the count-up must settle on the value armed with, not a later mutation");
+  assert.equal(shownCalls.at(-1), 20, "same for calls");
+  assert.ok(!shownLines.includes(999) && !shownCalls.includes(999), "the mutated value must never be shown");
 });

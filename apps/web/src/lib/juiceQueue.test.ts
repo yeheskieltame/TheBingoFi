@@ -8,12 +8,14 @@ import {
   advanceJuice,
   appendEvents,
   consumeEvent,
+  dropFinishedEvents,
   dropInMatchEvents,
   eventsOfKind,
   FIRST_JUICE_EVENT_ID,
   type IdentifiedJuiceEvent,
   INITIAL_JUICE_QUEUE_STATE,
   JUICE_QUEUE_LIMIT,
+  leavesFinishedPhase,
   leavesPlayingPhase,
   soundsFor,
   withEventIds,
@@ -420,4 +422,113 @@ test("advanceJuice: entering the playing phase clears nothing (the board is abou
     result.state.queue.map((entry) => entry.event.kind),
     ["number_called", "number_called", "cells_marked"],
   );
+});
+
+/*
+ * C1 (Task 4 review round 1): an unconsumed `match_won` must not ride into
+ * the next match and arm the result card a second time. Two remedies, both
+ * covered below - `leavesFinishedPhase`/`dropFinishedEvents` (the mirror of
+ * M4's `leavesPlayingPhase`/`dropInMatchEvents`), and the `.at(-1)` selection
+ * MatchResult.tsx now uses so a leaked older id could never be armed on even
+ * if the first remedy were somehow bypassed.
+ */
+
+test("leavesFinishedPhase: only a phase change AWAY from finished is a boundary", () => {
+  assert.equal(leavesFinishedPhase([{ kind: "phase_changed", from: "finished", to: "lobby" }]), true);
+  assert.equal(leavesFinishedPhase([{ kind: "phase_changed", from: "finished", to: "draft" }]), true);
+  // A reset carries `phase: null` (hooks/useRoom.ts's "reset" action nulls
+  // `lobby`/`matchEnded` together) - `from` cannot be trusted here, which is
+  // exactly why this checks `to` alone, the same asymmetry leavesPlayingPhase
+  // already relies on.
+  assert.equal(leavesFinishedPhase([{ kind: "phase_changed", from: null, to: "draft" }]), true);
+  assert.equal(leavesFinishedPhase([{ kind: "phase_changed", from: "playing", to: "finished" }]), false);
+  assert.equal(leavesFinishedPhase([called(7), marked(6)]), false);
+});
+
+test("dropFinishedEvents drops match_won and returns the SAME array when there is nothing to drop", () => {
+  const { entries } = withEventIds([called(7), won(true)], 1);
+  assert.deepEqual(
+    dropFinishedEvents(entries).map((entry) => entry.event.kind),
+    ["number_called"],
+  );
+
+  const nothingToDrop = withEventIds([called(7)], 1).entries;
+  assert.equal(dropFinishedEvents(nothingToDrop), nothingToDrop);
+});
+
+test("advanceJuice retires a stale match_won when the phase leaves finished BEFORE the card ever consumes it (C1)", () => {
+  // Reproduces the reviewer's exact leak: MatchResult only calls consume()
+  // at the END of the celebration timer (WIN_SEQUENCE_TOTAL_MS), but "Play
+  // Again" is on the card from its first frame - leaveRoom -> reset can take
+  // the phase out of `finished` well before that timer ever fires. This test
+  // never calls consumeEvent for the first match_won at all, exactly
+  // reproducing that: nobody ever retires it except the phase boundary.
+  const playing1 = inputs({ phase: "playing", match: match({ calledNumbers: [7], winnerId: undefined }) });
+  const finished1 = inputs({ phase: "finished", match: match({ calledNumbers: [7], winnerId: "me" }) });
+  const afterFinish1 = advanceJuice({ ...INITIAL_JUICE_QUEUE_STATE, previous: playing1 }, finished1);
+  assert.deepEqual(
+    afterFinish1.state.queue.map((entry) => entry.event.kind),
+    ["match_won"],
+  );
+  const staleId = afterFinish1.state.queue[0]!.id;
+
+  // Play Again: leaveRoom -> dispatch({type:"reset"}) drops phase to null
+  // with no match (useRoom.ts). diffJuice has nothing to compare and nothing
+  // to a produce for this step - the queue is untouched, still holding the
+  // stale id, exactly like the reviewer's proof ("after leaveRoom:
+  // ['4:match_won']").
+  const resetSnapshot = inputs({ phase: null, match: null });
+  const afterReset = advanceJuice(afterFinish1.state, resetSnapshot);
+  assert.deepEqual(afterReset.fresh, []);
+  assert.equal(afterReset.state.queue, afterFinish1.state.queue);
+
+  // The next real snapshot: a new match's draft view lands, WITHOUT the
+  // card's timer ever having consumed the first match's match_won. This is
+  // the phase_changed that must retire it - the C1 fix.
+  const draft2 = inputs({ phase: "draft", match: null });
+  const afterDraft2 = advanceJuice(afterReset.state, draft2);
+  assert.deepEqual(
+    afterDraft2.fresh.map((event) => event.kind),
+    ["phase_changed"],
+  );
+  assert.deepEqual(afterDraft2.state.queue, []); // the stale match_won is gone - it cannot ride into the next match
+
+  // The second match plays out and finishes with a DIFFERENT winner.
+  const playing2 = inputs({ phase: "playing", match: match({ calledNumbers: [3], winnerId: undefined }) });
+  const afterPlaying2 = advanceJuice(afterDraft2.state, playing2);
+  const finished2 = inputs({ phase: "finished", match: match({ calledNumbers: [3], winnerId: "foe" }) });
+  const result = advanceJuice(afterPlaying2.state, finished2);
+
+  // "next finish must arm exactly once, no replay": exactly ONE match_won in
+  // the queue, and it is the SECOND match's - never the stale first one.
+  const wonEntries = eventsOfKind(result.state.queue, "match_won");
+  assert.equal(wonEntries.length, 1);
+  assert.notEqual(wonEntries[0]!.id, staleId);
+  assert.equal(wonEntries[0]!.event.winnerId, "foe");
+
+  // "no double sound": the second finish's fresh batch carries exactly one
+  // match_won - soundsFor fans out from `fresh`, so exactly one win/lose note
+  // plays, never two.
+  assert.deepEqual(
+    result.fresh.filter((event) => event.kind === "match_won"),
+    [{ kind: "match_won", winnerId: "foe", isMe: false }],
+  );
+
+  // What MatchResult actually arms on (its `.at(-1)` selector): the newest
+  // id, confirming there is nothing left for a stale replay to attach to.
+  assert.equal(eventsOfKind(result.state.queue, "match_won").at(-1)?.id, wonEntries[0]!.id);
+});
+
+test("eventsOfKind's last entry is the current match_won - MatchResult's `.at(-1)` never arms on a stale one (C1 remedy 2)", () => {
+  // Defense-in-depth: even if two match_won entries were ever in the queue at
+  // once (the phase-boundary retirement above should make this unreachable),
+  // the card's selector must still pick the NEWEST, never replay the older.
+  const stale = withEventIds([won(true)], 1);
+  const fresh = withEventIds([won(false)], stale.nextId);
+  const queue = [...stale.entries, ...fresh.entries];
+
+  const selected = eventsOfKind(queue, "match_won").at(-1);
+
+  assert.equal(selected?.id, fresh.entries[0]!.id);
+  assert.equal(selected?.event.isMe, false);
 });
