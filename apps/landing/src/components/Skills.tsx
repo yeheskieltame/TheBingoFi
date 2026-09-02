@@ -2,44 +2,56 @@ import { SKILL_EFFECT_TYPES, skillsVocabulary } from "@thebingofi/i18n";
 import type { Locale } from "@thebingofi/i18n/locale";
 import { SkillArt } from "@thebingofi/ui";
 
-import { SkillCarousel } from "@/components/motion/SkillCarousel";
-import { Section } from "@/components/Section";
+import { EditorialSection } from "@/components/EditorialSection";
 import { getDictionary } from "@/i18n";
 
-/** Card art size on the deck's face. */
-const ART_SIZE = 96;
+/** Rendered size of the square skill artwork, in CSS pixels. */
+const ART_SIZE = 64;
 
 export interface SkillsProps {
   readonly locale: Locale;
 }
 
 /**
- * The five Skill NFTs, one card per `effectType` (CLAUDE.md's Skill System
- * section), dealt onto a perspective deck. Names stay Latin in both locales —
- * they come straight out of `skillsVocabulary`, never re-declared here.
+ * The five Skill NFTs, one hairline-separated row per on-chain `effectType`
+ * (CLAUDE.md's Skill System section) — the page's catalogue, and the only
+ * place the five names are printed in full.
  *
- * This component stays a Server Component: it resolves every string and even
- * renders the artwork, handing `SkillCarousel` finished nodes. The island's
- * only job is deciding which card is in front.
+ * Names stay Latin in both locales: they come straight out of
+ * `skillsVocabulary`, never re-declared here.
  */
 export function Skills({ locale }: SkillsProps) {
   const t = getDictionary(locale);
   const skills = skillsVocabulary[locale];
 
-  const cards = SKILL_EFFECT_TYPES.map((effectType) => ({
-    key: effectType,
-    name: skills[effectType].name,
-    effect: skills[effectType].effect,
-    counterLabel: t.skills.counterLabel,
-    counter: skills[effectType].counter,
-    chargeNote: t.skills.chargeNote,
-    art: <SkillArt effectType={effectType} size={ART_SIZE} />,
-  }));
-
   return (
-    <Section id="skills" title={t.skills.title} subtitle={t.skills.subtitle}>
-      <SkillCarousel cards={cards} labels={t.skills.carousel} />
-      <p className="mx-auto mt-10 max-w-2xl text-center text-sm text-ice/80">{t.skills.loadoutNote}</p>
-    </Section>
+    <EditorialSection id="skills" label={t.nav.skills} title={t.skills.title}>
+      <p className="max-w-2xl text-base font-light leading-[1.7] text-black/85 md:text-lg">{t.skills.subtitle}</p>
+
+      <ul className="mt-12 border-t border-black/10">
+        {SKILL_EFFECT_TYPES.map((effectType) => (
+          <li
+            key={effectType}
+            className="grid items-center gap-6 border-b border-black/10 py-6 md:grid-cols-[64px_160px_1fr_auto]"
+          >
+            <SkillArt
+              effectType={effectType}
+              size={ART_SIZE}
+              className="grayscale transition duration-500 hover:grayscale-0"
+            />
+            <h3 className="text-lg font-medium">{skills[effectType].name}</h3>
+            <div className="flex flex-col gap-1 text-sm font-light text-black/75">
+              <p>{skills[effectType].effect}</p>
+              <p>{`${t.skills.counterLabel}: ${skills[effectType].counter}`}</p>
+            </div>
+            <span className="microlabel justify-self-start whitespace-nowrap border border-black/20 px-3 py-1 text-[10px] uppercase tracking-[0.15em] text-black/70">
+              {t.skills.chargeNote}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <p className="mt-10 max-w-lg text-xs text-black/75">{t.skills.loadoutNote}</p>
+    </EditorialSection>
   );
 }

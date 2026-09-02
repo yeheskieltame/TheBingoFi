@@ -1,8 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { en } from "../src/i18n/en.ts";
 import { ko } from "../src/i18n/ko.ts";
 import { normalizeOrigin } from "../src/lib/env.ts";
+import { VIDEO_URL } from "../src/lib/hero.ts";
 
 /**
  * Same env fallbacks and trailing-slash normalisation the app itself uses
@@ -85,9 +86,19 @@ test.describe("locale negotiation on /", () => {
 test.describe("locale cookie", () => {
   test("visiting /ko sets NEXT_LOCALE=ko", async ({ page, context }) => {
     await page.goto("/ko");
-    const cookies = await context.cookies();
-    const localeCookie = cookies.find((cookie) => cookie.name === "NEXT_LOCALE");
-    expect(localeCookie?.value).toBe("ko");
+    await page.waitForLoadState();
+    // A direct visit to /ko is a "pass", not a "redirect" (resolveLocaleRoute
+    // in localeRouting.ts) — proxy.ts sets NEXT_LOCALE on /ko's own document
+    // response, there's no prior redirect this cookie rides in on. The poll
+    // exists only to absorb the propagation race between the browser
+    // processing that Set-Cookie header and Playwright's CDP-backed
+    // `context.cookies()` observing it — a race that's more visible on a
+    // loaded CI runner than locally, not a weakening of the contract itself.
+    await expect
+      .poll(async () => (await context.cookies()).find((cookie) => cookie.name === "NEXT_LOCALE")?.value, {
+        timeout: 5000,
+      })
+      .toBe("ko");
   });
 });
 
@@ -167,7 +178,8 @@ test.describe("404 handling", () => {
 test.describe("locale switcher", () => {
   test("links to /ko and navigates there on click", async ({ page }) => {
     await page.goto("/en");
-    // Both the header and footer render a LocaleSwitcher; the header's is the primary one.
+    // The locale pair lives in the bar and nowhere else since Phase 7; the
+    // `header` prefix is what pins it there.
     const koLink = page.locator('header a[hreflang="ko"]');
     await expect(koLink).toHaveAttribute("href", "/ko");
 
@@ -213,39 +225,294 @@ test.describe("on-chain contract table", () => {
 });
 
 /**
- * The hero stage pins one screen: the playfield above, the marketing copy in a
- * glass strip below. The prompt row (the scroll hint, and the Replay button
- * once the demo is won) is the last thing in the playfield, so its bottom edge
- * is the boundary that must never cross the strip's top - if it does, the
- * stage's `overflow-hidden` swallows it silently. The layout guarantees this
- * structurally (`.stage-column` is a grid whose board row absorbs the slack
- * and whose overflow goes upwards), and these assertions are what makes a
- * future change to the strip's height fail loudly instead.
+ * The pinned hero (reference §5a). Task 1 builds the still, so what is asserted
+ * here is the geometry the scrub engine will be measured against in Task 2 —
+ * the section owns exactly five viewports of scroll, the film is the reference
+ * asset itself, and at scroll 0 the wordmark, the Launch App link and the
+ * locale pair are all on screen without the page ever scrolling sideways.
  */
-test.describe("hero stage", () => {
+test.describe("scroll video hero", () => {
+  test("the hero section pins for five viewports and loads the reference film", async ({ page }) => {
+    await page.goto("/en");
+
+    const hero = page.locator("section:has(video)");
+    await expect(hero.locator("video")).toHaveAttribute("src", VIDEO_URL);
+    // Adaptation 10: the element must not compete with the bank's own fetch
+    // for the same 11.7MB file. Asserted before any scrolling, so a later
+    // revert (which promotes this to "auto") cannot race the check (N-6).
+    await expect(hero.locator("video")).toHaveAttribute("preload", "metadata");
+
+    const { sectionHeight, viewportHeight } = await hero.evaluate((section) => ({
+      sectionHeight: (section as HTMLElement).offsetHeight,
+      viewportHeight: window.innerHeight,
+    }));
+    // Rounding only: 500vh is computed against the same viewport height.
+    expect(Math.abs(sectionHeight - 5 * viewportHeight)).toBeLessThanOrEqual(2);
+  });
+
   const VIEWPORTS = [
-    { label: "1280x720", width: 1280, height: 720 },
     { label: "390x844", width: 390, height: 844 },
+    { label: "1440x900", width: 1440, height: 900 },
   ] as const;
 
   for (const locale of ["en", "ko"] as const) {
     for (const { label, width, height } of VIEWPORTS) {
-      test(`/${locale} keeps the prompt row above the copy strip at ${label}`, async ({ page }) => {
+      test(`/${locale} shows the wordmark, the CTA and the locale pair at ${label}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await page.goto(`/${locale}`);
 
-        const prompt = page.locator(".stage-prompt");
-        const strip = page.locator(".stage-strip");
-        await expect(prompt).toBeVisible();
-        await expect(strip).toBeVisible();
+        const headline = locale === "en" ? en.hero.headline : ko.hero.headline;
+        await expect(page.locator("h1")).toBeVisible();
+        await expect(page.locator("h1")).toHaveText(headline);
+        await expect(page.getByTestId("launch-app")).toBeVisible();
+        await expect(page.locator('header a[hreflang="ko"]')).toBeVisible();
 
-        const promptBox = await prompt.boundingBox();
-        const stripBox = await strip.boundingBox();
-        expect(promptBox).not.toBeNull();
-        expect(stripBox).not.toBeNull();
-        // One pixel of tolerance: the two edges are designed to meet exactly.
-        expect(promptBox!.y + promptBox!.height).toBeLessThanOrEqual(stripBox!.y + 1);
+        // The giant wordmark is sized in vw; nothing it sets may widen the page.
+        const overflow = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(overflow.scrollWidth).toBe(overflow.innerWidth);
       });
     }
   }
+
+  /**
+   * The pin's scroll range, as the engine measures it (`src/lib/scrub.ts`):
+   * everything between the section's top and its last screen. Scrolling to a
+   * fraction of it is the only way to drive the hero from the outside — nothing
+   * about the scrub reaches React state, so there is no other handle.
+   */
+  async function scrollToProgress(page: Page, fraction: number): Promise<void> {
+    await page.locator("section:has(video)").evaluate((section, ratio) => {
+      const start = window.scrollY + section.getBoundingClientRect().top;
+      const end = start + (section as HTMLElement).offsetHeight - window.innerHeight;
+      window.scrollTo(0, start + (end - start) * ratio);
+    }, fraction);
+    // Long enough for the exponential smoothing to settle (tau = 10/s) and for
+    // a seek to land.
+    await page.waitForTimeout(500);
+  }
+
+  /**
+   * What the hero is currently showing, whichever layer owns it: the video
+   * element's playback position, plus a cheap hash of the canvas the WebCodecs
+   * frame bank paints when it is available. One of the two always moves with
+   * the scroll, and the test must not care which.
+   */
+  async function sampleFilm(page: Page) {
+    return page.evaluate(() => {
+      const video = document.querySelector("video");
+      const canvas = document.querySelector("canvas");
+      let canvasHash = "none";
+      const context = canvas?.getContext("2d");
+      if (canvas && context && getComputedStyle(canvas).opacity === "1") {
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        let hash = 0;
+        for (let i = 0; i < data.length; i += 4093) hash = (hash * 31 + (data[i] ?? 0)) >>> 0;
+        canvasHash = String(hash);
+      }
+      return {
+        currentTime: video?.currentTime ?? -1,
+        canvasOpacity: canvas ? getComputedStyle(canvas).opacity : "0",
+        canvasHash,
+      };
+    });
+  }
+
+  /**
+   * `sampleFilm` once the scrub has stopped moving. The playback time chases
+   * the scroll target exponentially and snaps only inside `SNAP`, so a single
+   * sample taken straight after a jump can still be a frame short of it. Two
+   * agreeing samples mean it has arrived. Bounded: five seconds of polling,
+   * then whatever it last saw.
+   */
+  async function settledFilm(page: Page) {
+    let previous = await sampleFilm(page);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await page.waitForTimeout(250);
+      const film = await sampleFilm(page);
+      if (film.canvasHash === previous.canvasHash && Math.abs(film.currentTime - previous.currentTime) < 0.01) {
+        return film;
+      }
+      previous = film;
+    }
+    return previous;
+  }
+
+  /** How long the frame bank gets to take the canvas, or to say that it cannot. */
+  const BANK_SETTLE_MS = 15_000;
+
+  test("scrubbing the pin fades the wordmark, raises the beat, and moves the film", async ({ page }, testInfo) => {
+    // The whole bank build — fetch, demux, decode a ten-second film — happens
+    // inside this test on a machine that supports it.
+    test.setTimeout(60_000);
+
+    // The single line the bank prints when it gives up. Watching for it turns
+    // "the bank has not taken the canvas yet" into "it never will", which is
+    // what lets the rewind below assert the exact thing for the layer that
+    // actually owns the picture instead of accepting either.
+    let bankGaveUp: boolean = false;
+    page.on("console", (message) => {
+      if (message.type() === "warning" && message.text().includes("frame bank unavailable")) bankGaveUp = true;
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/en");
+
+    const wordmark = page.locator('[data-hero-layer="wordmark"]');
+    const origin = page.locator('[data-beat="origin"]');
+    const premise = page.locator('[data-beat="premise"]');
+
+    await scrollToProgress(page, 0.5);
+
+    // Halfway through the pin: the wordmark is long gone (it fades out over the
+    // first eighth) and the second beat owns the frame.
+    await expect(wordmark).toHaveCSS("opacity", "0");
+    await expect(premise).toHaveCSS("opacity", "1");
+    await expect(premise).toHaveCSS("pointer-events", "auto");
+    expect(await premise.getAttribute("aria-hidden")).toBeNull();
+    await expect(origin).toHaveAttribute("aria-hidden", "true");
+
+    // Either proves the film is being scrubbed: the video element has seeked
+    // into the middle of the clip, or the frame bank has taken the canvas.
+    // Polled rather than asserted once — a seek across a 12MB remote file is
+    // not instant, and the bank may still be decoding.
+    await expect
+      .poll(
+        async () => {
+          const film = await sampleFilm(page);
+          return film.currentTime > 3 || film.canvasOpacity === "1";
+        },
+        { message: "the film should have moved into the middle of the clip" },
+      )
+      .toBe(true);
+    // Which layer owns the picture decides what "rewound" can be asserted
+    // about — once the bank has the canvas the element is never seeked again,
+    // so its `currentTime` proves nothing — so settle that question first.
+    //
+    // There are three states at the deadline, not two: the bank has taken
+    // the canvas (`bankOwnsPicture`), the bank gave up and logged its one
+    // warning (`bankGaveUp`), or the bank is still decoding — a legitimate
+    // state on a slow CI CPU (241 frames decoded and WebP-encoded on a
+    // 2-core runner) that is neither "settled" nor "reverted". This replaces
+    // the N-5 comment, which asserted `bankOwnsPicture || bankGaveUp` and so
+    // failed outright in that third state. N-5's real point — never silently
+    // skip the scrub assertion — is preserved: scrubbing itself is asserted
+    // unconditionally above, before this ownership question is even asked,
+    // so a bank that is merely slow no longer fails the test.
+    const deadline = Date.now() + BANK_SETTLE_MS;
+    let bankOwnsPicture = false;
+    while (!bankOwnsPicture && !bankGaveUp && Date.now() < deadline) {
+      bankOwnsPicture = (await sampleFilm(page)).canvasOpacity === "1";
+      if (!bankOwnsPicture) await page.waitForTimeout(250);
+    }
+    if (bankOwnsPicture) {
+      // The bank settled: the canvas owns the picture. `paint()` in
+      // ScrollVideoHero.tsx returns as soon as `bank.isReady()`, before ever
+      // touching `video.currentTime` — so the element is frozen wherever the
+      // last native seek left it (mid-clip, since that seek raced the bank's
+      // build), not reset to 0. Confirmed via canvas opacity only; a
+      // `currentTime` assertion here would depend on that race and be
+      // non-deterministic itself.
+      expect((await sampleFilm(page)).canvasOpacity).toBe("1");
+    } else if (bankGaveUp) {
+      // The bank reverted: its one warning fired, so the native <video>
+      // element must be doing the scrubbing — assert that directly instead
+      // of restating the branch condition (which TypeScript narrows away).
+      expect((await sampleFilm(page)).currentTime).toBeGreaterThan(3);
+    } else {
+      // Still building at the deadline. Not a failure by itself — native
+      // seeking already proved scrubbing works (poll above) — so record the
+      // slow build for visibility instead of failing for CPU speed alone.
+      testInfo.annotations.push({ type: "note", description: "bank still building at deadline (CI CPU)" });
+      expect((await sampleFilm(page)).currentTime).toBeGreaterThan(3);
+    }
+
+    // Back to the top of the pin: the wordmark returns and the film rewinds.
+    // Ownership is re-sampled here rather than reusing `bankOwnsPicture`: on a
+    // slow runner the bank can finish building DURING this test and take the
+    // canvas mid-rewind, and a native rewind through the proxy can outlast
+    // `settledFilm`'s window — so poll until either owner shows frame 0.
+    await scrollToProgress(page, 0);
+    await expect(wordmark).toHaveCSS("opacity", "1");
+    await expect
+      .poll(
+        async () => {
+          const film = await sampleFilm(page);
+          return film.canvasOpacity === "1" || film.currentTime < 0.2;
+        },
+        { message: "the film should rewind to the top of the pin", timeout: 30_000 },
+      )
+      .toBe(true);
+    const home = await settledFilm(page);
+    const canvasOwnsPicture = home.canvasOpacity === "1";
+
+    // And the pin is reversible frame for frame: going down and back up brings
+    // *that* picture back, not merely a different one from the middle — which
+    // a bank stuck a frame behind the scroll would also satisfy.
+    await scrollToProgress(page, 0.5);
+    const away = await settledFilm(page);
+    if (canvasOwnsPicture) expect(away.canvasHash).not.toBe(home.canvasHash);
+    else expect(away.currentTime).toBeGreaterThan(3);
+
+    await scrollToProgress(page, 0);
+    await expect
+      .poll(
+        async () => {
+          const film = await sampleFilm(page);
+          return bankOwnsPicture ? film.canvasHash : String(film.currentTime < 0.2);
+        },
+        { message: "the hero should be back on the very frame it started from" },
+      )
+      .toBe(bankOwnsPicture ? home.canvasHash : "true");
+  });
+
+  test("the curtain menu jumps to a section and gives the page its scroll back", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/en");
+
+    await page.getByRole("button", { name: en.bar.menuOpen }).click();
+    const modesLink = page.locator('#site-menu a[href="#modes"]');
+    await expect(modesLink).toBeVisible();
+    await modesLink.click();
+
+    // The link has to do both halves of its job: land on the section, and undo
+    // the body scroll lock the curtain put on while it was down. A menu that
+    // navigates but leaves `overflow: hidden` behind strands the visitor on
+    // the section it just jumped to.
+    await expect(page.locator("#modes")).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("");
+  });
+
+  test.describe("with reduced motion", () => {
+    // Playwright 1.62 no longer exposes `reducedMotion` as a standalone test
+    // option; it is a context option now.
+    test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+    test("pins the film to frame 0 and builds no frame bank, but still moves the beats", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/en");
+
+      await scrollToProgress(page, 0.5);
+
+      const state = await page.evaluate(() => ({
+        currentTime: document.querySelector("video")?.currentTime ?? -1,
+        preload: document.querySelector("video")?.preload ?? "",
+        canvasOpacities: [...document.querySelectorAll("canvas")].map((canvas) => getComputedStyle(canvas).opacity),
+      }));
+      expect(state.currentTime).toBe(0);
+      expect(state.canvasOpacities).not.toContain("1");
+      // No bank is coming here, so the element is the only picture there will
+      // be: it is promoted from `metadata` to the whole file, which is the
+      // only path on which the film is downloaded by the element at all
+      // (plan Adaptation 10).
+      expect(state.preload).toBe("auto");
+
+      // Only the video is stilled: the beats are the page's content, and they
+      // still travel with the scroll.
+      await expect(page.locator('[data-beat="premise"]')).toHaveCSS("opacity", "1");
+      await expect(page.locator('[data-hero-layer="wordmark"]')).toHaveCSS("opacity", "0");
+    });
+  });
 });

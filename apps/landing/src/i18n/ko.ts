@@ -13,9 +13,10 @@ import type { LandingDictionary } from "./index.ts";
  *   마켓플레이스, 로드아웃, 랭킹, 플라자, 매치, 드래프트.
  * - Polite formal register (-습니다 / -하세요) for sentences; concise noun
  *   phrases for nav items, labels, and buttons, the way Korean games write them.
- * - Glossary: 드래프트(draft) / 숫자 부르기(call) / 마킹(mark) / 라인(line) /
- *   보드(board) / 로드아웃(loadout) / 차지(charge) / 차례(turn) / 상대(opponent) /
- *   지갑(wallet) / 소유권(ownership) / 스킬 NFT(Skill NFT).
+ * - Glossary: 드래프트(draft) / 콜(call, the noun/loanword — "숫자를 부르다" is
+ *   the plain verb phrase for the action and is fine in prose) / 마킹(mark) /
+ *   라인(line) / 보드(board) / 로드아웃(loadout) / 차지(charge) / 차례(turn) /
+ *   상대(opponent) / 지갑(wallet) / 소유권(ownership) / 스킬 NFT(Skill NFT).
  * - Counters attach directly to the numeral (라인 5개, 2~5명, 1회, 1초), and a
  *   numeric range uses the Korean tilde, not an en-dash.
  */
@@ -32,52 +33,49 @@ export const ko: LandingDictionary = {
     skills: "스킬",
     social: "커뮤니티",
     onchain: "온체인",
-    whitepaper: "백서",
     primaryLabel: "주 메뉴",
-    languageLabel: "언어",
     languageNames: { en: "English", ko: "한국어" },
-    skipToContent: "본문으로 건너뛰기",
+  },
+  bar: {
+    brand: "THEBINGOFI",
+    season: "SEASON 01",
+    year: "MMXXVI",
+    line1: "무료 플레이",
+    line2: "베팅 없음",
+    launch: brandVocabulary.ko.launchApp,
+    menuOpen: "메뉴 열기",
+    menuClose: "메뉴 닫기",
+  },
+  menu: {
+    networkLabel: "네트워크",
+    networkValue: "GIWA Sepolia · chain 91342",
+    playLabel: "플레이",
+    playValue: "app.thebingofi.xyz",
+    copyright: "© THEBINGOFI MMXXVI",
   },
   hero: {
-    eyebrow: "무료 플레이 · 사행성 없음 · GIWA L2",
-    headline: "보드를 드래프트하고, 숫자를 부르고, BINGO를 차지하세요.",
-    subheadline:
-      "운이 아니라 전략으로 이기는 턴제 빙고입니다. 5×5 보드를 직접 짜고, 상대보다 앞서 숫자를 불러 가장 먼저 라인 5개를 완성하세요.",
-    ctaPrimary: brandVocabulary.ko.launchApp,
-    ctaSecondary: "백서 읽기",
-    facts: {
-      players: "한 방에 2~5명",
-      skills: "스킬 NFT 5개",
-      zeroTx: "플레이 중 트랜잭션 0건",
-      chain: "GIWA Sepolia에서 운영 중",
+    headline: "THEBINGOFI",
+    caption: ["전략의 정수:", "보드를 드래프트하고, 숫자를 콜하고,", "라인을 가져가세요."],
+  },
+  beats: {
+    origin: {
+      label: "시작",
+      body: "TheBingoFi는 하나의 질문에서 시작했습니다. 빙고가 실력의 게임이라면 어떨까? 2~5명이 각자 5×5 보드를 드래프트하고, 차례대로 숫자를 콜하며, 라인 5개를 향해 달립니다. 주사위도, 하우스도, 탓할 운도 없습니다.",
     },
-  },
-  stage: {
-    eyebrowScroll: "스크롤해서 한 차례씩 플레이하세요",
-    tickerIdle: "첫 숫자를 기다리는 중",
-    tickerCall: "{n}번째 콜 · 숫자 {value}",
-    boardLabel: "데모 빙고 보드",
-    status: "라인 {lines}/5 · 부른 숫자 {called}/25",
-    bingo: "BINGO — 라인 5개 완성. 이제 여러분 차례입니다.",
-    replay: "다시 보기",
-    sideWords: ["드래프트", "콜", "마킹", "라인", "스킬", "차지", "Nullify", "승리"],
-    reducedMotionNote: "애니메이션이 꺼져 있습니다 — 라인 5개를 완성하고 B‑I‑N‑G‑O가 모두 켜진 최종 보드입니다.",
-  },
-  marquee: {
-    words: [
-      "내 보드 드래프트하기",
-      "차례대로 숫자 부르기",
-      "모든 보드에 마킹",
-      "라인 5개면 승리",
-      "로드아웃당 스킬 2개",
-      "매치당 차지 1회",
-      "Nullify 대응 시간 15초",
-      "무료 플레이",
-      "웹3 소유권",
-    ],
+    premise: {
+      label: "전제",
+      body: "베팅할 것이 없는 무료 플레이 게임입니다. 모든 매치는 게임 서버에서 진행되고, 체인에는 여러분이 소유한 것만 기록됩니다. 보상은 XP, 시즌 포인트, 코스메틱이며 돈은 결코 아닙니다.",
+    },
+    skills: {
+      aside:
+        "스타터 스킬 5종(무료 마킹, 더블 콜, 히든 콜, 셀 교체, 카운터)은 GIWA에서 소유하고, 게임 서버에서 처리되며, 매치 중에는 온체인에서 실행되지 않습니다.",
+      label: "진행",
+      body: "의도를 담아 드래프트하세요. 타이밍을 재서 콜하세요. 판이 뒤집히는 순간에 차지 2회를 쓰거나, 상대가 스킬을 꺼내는 순간을 위해 Nullify를 아껴 두세요.",
+    },
+    find: ["당신의", "모드를", "찾으세요"],
   },
   howToPlay: {
-    title: "게임 방법",
+    title: "게임 규칙",
     steps: [
       {
         title: "보드 드래프트하기",
@@ -103,7 +101,6 @@ export const ko: LandingDictionary = {
     subtitle: "매치 도중에 꺼내 쓰는 액티브 카드입니다. 온체인에서 소유하고 스탠다드 방에서 사용하세요.",
     counterLabel: "대응",
     chargeNote: "매치당 차지 1회",
-    carousel: { label: "스킬 덱", prev: "이전 스킬", next: "다음 스킬", cardOf: "스킬 {i}/{n}" },
     loadoutNote:
       "로드아웃에는 스킬을 최대 2개까지 넣을 수 있습니다. 모든 효과는 게임 서버에서 처리되며, 매치 중에 온체인에서 실행되는 것은 없습니다.",
   },
@@ -141,11 +138,25 @@ export const ko: LandingDictionary = {
     viewOnExplorer: "익스플로러에서 보기",
     mainnetNote: "GIWA 메인넷은 아직 열리지 않았습니다. 모든 기능은 GIWA Sepolia 테스트넷에서 동작합니다.",
   },
+  closing: {
+    label: "우리의 신념",
+    statement: {
+      lead: "저희는 운을 팔지 않습니다.",
+      middle: "실력으로 넘어설 가치가 있는 보드를—",
+      close: "콜 하나하나로 쌓아 올립니다.",
+    },
+    subtext:
+      "모든 매치는 드래프트로 시작해 기록으로 끝납니다. 판돈도, 상금도, 지급도 없습니다. 오직 실력이 라인으로 옮겨질 뿐입니다. 온체인에서 소유한 것은 여러분의 것이고, 매치에서 얻는 것은 XP와 시즌 포인트, 코스메틱입니다.",
+    networkLabel: "네트워크",
+    networkValue: ["GIWA Sepolia · chain 91342", "메인넷은 아직 열리지 않았습니다"],
+    ctaLabel: "플레이 시작",
+    cta: "앱 실행하기",
+    copyright: "© THEBINGOFI MMXXVI",
+  },
   footer: {
     whitepaper: "백서",
     github: "GitHub",
     explorer: "블록 익스플로러",
-    copyright: "© {year} TheBingoFi",
     disclaimer:
       "TheBingoFi는 무료 플레이 게임입니다. 베팅도, 상금 지급도 없습니다. 보상은 XP, 시즌 포인트, 코스메틱뿐입니다.",
   },
@@ -160,10 +171,25 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   // The language switcher names each language in that language, in both locales.
   "nav.languageNames.en",
   "nav.languageNames.ko",
+  // The wordmark, set in Latin capitals in every locale - in the bar, and as
+  // the giant `<h1>` the hero is built around.
+  "bar.brand",
+  "hero.headline",
+  // A season number and a Roman numeral year: the bar's editorial furniture,
+  // printed the same way on both pages.
+  "bar.season",
+  "bar.year",
+  // Chain name + chain id, and the app's own hostname - identifiers, not prose.
+  "menu.networkValue",
+  "menu.playValue",
+  // A symbol, the Latin wordmark, and a Roman numeral.
+  "menu.copyright",
   // Network name + OP Stack are Latin product nouns (GIWA's own docs print them this way).
   "onchain.facts.networkValue",
-  // A symbol, a placeholder, and the Latin wordmark - nothing to translate.
-  "footer.copyright",
+  // Chain name + chain id again, in the closing's footer row.
+  "closing.networkValue.0",
+  // A symbol, the Latin wordmark, and a Roman numeral.
+  "closing.copyright",
   // GitHub is the platform's brand name, written in Latin in Korean too.
   "footer.github",
 ];

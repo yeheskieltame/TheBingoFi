@@ -21,15 +21,46 @@ export function generateStaticParams() {
   return LOCALES.map((locale) => ({ locale }));
 }
 
-const NIGHT = "#070c14";
-const GLACIER = "#3a7cb8";
-const FROST = "#f8fbff";
-const ICE = "#cbdff2";
+/** The page's ground and its ink — the only two colours the site has. */
+const GROUND = "#DADADA";
+const INK = "#000000";
+
+/** The Inter Tight Black the page sets its wordmark in (`layout.tsx`). */
+const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Inter+Tight:wght@900&display=swap";
+
+/**
+ * The card is the page's own type, so it wants the page's own face. Google
+ * serves the TTF behind a CSS file, and only to a browser-ish user agent.
+ *
+ * This is a build-time fetch on a route that is prerendered, so a failure must
+ * not take the build with it: on any error the card is drawn in Satori's
+ * built-in sans instead. That is also what draws the Hangul either way — the
+ * subset is fetched per glyph run by `next/og` itself, and a Latin-only base
+ * font does not change that.
+ */
+async function loadDisplayFont(): Promise<ArrayBuffer | undefined> {
+  try {
+    const css = await fetch(FONT_CSS_URL, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; TheBingoFi build)" },
+    }).then((response) => (response.ok ? response.text() : ""));
+    const url = /src: url\((https:\/\/[^)]+\.ttf)\)/.exec(css)?.[1];
+    if (!url) return undefined;
+    const font = await fetch(url);
+    return font.ok ? await font.arrayBuffer() : undefined;
+  } catch (error) {
+    console.warn("[opengraph-image] Inter Tight unavailable, falling back to the built-in sans", error);
+    return undefined;
+  }
+}
 
 export default async function OpengraphImage({ params }: LocaleParams) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const t = getDictionary(locale);
+  const display = await loadDisplayFont();
+  // The page tightens its micro-labels on the Korean side (`globals.css`);
+  // the card follows, so Hangul does not read as spaced syllables here either.
+  const tracking = locale === "ko" ? 0.08 : 0.25;
 
   return new ImageResponse(
     <div
@@ -39,24 +70,56 @@ export default async function OpengraphImage({ params }: LocaleParams) {
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        background: NIGHT,
+        background: GROUND,
         padding: 72,
-        // No font is bundled: @vercel/og falls back to its built-in sans-serif
-        // and fetches a Noto Sans KR subset from Google Fonts for the Hangul card
-        // while this route prerenders.
-        fontFamily: "sans-serif",
+        fontFamily: display ? "Inter Tight" : "sans-serif",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-        <div style={{ width: 24, height: 24, borderRadius: 6, background: GLACIER }} />
-        <div style={{ fontSize: 40, fontWeight: 700, color: FROST }}>{brandVocabulary[locale].productName}</div>
+      {/* The bar's own micro-type, at the card's scale. */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          fontSize: 20,
+          letterSpacing: 20 * tracking,
+          textTransform: "uppercase",
+          color: "rgba(0,0,0,0.8)",
+        }}
+      >
+        <div style={{ display: "flex" }}>{t.bar.season}</div>
+        <div style={{ display: "flex" }}>{t.bar.year}</div>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-        <div style={{ fontSize: 68, fontWeight: 700, lineHeight: 1.15, color: FROST }}>{t.hero.headline}</div>
-        <div style={{ display: "flex", width: 180, height: 8, borderRadius: 4, background: GLACIER }} />
-        <div style={{ fontSize: 34, color: ICE }}>{brandVocabulary[locale].tagline}</div>
+
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {/* The wordmark, exactly as the hero sets it: black, tight, flush. */}
+        <div
+          style={{
+            display: "flex",
+            fontSize: 186,
+            fontWeight: 900,
+            letterSpacing: 186 * -0.04,
+            lineHeight: 0.75,
+            color: INK,
+            textTransform: "uppercase",
+          }}
+        >
+          {t.hero.headline}
+        </div>
+        <div style={{ display: "flex", width: "100%", height: 1, background: "rgba(0,0,0,0.2)", marginTop: 36 }} />
+        <div
+          style={{
+            display: "flex",
+            marginTop: 24,
+            fontSize: 22,
+            letterSpacing: 22 * tracking,
+            textTransform: "uppercase",
+            color: "rgba(0,0,0,0.8)",
+          }}
+        >
+          {brandVocabulary[locale].tagline}
+        </div>
       </div>
     </div>,
-    size,
+    display ? { ...size, fonts: [{ name: "Inter Tight", data: display, weight: 900, style: "normal" }] } : size,
   );
 }

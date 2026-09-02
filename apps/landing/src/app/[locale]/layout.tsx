@@ -1,14 +1,10 @@
 import type { Metadata } from "next";
-import { Baloo_2, Geist_Mono, Nunito } from "next/font/google";
-import Image from "next/image";
+import { Inter_Tight } from "next/font/google";
 import { notFound } from "next/navigation";
 import { isLocale, LOCALES } from "@thebingofi/i18n/locale";
-import bg from "@thebingofi/ui/assets/bg.webp";
 
 import "../globals.css";
-import { Snowfield } from "@/components/motion/Snowfield";
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
+import { SiteBar } from "@/components/SiteBar";
 import { getDictionary } from "@/i18n";
 import { SITE_URL } from "@/lib/env";
 import { localePath } from "@/lib/links";
@@ -23,9 +19,18 @@ export function generateStaticParams() {
   return LOCALES.map((locale) => ({ locale }));
 }
 
-const baloo = Baloo_2({ variable: "--font-baloo", subsets: ["latin"], weight: ["500", "600", "700", "800"] });
-const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+/**
+ * The page's one family (phase plan, Adaptation 2). Inter Tight stands in for
+ * the reference's Helvetica Neue: same grotesque proportions, a real Black at
+ * 900 for the wordmark, and self-hosted by `next/font` rather than pulled from
+ * a third-party font CDN at runtime. Korean glyphs fall through to the system
+ * Hangul face, as they do everywhere else in the product.
+ */
+const interTight = Inter_Tight({
+  variable: "--font-display",
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "900"],
+});
 
 export async function generateMetadata({ params }: LocaleParams): Promise<Metadata> {
   const { locale } = await params;
@@ -49,27 +54,23 @@ export async function generateMetadata({ params }: LocaleParams): Promise<Metada
   };
 }
 
-/** The root layout — `[locale]` is the first segment of every route. */
+/**
+ * The root layout — `[locale]` is the first segment of every route.
+ *
+ * The `#DADADA` ground is written three times on purpose: as an inline style on
+ * `<html>` (the browser paints it before any stylesheet arrives, so there is no
+ * white flash), as a Tailwind utility on `<body>`, and once more in
+ * `globals.css`. `style={{ margin: 0 }}` on the body is the same guard for the
+ * user-agent margin.
+ */
 export default async function LocaleLayout({ children, params }: LocaleParams & { children: React.ReactNode }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   return (
-    <html lang={locale} className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col overflow-x-clip bg-night font-sans text-slate-100">
-        <div aria-hidden className="fixed inset-0 -z-10">
-          <Image src={bg} alt="" fill priority sizes="100vw" className="object-cover object-top" />
-          <div className="absolute inset-0 bg-gradient-to-b from-night/45 via-night/80 to-night" />
-        </div>
-        {/* Mounted after the backdrop and at the same depth, so the snow drifts
-            over the photograph and under every section. It renders nothing at
-            all on the server or under `prefers-reduced-motion: reduce`. */}
-        <Snowfield />
-        <SiteHeader locale={locale} />
+    <html lang={locale} className={`${interTight.variable} h-full antialiased`} style={{ background: "#DADADA" }}>
+      <body className="min-h-full overflow-x-hidden bg-[#DADADA] font-sans text-white" style={{ margin: 0 }}>
+        <SiteBar locale={locale} />
         {children}
-        <SiteFooter locale={locale} />
-        {/* Film grain over everything, the header included. Pure CSS, no
-            request, and removed under `prefers-reduced-motion: reduce`. */}
-        <div aria-hidden className="grain" />
       </body>
     </html>
   );

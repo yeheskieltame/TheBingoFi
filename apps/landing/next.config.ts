@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 import { normalizeOrigin } from "./src/lib/env.ts";
+import { VIDEO_PROXY_PATH, VIDEO_URL } from "./src/lib/hero.ts";
 
 const DEV_APP_URL = "http://localhost:3000";
 const DEV_SITE_URL = "http://localhost:3002";
@@ -44,6 +45,18 @@ export default function config(phase: string): NextConfig {
         destination: `${appUrl}${source}`,
         permanent: false,
       }));
+    },
+    /**
+     * A same-origin route to the hero film (phase plan, Adaptation 7). The
+     * `<video>` element loads the CDN URL directly — a media element needs no
+     * CORS — but the frame bank has to read the bytes with `fetch`. The CDN
+     * sends `access-control-allow-origin: *` today, so a cross-origin fetch
+     * would also work; the proxy stays for resilience — the rung that
+     * survives the host tightening its headers. This bridge is temporary:
+     * it goes away with the hotlinked asset itself.
+     */
+    async rewrites() {
+      return [{ source: VIDEO_PROXY_PATH, destination: VIDEO_URL }];
     },
   };
 }

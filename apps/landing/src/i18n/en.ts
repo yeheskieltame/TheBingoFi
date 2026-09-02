@@ -25,60 +25,73 @@ export const en = {
     skills: "Skills",
     social: "Community",
     onchain: "On-chain",
-    whitepaper: "Whitepaper",
     primaryLabel: "Primary",
-    languageLabel: "Language",
     // Each language names itself, so both locales print the same pair.
     languageNames: { en: "English", ko: "한국어" },
-    skipToContent: "Skip to content",
-  },
-  hero: {
-    eyebrow: "Free-to-play · Non-gambling · GIWA L2",
-    headline: "Draft your board. Call the numbers. Claim the BINGO.",
-    subheadline:
-      "Turn-based bingo where strategy beats luck. Build your own 5×5 board, out-call your opponents, and be the first to five lines.",
-    ctaPrimary: brand.launchApp,
-    ctaSecondary: "Read the whitepaper",
-    facts: {
-      players: "2–5 players per room",
-      skills: "5 Skill NFTs",
-      zeroTx: "Zero transactions while playing",
-      chain: "Live on GIWA Sepolia",
-    },
   },
   /**
-   * The hero's playable board: the scroll-driven simulation's own labels. The
-   * ticker and status strings are templates - {n}, {value}, {lines} and
-   * {called} are filled in by the client island, which is why they are one
-   * string here rather than concatenated fragments.
+   * The fixed top bar. Every string is set in 10px tracked capitals, so these
+   * are written the way they are printed - two-word blocks, no sentences. The
+   * Launch App label comes from the shared vocabulary rather than being
+   * retyped in capitals here: CSS does the shouting.
    */
-  stage: {
-    eyebrowScroll: "Scroll to play a turn",
-    tickerIdle: "Waiting for the first call",
-    tickerCall: "Call {n} · number {value}",
-    boardLabel: "Demo bingo board",
-    status: "{lines}/5 lines · {called} of 25 numbers called",
-    bingo: "BINGO — five lines. Your turn now.",
-    replay: "Replay",
-    sideWords: ["draft", "call", "mark", "line", "skill", "charge", "nullify", "win"],
-    reducedMotionNote: "Animation is off — this is the finished board: five lines, B‑I‑N‑G‑O lit.",
+  bar: {
+    brand: "THEBINGOFI",
+    season: "SEASON 01",
+    year: "MMXXVI",
+    line1: "FREE TO PLAY",
+    line2: "NOTHING TO WAGER",
+    launch: brand.launchApp,
+    menuOpen: "Open menu",
+    menuClose: "Close menu",
   },
-  /** The glossary strip under the hero - the whole game in nine fragments. */
-  marquee: {
-    words: [
-      "draft your board",
-      "call in turns",
-      "mark every board",
-      "five lines win",
-      "two skills per loadout",
-      "one charge per match",
-      "15-second nullify window",
-      "free to play",
-      "web3 ownership",
-    ],
+  /**
+   * The curtain menu's bottom row. Its five links reuse `nav.*`, so only the
+   * two label/value pairs and the copyright live here.
+   */
+  menu: {
+    networkLabel: "Network",
+    networkValue: "GIWA Sepolia · chain 91342",
+    playLabel: "Play",
+    playValue: "app.thebingofi.xyz",
+    copyright: "© THEBINGOFI MMXXVI",
+  },
+  hero: {
+    /** The wordmark IS the page's one `<h1>` (phase plan, Adaptation 3). */
+    headline: "THEBINGOFI",
+    /** The bottom-left caption, one array entry per printed line. */
+    caption: ["STRATEGY REFINED:", "DRAFT THE BOARD, CALL THE NUMBER,", "TAKE THE LINE."],
+  },
+  /**
+   * The four editorial beats that travel through the pinned hero, one per
+   * fifth of its scroll. Beat 4 carries two blocks (an aside at the top right
+   * and a dark card at the bottom left); beat 5 is a display headline, one
+   * array entry per line.
+   */
+  beats: {
+    origin: {
+      label: "ORIGIN",
+      body: "TheBingoFi began as a question: what if bingo were a game of skill? Two to five players draft their own 5×5 boards, call the numbers in turns, and race to five lines — no dice, no house, no luck to blame.",
+    },
+    premise: {
+      label: "Premise",
+      body: "A free-to-play game with nothing to wager. Every match runs on our servers; the chain only records what you own. Rewards are XP, season points, and cosmetics — never money.",
+    },
+    skills: {
+      /*
+       * The five are characterised, not named: the Skills section below is the
+       * catalogue and prints every name in full, and the Playwright contract
+       * suite pins "Wild Daub" to exactly one element on the page.
+       */
+      aside:
+        "Five starter skills — a free mark, a double call, a hidden call, a swap, a counter — owned on GIWA, resolved on the game server, never on-chain mid-match.",
+      label: "Process",
+      body: "Draft with intent. Call with timing. Spend your two charges when the board turns — or hold Nullify for the moment your opponent plays theirs.",
+    },
+    find: ["FIND", "YOUR", "MODE"],
   },
   howToPlay: {
-    title: "How to play",
+    title: "The rules",
     steps: [
       {
         title: "Draft your board",
@@ -104,8 +117,6 @@ export const en = {
     subtitle: "Active cards you play mid-match. Own them on-chain, use them in Standard rooms.",
     counterLabel: "Counter",
     chargeNote: "1 charge per match",
-    /** The deck's name, its button names, and the position counter template. */
-    carousel: { label: "Skill deck", prev: "Previous skill", next: "Next skill", cardOf: "Skill {i} of {n}" },
     loadoutNote:
       "Up to 2 skills per loadout. Every effect resolves on the game server — nothing is executed on-chain during a match.",
   },
@@ -146,11 +157,32 @@ export const en = {
     viewOnExplorer: "View on explorer",
     mainnetNote: "GIWA mainnet is not live yet — everything runs on the GIWA Sepolia testnet.",
   },
+  /**
+   * The black closing manifesto that ends the page (reference §6): the
+   * project's thesis, then the site's own footer row. The statement is set in
+   * three parts because the middle one is printed a tone quieter than the two
+   * around it; they read as one sentence when the line breaks collapse.
+   */
+  closing: {
+    label: "Convictions",
+    statement: {
+      lead: "We don't sell luck.",
+      middle: "We build a board worth outplaying—",
+      close: "one call at a time.",
+    },
+    subtext:
+      "Every match begins as a draft and ends as a record. No stakes, no pot, no payouts — only skill translated into lines. What you own on-chain is yours; what you win in a match is XP, season points, and cosmetics.",
+    networkLabel: "Network",
+    /** Two printed lines, one array entry each. */
+    networkValue: ["GIWA Sepolia · chain 91342", "Mainnet not live yet"],
+    ctaLabel: "Start playing",
+    cta: "Launch the app",
+    copyright: "© THEBINGOFI MMXXVI",
+  },
   footer: {
     whitepaper: "Whitepaper",
     github: "GitHub",
     explorer: "Block explorer",
-    copyright: "© {year} TheBingoFi",
     disclaimer:
       "TheBingoFi is a free-to-play game. No wagering, no payouts — rewards are XP, season points, and cosmetics.",
   },

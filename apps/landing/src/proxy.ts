@@ -21,9 +21,15 @@ export function proxy(request: NextRequest): NextResponse {
     return NextResponse.redirect(url);
   }
   const response = NextResponse.next();
+  // A router or browser prefetch is not a visit: the bar links both locales,
+  // so viewport prefetch of the *other* locale's page would silently flip the
+  // visitor's remembered locale (the source of a long-standing e2e flake).
+  const isPrefetch =
+    request.headers.get("next-router-prefetch") !== null ||
+    (request.headers.get("sec-purpose") ?? request.headers.get("purpose") ?? "").includes("prefetch");
   // Only write the cookie when it would change: an unchanged Set-Cookie makes
   // every response uncacheable at the CDN for no gain.
-  if (request.cookies.get(LOCALE_COOKIE)?.value !== route.locale) {
+  if (!isPrefetch && request.cookies.get(LOCALE_COOKIE)?.value !== route.locale) {
     response.cookies.set(LOCALE_COOKIE, route.locale, { path: "/", maxAge: ONE_YEAR_SECONDS, sameSite: "lax" });
   }
   return response;
