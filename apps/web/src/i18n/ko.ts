@@ -54,7 +54,6 @@ export const ko: AppDictionary = {
   },
   landing: {
     title: brandVocabulary.ko.productName,
-    tagline: brandVocabulary.ko.tagline,
     heroTitle: "보드를 직접 짜고 BINGO를 차지하세요",
     heroSubtitle: "턴제 빙고. 운이 아니라 전략입니다.",
     nicknameLabel: "닉네임",

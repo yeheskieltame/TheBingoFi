@@ -60,7 +60,7 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 
 - `lib/chain.ts` — the web-side chain wiring, and the only place the app
   touches chain configuration. The chain definition (GIWA Sepolia, id 91342),
-  the generated ABIs (`marketplaceAbi`/`skillCollectionAbi`/`skillFactoryAbi`/
+  the generated ABIs (`marketplaceAbi`/`skillCollectionAbi`/
   `skillRegistryAbi`), the committed deployment addresses, and the display
   helpers (`truncateAddress`/`explorerAddressUrl`/`explorerTxUrl`/
   `decodeEffectType`, bytes32 on-chain -> string "WILD_DAUB" etc.) all come from
@@ -75,7 +75,7 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 - `lib/skillTier.ts` — skill rarity tier classification derived purely from the
   on-chain `maxSupply` (`tierForMaxSupply`: ≤10 Super Rare, ≤100 Rare, ≤500
   Uncommon, everything else Common) + a map of Tailwind classes per tier
-  (`TIER_BORDER_CLASS`/`TIER_BADGE_CLASS`) — shared by `/market`, `/plaza`
+  (`TIER_BADGE_CLASS`) — shared by `/market`, `/plaza`
   (skill cards in chat) and `/profile` (collection) through `SkillTierBadge`.
   Not an on-chain concept, purely a visual "premium feel" hook (task brief) —
   the UI team is free to re-skin its classes.

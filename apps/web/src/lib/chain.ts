@@ -14,7 +14,6 @@ import {
   giwaSepolia as baseChain,
   marketplaceAbi,
   skillCollectionAbi,
-  skillFactoryAbi,
   skillRegistryAbi,
   truncateAddress,
 } from "@thebingofi/chain";
@@ -27,7 +26,6 @@ export {
   explorerTxUrl,
   marketplaceAbi,
   skillCollectionAbi,
-  skillFactoryAbi,
   skillRegistryAbi,
   truncateAddress,
 };

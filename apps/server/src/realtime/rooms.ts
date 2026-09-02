@@ -654,8 +654,3 @@ export function exitRoom(code: string, playerId: string): ExitResult {
 
   return { room: leaveRoom(code, playerId), matchAborted: false };
 }
-
-/** Deletes a room outright, regardless of phase. */
-export function removeRoom(code: string): void {
-  rooms.delete(code);
-}

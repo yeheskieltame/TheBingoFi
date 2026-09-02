@@ -56,7 +56,6 @@ export const en = {
   },
   landing: {
     title: brandVocabulary.en.productName,
-    tagline: brandVocabulary.en.tagline,
     /** Hero card art at the top of the page (big headline + one-line pitch). */
     heroTitle: "Draft Your Board, Claim the BINGO",
     heroSubtitle: "Turn-based bingo. Strategy, not luck.",
