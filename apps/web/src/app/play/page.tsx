@@ -1,8 +1,10 @@
 "use client";
 
 import { CELL_SWAP, MIN_PLAYERS, WILD_DAUB } from "@thebingofi/engine";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { LuVolume2, LuVolumeX } from "react-icons/lu";
 
 import DraftBoard from "@/components/DraftBoard";
 import Lobby from "@/components/Lobby";
@@ -14,6 +16,7 @@ import QuestNotifications from "@/components/QuestNotifications";
 import SkillPanel from "@/components/SkillPanel";
 import { useBoardSkins } from "@/hooks/useBoardSkins";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
+import { useJuice } from "@/hooks/useJuice";
 import { useLocale } from "@thebingofi/i18n/react";
 import { usePlazaShare } from "@/hooks/usePlazaShare";
 import { useRoom } from "@/hooks/useRoom";
@@ -26,6 +29,12 @@ import { boardAttachmentFrom } from "@/lib/matchShare";
 import { getStoredNickname, setStoredLastBoard } from "@/lib/storage";
 
 const MAX_LOADOUT_SIZE = 2;
+
+/**
+ * Half of the plan's 350ms phase cross-fade: with `mode="wait"` the outgoing
+ * section plays this, then the incoming one does, so the whole swap is 350ms.
+ */
+const PHASE_FADE_SECONDS = 0.175;
 
 /**
  * The actual /play screen. Split out from the default export purely so
@@ -41,6 +50,18 @@ function PlayScreen() {
   const requestedMode = searchParams.get("mode") === "standard" ? "standard" : "casual";
 
   const room = useRoom();
+  // The one place server state turns into animation and sound. Everything it
+  // reports is a reaction to a view that already arrived - see hooks/useJuice.ts.
+  const juice = useJuice({
+    phase: room.phase,
+    match: room.state.match,
+    myPlayerId: room.state.playerId,
+    // The server's own skill:resolved log. A MatchView cannot tell a Nullify
+    // from a skill that simply resolved, so this is the only honest source for
+    // the clash - see lib/juice.ts's `skill_resolved`.
+    resolutions: room.state.skillResolutions,
+  });
+  const reduceMotion = useReducedMotion();
   const draft = useDraftBoard();
   const wallet = useWallet();
   const boardSkins = useBoardSkins();
@@ -73,6 +94,23 @@ function PlayScreen() {
   );
 
   const [selectedSkillIds, setSelectedSkillIds] = useState<number[]>([]);
+  /**
+   * Purely visual: "Lock board" was pressed. Unlike everything the juice layer
+   * drives, this is a REACTION TO A CLICK, not to a server view - the board is
+   * only really locked once draft:submit's ack lands and the player's
+   * `hasSubmittedBoard` flips - so the stamp says "your press registered", and
+   * the section swap below is what says "the server agreed". Reset when the
+   * draft section remounts at the next phase.
+   */
+  const [lockStamped, setLockStamped] = useState(false);
+
+  /** The stamp + its thock, then the real emit - nothing about the submit itself changes. */
+  function handleLockBoard() {
+    setLockStamped(true);
+    // Direct user-action feedback, not a server moment (see useJuice's `play`).
+    juice.play("daub");
+    room.submitDraft(draft.numbers);
+  }
 
   useEffect(() => {
     if (attemptedJoin.current) return;
@@ -228,9 +266,50 @@ function PlayScreen() {
   const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
   const isHost = room.state.lobby?.hostId === room.state.playerId;
 
+  /*
+   * What the result card counts up. Both numbers come STRAIGHT off the
+   * finished MatchView - the viewer's own completed lines and how many
+   * numbers the room called - which is the same pair handleShareToPlaza
+   * already sends to the Plaza. Nothing the server sends carries XP or a
+   * season-point figure (match:ended is `{ winnerId, reason? }`), so there is
+   * none to show and none is invented here.
+   */
+  const finishedView = room.state.match;
+  const finishedMe = finishedView?.players.find((player) => player.playerId === room.state.playerId);
+  const finishedStats =
+    finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: finishedView.calledNumbers.length } : undefined;
+
   return (
     <main className="mx-auto max-w-3xl space-y-5 py-4">
-      <h1 className="text-center font-display text-2xl font-bold tracking-tight text-frost">{t.title}</h1>
+      <div className="flex items-center justify-center gap-3">
+        <h1 className="text-center font-display text-2xl font-bold tracking-tight text-frost">{t.title}</h1>
+        {/*
+         * Sound is on by default and only this button turns it off (reduced
+         * motion deliberately does not - motion and audio are separate
+         * choices). `aria-pressed` carries the state, and the preference is
+         * persisted by lib/sfx.ts.
+         *
+         * M5 (Task 2 review round 1): no `aria-label` here on purpose - an
+         * override would replace the accessible name outright, and
+         * `sound.aria` ("Toggle sound") does not contain the visible label
+         * text (WCAG 2.5.3 Label in Name). The two spans below are mutually
+         * exclusive by breakpoint (`sm:inline` / `sm:hidden`), so exactly one
+         * is ever in the accessibility tree and it always matches what's on
+         * screen, visible or not.
+         */}
+        <button
+          type="button"
+          aria-pressed={!juice.muted}
+          onClick={juice.toggleMute}
+          className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-night/50 px-3 py-1.5 font-display text-xs font-semibold text-ice/70 transition-colors hover:bg-white/10 hover:text-frost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frost"
+        >
+          {juice.muted ? <LuVolumeX aria-hidden className="size-4" /> : <LuVolume2 aria-hidden className="size-4" />}
+          <span className="hidden sm:inline">{juice.muted ? strings[locale].sound.off : strings[locale].sound.on}</span>
+          <span className="sr-only sm:hidden">
+            {juice.muted ? strings[locale].sound.off : strings[locale].sound.on}
+          </span>
+        </button>
+      </div>
 
       {room.state.error && (
         <div
@@ -250,123 +329,188 @@ function PlayScreen() {
 
       <QuestNotifications notifications={room.state.questNotifications} />
 
-      {room.phase === null && <p className="text-center text-sm text-ice/55">{t.connecting}</p>}
+      {/*
+       * One section at a time, cross-faded on `phase_changed`. `mode="wait"`
+       * keeps the outgoing screen until it has left, so lobby -> draft ->
+       * playing -> finished reads as one flow instead of a cut; reduced
+       * motion collapses it to an instant swap (duration 0), and the
+       * incoming section is fully interactive either way.
+       *
+       * M6 (Task 2 review round 1): this wrapper animating `y` makes it a
+       * new containing block for any `position: fixed` descendant. Nothing
+       * under it uses `fixed` today (Lobby/DraftBoard/MatchBoard/SkillPanel/
+       * MatchResult/LoadoutPicker all checked), so this is latent - but a
+       * future overlay meant to escape the page (Task 3's card-flight?)
+       * would get trapped inside this box instead.
+       */}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={room.phase ?? "connecting"}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          // `pointerEvents: "none"` during exit (M2): `mode="wait"` keeps the
+          // outgoing section mounted for PHASE_FADE_SECONDS, and without this
+          // it stays clickable - e.g. "Lock board" could fire after the
+          // server has already moved the phase to `playing`. Harmless
+          // server-side (the emit is rejected), but a needless window.
+          exit={{ opacity: 0, y: -8, pointerEvents: "none" }}
+          transition={{ duration: reduceMotion ? 0 : PHASE_FADE_SECONDS, ease: "easeOut" }}
+        >
+          {room.phase === null && <p className="text-center text-sm text-ice/55">{t.connecting}</p>}
 
-      {room.phase === "lobby" && room.state.lobby && (
-        <Lobby
-          code={room.state.code ?? ""}
-          players={room.state.lobby.players}
-          hostId={room.state.lobby.hostId}
-          mode={room.state.lobby.mode}
-          maxPlayers={room.state.lobby.maxPlayers}
-          visibility={room.state.lobby.visibility}
-          isQuickMatch={room.state.entryKind === "quick"}
-          playerId={room.state.playerId ?? ""}
-          isHost={isHost}
-          canStart={room.state.lobby.players.length >= MIN_PLAYERS}
-          pending={room.state.pending}
-          onStartDraft={room.startDraft}
-          onLeave={handleLeave}
-          connectedWalletAddress={wallet.address}
-          walletLinkPending={room.state.pending}
-          onLinkWallet={handleLinkWallet}
-          loadoutPicker={
-            <LoadoutPicker
-              catalog={catalog.catalog ?? []}
-              ownedSkillIds={ownedSkillIds}
-              selected={selectedSkillIds}
-              savedLoadout={me?.loadout}
-              catalogLoading={catalog.loading}
-              catalogError={catalog.error}
-              saving={room.state.pending}
-              onToggle={toggleLoadoutSkill}
-              onSave={handleSaveLoadout}
+          {room.phase === "lobby" && room.state.lobby && (
+            <Lobby
+              code={room.state.code ?? ""}
+              players={room.state.lobby.players}
+              hostId={room.state.lobby.hostId}
+              mode={room.state.lobby.mode}
+              maxPlayers={room.state.lobby.maxPlayers}
+              visibility={room.state.lobby.visibility}
+              isQuickMatch={room.state.entryKind === "quick"}
+              playerId={room.state.playerId ?? ""}
+              isHost={isHost}
+              canStart={room.state.lobby.players.length >= MIN_PLAYERS}
+              pending={room.state.pending}
+              onStartDraft={room.startDraft}
+              onLeave={handleLeave}
+              connectedWalletAddress={wallet.address}
+              walletLinkPending={room.state.pending}
+              onLinkWallet={handleLinkWallet}
+              loadoutPicker={
+                <LoadoutPicker
+                  catalog={catalog.catalog ?? []}
+                  ownedSkillIds={ownedSkillIds}
+                  selected={selectedSkillIds}
+                  savedLoadout={me?.loadout}
+                  catalogLoading={catalog.loading}
+                  catalogError={catalog.error}
+                  saving={room.state.pending}
+                  onToggle={toggleLoadoutSkill}
+                  onSave={handleSaveLoadout}
+                />
+              }
             />
-          }
-        />
-      )}
-
-      {room.phase === "draft" && room.state.lobby && (
-        <section className="space-y-4 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
-          {me?.hasSubmittedBoard ? (
-            <p className="text-center text-sm text-ice/70">{t.draft.locked}</p>
-          ) : (
-            <>
-              {/* Draft phase heading: DraftBoard itself only renders the grid. */}
-              <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
-              <DraftBoard
-                numbers={draft.numbers}
-                selectedIndex={draft.selectedIndex}
-                onSelectCell={draft.selectCell}
-                onSwapCells={draft.swapCells}
-                onShuffle={draft.shuffle}
-                valid={draft.validation.valid}
-                validationError={draft.validation.error}
-                skins={boardSkins}
-              />
-              <button
-                type="button"
-                onClick={() => room.submitDraft(draft.numbers)}
-                disabled={room.state.pending || !draft.validation.valid}
-                className="mx-auto block rounded-full bg-glacier-deep px-10 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
-              >
-                {t.draft.lockBoard}
-              </button>
-            </>
           )}
-          <PlayerList
-            players={room.state.lobby.players}
-            hostId={room.state.lobby.hostId}
-            mode={room.state.lobby.mode}
-          />
-        </section>
-      )}
 
-      {room.phase === "playing" && room.state.match && (
-        <div className="space-y-6">
-          <MatchBoard
-            view={room.state.match}
-            playerId={room.state.playerId ?? ""}
-            onCall={room.callNumber}
-            pending={room.state.pending}
-            skillSelection={room.state.skillSelection}
-            onSelectSkillCell={room.selectSkillCell}
-            skins={boardSkins}
-          />
-          <SkillPanel
-            view={room.state.match}
-            viewerPlayerId={room.state.playerId ?? ""}
-            pending={room.state.pending}
-            selection={room.state.skillSelection}
-            resolutions={room.state.skillResolutions}
-            onActivateSkill={handleActivateSkill}
-            onCancelSelection={room.cancelSkillSelection}
-            onNullify={() => room.respondSkill(true)}
-            onPass={() => room.respondSkill(false)}
-          />
-        </div>
-      )}
+          {room.phase === "draft" && room.state.lobby && (
+            <section className="space-y-4 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
+              {me?.hasSubmittedBoard ? (
+                /*
+                 * THE stamp. It is deliberately on the CONFIRMATION, not on
+                 * the button: the whole draft body is replaced the moment
+                 * draft:submit's ack lands (measured locally at under one
+                 * 12fps video frame), so an animation on the button never
+                 * survives its own click - and stamping the server's answer
+                 * is the honest moment anyway. `animate-stamp` plays once,
+                 * on mount, because this element only ever mounts when the
+                 * board really is locked.
+                 */
+                <p className="animate-stamp mx-auto w-fit rounded-full border border-frost/35 bg-white/8 px-6 py-2 text-center text-sm text-ice/80">
+                  {t.draft.locked}
+                </p>
+              ) : (
+                <>
+                  {/* Draft phase heading: DraftBoard itself only renders the grid. */}
+                  <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
+                  <DraftBoard
+                    numbers={draft.numbers}
+                    selectedIndex={draft.selectedIndex}
+                    onSelectCell={draft.selectCell}
+                    onSwapCells={draft.swapCells}
+                    onShuffle={draft.shuffle}
+                    valid={draft.validation.valid}
+                    validationError={draft.validation.error}
+                    skins={boardSkins}
+                  />
+                  {/*
+                   * The stamp is on this WRAPPER, not on the button: clicking
+                   * sets `room.state.pending` synchronously, so the button is
+                   * already at `disabled:opacity-30` by the first animated
+                   * frame and swallowed the flash. The wrapper is never
+                   * disabled, so the squash and the ring read at full strength
+                   * while the request is in flight.
+                   */}
+                  <span
+                    className={`mx-auto block w-fit rounded-full ${lockStamped ? "animate-stamp" : ""}`}
+                    onAnimationEnd={() => setLockStamped(false)}
+                  >
+                    <button
+                      type="button"
+                      onClick={handleLockBoard}
+                      disabled={room.state.pending || !draft.validation.valid}
+                      className="block rounded-full bg-glacier-deep px-10 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      {t.draft.lockBoard}
+                    </button>
+                  </span>
+                </>
+              )}
+              <PlayerList
+                players={room.state.lobby.players}
+                hostId={room.state.lobby.hostId}
+                mode={room.state.lobby.mode}
+              />
+            </section>
+          )}
 
-      {room.phase === "finished" && (
-        <MatchResult
-          winnerId={room.state.matchEnded?.winnerId ?? room.state.match?.winnerId ?? null}
-          reason={room.state.matchEnded?.reason}
-          players={room.state.match?.players ?? room.state.lobby?.players ?? []}
-          onBackToLanding={() => router.push("/")}
-          onPlayAgain={handlePlayAgain}
-          // Only offered for an organically completed match (a real
-          // winnerId - see handleShareToPlaza's doc) - a cancelled match
-          // (player left/disconnected, no winner) has no honest "won/
-          // lost" outcome to share.
-          onShareToPlaza={
-            (room.state.matchEnded?.winnerId ?? room.state.match?.winnerId) && room.state.match && room.state.playerId
-              ? handleShareToPlaza
-              : undefined
-          }
-          sharePending={plazaShare.sharing}
-          shareError={plazaShare.error}
-        />
-      )}
+          {room.phase === "playing" && room.state.match && (
+            <div className="space-y-6">
+              <MatchBoard
+                view={room.state.match}
+                playerId={room.state.playerId ?? ""}
+                onCall={room.callNumber}
+                pending={room.state.pending}
+                skillSelection={room.state.skillSelection}
+                onSelectSkillCell={room.selectSkillCell}
+                onActivateSkill={handleActivateSkill}
+                skins={boardSkins}
+                juice={juice}
+              />
+              <SkillPanel
+                view={room.state.match}
+                viewerPlayerId={room.state.playerId ?? ""}
+                pending={room.state.pending}
+                selection={room.state.skillSelection}
+                resolutions={room.state.skillResolutions}
+                onCancelSelection={room.cancelSkillSelection}
+                onNullify={() => room.respondSkill(true)}
+                onPass={() => room.respondSkill(false)}
+              />
+            </div>
+          )}
+
+          {room.phase === "finished" && (
+            <MatchResult
+              winnerId={room.state.matchEnded?.winnerId ?? room.state.match?.winnerId ?? null}
+              reason={room.state.matchEnded?.reason}
+              players={room.state.match?.players ?? room.state.lobby?.players ?? []}
+              viewerPlayerId={room.state.playerId}
+              // The same two real numbers handleShareToPlaza sends to the
+              // Plaza, read straight off the finished view - never invented.
+              stats={finishedStats}
+              // The `match_won` event starts the win/lose sequence; the
+              // win/lose NOTE comes from useJuice's own sound table, not from
+              // the card.
+              juice={juice}
+              onBackToLanding={() => router.push("/")}
+              onPlayAgain={handlePlayAgain}
+              // Only offered for an organically completed match (a real
+              // winnerId - see handleShareToPlaza's doc) - a cancelled match
+              // (player left/disconnected, no winner) has no honest "won/
+              // lost" outcome to share.
+              onShareToPlaza={
+                (room.state.matchEnded?.winnerId ?? room.state.match?.winnerId) &&
+                room.state.match &&
+                room.state.playerId
+                  ? handleShareToPlaza
+                  : undefined
+              }
+              sharePending={plazaShare.sharing}
+              shareError={plazaShare.error}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
     </main>
   );
 }

@@ -20,12 +20,24 @@ export interface BingoLettersProps {
 export default function BingoLetters({ count, compact = false }: BingoLettersProps) {
   const lit = Math.min(count, LETTERS.length);
 
-  // "Adjust state during render" (react.dev's "You Might Not Need an Effect"):
-  // the letter that just lit up on this render is animated once. Without this
-  // the whole row would bounce every time the component re-renders.
+  // "Storing information from previous renders" (react.dev, useState): the
+  // letters that just lit up are animated once, without an effect - so the
+  // whole row doesn't bounce on every unrelated re-render.
+  //
+  // `poppedFrom` has to be STATE, not a value derived from `prevLit` on the
+  // fly. Adjusting state during render makes React re-run this component
+  // immediately with the new state and throw the in-progress output away, so
+  // by the time anything is committed `prevLit === lit` and a derived
+  // `prevLit < lit ? prevLit : lit` is always just `lit` - the range
+  // `[from, lit)` is empty and `animate-letter` never reaches the DOM (the
+  // bug this replaces). Written into state alongside `prevLit`, the
+  // pre-adjustment value survives into the committed render.
   const [prevLit, setPrevLit] = useState(lit);
-  if (prevLit !== lit) setPrevLit(lit);
-  const justLitFrom = prevLit < lit ? prevLit : lit;
+  const [poppedFrom, setPoppedFrom] = useState(lit);
+  if (prevLit !== lit) {
+    setPrevLit(lit);
+    setPoppedFrom(Math.min(prevLit, lit));
+  }
   return (
     <span className={`inline-flex ${compact ? "gap-0.5" : "gap-1.5"}`} aria-label={`${lit}/5 BINGO`}>
       {LETTERS.map((letter, i) => (
@@ -37,7 +49,7 @@ export default function BingoLetters({ count, compact = false }: BingoLettersPro
             i < lit
               ? "bg-frost text-glacier-ink shadow-lg shadow-frost/30 ring-1 ring-frost"
               : "bg-white/5 text-ice/25 ring-1 ring-white/10"
-          } ${!compact && i >= justLitFrom && i < lit ? "animate-letter" : ""}`}
+          } ${!compact && i >= poppedFrom && i < lit ? "animate-letter" : ""}`}
         >
           {letter}
         </span>

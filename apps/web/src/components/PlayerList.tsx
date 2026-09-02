@@ -1,9 +1,15 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 import { displayName } from "@/lib/playerName";
+
+/** Long enough to notice a seat filling, short enough that a 5-player room does not feel like a slideshow. */
+const ROW_MOTION_SECONDS = 0.22;
 
 export interface PlayerListProps {
   readonly players: readonly LobbyPlayerView[];
@@ -24,6 +30,11 @@ export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
   const dict = strings[locale];
   const t = dict.play.lobby;
   const showLoadout = mode === "standard";
+  // A seat appearing or emptying is a real event in a lobby, so it gets a
+  // small slide instead of a jump cut. Reduced motion collapses it to an
+  // instant swap - the row content is identical either way.
+  const reduceMotion = useReducedMotion();
+  const rowTransition = { duration: reduceMotion ? 0 : ROW_MOTION_SECONDS, ease: "easeOut" } as const;
 
   return (
     // Up to 5 columns: on phones the table gets wider than the screen, so it's left
@@ -53,36 +64,46 @@ export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
           </tr>
         </thead>
         <tbody>
-          {players.map((player) => (
-            <tr key={player.playerId} className="border-b border-white/5">
-              <td className="py-2 pr-2 font-display font-bold text-frost">
-                {player.wallet ? (
-                  <Link href={`/profile/${player.wallet}`} className="hover:underline">
-                    {displayName(player, dict)}
-                  </Link>
-                ) : (
-                  displayName(player, dict)
-                )}
-                {player.isBot && (
-                  <span className="ml-1.5 rounded-full border border-amber-300/60 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-amber-200">
-                    {t.botBadge}
-                  </span>
-                )}
-              </td>
-              <td className="py-2 pr-2 text-ice/50">{player.playerId === hostId ? t.host : ""}</td>
-              <td className="py-2 pr-2">
-                <span className={player.connected ? "text-frost/75" : "text-red-300"}>
-                  {player.connected ? t.connected : t.disconnected}
-                </span>
-              </td>
-              <td className="py-2 pr-2 text-ice/70">{player.hasSubmittedBoard ? t.submitted : t.waiting}</td>
-              {showLoadout && (
-                <td className="py-2 pr-2 text-ice/70">
-                  {player.loadout && player.loadout.length > 0 ? player.loadout.join(", ") : t.loadoutNone}
+          <AnimatePresence initial={false}>
+            {players.map((player) => (
+              <motion.tr
+                key={player.playerId}
+                layout={!reduceMotion}
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 8 }}
+                transition={rowTransition}
+                className="border-b border-white/5"
+              >
+                <td className="py-2 pr-2 font-display font-bold text-frost">
+                  {player.wallet ? (
+                    <Link href={`/profile/${player.wallet}`} className="hover:underline">
+                      {displayName(player, dict)}
+                    </Link>
+                  ) : (
+                    displayName(player, dict)
+                  )}
+                  {player.isBot && (
+                    <span className="ml-1.5 rounded-full border border-amber-300/60 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-amber-200">
+                      {t.botBadge}
+                    </span>
+                  )}
                 </td>
-              )}
-            </tr>
-          ))}
+                <td className="py-2 pr-2 text-ice/50">{player.playerId === hostId ? t.host : ""}</td>
+                <td className="py-2 pr-2">
+                  <span className={player.connected ? "text-frost/75" : "text-red-300"}>
+                    {player.connected ? t.connected : t.disconnected}
+                  </span>
+                </td>
+                <td className="py-2 pr-2 text-ice/70">{player.hasSubmittedBoard ? t.submitted : t.waiting}</td>
+                {showLoadout && (
+                  <td className="py-2 pr-2 text-ice/70">
+                    {player.loadout && player.loadout.length > 0 ? player.loadout.join(", ") : t.loadoutNone}
+                  </td>
+                )}
+              </motion.tr>
+            ))}
+          </AnimatePresence>
         </tbody>
       </table>
     </div>

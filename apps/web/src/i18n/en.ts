@@ -19,6 +19,17 @@ export const en = {
     dismiss: "Dismiss",
     close: "Close",
   },
+  /**
+   * Match sound toggle (lib/sfx.ts). `on`/`off` name the CURRENT state (the
+   * button is an indicator as much as a control, like nav.langToggle), while
+   * `aria` says what pressing it does - the button itself carries
+   * aria-pressed, so screen readers get the state from there.
+   */
+  sound: {
+    on: "Sound on",
+    off: "Sound off",
+    aria: "Toggle sound",
+  },
   nav: {
     home: "Home",
     play: "Play",
@@ -190,6 +201,9 @@ export const en = {
       yourSkills: "Your Skills",
       use: "Use",
       chargesLeft: "{count} charges left",
+      // Shown on a hand card with no charges left, where the charge pips
+      // would otherwise be (components/match/SkillHand.tsx).
+      spent: "Spent",
       selectPrompt: {
         WILD_DAUB: "Pick 1 cell on your board to daub",
         CELL_SWAP: "Pick 2 cells on your board to swap",

@@ -75,3 +75,248 @@
     animation: none;
   }
 }
+
+/*
+ * Phase 8 match-juice vocabulary. Every animation below is a REACTION to a
+ * server view change (lib/juice.ts's events), never a prediction: the class is
+ * added when the diff says the moment happened, and the board is already
+ * correct before it starts - so skipping any of these (reduced motion, an
+ * interrupted animation) never hides or delays game state.
+ *
+ * All of them are transform/opacity/box-shadow only (no layout properties), and
+ * all run <= 650ms except the ambient `turn-pulse` loop and the one-shot
+ * `win-burst` (0.9s, the length the plan's motion vocabulary specifies for the
+ * winning moment).
+ */
+
+/* The called number drops onto the board and stamps, with a small overshoot. */
+@keyframes call-drop {
+  0% {
+    transform: translateY(-24px) scale(1.15);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(4px) scale(0.97);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/*
+ * 0.35s, not the original 0.55s: Task 2 review round 1 (I1) - the drop is the
+ * first third of the chip's 650ms drop-hold-fade budget (drop 0.35s + hold
+ * ~0.2s + fade 0.1s, see CallStamp.tsx), so the digit it lands on is
+ * readable again within 650ms of the call.
+ */
+.animate-call-drop {
+  animation: call-drop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/*
+ * A frost gradient bar travelling along a completed line. The keyframe only
+ * moves the bar along its own X axis - the overlay that carries this class is
+ * positioned and rotated over the board grid (row / column / diagonal) by the
+ * component that renders it.
+ */
+@keyframes line-sweep {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+}
+
+.animate-line-sweep {
+  animation: line-sweep 0.65s ease-out both;
+  /*
+   * Glacier glow, not frost white: a completed line is made of MARKED cells,
+   * which are already snow white, so a white bar travelling along it is
+   * invisible exactly where it matters. The blue reads over the white cells
+   * and over the dark board alike (it is the same glow the mode cards use).
+   */
+  background: linear-gradient(
+    90deg,
+    rgba(120, 190, 255, 0) 30%,
+    rgba(120, 190, 255, 1) 46%,
+    rgba(248, 251, 255, 1) 50%,
+    rgba(120, 190, 255, 1) 54%,
+    rgba(120, 190, 255, 0) 70%
+  );
+}
+
+/* A played skill card landing at the centre of the board: 1.06 -> 1 with a shadow thump. */
+@keyframes card-slam {
+  0% {
+    transform: scale(1.06) translateY(-10px);
+    box-shadow: 0 18px 34px -12px rgba(0, 0, 0, 0.7);
+  }
+  70% {
+    transform: scale(0.99) translateY(0);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.animate-card-slam {
+  animation: card-slam 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/*
+ * The Nullify window's depleting ring (components/match/NullifyRing.tsx).
+ *
+ * HONESTY NOTE: the duration is set inline from the component's own constant
+ * and is an APPROXIMATION of the server's 15s window measured from the moment
+ * this client rendered the pending skill - it cannot account for network
+ * latency or clock skew, and the AUTHORITATIVE end of the window is always
+ * the server's skill:resolved / match:state broadcast. The ring is decoration
+ * over that: it disappears with the banner the instant the server says the
+ * window closed, whatever it still had left to draw.
+ *
+ * `--nullify-ring-circumference` is supplied inline by the component (it is
+ * derived from the SVG radius, so the two can never drift apart).
+ */
+@keyframes nullify-ring {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: var(--nullify-ring-circumference);
+  }
+}
+
+.animate-nullify-ring {
+  animation: nullify-ring 15s linear both;
+}
+
+/*
+ * "Lock board": a press that stamps. Unlike everything else in this file this
+ * is a REACTION TO A CLICK, not to a server view - the board is only really
+ * locked once draft:submit's ack lands, so the stamp deliberately says "your
+ * press registered", nothing more.
+ */
+@keyframes stamp-press {
+  0% {
+    transform: scale(0.96);
+    box-shadow: 0 0 0 0 rgba(248, 251, 255, 0.75);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 16px rgba(248, 251, 255, 0);
+  }
+}
+
+.animate-stamp {
+  animation: stamp-press 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/*
+ * Ambient breathing ring for the player whose turn it is. A pulse, NOT a
+ * countdown: MatchView carries no turn deadline, so anything that looked like
+ * a timer would be inventing state the server never sent.
+ */
+@keyframes turn-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(58, 124, 184, 0.55);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(58, 124, 184, 0);
+    transform: scale(1.015);
+  }
+}
+
+.animate-turn-pulse {
+  animation: turn-pulse 1.8s ease-in-out infinite;
+}
+
+/* One expanding ring for the winning moment - decoration only, on top of the result card. */
+@keyframes win-burst {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.animate-win-burst {
+  animation: win-burst 0.9s ease-out both;
+}
+
+/*
+ * One dot of the win burst. DOM nodes, not a canvas (the plan caps them at
+ * 60, and components/match/WinBurst.tsx renders 48): each one travels out
+ * from the card's centre along its own bearing and fades, then the whole
+ * batch is removed from the DOM on `animationend` (with a timer fallback, for
+ * the cases where no such event ever arrives).
+ *
+ * The three custom properties are supplied inline per particle from
+ * lib/winSequence.ts's `winParticles`, which is deterministic - the same card
+ * always produces the same burst.
+ */
+@keyframes win-particle {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  /* Held at full opacity for most of the travel: fading from the first frame
+     made the dots read as dust rather than as confetti thrown outward. */
+  62% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) translate(var(--particle-x), var(--particle-y)) scale(0.3);
+    opacity: 0;
+  }
+}
+
+.animate-win-particle {
+  animation: win-particle var(--particle-duration) cubic-bezier(0.17, 0.72, 0.36, 1) var(--particle-delay) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-call-drop,
+  .animate-card-slam,
+  .animate-stamp,
+  .animate-turn-pulse {
+    animation: none;
+  }
+
+  /*
+   * The ring keeps its resting state (a full amber circle - `stroke-dashoffset`
+   * never leaves 0) instead of being removed: it is the shape that says "a
+   * decision is open", and the seconds inside it stay live either way.
+   */
+  .animate-nullify-ring {
+    animation: none;
+  }
+
+  /*
+   * The sweep and the burst are pure decoration with no resting state worth
+   * showing (a static gradient bar over the board / a ring frozen on the
+   * result card), so they are removed outright rather than frozen.
+   */
+  .animate-line-sweep,
+  .animate-win-burst,
+  .animate-win-particle {
+    animation: none;
+    display: none;
+  }
+}

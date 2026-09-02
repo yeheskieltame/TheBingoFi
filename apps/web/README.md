@@ -51,10 +51,10 @@ enough — there is no need (and it is better not) to touch anything in
 A few small components hold **local, UI-only state** that is purely cosmetic
 (it never touches socket/fetch): the "copied" button in `Lobby` (copy the room
 code) uses a local `useState`, and `SkillPanel`'s 15-second Nullify window
-countdown uses `useState`+`useEffect` (see the comment in that file — the
-countdown is a client-side approximation, the server never sends an exact
-deadline). This is not a "dumb component" violation, it is simply not
-fetch/socket state.
+countdown uses `useState`+`useEffect` (see the comment in that file, and
+`match/NullifyRing.tsx` for the ring that draws it — the countdown is a
+client-side approximation, the server never sends an exact deadline). This is
+not a "dumb component" violation, it is simply not fetch/socket state.
 
 ### Detail on each new file in `lib/`
 
@@ -196,6 +196,23 @@ Existing (logic unchanged, only new actions added — see below):
   button).
 - `hooks/useDraftBoard.ts` — arranges the board: `selectCell` (click 2 cells to
   swap) and **`swapCells(a, b)`** (also used by drag & drop in `DraftBoard`).
+- **`hooks/useJuice.ts`** — the match "juice" subscription: keeps the previous
+  server snapshot in a ref, runs `lib/juice.ts`'s pure diff once per snapshot,
+  and hands out `{ events, consume, play, muted, toggleMute }`. Every animation
+  and every sound is a REACTION to a view that already arrived, each event
+  carries a monotonic id so it fires exactly once (React StrictMode included),
+  and the hook owns the single `lib/sfx.ts` instance behind the mute button.
+  Its inputs include `useRoom`'s `state.skillResolutions`: a `MatchView` cannot
+  tell a Nullify from a skill that simply resolved, so the server's own
+  `skill:resolved` payloads are what drive the `clash`. `play(name)` is for
+  DIRECT user-action feedback only (a button press) — server moments must go
+  through `lib/juiceQueue.ts`'s `soundsFor`, which is what keeps them
+  exactly-once (the win arpeggio and the lose note included). Leaving the
+  playing phase retires every board-only event still in the queue, so a
+  half-finished daub never animates on the next match's board; leaving the
+  finished phase retires an un-consumed `match_won` the same way, so "Play
+  Again" clicked inside the celebration window can't leave a stale win riding
+  into the next match's queue (Task 4 review round 1, C1).
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -330,13 +347,19 @@ apps/server/API.md).
 | `Header` | (none — reads wagmi/locale directly) | every page (`app/layout.tsx`) |
 | `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider) |
 | `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play` (lobby phase) |
-| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`) | `Lobby`, `/play` (draft phase) |
+| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play` (draft phase) |
 | `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |
 | `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play` (draft phase), `/daily` (without `skins`) |
-| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, skins?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard` | `/play` (playing phase) |
+| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`) | `/play` (playing phase) |
 | `BingoLetters` | `count, compact?` (1 line = B ... 5 = BINGO) | `MatchBoard` |
-| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onActivateSkill, onCancelSelection, onNullify, onPass` | `/play` (playing phase) |
-| `MatchResult` | `winnerId, reason?, players, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` | `/play` (finished phase) |
+| `match/CallStamp` | `calls ({id, value}[]), onDone` — the called number drops onto the board and stamps; `pointer-events-none`, `aria-hidden` | `MatchBoard` |
+| `match/LineSweep` | `lines ({id, lineIndex}[]), onDone` — a frost beam along each newly completed engine `LINES` index (`lib/lineGeometry.ts`) | `MatchBoard` |
+| `match/CallTicker` | `calls (number[])` — the last 8 calls, newest first, in one non-wrapping row | `MatchBoard` |
+| `match/SkillHand` | `loadout (SkillInstance[]), disabled, onPlay` — your own loadout as a fanned hand of cards (`lib/handFan.ts`) at the board's bottom edge, charges as pips, keyboard-operable; `disabled` is the whole `<fieldset>`'s state | `MatchBoard` |
+| `match/SkillCastCard` | `cast (SkillCast \| null), name, casterName, onDone` — the played card flying to the board centre, holding through the Nullify window, then fading (resolved) or smashing amber (nullified); `pointer-events-none`, `aria-hidden` | `MatchBoard` |
+| `match/NullifyRing` | `windowMs, secondsLeft, label, children` — the existing amber `pulse-glow` banner plus a 15s depleting SVG ring; the ring is an APPROXIMATION (see the file's honesty note), the server's broadcast is the authority | `SkillPanel` |
+| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play` (playing phase) |
+| `MatchResult` | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play` (finished phase) |
 | `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play` |
 | `DailyResult` | `number, score, callsToBingo, shareCard, copied, onCopy` | `/daily` |
 | `DailyLeaderboard` | `entries (DailyLeaderboardEntry[])` | `/daily` |
@@ -362,6 +385,55 @@ renders markup + calls the callbacks passed down from `app/*/page.tsx` (which
 orchestrates the hooks). `Header` reads `useWallet`/`useLocale` directly
 because wallet/locale state does not belong to any single page/hook.
 
+## Match juice (phase 8)
+
+Every animation and sound in a match is a REACTION to a server view change,
+never a prediction. The chain is one way:
+
+1. `hooks/useJuice.ts` keeps the previous `{ phase, match, myPlayerId,
+   resolutions }` snapshot in a ref and runs `lib/juice.ts`'s pure
+   `diffJuice(prev, next)` once per new snapshot.
+2. `diffJuice` returns `JuiceEvent`s — `phase_changed`, `number_called`,
+   `cells_marked`, `lines_completed`, `turn_changed`, `skill_pending`,
+   `skill_resolved`, `match_won` — each with a monotonic id.
+3. `lib/juiceQueue.ts`'s `advanceJuice` admits only the kinds a component
+   actually consumes, caps the queue, and retires an event when its consumer
+   calls `consume(ids)` — so every effect fires exactly once, never twice on
+   a re-render.
+4. Consumers are dumb components: `MatchBoard` (daub, `match/CallStamp`,
+   `match/LineSweep`, `match/CallTicker`, `match/SkillHand`,
+   `match/SkillCastCard`), `SkillPanel` (`match/NullifyRing`) and
+   `MatchResult` (`match/WinBurst`, the count-up in `lib/winSequence.ts`).
+5. Sounds fan out from one pure table, `soundsFor(event)` — keeping them in a
+   single function is what makes "exactly once" testable.
+
+**Honesty rules (the server is authoritative).** No fake timers and no
+invented numbers. There is no turn deadline in `MatchView`, so the active
+turn gets a *pulse*, not a countdown. The Nullify ring may draw 15 s only
+because the server's window really is 15 s (`DEFAULT_NULLIFY_TIMEOUT_MS`); it
+is labelled an approximation, and the authority over when the window ends is
+the server's broadcast alone. The result card counts up lines and calls — the
+two figures the finished `MatchView` actually carries — not an XP number no
+payload contains. Nothing is marked optimistically: a cell daubs because
+`cells_marked` said the server marked it.
+
+**SFX** (`lib/sfx.ts`): six sounds synthesised with plain oscillators and gain
+envelopes, no audio files. Sound is ON by default; the `AudioContext` is
+constructed lazily and only after a real user gesture (autoplay policy), and
+the mute button on `/play` (`aria-pressed`, both locales) persists to
+`localStorage` under `SFX_STORAGE_KEY` — an unreadable storage falls back to
+ON. Reduced motion does NOT mute: motion and sound are separate accessibility
+choices, and mute is the only control over audio.
+
+**Reduced motion**: every new keyframe is switched off in the same
+`@media (prefers-reduced-motion: reduce)` block in `globals.css` that defines
+it, the phase cross-fade collapses to `duration: 0`, `DraftBoard` drops
+`layout` so a swap is an instant re-render, and the result card mounts
+settled — full BINGO and the final numbers on its first frame. Verified with
+a full VS Bot match under Playwright `reducedMotion: "reduce"`: zero CSS
+animations and zero JS-driven motion at every sample, the game fully
+playable.
+
 ## Types from the server (do not duplicate)
 
 - `import type { ... } from "@thebingofi/protocol"` — every Socket.IO event
@@ -382,7 +454,7 @@ because wallet/locale state does not belong to any single page/hook.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 53 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 181 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 

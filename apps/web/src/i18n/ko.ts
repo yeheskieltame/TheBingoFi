@@ -27,6 +27,11 @@ export const ko: AppDictionary = {
     dismiss: "숨기기",
     close: "닫기",
   },
+  sound: {
+    on: "소리 켜짐",
+    off: "소리 꺼짐",
+    aria: "소리 전환",
+  },
   nav: {
     home: "홈",
     play: "플레이",
@@ -180,6 +185,7 @@ export const ko: AppDictionary = {
       yourSkills: "내 스킬",
       use: "사용",
       chargesLeft: "{count}회 남음",
+      spent: "소진됨",
       selectPrompt: {
         WILD_DAUB: "내 보드에서 마킹할 셀 1칸을 고르세요",
         CELL_SWAP: "내 보드에서 서로 바꿀 셀 2칸을 고르세요",
