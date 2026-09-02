@@ -19,6 +19,17 @@ export const en = {
     dismiss: "Dismiss",
     close: "Close",
   },
+  /**
+   * Match sound toggle (lib/sfx.ts). `on`/`off` name the CURRENT state (the
+   * button is an indicator as much as a control, like nav.langToggle), while
+   * `aria` says what pressing it does - the button itself carries
+   * aria-pressed, so screen readers get the state from there.
+   */
+  sound: {
+    on: "Sound on",
+    off: "Sound off",
+    aria: "Toggle sound",
+  },
   nav: {
     home: "Home",
     play: "Play",
