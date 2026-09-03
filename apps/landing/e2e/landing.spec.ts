@@ -109,7 +109,7 @@ test.describe("legacy app path redirects", () => {
     ["/market", `${APP_URL}/market`],
     ["/daily", `${APP_URL}/daily`],
     ["/quests", `${APP_URL}/quests`],
-    ["/plaza", `${APP_URL}/plaza`],
+    ["/plaza", `${APP_URL}/clubhouse`],
   ];
 
   for (const [path, destination] of cases) {
@@ -207,7 +207,7 @@ test.describe("deep links into the app", () => {
     expect(hrefs.slice(0, 4)).toEqual([
       `${APP_URL}/daily`,
       `${APP_URL}/quests`,
-      `${APP_URL}/plaza`,
+      `${APP_URL}/clubhouse`,
       `${APP_URL}/market`,
     ]);
     // The profiles tile showcases the treasury's own profile, so only its shape is fixed.
