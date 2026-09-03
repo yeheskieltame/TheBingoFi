@@ -139,6 +139,15 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   `xpPercent` is exported for Home's level ring. A `null`
   progression (a known account still loading) reports `level: null` so the
   chip renders no level rather than a guess.
+- `lib/progression.ts` — the honesty rules around `GET /progression`, pure and
+  unit-tested: `GUEST_PROGRESSION` (the genuinely zeroed level-1 view, built
+  from the engine's `levelForXp(0)`), `resolveProgression(fetched, accountId)`
+  (guest → the zero state, known account mid-flight → `null`, never a guess)
+  and `progressionFetchKey(accountId, pathname, demand)` — the provider's
+  effect key, which reads `demand` as a BOOLEAN so a second or third consumer
+  mounting on the same page cannot fire a duplicate request, returns `null`
+  for a guest or for a page that wants no level, and changes with `pathname`
+  so arriving at Home after a match refetches exactly once.
 - `lib/homeDashboard.ts` — everything the Home dashboard derives:
   `questSnapshot(quests, progress, limit=3)` (incomplete quests only, closest
   to complete first by `count/target`, ties keep catalog order),
@@ -246,16 +255,22 @@ Existing (logic unchanged, only new actions added — see below):
   finished phase retires an un-consumed `match_won` the same way, so "Play
   Again" clicked inside the celebration window can't leave a stale win riding
   into the next match's queue (Task 4 review round 1, C1).
-- `hooks/useProgression.ts` — `GET /progression/:playerId` for the stored
-  accountId (same `useQuests` shape: `{ progression, accountId, error }`,
-  the error keeping both the wire `code` and the English diagnostic). A guest
-  with no accountId is not an error: `progression` is a zeroed level-1 view
-  built from the engine's own `levelForXp(0)` (never hardcoded numbers) and no
-  request is made. `progression` is `null` only between knowing an accountId
-  and its response landing. An `enabled` param (default true, same idea as
-  `useSkillCatalog`'s) lets a caller that only needs the identity skip the
-  request — the shell mounts `PlayerChip` twice (one hidden per breakpoint)
-  and only the full one prints a level. Consumed by `shell/PlayerChip`.
+- `hooks/useProgression.ts` — `{ progression, accountId, error }` (same shape
+  as `useQuests`, the error keeping both the wire `code` and the English
+  diagnostic), read from the ONE app-wide fetch that
+  `components/ProgressionProvider.tsx` owns. The hook itself no longer
+  fetches: a page mounts up to three consumers (the shell's sidebar
+  `PlayerChip`, its mobile one, and Home's `PlayerBanner`), and each of them
+  fetching meant duplicate `GET /progression/:playerId` calls for the same
+  account. Its `enabled` param (default true, same idea as
+  `useSkillCatalog`'s) is now what SUBSCRIBES to the provider, so the
+  semantics are unchanged — the compact chip prints no level, passes `false`,
+  and adds no demand; if nothing on a page wants a level, no request is made
+  at all. A guest with no accountId is not an error: `progression` is a zeroed
+  level-1 view built from the engine's own `levelForXp(0)` (never hardcoded
+  numbers) and no request is made; `progression` is `null` only between
+  knowing an accountId and its response landing. Consumed by
+  `shell/PlayerChip` and `home/PlayerBanner`.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -417,7 +432,8 @@ apps/server/API.md).
 |---|---|---|
 | `shell/GameShell` | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`) | every page (`app/layout.tsx`) |
 | `shell/PlayerChip` | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly | `shell/GameShell` (sidebar footer + mobile floating button) |
-| `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider) |
+| `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `ProgressionProvider`) |
+| `ProgressionProvider` | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context | `Providers` |
 | `home/PlayerBanner` | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number | `/` |
 | `home/HomeCard` | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (night-soft panel, frost border, 10px tracked uppercase micro-label linking to the full surface) | `home/DashboardCards` |
 | `home/DashboardCards` | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, error, className?`), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState` | `/` |
@@ -460,7 +476,8 @@ renders markup + calls the callbacks passed down from `app/*/page.tsx` (which
 orchestrates the hooks). `shell/PlayerChip` reads
 `useWallet`/`useLocale`/`useProgression` directly because wallet, locale and
 progression belong to no single page/hook; its display rules still live in
-`lib/playerChip.ts` so they stay testable.
+`lib/playerChip.ts` so they stay testable. `useProgression` is a context read
+(`ProgressionProvider`), so the chips and Home's banner share one request.
 
 ## Match juice (phase 8)
 

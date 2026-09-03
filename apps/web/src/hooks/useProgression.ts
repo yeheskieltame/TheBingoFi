@@ -1,61 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect } from "react";
 
-import { levelForXp } from "@thebingofi/engine/progression";
-
-import { getProgression, type ProgressionView } from "@/lib/api";
-import type { UiError } from "@/i18n/errors";
-import { useStoredAccountId } from "@/hooks/useStoredAccountId";
+import { ProgressionContext } from "@/components/ProgressionProvider";
+import { resolveProgression } from "@/lib/progression";
 
 /**
- * The zeroed view a player who has never handshaken an accountId genuinely
- * has: no matches, no xp, level 1. Derived from the engine's own curve rather
- * than typed out, so a LEVEL_XP change cannot leave the guest chip showing a
- * bar sized against a stale constant. Honest, not invented - the server would
- * return exactly this for a brand-new account.
- */
-const GUEST_PROGRESSION: ProgressionView = {
-  xp: 0,
-  ...levelForXp(0),
-  seasonPoints: 0,
-  wins: 0,
-  matchesPlayed: 0,
-};
-
-/**
- * One account's progression (GET /progression/:playerId - the URL segment is
- * named `:playerId` server-side but MEANS accountId, see server/API.md's
- * "Identity (stable account)" section), fetched once per accountId. Same
- * shape and error discipline as hooks/useQuests.ts: `error` keeps BOTH the
- * server's stable `code` and its English diagnostic, localized at render time
- * by i18n/errors.ts.
+ * One account's progression, read from the single app-wide fetch that
+ * components/ProgressionProvider.tsx owns (mounted in components/
+ * Providers.tsx). Every consumer on a page shares that one GET - the shell's
+ * two PlayerChips and Home's PlayerBanner included.
  *
  * No accountId (a guest who has never joined a room) is a normal state, not
- * an error: `progression` is the zeroed level-1 view above and no request is
- * made. `progression` is null only in the gap between knowing an accountId
- * and its response landing - callers render no level in that window rather
- * than guessing one.
+ * an error: `progression` is the zeroed level-1 view lib/progression.ts
+ * builds from the engine's own curve and no request is made. `progression` is
+ * null only in the gap between knowing an accountId and its response landing -
+ * callers render no level in that window rather than guessing one.
  *
  * `enabled` (same idea as hooks/useSkillCatalog.ts's) lets a caller that only
- * needs the identity make no request at all: the shell mounts PlayerChip
- * twice (the sidebar's and the mobile bar's, one hidden per breakpoint) and
- * only the full one prints a level, so the compact one opts out instead of
- * firing a second identical GET on every page load.
+ * needs the identity opt out of the fetch entirely: it is what SUBSCRIBES to
+ * the provider, and the provider requests nothing while no consumer has. The
+ * shell's compact chip prints no level, so it passes false; if it were the
+ * only thing on screen, the page would issue no progression request at all.
  */
 export function useProgression(enabled = true) {
-  const accountId = useStoredAccountId();
-  const [fetched, setFetched] = useState<ProgressionView | null>(null);
-  const [error, setError] = useState<UiError | null>(null);
+  const context = useContext(ProgressionContext);
+  const subscribe = context?.subscribe;
 
   useEffect(() => {
-    if (!enabled || !accountId) return;
-    (async () => {
-      const res = await getProgression(accountId);
-      if (res.ok) setFetched(res.data);
-      else setError({ message: res.error, code: res.code });
-    })();
-  }, [enabled, accountId]);
+    if (!enabled || !subscribe) return;
+    return subscribe();
+  }, [enabled, subscribe]);
 
-  return { progression: accountId ? fetched : GUEST_PROGRESSION, accountId, error };
+  if (!context)
+    throw new Error("useProgression must be used inside <ProgressionProvider> (see components/Providers.tsx)");
+
+  return {
+    progression: resolveProgression(context.progression, context.accountId),
+    accountId: context.accountId,
+    error: context.error,
+  };
 }
