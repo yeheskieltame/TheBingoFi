@@ -11,7 +11,8 @@
     ".": "./src/index.ts",
     "./bot": "./src/bot/bot.ts",
     "./daily": "./src/daily/index.ts",
-    "./quest": "./src/quest/index.ts"
+    "./quest": "./src/quest/index.ts",
+    "./progression": "./src/progression/progression.ts"
   },
   "scripts": {
     "test": "node --test",
