@@ -20,7 +20,7 @@ export interface SkillHandProps {
    * NOT changed.
    */
   readonly disabled: boolean;
-  /** Same handler the old "Use" button had: /play's handleActivateSkill (arms a cell selection, or casts straight away). */
+  /** Same handler the old "Use" button had: /play/match's handleActivateSkill (arms a cell selection, or casts straight away). */
   readonly onPlay: (effectType: string) => void;
 }
 

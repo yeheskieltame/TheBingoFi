@@ -30,14 +30,32 @@ export const en = {
     off: "Sound off",
     aria: "Toggle sound",
   },
-  nav: {
+  /**
+   * The game shell - components/shell/GameShell.tsx (desktop sidebar +
+   * mobile tab bar) and components/shell/PlayerChip.tsx (the account chip
+   * both of them pin). It absorbed the removed header's nav, wallet and
+   * language copy: one chrome owner, one copy section.
+   */
+  shell: {
+    navLabel: "Main navigation",
     home: "Home",
     play: "Play",
-    daily: "Daily Challenge",
     quests: "Quests",
-    market: "Marketplace",
-    plaza: "Plaza",
-    profile: "My Profile",
+    market: "Market",
+    /** Labels the /plaza route - the route name stays, the copy is the social hub's product name. */
+    clubhouse: "Clubhouse",
+    /** Shown instead of a nickname by a player who has not entered one yet. */
+    guest: "Guest",
+    /** `{level}` is replaced with the server-reported level (never a client guess). */
+    level: "Lv {level}",
+    accountMenu: "Account menu",
+    myProfile: "My Profile",
+    connect: "Connect Wallet",
+    connecting: "Connecting...",
+    disconnect: "Disconnect",
+    notInstalled: "No wallet extension detected (install MetaMask or similar)",
+    switchNetwork: "Switch to GIWA Sepolia",
+    switching: "Switching network...",
     // langToggle/langFlag = the language CURRENTLY active (an indicator, not a
     // target). What clicking does is spelled out by langSwitch in aria-label/title
     // - and it names the other language IN that language first, so a Korean
@@ -46,33 +64,47 @@ export const en = {
     langFlag: "🇬🇧",
     langSwitch: "한국어로 전환 (Switch to Korean)",
   },
-  wallet: {
-    connect: "Connect Wallet",
-    connecting: "Connecting...",
-    disconnect: "Disconnect",
-    notInstalled: "No wallet extension detected (install MetaMask or similar)",
-    switchNetwork: "Switch to GIWA Sepolia",
-    switching: "Switching network...",
+  /**
+   * The Home dashboard (app/page.tsx + components/home/*): the launcher's
+   * front page - who you are, one dominant PLAY card, and a peek at the
+   * daily challenge, quests, owned skills and the daily leaderboard. Every
+   * mode-picking word lives in `landing`/`playHub` instead: Home never picks
+   * a mode, it links to /play.
+   */
+  home: {
+    /** `{name}` is the stored nickname. */
+    greeting: "Welcome back, {name}",
+    guestGreeting: "Welcome, Guest",
+    seasonPoints: "Season points",
+    record: "Record",
+    /** Wins and matches played, straight off GET /progression - never a computed win rate. */
+    recordValue: "W {wins} · P {played}",
+    playCta: "Jump into a match",
+    daily: "Daily Challenge",
+    dailyDone: "Played today",
+    dailyTodo: "Not played yet",
+    /** `{n}` consecutive days finished, counted by THIS browser (see lib/homeDashboard.ts). */
+    dailyStreak: "{n}-day streak",
+    quests: "Quests",
+    questsEmpty: "Nothing left to chase right now",
+    skills: "Your skills",
+    skillsEmpty: "No skills yet - the Market has them",
+    linkWalletNudge: "Link a wallet to own skills",
+    leaderboard: "Daily leaderboard",
+    /** Compact per-card failure line - one card failing never blanks the others. */
+    cardError: "Could not load this",
   },
   landing: {
     title: brandVocabulary.en.productName,
-    /** Hero card art at the top of the page (big headline + one-line pitch). */
-    heroTitle: "Draft Your Board, Claim the BINGO",
-    heroSubtitle: "Turn-based bingo. Strategy, not luck.",
     nicknameLabel: "Nickname",
     nicknameRequiredHint: "Enter a nickname first to pick a game mode",
     nicknamePlaceholder: "Your nickname",
     joinCodeLabel: "Room Code",
     joinRoom: "Join",
-    /** "Join via code" row under the mode cards. */
-    joinPrompt: "Got a room code?",
     /** Primary action under the selected mode card. */
     playNow: "Play Now",
     /** a11y label for the row of mode cards (radiogroup). */
     modePickerLabel: "Pick a game mode",
-    dailyLink: "Daily Challenge",
-    questsLink: "Quests",
-    marketLink: "Marketplace",
     /** Quick Match (VS Player) card - CONCEPT.md §2b. */
     quickMatch: {
       ...modesVocabulary.en.quickMatch,
@@ -109,6 +141,23 @@ export const en = {
       levelHint: "Lv1 easygoing → Lv10 brutal",
       questHint: "Beat Lv1/3/5/7/10 for seasonal quest rewards",
     },
+  },
+  /**
+   * The Play hub (app/play/page.tsx): the one screen that picks HOW to get
+   * into a match. Only hub-specific copy lives here - the four modes' own
+   * titles/descriptions and every option label are reused from `landing`
+   * above, so a wording change still lands in one place.
+   */
+  playHub: {
+    title: "Choose your game",
+    subtitle: "Pick a mode and jump in.",
+    rankedTitle: "Ranked",
+    /** The Ranked card is deliberately locked: ranked play does not exist yet, so the card never navigates. */
+    rankedLocked: "Season 1 — coming soon",
+    withFriends: "With Friends",
+    createTab: "Create room",
+    joinTab: "Join with code",
+    browserTab: "Open rooms",
   },
   play: {
     title: "Room",

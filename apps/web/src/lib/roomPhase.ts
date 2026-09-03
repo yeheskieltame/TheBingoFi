@@ -1,6 +1,6 @@
 import type { LobbyView, MatchEndedPayload } from "@thebingofi/protocol";
 
-/** Which phase-specific screen /play should render. */
+/** Which phase-specific screen /play/match should render. */
 export type RoomUiPhase = "lobby" | "draft" | "playing" | "finished";
 
 /**

@@ -17,7 +17,7 @@ let socket: AppSocket | undefined;
 /**
  * Lazily creates (once per browser tab) and returns the app-wide socket
  * singleton. Created with `autoConnect: false` - callers (hooks/useRoom.ts)
- * decide when to connect/disconnect, since only /play needs a live socket.
+ * decide when to connect/disconnect, since only the room screens need a live socket.
  */
 export function getSocket(): AppSocket {
   if (!socket) {

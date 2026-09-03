@@ -1,521 +1,610 @@
 "use client";
 
-import { CELL_SWAP, MIN_PLAYERS, WILD_DAUB } from "@thebingofi/engine";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@thebingofi/engine";
+import type { RoomSummary } from "@thebingofi/protocol";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
-import { LuVolume2, LuVolumeX } from "react-icons/lu";
+import { Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { LuLock } from "react-icons/lu";
 
-import DraftBoard from "@/components/DraftBoard";
-import Lobby from "@/components/Lobby";
-import LoadoutPicker from "@/components/LoadoutPicker";
-import MatchBoard from "@/components/MatchBoard";
-import MatchResult from "@/components/MatchResult";
-import PlayerList from "@/components/PlayerList";
-import QuestNotifications from "@/components/QuestNotifications";
-import SkillPanel from "@/components/SkillPanel";
-import { useBoardSkins } from "@/hooks/useBoardSkins";
-import { useDraftBoard } from "@/hooks/useDraftBoard";
-import { useJuice } from "@/hooks/useJuice";
+import Dialog from "@/components/Dialog";
+import NicknameField from "@/components/NicknameField";
 import { useLocale } from "@thebingofi/i18n/react";
-import { usePlazaShare } from "@/hooks/usePlazaShare";
 import { useRoom } from "@/hooks/useRoom";
-import { useSkillCatalog } from "@/hooks/useSkillCatalog";
-import { useSkillOwnership } from "@/hooks/useSkillOwnership";
-import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
-import { errorMessage } from "@/i18n/errors";
-import { boardAttachmentFrom } from "@/lib/matchShare";
-import { getStoredNickname, setStoredLastBoard } from "@/lib/storage";
+import { legacyMatchQuery } from "@/lib/playHub";
+import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
-const MAX_LOADOUT_SIZE = 2;
+/** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "pick the player count (2–5)". */
+const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i);
+/** Bot difficulty ladder, 1 (near-random) to 10 (always optimal) - server's bot/bot.ts MIN_BOT_LEVEL/MAX_BOT_LEVEL, mirrored here since that module isn't exported to the client. */
+const BOT_LEVELS = Array.from({ length: 10 }, (_, i) => i + 1);
+/** Room Browser auto-refresh interval (manual refresh button always available too). */
+const ROOM_LIST_POLL_MS = 10_000;
+/** Default bot difficulty - the middle of the "beat it, but not on the first try" band. */
+const DEFAULT_BOT_LEVEL = 3;
 
 /**
- * Half of the plan's 350ms phase cross-fade: with `mode="wait"` the outgoing
- * section plays this, then the incoming one does, so the whole swap is 350ms.
+ * Mode cards: "mode select"-style art (see public/images/card). Quick Match
+ * and VS Bot carry their title INSIDE the art, so their i18n label only names
+ * them for assistive tech and the options dialog; With Friends reuses the
+ * Create Room art (whose printed title names the tab it opens on). Ranked is
+ * the exception: the blank-bannered card, so the hub prints the title itself.
  */
-const PHASE_FADE_SECONDS = 0.175;
+const QUICK_ART = "/images/card/vs-player.webp";
+const BOT_ART = "/images/card/vs-bot.webp";
+const FRIENDS_ART = "/images/card/create-room.webp";
+const RANKED_ART = "/images/card/card-marketplace.webp";
+
+/** Which options dialog is open; null = none. Ranked is absent on purpose - it is locked and opens nothing. */
+type ModeId = "quick" | "bot" | "friends";
+/** The three ways into a room with friends, picked by a segmented control inside one dialog. */
+type FriendsTab = "create" | "join" | "browser";
+
+/** The three cards that open an options dialog, in grid order. Ranked is not here: it is locked and opens nothing. */
+const OPEN_CARDS = [
+  { id: "quick", art: QUICK_ART },
+  { id: "bot", art: BOT_ART },
+  { id: "friends", art: FRIENDS_ART },
+] as const satisfies readonly { readonly id: ModeId; readonly art: string }[];
+
+const CARD_CLASS =
+  "group relative aspect-[300/520] w-full transition-all duration-300 hover:-translate-y-1.5 hover:scale-[1.03] hover:drop-shadow-[0_0_26px_rgba(120,190,255,0.45)]";
+
+const PRIMARY_BUTTON_CLASS =
+  "w-full rounded-full bg-glacier-deep py-3 font-display text-lg font-bold uppercase tracking-wide text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30";
+
+const COUNT_BUTTON_CLASS = "size-11 rounded-full font-display text-base font-bold transition-all";
+
+/** Mount-state never changes after hydrate, so there is nothing that needs subscribing (same trick as components/Dialog.tsx). */
+const subscribeNoop = () => () => {};
 
 /**
- * The actual /play screen. Split out from the default export purely so
- * useSearchParams (reading ?code=/?mode=) has a Suspense boundary above it,
- * per Next's requirement for statically-analyzed pages - see PlayPage below.
+ * The Play hub: the one screen that picks HOW to get into a match - Quick
+ * Match, VS Bot, With Friends (create a room / join by code / browse open
+ * rooms), and Ranked, which is locked until the first season exists.
+ *
+ * Like the landing page it replaces as the entry point, every path here only
+ * ever NAVIGATES to /play/match with query params (?quick=, ?bot=, ?code=,
+ * ?mode=&maxPlayers=&public=) - the room:create/room:quick/room:createBot/
+ * room:join socket calls all happen once on /play/match's mount
+ * (hooks/useRoom.ts + app/play/match/page.tsx), so a single socket connection
+ * owns the whole room session from creation onward. The one exception is the
+ * open-room list (room:list), issued from here because it is read-only and
+ * has to live-poll while the player is still deciding.
  */
-function PlayScreen() {
+function PlayHub() {
   const locale = useLocale();
-  const t = strings[locale].play;
+  const t = strings[locale].landing;
+  const hub = strings[locale].playHub;
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const code = searchParams.get("code");
-  const requestedMode = searchParams.get("mode") === "standard" ? "standard" : "casual";
+  const { listRooms } = useRoom();
 
-  const room = useRoom();
-  // The one place server state turns into animation and sound. Everything it
-  // reports is a reaction to a view that already arrived - see hooks/useJuice.ts.
-  const juice = useJuice({
-    phase: room.phase,
-    match: room.state.match,
-    myPlayerId: room.state.playerId,
-    // The server's own skill:resolved log. A MatchView cannot tell a Nullify
-    // from a skill that simply resolved, so this is the only honest source for
-    // the clash - see lib/juice.ts's `skill_resolved`.
-    resolutions: room.state.skillResolutions,
-  });
-  const reduceMotion = useReducedMotion();
-  const draft = useDraftBoard();
-  const wallet = useWallet();
-  const boardSkins = useBoardSkins();
-  const plazaShare = usePlazaShare();
-  const attemptedJoin = useRef(false);
-
-  // Quick Match / VS Bot / manual-create entry params (set by "/" - see
-  // app/page.tsx). Only one of code/quick/bot/maxPlayers+public is ever set
-  // for a given navigation, consumed once on mount below - same pattern as
-  // the existing `code` query param.
-  const quickSizeParam = searchParams.get("quick");
-  const botLevelParam = searchParams.get("bot");
-  const maxPlayersParam = searchParams.get("maxPlayers");
-  const isPublicParam = searchParams.get("public") === "1";
-
-  // Once room:state arrives the server is authoritative on `mode` (joining
-  // via code, the room may already be "standard" regardless of the ?mode=
-  // this tab was opened with) - the query param only decides what a fresh
-  // room:create asks for.
-  const mode = room.state.lobby?.mode ?? requestedMode;
-  const isStandard = mode === "standard";
-
-  const catalog = useSkillCatalog(isStandard);
-  const catalogSkillIds = catalog.catalog?.map((entry) => entry.skillId) ?? [];
-  const ownership = useSkillOwnership(isStandard ? wallet.address : undefined, catalogSkillIds);
-  const ownedSkillIds = new Set(
-    Array.from(ownership.balances.entries())
-      .filter(([, balance]) => balance > 0n)
-      .map(([skillId]) => skillId),
+  // Lazy initializer (not an effect): the stored nickname only exists in the
+  // browser, so it is read once at first render rather than written into state
+  // from an effect.
+  const [nickname, setNickname] = useState(() => getStoredNickname());
+  // ...but this page renders its nickname field in the PAGE BODY (the old
+  // landing page only ever rendered one inside a portaled Dialog, which never
+  // server-renders), so the first client render has to match server HTML that
+  // was produced with no localStorage at all - otherwise NicknameField's
+  // "enter a nickname first" hint is present on one side and absent on the
+  // other, which is a hydration mismatch. useSyncExternalStore, not
+  // setState-in-effect: the server snapshot is always false, the client
+  // snapshot always true, and the real value swaps in right after hydration.
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
   );
+  const trimmedNickname = nickname.trim();
+  const hasNickname = trimmedNickname.length > 0;
 
-  const [selectedSkillIds, setSelectedSkillIds] = useState<number[]>([]);
-  /**
-   * Purely visual: "Lock board" was pressed. Unlike everything the juice layer
-   * drives, this is a REACTION TO A CLICK, not to a server view - the board is
-   * only really locked once draft:submit's ack lands and the player's
-   * `hasSubmittedBoard` flips - so the stamp says "your press registered", and
-   * the section swap below is what says "the server agreed". Reset when the
-   * draft section remounts at the next phase.
-   */
-  const [lockStamped, setLockStamped] = useState(false);
+  const [openMode, setOpenMode] = useState<ModeId | null>(null);
+  const [friendsTab, setFriendsTab] = useState<FriendsTab>("create");
 
-  /** The stamp + its thock, then the real emit - nothing about the submit itself changes. */
-  function handleLockBoard() {
-    setLockStamped(true);
-    // Direct user-action feedback, not a server moment (see useJuice's `play`).
-    juice.play("daub");
-    room.submitDraft(draft.numbers);
-  }
+  const [quickSize, setQuickSize] = useState<number>(MIN_PLAYERS);
+  const [botLevel, setBotLevel] = useState<number>(DEFAULT_BOT_LEVEL);
 
-  useEffect(() => {
-    if (attemptedJoin.current) return;
-    attemptedJoin.current = true;
+  const [createSize, setCreateSize] = useState<number>(MAX_PLAYERS);
+  const [createMode, setCreateMode] = useState<"casual" | "standard">("casual");
+  const [createPublic, setCreatePublic] = useState(false);
 
-    const nickname = getStoredNickname();
-    if (!nickname) {
-      router.replace("/");
-      return;
-    }
+  const [joinCode, setJoinCode] = useState("");
 
-    if (code) {
-      room.joinRoom(code, nickname);
-    } else if (quickSizeParam) {
-      room.quickMatch(nickname, Number(quickSizeParam));
-    } else if (botLevelParam) {
-      room.createBotRoom(nickname, Number(botLevelParam));
-    } else {
-      room.createRoom(nickname, requestedMode === "standard" ? "standard" : undefined, {
-        maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,
-        isPublic: isPublicParam,
-      });
-    }
-    // Run once on mount only - re-running on every render would re-create/re-join.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [rooms, setRooms] = useState<readonly RoomSummary[] | null>(null);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
+  const [roomsLoading, setRoomsLoading] = useState(false);
 
-  // Persists this player's own board (lib/storage.ts's setStoredLastBoard,
-  // via the pure lib/matchShare.ts's boardAttachmentFrom) as soon as a match
-  // finishes - independent of whether "Share to Plaza" below is ever
-  // clicked, since /plaza's composer "Attach board" option (see
-  // app/plaza/page.tsx) should have data available any time a player has
-  // finished at least one match, not only right after sharing a result.
-  // Re-runs (and simply overwrites with the same/newer data) on every
-  // match:state received while finished, including after "Play Again" starts
-  // and finishes a fresh match - a plain localStorage write is cheap enough
-  // that re-saving identical data isn't worth guarding against.
-  useEffect(() => {
-    if (room.phase !== "finished" || !room.state.match) return;
-    const stored = boardAttachmentFrom(room.state.match);
-    if (stored) setStoredLastBoard(stored);
-  }, [room.phase, room.state.match]);
+  /** The open-room list is only live while it is on screen - no socket chatter behind a closed dialog. */
+  const browsing = openMode === "friends" && friendsTab === "browser";
 
-  function handleLeave() {
-    room.leaveRoom();
-    router.push("/");
-  }
-
-  /**
-   * Rematch: leave the finished room and immediately start a fresh one of
-   * the SAME kind (Quick Match/VS Bot/manual create), staying on /play.
-   * Both emits share one ordered socket connection, so the server always
-   * sees room:leave before the next room:create/quick/createBot. Reuses
-   * entryKind from the just-left room (captured before leaveRoom's
-   * ack resets it) rather than the URL's ?mode= alone, so e.g. "Play Again"
-   * after a VS Bot match starts another bot match instead of a plain room.
-   */
-  function handlePlayAgain() {
-    const nickname = getStoredNickname();
-    if (!nickname) {
-      router.push("/");
-      return;
-    }
-    const entryKind = room.state.entryKind;
-    room.leaveRoom();
-    if (entryKind === "quick" && quickSizeParam) {
-      room.quickMatch(nickname, Number(quickSizeParam));
-    } else if (entryKind === "bot" && botLevelParam) {
-      room.createBotRoom(nickname, Number(botLevelParam));
-    } else {
-      room.createRoom(nickname, mode === "standard" ? "standard" : undefined, {
-        maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,
-        isPublic: isPublicParam,
-      });
-    }
-  }
-
-  /**
-   * "Share to Plaza" (CONCEPT.md §7.4b): builds a `result` PlazaAttachment
-   * from real state already held by this room session (hooks/useRoom.ts's
-   * `state.match`/`state.matchEnded`) - never invented numbers. `won`/`lines`/
-   * `calls` read straight off the viewer's own MatchView entry; `opponent`
-   * only names someone when it's unambiguous (the winner when this player
-   * lost, or the sole other player in a 1v1 win - omitted for a >2-player
-   * win, where "the opponent" isn't a single person). Navigates to /plaza
-   * only after the plaza:send ack succeeds, so a rate-limit/validation error
-   * (hooks/usePlazaShare.ts's `error`) stays visible on this screen instead
-   * of being lost mid-navigation.
-   */
-  function handleShareToPlaza() {
-    const view = room.state.match;
-    const playerId = room.state.playerId;
-    const nickname = getStoredNickname();
-    if (!view || !playerId || !nickname) return;
-
-    const me = view.players.find((player) => player.playerId === playerId);
-    if (!me) return;
-
-    const winnerId = room.state.matchEnded?.winnerId ?? view.winnerId ?? null;
-    const won = winnerId === playerId;
-    const others = view.players.filter((player) => player.playerId !== playerId);
-    const opponent = won
-      ? others.length === 1
-        ? others[0]?.nickname
-        : undefined
-      : (others.find((player) => player.playerId === winnerId)?.nickname ?? others[0]?.nickname);
-
-    plazaShare
-      .shareResult({
-        nickname,
-        text: t.result.shareText,
-        won,
-        lines: me.lineCount,
-        calls: view.calledNumbers.length,
-        opponent,
+  // Only sets state from inside the promise callbacks (never synchronously
+  // at the top) - safe to call directly from the effect below (initial
+  // fetch + 10s poll) per react-hooks/set-state-in-effect. The "loading"
+  // flag is tracked separately by handleRefreshRooms below (a plain click
+  // handler, not an effect), so the background poll never flickers a
+  // loading state - only an explicit manual refresh does.
+  const fetchRooms = useCallback(() => {
+    return listRooms()
+      .then((list) => {
+        setRooms(list);
+        setRoomsError(null);
       })
-      .then(() => router.push("/plaza"))
-      .catch(() => {
-        // Intentionally ignored here - hooks/usePlazaShare.ts already
-        // captured the error in its own `error` state, surfaced via
-        // MatchResult's `shareError` prop below.
+      .catch((err: unknown) => {
+        setRoomsError(err instanceof Error ? err.message : "Failed to load rooms");
       });
+  }, [listRooms]);
+
+  useEffect(() => {
+    if (!browsing) return;
+    fetchRooms();
+    const interval = setInterval(fetchRooms, ROOM_LIST_POLL_MS);
+    return () => clearInterval(interval);
+  }, [browsing, fetchRooms]);
+
+  function handleRefreshRooms() {
+    setRoomsLoading(true);
+    fetchRooms().finally(() => setRoomsLoading(false));
   }
 
-  /** Skill button clicked in SkillPanel: WILD_DAUB/CELL_SWAP need extra board clicks first (see MatchBoard's skillSelection), DOUBLE_CALL/GHOST_CALL cast immediately with no args. */
-  function handleActivateSkill(effectType: string) {
-    if (effectType === WILD_DAUB) {
-      room.armSkillSelection(effectType, 1);
-    } else if (effectType === CELL_SWAP) {
-      room.armSkillSelection(effectType, 2);
-    } else {
-      room.castSkill(effectType);
-    }
+  function handleNicknameChange(value: string) {
+    setNickname(value);
+    setStoredNickname(value);
   }
 
-  function toggleLoadoutSkill(skillId: number) {
-    setSelectedSkillIds((prev) => {
-      if (prev.includes(skillId)) return prev.filter((id) => id !== skillId);
-      if (prev.length >= MAX_LOADOUT_SIZE) return prev;
-      return [...prev, skillId];
-    });
+  function goToMatch(query: string) {
+    setStoredNickname(trimmedNickname);
+    router.push(`/play/match${query}`);
   }
 
-  function handleSaveLoadout() {
-    room.setLoadout(selectedSkillIds);
+  function handleQuickMatch(size: number) {
+    if (!hasNickname) return;
+    goToMatch(`?quick=${size}`);
   }
 
-  function handleLinkWallet() {
-    if (!wallet.address) return;
-    room.linkWallet(wallet.address, wallet.signMessage);
+  function handleVsBot(level: number) {
+    if (!hasNickname) return;
+    goToMatch(`?bot=${level}`);
   }
 
-  const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
-  const isHost = room.state.lobby?.hostId === room.state.playerId;
+  function handleJoinRoom(code: string) {
+    const trimmedCode = code.trim();
+    if (!hasNickname || !trimmedCode) return;
+    goToMatch(`?code=${encodeURIComponent(trimmedCode)}`);
+  }
 
-  /*
-   * What the result card counts up. Both numbers come STRAIGHT off the
-   * finished MatchView - the viewer's own completed lines and how many
-   * numbers the room called - which is the same pair handleShareToPlaza
-   * already sends to the Plaza. Nothing the server sends carries XP or a
-   * season-point figure (match:ended is `{ winnerId, reason? }`), so there is
-   * none to show and none is invented here.
-   */
-  const finishedView = room.state.match;
-  const finishedMe = finishedView?.players.find((player) => player.playerId === room.state.playerId);
-  const finishedStats =
-    finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: finishedView.calledNumbers.length } : undefined;
+  function handleCreateRoom(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!hasNickname) return;
+    const params = new URLSearchParams();
+    if (createMode === "standard") params.set("mode", "standard");
+    params.set("maxPlayers", String(createSize));
+    if (createPublic) params.set("public", "1");
+    goToMatch(`?${params.toString()}`);
+  }
+
+  function handleJoinByCode(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    handleJoinRoom(joinCode);
+  }
+
+  /** Card art carries its own title, so these only name the cards for assistive tech and the dialog headers. */
+  const cardLabels: Record<ModeId, string> = {
+    quick: t.quickMatch.title,
+    bot: t.vsBot.title,
+    friends: hub.withFriends,
+  };
+
+  const friendsTabs: readonly { readonly id: FriendsTab; readonly label: string }[] = [
+    { id: "create", label: hub.createTab },
+    { id: "join", label: hub.joinTab },
+    { id: "browser", label: hub.browserTab },
+  ];
 
   return (
-    <main className="mx-auto max-w-3xl space-y-5 py-4">
-      <div className="flex items-center justify-center gap-3">
-        <h1 className="text-center font-display text-2xl font-bold tracking-tight text-frost">{t.title}</h1>
-        {/*
-         * Sound is on by default and only this button turns it off (reduced
-         * motion deliberately does not - motion and audio are separate
-         * choices). `aria-pressed` carries the state, and the preference is
-         * persisted by lib/sfx.ts.
-         *
-         * M5 (Task 2 review round 1): no `aria-label` here on purpose - an
-         * override would replace the accessible name outright, and
-         * `sound.aria` ("Toggle sound") does not contain the visible label
-         * text (WCAG 2.5.3 Label in Name). The two spans below are mutually
-         * exclusive by breakpoint (`sm:inline` / `sm:hidden`), so exactly one
-         * is ever in the accessibility tree and it always matches what's on
-         * screen, visible or not.
-         */}
-        <button
-          type="button"
-          aria-pressed={!juice.muted}
-          onClick={juice.toggleMute}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-night/50 px-3 py-1.5 font-display text-xs font-semibold text-ice/70 transition-colors hover:bg-white/10 hover:text-frost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frost"
-        >
-          {juice.muted ? <LuVolumeX aria-hidden className="size-4" /> : <LuVolume2 aria-hidden className="size-4" />}
-          <span className="hidden sm:inline">{juice.muted ? strings[locale].sound.off : strings[locale].sound.on}</span>
-          <span className="sr-only sm:hidden">
-            {juice.muted ? strings[locale].sound.off : strings[locale].sound.on}
-          </span>
-        </button>
+    <main className="mx-auto flex max-w-5xl flex-col gap-6 py-4">
+      <header className="flex flex-col items-center gap-2 text-center">
+        <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-frost sm:text-3xl">
+          {hub.title}
+        </h1>
+        <p className="text-xs text-frost/60">{hub.subtitle}</p>
+      </header>
+
+      {/* Nickname sits above the cards: it is needed by every mode, so it is
+          asked for once here instead of four times. Each dialog repeats the
+          field (same stored value) so a player who skipped it can still fill
+          it in without closing the dialog. */}
+      <div className="mx-auto w-full max-w-sm">
+        <NicknameField id="nickname-hub" value={mounted ? nickname : ""} onChange={handleNicknameChange} />
       </div>
 
-      {room.state.error && (
+      <section
+        aria-label={t.modePickerLabel}
+        className="mx-auto grid w-full max-w-xs grid-cols-1 gap-4 sm:max-w-2xl sm:grid-cols-2"
+      >
+        {OPEN_CARDS.map((card) => (
+          <button
+            key={card.id}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={openMode === card.id}
+            onClick={() => setOpenMode(card.id)}
+            className={CARD_CLASS}
+          >
+            <Image
+              src={card.art}
+              alt={cardLabels[card.id]}
+              fill
+              sizes="(max-width: 640px) 80vw, 320px"
+              className="object-contain"
+            />
+          </button>
+        ))}
+
+        {/*
+         * Ranked is LOCKED: there is no season, no ranked queue and no ranked
+         * server mode yet, so the card is inert - `aria-disabled` (not
+         * `disabled`, which would drop it out of the tab order) and no click
+         * handler at all, so it can never navigate anywhere.
+         */}
         <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
+          role="button"
+          aria-disabled="true"
+          tabIndex={0}
+          className="relative aspect-[300/520] w-full"
+          aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
         >
-          <span>{errorMessage(strings[locale], room.state.error.code, room.state.error.message)}</span>
+          <Image
+            src={RANKED_ART}
+            alt=""
+            fill
+            sizes="(max-width: 640px) 80vw, 320px"
+            className="object-contain opacity-40 grayscale"
+          />
+          <div className="absolute inset-0 flex flex-col items-center justify-end gap-2 pb-[14%]">
+            <span
+              aria-hidden
+              className="grid size-11 place-items-center rounded-full border border-white/15 bg-night/80 text-ice/70 backdrop-blur-sm"
+            >
+              <LuLock className="size-5" />
+            </span>
+            <span className="font-display text-xl font-bold uppercase tracking-wide text-ice/70">
+              {hub.rankedTitle}
+            </span>
+            <span className="px-4 text-center text-xs text-ice/45">{hub.rankedLocked}</span>
+          </div>
+        </div>
+      </section>
+
+      <Dialog
+        open={openMode === "quick"}
+        artImage={QUICK_ART}
+        title={t.quickMatch.title}
+        description={t.quickMatch.desc}
+        onClose={() => setOpenMode(null)}
+      >
+        <div className="space-y-5">
+          <NicknameField id="nickname-quick" value={nickname} onChange={handleNicknameChange} />
+
+          <fieldset>
+            <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-ice/45">
+              {t.quickMatch.sizeLabel}
+            </legend>
+            <div className="flex justify-center gap-2">
+              {PLAYER_COUNTS.map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  aria-pressed={quickSize === size}
+                  onClick={() => setQuickSize(size)}
+                  className={`${COUNT_BUTTON_CLASS} ${
+                    quickSize === size
+                      ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20"
+                      : "border border-white/15 text-ice hover:border-white/35 hover:text-frost"
+                  }`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
           <button
             type="button"
-            onClick={room.clearError}
-            className="shrink-0 rounded-full border border-red-400/50 px-3 py-0.5 font-display text-xs font-semibold hover:bg-red-900/60"
+            disabled={!hasNickname}
+            onClick={() => handleQuickMatch(quickSize)}
+            className={PRIMARY_BUTTON_CLASS}
           >
-            {strings[locale].common.dismiss}
+            {t.playNow}
           </button>
         </div>
-      )}
+      </Dialog>
 
-      <QuestNotifications notifications={room.state.questNotifications} />
+      <Dialog
+        open={openMode === "bot"}
+        artImage={BOT_ART}
+        title={t.vsBot.title}
+        description={t.vsBot.desc}
+        onClose={() => setOpenMode(null)}
+      >
+        <div className="space-y-5">
+          <NicknameField id="nickname-bot" value={nickname} onChange={handleNicknameChange} />
 
-      {/*
-       * One section at a time, cross-faded on `phase_changed`. `mode="wait"`
-       * keeps the outgoing screen until it has left, so lobby -> draft ->
-       * playing -> finished reads as one flow instead of a cut; reduced
-       * motion collapses it to an instant swap (duration 0), and the
-       * incoming section is fully interactive either way.
-       *
-       * M6 (Task 2 review round 1): this wrapper animating `y` makes it a
-       * new containing block for any `position: fixed` descendant. Nothing
-       * under it uses `fixed` today (Lobby/DraftBoard/MatchBoard/SkillPanel/
-       * MatchResult/LoadoutPicker all checked), so this is latent - but a
-       * future overlay meant to escape the page (Task 3's card-flight?)
-       * would get trapped inside this box instead.
-       */}
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={room.phase ?? "connecting"}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          // `pointerEvents: "none"` during exit (M2): `mode="wait"` keeps the
-          // outgoing section mounted for PHASE_FADE_SECONDS, and without this
-          // it stays clickable - e.g. "Lock board" could fire after the
-          // server has already moved the phase to `playing`. Harmless
-          // server-side (the emit is rejected), but a needless window.
-          exit={{ opacity: 0, y: -8, pointerEvents: "none" }}
-          transition={{ duration: reduceMotion ? 0 : PHASE_FADE_SECONDS, ease: "easeOut" }}
-        >
-          {room.phase === null && <p className="text-center text-sm text-ice/55">{t.connecting}</p>}
+          <fieldset className="space-y-2">
+            <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-ice/45">
+              {t.vsBot.levelLabel}
+            </legend>
+            {/* Difficulty ladder: the higher the level, the "hotter" its background. */}
+            <div className="grid grid-cols-5 gap-1.5">
+              {BOT_LEVELS.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={botLevel === level}
+                  onClick={() => setBotLevel(level)}
+                  className={`relative rounded-xl py-2.5 font-display text-sm font-bold transition-all ${
+                    botLevel === level
+                      ? "-translate-y-0.5 bg-frost text-glacier-ink shadow-lg shadow-frost/20"
+                      : "border border-white/15 text-ice hover:border-white/35 hover:text-frost"
+                  }`}
+                  style={
+                    botLevel === level
+                      ? undefined
+                      : {
+                          backgroundColor: `rgba(${120 + level * 10}, ${90 - level * 6}, ${60 - level * 4}, ${0.05 + level * 0.03})`,
+                        }
+                  }
+                >
+                  {level}
+                  {[1, 3, 5, 7, 10].includes(level) && (
+                    <span aria-hidden className="absolute right-1 top-0.5 text-[0.6rem] text-amber-300">
+                      ★
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <p className="text-center text-xs text-ice/45">{t.vsBot.levelHint}</p>
+            <p className="text-center text-xs text-ice/45">★ {t.vsBot.questHint}</p>
+          </fieldset>
 
-          {room.phase === "lobby" && room.state.lobby && (
-            <Lobby
-              code={room.state.code ?? ""}
-              players={room.state.lobby.players}
-              hostId={room.state.lobby.hostId}
-              mode={room.state.lobby.mode}
-              maxPlayers={room.state.lobby.maxPlayers}
-              visibility={room.state.lobby.visibility}
-              isQuickMatch={room.state.entryKind === "quick"}
-              playerId={room.state.playerId ?? ""}
-              isHost={isHost}
-              canStart={room.state.lobby.players.length >= MIN_PLAYERS}
-              pending={room.state.pending}
-              onStartDraft={room.startDraft}
-              onLeave={handleLeave}
-              connectedWalletAddress={wallet.address}
-              walletLinkPending={room.state.pending}
-              onLinkWallet={handleLinkWallet}
-              loadoutPicker={
-                <LoadoutPicker
-                  catalog={catalog.catalog ?? []}
-                  ownedSkillIds={ownedSkillIds}
-                  selected={selectedSkillIds}
-                  savedLoadout={me?.loadout}
-                  catalogLoading={catalog.loading}
-                  catalogError={catalog.error}
-                  saving={room.state.pending}
-                  onToggle={toggleLoadoutSkill}
-                  onSave={handleSaveLoadout}
-                />
-              }
-            />
-          )}
+          <button
+            type="button"
+            disabled={!hasNickname}
+            onClick={() => handleVsBot(botLevel)}
+            className={PRIMARY_BUTTON_CLASS}
+          >
+            {t.playNow}
+          </button>
+        </div>
+      </Dialog>
 
-          {room.phase === "draft" && room.state.lobby && (
-            <section className="space-y-4 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
-              {me?.hasSubmittedBoard ? (
-                /*
-                 * THE stamp. It is deliberately on the CONFIRMATION, not on
-                 * the button: the whole draft body is replaced the moment
-                 * draft:submit's ack lands (measured locally at under one
-                 * 12fps video frame), so an animation on the button never
-                 * survives its own click - and stamping the server's answer
-                 * is the honest moment anyway. `animate-stamp` plays once,
-                 * on mount, because this element only ever mounts when the
-                 * board really is locked.
-                 */
-                <p className="animate-stamp mx-auto w-fit rounded-full border border-frost/35 bg-white/8 px-6 py-2 text-center text-sm text-ice/80">
-                  {t.draft.locked}
-                </p>
-              ) : (
-                <>
-                  {/* Draft phase heading: DraftBoard itself only renders the grid. */}
-                  <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
-                  <DraftBoard
-                    numbers={draft.numbers}
-                    selectedIndex={draft.selectedIndex}
-                    onSelectCell={draft.selectCell}
-                    onSwapCells={draft.swapCells}
-                    onShuffle={draft.shuffle}
-                    valid={draft.validation.valid}
-                    validationError={draft.validation.error}
-                    skins={boardSkins}
-                  />
-                  {/*
-                   * The stamp is on this WRAPPER, not on the button: clicking
-                   * sets `room.state.pending` synchronously, so the button is
-                   * already at `disabled:opacity-30` by the first animated
-                   * frame and swallowed the flash. The wrapper is never
-                   * disabled, so the squash and the ring read at full strength
-                   * while the request is in flight.
-                   */}
-                  <span
-                    className={`mx-auto block w-fit rounded-full ${lockStamped ? "animate-stamp" : ""}`}
-                    onAnimationEnd={() => setLockStamped(false)}
-                  >
+      {/* With Friends: one dialog, three tabs - create a room, join one by
+          code, or pick one out of the open-room list. */}
+      <Dialog
+        open={openMode === "friends"}
+        artImage={FRIENDS_ART}
+        title={hub.withFriends}
+        description={t.createRoom.desc}
+        onClose={() => setOpenMode(null)}
+      >
+        <div className="space-y-4">
+          <NicknameField id="nickname-friends" value={nickname} onChange={handleNicknameChange} />
+
+          {/* A segmented control, deliberately NOT role="tablist"/"tab": that
+              pattern owes the user arrow-key navigation and a roving tabindex,
+              and aria-pressed buttons (the same idiom as the player-count and
+              bot-level rows) are honest about what these actually are. */}
+          <div className="flex gap-1 rounded-full border border-white/12 p-1">
+            {friendsTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={friendsTab === tab.id}
+                onClick={() => setFriendsTab(tab.id)}
+                className={`flex-1 rounded-full px-2 py-1.5 font-display text-xs font-semibold transition-colors ${
+                  friendsTab === tab.id ? "bg-frost text-glacier-ink" : "text-ice/60 hover:text-frost"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {friendsTab === "create" && (
+            <form onSubmit={handleCreateRoom} className="space-y-5">
+              <fieldset>
+                <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-ice/45">
+                  {t.createRoom.targetPlayersLabel}
+                </legend>
+                <div className="flex justify-center gap-2">
+                  {PLAYER_COUNTS.map((size) => (
                     <button
+                      key={size}
                       type="button"
-                      onClick={handleLockBoard}
-                      disabled={room.state.pending || !draft.validation.valid}
-                      className="block rounded-full bg-glacier-deep px-10 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+                      aria-pressed={createSize === size}
+                      onClick={() => setCreateSize(size)}
+                      className={`${COUNT_BUTTON_CLASS} ${
+                        createSize === size
+                          ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20"
+                          : "border border-white/15 text-ice hover:border-white/35 hover:text-frost"
+                      }`}
                     >
-                      {t.draft.lockBoard}
+                      {size}
                     </button>
-                  </span>
-                </>
-              )}
-              <PlayerList
-                players={room.state.lobby.players}
-                hostId={room.state.lobby.hostId}
-                mode={room.state.lobby.mode}
-              />
-            </section>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <fieldset className="space-y-1">
+                  <legend className="text-xs uppercase tracking-wide text-ice/45">{t.createRoom.modeLabel}</legend>
+                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                    <input
+                      type="radio"
+                      name="createMode"
+                      checked={createMode === "casual"}
+                      onChange={() => setCreateMode("casual")}
+                      className="accent-glacier"
+                    />
+                    {t.createRoom.modeCasual}
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                    <input
+                      type="radio"
+                      name="createMode"
+                      checked={createMode === "standard"}
+                      onChange={() => setCreateMode("standard")}
+                      className="accent-glacier"
+                    />
+                    {t.createRoom.modeStandard}
+                  </label>
+                  {createMode === "standard" && (
+                    <p className="text-xs text-amber-200">{t.createRoom.modeStandardHint}</p>
+                  )}
+                </fieldset>
+
+                <fieldset className="space-y-1">
+                  <legend className="text-xs uppercase tracking-wide text-ice/45">
+                    {t.createRoom.visibilityLabel}
+                  </legend>
+                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                    <input
+                      type="radio"
+                      name="createVisibility"
+                      checked={!createPublic}
+                      onChange={() => setCreatePublic(false)}
+                      className="accent-glacier"
+                    />
+                    {t.createRoom.visibilityPrivate}
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                    <input
+                      type="radio"
+                      name="createVisibility"
+                      checked={createPublic}
+                      onChange={() => setCreatePublic(true)}
+                      className="accent-glacier"
+                    />
+                    {t.createRoom.visibilityPublic}
+                  </label>
+                </fieldset>
+              </div>
+
+              <button type="submit" disabled={!hasNickname} className={PRIMARY_BUTTON_CLASS}>
+                {t.createRoom.submit}
+              </button>
+            </form>
           )}
 
-          {room.phase === "playing" && room.state.match && (
-            <div className="space-y-6">
-              <MatchBoard
-                view={room.state.match}
-                playerId={room.state.playerId ?? ""}
-                onCall={room.callNumber}
-                pending={room.state.pending}
-                skillSelection={room.state.skillSelection}
-                onSelectSkillCell={room.selectSkillCell}
-                onActivateSkill={handleActivateSkill}
-                skins={boardSkins}
-                juice={juice}
-              />
-              <SkillPanel
-                view={room.state.match}
-                viewerPlayerId={room.state.playerId ?? ""}
-                pending={room.state.pending}
-                selection={room.state.skillSelection}
-                resolutions={room.state.skillResolutions}
-                onCancelSelection={room.cancelSkillSelection}
-                onNullify={() => room.respondSkill(true)}
-                onPass={() => room.respondSkill(false)}
-              />
+          {friendsTab === "join" && (
+            <form onSubmit={handleJoinByCode} className="space-y-5">
+              <div className="space-y-2">
+                <label htmlFor="joinCode" className="block text-xs uppercase tracking-wide text-ice/45">
+                  {t.joinCodeLabel}
+                </label>
+                <input
+                  id="joinCode"
+                  name="joinCode"
+                  value={joinCode}
+                  onChange={(event) => setJoinCode(event.target.value)}
+                  placeholder="ABC123"
+                  className="w-full rounded-full border border-white/15 bg-night/60 px-4 py-2.5 font-mono text-sm uppercase tracking-widest text-frost placeholder:tracking-normal placeholder:text-ice/30 focus:border-white/35 focus:outline-none"
+                />
+              </div>
+
+              <button type="submit" disabled={!hasNickname || !joinCode.trim()} className={PRIMARY_BUTTON_CLASS}>
+                {t.joinRoom}
+              </button>
+            </form>
+          )}
+
+          {friendsTab === "browser" && (
+            <div className="space-y-3">
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={handleRefreshRooms}
+                  disabled={roomsLoading}
+                  className="rounded-full border border-white/15 px-4 py-1 font-display text-xs font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost disabled:opacity-40"
+                >
+                  {t.roomBrowser.refresh}
+                </button>
+              </div>
+
+              {roomsError && <p className="text-center text-xs text-red-300">{t.roomBrowser.error}</p>}
+              {!roomsError && rooms === null && (
+                <p className="text-center text-xs text-ice/45">{t.roomBrowser.loading}</p>
+              )}
+              {!roomsError && rooms !== null && rooms.length === 0 && (
+                <p className="text-center text-xs text-ice/45">{t.roomBrowser.empty}</p>
+              )}
+
+              {rooms && rooms.length > 0 && (
+                <ul className="max-h-72 space-y-1.5 overflow-y-auto">
+                  {rooms.map((r) => (
+                    <li
+                      key={r.code}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-night/60 px-3 py-2 text-sm"
+                    >
+                      <div>
+                        <p className="font-display font-bold text-frost">{r.hostNickname}</p>
+                        <p className="text-xs text-ice/55">
+                          {r.playerCount}/{r.maxPlayers} ·{" "}
+                          {r.mode === "standard" ? t.roomBrowser.modeStandard : t.roomBrowser.modeCasual}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!hasNickname}
+                        onClick={() => handleJoinRoom(r.code)}
+                        className="shrink-0 rounded-full bg-glacier-deep px-4 py-1.5 font-display text-xs font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        {t.roomBrowser.join}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
-
-          {room.phase === "finished" && (
-            <MatchResult
-              winnerId={room.state.matchEnded?.winnerId ?? room.state.match?.winnerId ?? null}
-              reason={room.state.matchEnded?.reason}
-              players={room.state.match?.players ?? room.state.lobby?.players ?? []}
-              viewerPlayerId={room.state.playerId}
-              // The same two real numbers handleShareToPlaza sends to the
-              // Plaza, read straight off the finished view - never invented.
-              stats={finishedStats}
-              // The `match_won` event starts the win/lose sequence; the
-              // win/lose NOTE comes from useJuice's own sound table, not from
-              // the card.
-              juice={juice}
-              onBackToLanding={() => router.push("/")}
-              onPlayAgain={handlePlayAgain}
-              // Only offered for an organically completed match (a real
-              // winnerId - see handleShareToPlaza's doc) - a cancelled match
-              // (player left/disconnected, no winner) has no honest "won/
-              // lost" outcome to share.
-              onShareToPlaza={
-                (room.state.matchEnded?.winnerId ?? room.state.match?.winnerId) &&
-                room.state.match &&
-                room.state.playerId
-                  ? handleShareToPlaza
-                  : undefined
-              }
-              sharePending={plazaShare.sharing}
-              shareError={plazaShare.error}
-            />
-          )}
-        </motion.div>
-      </AnimatePresence>
+        </div>
+      </Dialog>
     </main>
   );
 }
 
-export default function PlayPage() {
+/**
+ * Legacy-link guard in front of the hub: /play used to BE the live room, so
+ * links shared before wave 1 (and any bookmark) carry a room-entry query.
+ * Those are replaced (not pushed - the hub should not sit in the back stack)
+ * onto /play/match with the query intact; see lib/playHub.ts. The hub itself
+ * only mounts for a plain visit, so a forwarded link never opens the hub's
+ * socket connection on its way through.
+ */
+function PlayHubRoute() {
+  const locale = useLocale();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const legacy = legacyMatchQuery(searchParams);
+
+  useEffect(() => {
+    if (legacy) router.replace(legacy);
+  }, [legacy, router]);
+
+  if (legacy) {
+    return (
+      <main className="py-10">
+        <p className="text-center text-sm text-ice/55">{strings[locale].common.loading}</p>
+      </main>
+    );
+  }
+
+  return <PlayHub />;
+}
+
+export default function PlayHubPage() {
   const locale = useLocale();
 
   return (
@@ -526,7 +615,7 @@ export default function PlayPage() {
         </main>
       }
     >
-      <PlayScreen />
+      <PlayHubRoute />
     </Suspense>
   );
 }

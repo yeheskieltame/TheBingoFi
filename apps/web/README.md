@@ -6,7 +6,7 @@ Next.js frontend (App Router, TS strict) for TheBingoFi. Every core flow
 guest play without a wallet stays 100% supported (CLAUDE.md); a wallet is
 only used for `standard` mode (loadout) and `/market`.
 
-**Visual status**: `/play` carries the phase 8 match juice; the other surfaces
+**Visual status**: `/play/match` carries the phase 8 match juice; the other surfaces
 are still a utilitarian Tailwind layout (spacing/hierarchy/loading-error-
 disabled states/basic responsiveness). Re-skinning `components/`+`app/*` is free
 (swap classes, markup, styling) as long as the **logic stays in `hooks/`+`lib/`**
@@ -82,7 +82,7 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
   en/ko store backed by localStorage with a small pub-sub (not React Context),
   so the `useLocale` hook re-renders every consumer the moment the language
-  switcher (Header) is clicked.
+  switcher (in `shell/PlayerChip`'s menu) is clicked.
 - `lib/plazaThreads.ts` — `groupPlazaThreads(messages)`: turns the flat
   `PlazaMessage[]` array (the server contract, chronological oldest→newest)
   into X-style threads, `{ post, replies }[]`, newest post first, with replies
@@ -115,24 +115,66 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 Existing (contracts unchanged, see `apps/server/API.md`):
 
 - `lib/socket.ts` — singleton typed Socket.IO client.
-- `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests).
-- `lib/storage.ts` — localStorage nickname/playerId.
+- `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests/progression).
+- `lib/storage.ts` — localStorage nickname/playerId, the identity handshake
+  pair, the last finished board, and the Daily Challenge streak record.
 - `lib/roomPhase.ts` — derives the UI phase from `LobbyView`+`match:ended`.
+- `lib/playHub.ts` — `legacyMatchQuery(params)`: the `/play` hub's
+  forwarding rule for links shared while the live room still lived at
+  `/play` (a query carrying `code`/`quick`/`bot`/`maxPlayers` →
+  `/play/match?<same query>`; anything else → `null`). Pure.
+- `lib/shellNav.ts` — the game shell's navigation model: `SHELL_NAV_ITEMS`
+  (the five destinations + their `shell.*` i18n key, one list feeding both the
+  desktop sidebar and the mobile tab bar), `isNavActive(pathname, href)`
+  (exact match for `/`, `/`-boundary prefix for the rest — so `/market/12`
+  lights Market and `/marketplace` does not) and `isImmersive(pathname)`
+  (`/play/match` and below → the shell renders no chrome at all). Pure, so
+  both rules are unit-tested without a DOM; the icons stay in `GameShell`.
+- `lib/playerChip.ts` — `playerChipDisplay(progression, accountId, nickname)`:
+  everything `shell/PlayerChip` prints, as plain data — trimmed name (`null`
+  → the localized `shell.guest`), avatar initial + `avatarTint` seed
+  (accountId first, so the disc survives a rename), `level` and `xpPercent`.
+  `xpForNextLevel` is the level's SIZE (the engine's `LEVEL_XP`), not "xp
+  remaining", so the bar is `xpIntoLevel / xpForNextLevel`, clamped — the same
+  `xpPercent` is exported for Home's level ring. A `null`
+  progression (a known account still loading) reports `level: null` so the
+  chip renders no level rather than a guess.
+- `lib/progression.ts` — the honesty rules around `GET /progression`, pure and
+  unit-tested: `GUEST_PROGRESSION` (the genuinely zeroed level-1 view, built
+  from the engine's `levelForXp(0)`), `resolveProgression(fetched, accountId)`
+  (guest → the zero state, known account mid-flight → `null`, never a guess)
+  and `progressionFetchKey(accountId, pathname, demand)` — the provider's
+  effect key, which reads `demand` as a BOOLEAN so a second or third consumer
+  mounting on the same page cannot fire a duplicate request, returns `null`
+  for a guest or for a page that wants no level, and changes with `pathname`
+  so arriving at Home after a match refetches exactly once.
+- `lib/homeDashboard.ts` — everything the Home dashboard derives:
+  `questSnapshot(quests, progress, limit=3)` (incomplete quests only, closest
+  to complete first by `count/target`, ties keep catalog order),
+  `homeCardState(data, error)` (`ready` as soon as a card HAS its data —
+  which is what keeps one failed fetch from blanking a sibling — otherwise
+  `error` or `loading`), and the Daily streak pair `advanceDailyStreak` /
+  `dailyStreakStatus`. The streak is deliberately BROWSER-LOCAL
+  (`lib/storage.ts`'s `getStoredDailyRecord`/`setStoredDailyRecord`, written
+  by `hooks/useDailyChallenge.ts` when a play is accepted): the server keeps
+  daily scores but not streaks yet (CONCEPT.md §7.1), and the date it counts
+  is always the server's own `GET /daily/today` date, never a client clock —
+  it moves server-side the moment streaks do. Pure, unit-tested.
 
 ### Detail on each new hook in `hooks/`
 
 - `hooks/useWallet.ts` — a wagmi wrapper (`useAccount`/`useConnect`/
   `useDisconnect`/`useSignMessage`/`useSwitchChain`), the single place that
   resolves "which connector to use" (the first registered injected one) and
-  detects `wrongNetwork`. Used by `Header`, `/play` (wallet link), `/market`.
+  detects `wrongNetwork`. Used by `shell/PlayerChip`, `/play/match` (wallet link), `/market`.
 - `hooks/useSkillCatalog.ts` — reads the on-chain skill catalog
   (`SkillRegistry.nextSkillId`, then `getSkill` 1..n) through `lib/chain.ts`'s
   `publicClient` — no wallet needed. The `enabled` param (default true) lets a
-  `casual` room make no RPC call at all. Used by the loadout picker (`/play`)
+  `casual` room make no RPC call at all. Used by the loadout picker (`/play/match`)
   and `/market`.
 - `hooks/useSkillOwnership.ts` — `SkillCollection.balanceOfBatch(owner,
   skillIds)`, a no-op (empty map) when `owner` is undefined or `skillIds` is
-  empty. Used by `/play` (loadout picker), `/market` (your balance), `/plaza`
+  empty. Used by `/play/match` (loadout picker), `/market` (your balance), `/plaza`
   (which skills can be attached), `/profile/[address]` (collection).
 - `hooks/useMarketplaceSales.ts` — `Marketplace.sales(skillId)` per skill
   (Marketplace v2: `basePrice`/`maxSupply`/`minted`/`active`/`lastPurchaseAt`)
@@ -181,7 +223,7 @@ Existing (contracts unchanged, see `apps/server/API.md`):
 
 Existing (logic unchanged, only new actions added — see below):
 
-- `hooks/useRoom.ts` — the main `/play` state machine. Actions:
+- `hooks/useRoom.ts` — the main `/play/match` state machine. Actions:
   `createRoom(nickname, mode?, { maxPlayers?, isPublic? })`, `joinRoom`,
   **`quickMatch(nickname, size)`** (`room:quick` — auto-join/auto-create a
   public 2–5 room, the draft starts automatically once it is full),
@@ -213,6 +255,22 @@ Existing (logic unchanged, only new actions added — see below):
   finished phase retires an un-consumed `match_won` the same way, so "Play
   Again" clicked inside the celebration window can't leave a stale win riding
   into the next match's queue (Task 4 review round 1, C1).
+- `hooks/useProgression.ts` — `{ progression, accountId, error }` (same shape
+  as `useQuests`, the error keeping both the wire `code` and the English
+  diagnostic), read from the ONE app-wide fetch that
+  `components/ProgressionProvider.tsx` owns. The hook itself no longer
+  fetches: a page mounts up to three consumers (the shell's sidebar
+  `PlayerChip`, its mobile one, and Home's `PlayerBanner`), and each of them
+  fetching meant duplicate `GET /progression/:playerId` calls for the same
+  account. Its `enabled` param (default true, same idea as
+  `useSkillCatalog`'s) is now what SUBSCRIBES to the provider, so the
+  semantics are unchanged — the compact chip prints no level, passes `false`,
+  and adds no demand; if nothing on a page wants a level, no request is made
+  at all. A guest with no accountId is not an error: `progression` is a zeroed
+  level-1 view built from the engine's own `levelForXp(0)` (never hardcoded
+  numbers) and no request is made; `progression` is `null` only between
+  knowing an accountId and its response landing. Consumed by
+  `shell/PlayerChip` and `home/PlayerBanner`.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -247,12 +305,32 @@ only to target another RPC/deployment.
 
 ## Pages
 
-- `/` — landing/hub: nickname + **4 mode cards**: Quick Match (pick 2–5
-  players → `/play?quick=N`), Open Rooms (the public Room Browser via
-  `listRooms()`, auto-refresh every 10s, join → `/play?code=...`), Create Room
-  (target player count 2–5, casual/standard, public/private), VS Bot (a grid
-  of levels 1–10 → `/play?bot=N`), plus the "Join via Code" form.
-- `/play` — the whole room flow: lobby ("X/Y players", Public/Private/BOT
+- `/` — the **Home dashboard** (it picks no game mode any more — that moved to
+  the `/play` hub): a full-width `home/PlayerBanner` (greeting, level ring +
+  XP bar, season points, `W n · P n`, and a nickname prompt for a guest who
+  has none) over five cards — the dominant PLAY card (art panel → `/play`),
+  Daily Challenge (today's number + played/not-played + streak → `/daily`),
+  the three quests closest to done with mini bars (→ `/quests`), the skills
+  the connected wallet owns (guest → "Link a wallet to own skills", → `/market`)
+  and the daily leaderboard's top 5 (→ `/daily`). Mobile stacks in that order;
+  from `lg:` it is a 12-column grid (7+5, 5+7, 12). Every card is fed by
+  `app/page.tsx`'s hooks with its OWN data and its OWN error, so a failed
+  fetch renders a compact error in that card and never blanks a sibling —
+  there is no page-level early return.
+- `/play` — the Play hub: nickname + **4 mode cards** in a 2×2 grid, each
+  opening its options in a `Dialog` with the card art as backdrop — Quick
+  Match (2–5 → `/play/match?quick=N`), VS Bot (levels 1–10, default 3 →
+  `/play/match?bot=N`), With Friends (three tabs: create a room →
+  `/play/match?mode=&maxPlayers=&public=`, join by code →
+  `/play/match?code=X`, and the open-room browser via `listRooms()` with a
+  10s poll + manual refresh, live only while that tab is on screen), and
+  **Ranked, which is locked** (dimmed art, lock badge, "Season 1 — coming
+  soon", `aria-disabled`, never navigates — there is no ranked season yet).
+  A visit carrying a legacy room-entry query (`?code=`/`?quick=`/`?bot=`/
+  `?maxPlayers=`, i.e. a link shared while the room still lived at `/play`)
+  is `router.replace`d onto `/play/match` with the query intact — see
+  `lib/playHub.ts`'s `legacyMatchQuery`.
+- `/play/match` — the whole room flow: lobby ("X/Y players", Public/Private/BOT
   badge, Quick Match auto-starts with no host button; + wallet link & loadout
   picker in `standard` mode) → draft (click 2 cells OR drag & drop) → playing
   (**your own board is the number picker**: click an unmarked cell on your
@@ -267,7 +345,8 @@ only to target another RPC/deployment.
   to `lib/storage.ts` (`setStoredLastBoard`, via `lib/matchShare.ts`'s
   `boardAttachmentFrom`) whenever a match ends, whether or not the share
   button was pressed — that is what feeds the "attach Board" option in the
-  `/plaza` composer. Reads `?code=`/`?mode=`/`?quick=`/`?bot=` from the URL.
+  `/plaza` composer. Reads `?code=`/`?mode=`/`?quick=`/`?bot=` from the URL
+  (set by `/play`).
   See `hooks/useRoom.ts`.
 - `/daily` — Daily Challenge: arrange the board (reuses `DraftBoard`), play,
   see the score + share card + leaderboard.
@@ -330,27 +409,39 @@ only to target another RPC/deployment.
   Component (`components/ProfileView.tsx`) for the on-chain/`window`/
   `navigator` reads.
 
-Header (every page, `components/Header.tsx`, mounted in `app/layout.tsx`):
-links between pages (Plaza included), a "My Profile" link →
-`/profile/<wallet>` (disabled while not connected), Connect/Disconnect buttons
-+ the truncated address + a wrong-network warning, the language switcher
-(en/ko), plus the brand mark rendered by `Logo` from `@thebingofi/ui`. The
-nickname of a player who has already run `wallet:link` also becomes a link to
-their profile in the `/play` lobby (`PlayerList`/`Lobby`) — `/plaza` does not
-(the `PlazaMessage` payload does not carry an address, see
+Game shell (every page, `components/shell/GameShell.tsx`, mounted in
+`app/layout.tsx` — it replaced the old `Header`): on `lg:` a fixed 14rem
+sidebar (brand mark via `Logo` from `@thebingofi/ui`, the five nav entries,
+the `PlayerChip` pinned at the bottom) with the content inset by the same
+width; below `lg:` the SAME `<nav>` element re-lays-out as a fixed bottom tab
+bar (one navigation landmark, not two) and the chip floats as a compact
+avatar button top-right. Inside a live match (`/play/match` and below) it
+renders its children and nothing else — the board owns the viewport. The chip
+carries the identity (avatar, nickname or `shell.guest`, `Lv n` + XP bar from
+`GET /progression`) and the menu the header used to hold: "My Profile" →
+`/profile/<wallet>` (only while connected), Connect/Disconnect + the
+truncated address, the wrong-network switch, and the en/ko language toggle.
+The nickname of a player who has already run `wallet:link` also becomes a link
+to their profile in the `/play/match` lobby (`PlayerList`/`Lobby`) — `/plaza`
+does not (the `PlazaMessage` payload does not carry an address, see
 apps/server/API.md).
 
 ## Components (`src/components/`)
 
 | Component | Props | Used in |
 |---|---|---|
-| `Header` | (none — reads wagmi/locale directly) | every page (`app/layout.tsx`) |
-| `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider) |
-| `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play` (lobby phase) |
-| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play` (draft phase) |
+| `shell/GameShell` | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`) | every page (`app/layout.tsx`) |
+| `shell/PlayerChip` | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly | `shell/GameShell` (sidebar footer + mobile floating button) |
+| `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `ProgressionProvider`) |
+| `ProgressionProvider` | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context | `Providers` |
+| `home/PlayerBanner` | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number | `/` |
+| `home/HomeCard` | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (night-soft panel, frost border, 10px tracked uppercase micro-label linking to the full surface) | `home/DashboardCards` |
+| `home/DashboardCards` | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, error, className?`), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState` | `/` |
+| `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play/match` (lobby phase) |
+| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play/match` (draft phase) |
 | `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |
-| `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play` (draft phase), `/daily` (without `skins`) |
-| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`) | `/play` (playing phase) |
+| `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play/match` (draft phase), `/daily` (without `skins`) |
+| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`) | `/play/match` (playing phase) |
 | `BingoLetters` | `count, compact?` (1 line = B ... 5 = BINGO) | `MatchBoard` |
 | `match/CallStamp` | `calls ({id, value}[]), onDone` — the called number drops onto the board and stamps; `pointer-events-none`, `aria-hidden` | `MatchBoard` |
 | `match/LineSweep` | `lines ({id, lineIndex}[]), onDone` — a frost beam along each newly completed engine `LINES` index (`lib/lineGeometry.ts`) | `MatchBoard` |
@@ -358,9 +449,9 @@ apps/server/API.md).
 | `match/SkillHand` | `loadout (SkillInstance[]), disabled, onPlay` — your own loadout as a fanned hand of cards (`lib/handFan.ts`) at the board's bottom edge, charges as pips, keyboard-operable; `disabled` is the whole `<fieldset>`'s state | `MatchBoard` |
 | `match/SkillCastCard` | `cast (SkillCast \| null), name, casterName, onDone` — the played card flying to the board centre, holding through the Nullify window, then fading (resolved) or smashing amber (nullified); `pointer-events-none`, `aria-hidden` | `MatchBoard` |
 | `match/NullifyRing` | `windowMs, secondsLeft, label, children` — the existing amber `pulse-glow` banner plus a 15s depleting SVG ring; the ring is an APPROXIMATION (see the file's honesty note), the server's broadcast is the authority | `SkillPanel` |
-| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play` (playing phase) |
-| `MatchResult` | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play` (finished phase) |
-| `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play` |
+| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play/match` (playing phase) |
+| `MatchResult` | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play/match` (finished phase) |
+| `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play/match` |
 | `DailyResult` | `number, score, callsToBingo, shareCard, copied, onCopy` | `/daily` |
 | `DailyLeaderboard` | `entries (DailyLeaderboardEntry[])` | `/daily` |
 | `QuestList` | `quests, progress` | `/quests` |
@@ -379,11 +470,14 @@ apps/server/API.md).
 | `ProfileView` | `address` | `app/profile/[address]/page.tsx` (Client Component body) |
 | `ProfileSkillCard` | `entry, balance, tier` | `ProfileView` |
 
-Every component above (except `Header`/`Providers`, which are genuinely
+Every component above (except `shell/*`/`Providers`, which are genuinely
 cross-cutting) stays "dumb": no direct fetch/socket, it only takes props and
 renders markup + calls the callbacks passed down from `app/*/page.tsx` (which
-orchestrates the hooks). `Header` reads `useWallet`/`useLocale` directly
-because wallet/locale state does not belong to any single page/hook.
+orchestrates the hooks). `shell/PlayerChip` reads
+`useWallet`/`useLocale`/`useProgression` directly because wallet, locale and
+progression belong to no single page/hook; its display rules still live in
+`lib/playerChip.ts` so they stay testable. `useProgression` is a context read
+(`ProgressionProvider`), so the chips and Home's banner share one request.
 
 ## Match juice (phase 8)
 
@@ -420,7 +514,7 @@ payload contains. Nothing is marked optimistically: a cell daubs because
 **SFX** (`lib/sfx.ts`): six sounds synthesised with plain oscillators and gain
 envelopes, no audio files. Sound is ON by default; the `AudioContext` is
 constructed lazily and only after a real user gesture (autoplay policy), and
-the mute button on `/play` (`aria-pressed`, both locales) persists to
+the mute button on `/play/match` (`aria-pressed`, both locales) persists to
 `localStorage` under `SFX_STORAGE_KEY` — an unreadable storage falls back to
 ON. Reduced motion does NOT mute: motion and sound are separate accessibility
 choices, and mute is the only control over audio.
@@ -454,7 +548,7 @@ playable.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 181 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 225 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 

@@ -119,7 +119,7 @@ pnpm test:contracts                        # forge test
 pnpm --filter @thebingofi/landing test:e2e # Playwright smoke suite (separate CI job, needs a build)
 ```
 
-Test totals: engine 104, server 170 (168 + 2 opt-in skipped — chain integration and Postgres), web 181, landing 37 unit + 31 Playwright, i18n 12, chain 5, contracts 52 (coverage 100%).
+Test totals: engine 113, server 176 (174 + 2 opt-in skipped — chain integration and Postgres), web 225, landing 37 unit + 31 Playwright, i18n 12, chain 5, contracts 52 (coverage 100%).
 
 ## API for the FE
 

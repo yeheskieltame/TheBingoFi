@@ -1,0 +1,219 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { LuChevronDown, LuLanguages, LuLogOut, LuTriangleAlert, LuUser, LuWallet } from "react-icons/lu";
+
+import { setLocale } from "@thebingofi/i18n";
+import { useLocale } from "@thebingofi/i18n/react";
+
+import { useProgression } from "@/hooks/useProgression";
+import { useWallet } from "@/hooks/useWallet";
+import { strings } from "@/i18n";
+import { truncateAddress } from "@/lib/chain";
+import { playerChipDisplay } from "@/lib/playerChip";
+import { getStoredNickname } from "@/lib/storage";
+
+/**
+ * The account chip the shell pins: who you are (avatar, nickname, level, XP
+ * bar) plus the menu that used to be the header's right-hand side - My
+ * Profile, connect/disconnect, the wrong-network switch and the language
+ * toggle. Two presentations of the SAME component: the sidebar's full chip
+ * (`compact` off) and the mobile bar's floating avatar button
+ * (`compact` on).
+ *
+ * Like the header before it, this is not a "dumb" components/ entry in the
+ * README's sense: wallet, locale and progression are cross-cutting state that
+ * belongs to no single page, so it reads its own hooks instead of having
+ * props threaded down from a layout.
+ *
+ * Honesty (CLAUDE.md - the server is authoritative): the level and bar are
+ * whatever GET /progression served, or the genuinely-zero level-1 state of a
+ * guest who has never played. While a known account's fetch is in flight
+ * there is simply no level line - nothing is guessed.
+ */
+
+/** localStorage has no same-tab change event; the nickname is read once, like hooks/useStoredAccountId.ts does for the accountId. */
+const subscribeNoop = () => () => {};
+/** Server render has no localStorage - an empty nickname there, reconciled to the stored one before paint (no hydration mismatch). */
+const noNickname = () => "";
+
+interface PlayerChipProps {
+  /** Mobile presentation: avatar disc only, menu opens downward from the top-right corner. */
+  readonly compact?: boolean;
+}
+
+export default function PlayerChip({ compact = false }: PlayerChipProps) {
+  const locale = useLocale();
+  const t = strings[locale].shell;
+  const wallet = useWallet();
+  const pathname = usePathname();
+  // The compact chip prints no level, so it opts out of the fetch (see the hook's `enabled` note).
+  const { progression, accountId } = useProgression(!compact);
+  const nickname = useSyncExternalStore(subscribeNoop, getStoredNickname, noNickname);
+
+  const display = playerChipDisplay(progression, accountId, nickname);
+
+  /**
+   * Ported from the removed header: the menu stores the pathname it was
+   * opened at and counts as closed the moment the pathname changes (e.g.
+   * clicking "My Profile") - derived state, not an effect.
+   */
+  const [openedAtPath, setOpenedAtPath] = useState<string | null>(null);
+  const menuOpen = openedAtPath === pathname;
+  const setMenuOpen = useCallback((next: boolean) => setOpenedAtPath(next ? pathname : null), [pathname]);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen, setMenuOpen]);
+
+  function toggleLocale() {
+    setLocale(locale === "en" ? "ko" : "en");
+  }
+
+  const avatar = (
+    <span
+      aria-hidden
+      className={`grid size-9 shrink-0 place-items-center rounded-full font-display text-sm font-bold text-frost ring-1 ring-white/15 ${display.tint}`}
+    >
+      {display.initial ?? <LuUser className="size-4" />}
+    </span>
+  );
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setMenuOpen(!menuOpen)}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-label={t.accountMenu}
+        className={
+          compact
+            ? "grid place-items-center rounded-full border border-white/12 bg-night/85 p-1 backdrop-blur-md transition-colors hover:border-white/30"
+            : "flex w-full items-center gap-2.5 rounded-2xl border border-white/8 bg-white/5 p-2 text-left transition-colors hover:border-white/20 hover:bg-white/10"
+        }
+      >
+        {avatar}
+        {!compact && (
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1">
+              <span className="truncate font-display text-sm font-bold text-frost">{display.name ?? t.guest}</span>
+              <LuChevronDown
+                aria-hidden
+                className={`ml-auto size-3.5 shrink-0 text-ice/50 transition-transform ${menuOpen ? "rotate-180" : ""}`}
+              />
+            </span>
+            {display.level !== null && (
+              <>
+                <span className="block text-[0.7rem] leading-tight text-ice/55">
+                  {t.level.replace("{level}", String(display.level))}
+                </span>
+                {/* 2px XP bar: xpIntoLevel / xpForNextLevel, where xpForNextLevel is the level's SIZE (see lib/playerChip.ts). */}
+                <span aria-hidden className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <span className="block h-full rounded-full bg-glacier" style={{ width: `${display.xpPercent}%` }} />
+                </span>
+              </>
+            )}
+          </span>
+        )}
+      </button>
+
+      {menuOpen && (
+        <div
+          role="menu"
+          className={`absolute z-50 w-52 overflow-hidden rounded-2xl border border-white/12 bg-night/95 py-1 shadow-2xl shadow-black/60 backdrop-blur-md ${
+            compact ? "right-0 top-12" : "bottom-full left-0 mb-2"
+          }`}
+        >
+          {wallet.isConnected && (
+            <p className="px-4 pb-1.5 pt-1 font-mono text-[0.7rem] text-ice/45">
+              {truncateAddress(wallet.address ?? "")}
+            </p>
+          )}
+
+          {wallet.isConnected && (
+            <Link
+              role="menuitem"
+              href={`/profile/${wallet.address}`}
+              className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
+            >
+              <LuUser aria-hidden className="size-4" />
+              {t.myProfile}
+            </Link>
+          )}
+
+          {wallet.isConnected && wallet.wrongNetwork && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={wallet.switchToGiwaSepolia}
+              disabled={wallet.isSwitchingNetwork}
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-amber-300 transition-colors hover:bg-white/10 disabled:opacity-60"
+            >
+              <LuTriangleAlert aria-hidden className="size-4" />
+              {wallet.isSwitchingNetwork ? t.switching : t.switchNetwork}
+            </button>
+          )}
+
+          {wallet.isConnected ? (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                wallet.disconnect();
+              }}
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
+            >
+              <LuLogOut aria-hidden className="size-4" />
+              {t.disconnect}
+            </button>
+          ) : (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={wallet.connect}
+              disabled={wallet.isConnecting || !wallet.hasConnector}
+              // Guest play never needs a wallet (CLAUDE.md), so a missing
+              // extension is a disabled item with an explanation, not a blocker.
+              title={wallet.hasConnector ? undefined : t.notInstalled}
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <LuWallet aria-hidden className="size-4" />
+              {wallet.isConnecting ? t.connecting : t.connect}
+            </button>
+          )}
+
+          <button
+            role="menuitem"
+            type="button"
+            onClick={toggleLocale}
+            aria-label={t.langSwitch}
+            title={t.langSwitch}
+            className="flex w-full items-center gap-2.5 border-t border-white/8 px-4 py-2.5 text-left text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
+          >
+            <LuLanguages aria-hidden className="size-4" />
+            {/* Names the language CURRENTLY active; what clicking does is in aria-label/title. */}
+            <span aria-hidden>{t.langFlag}</span>
+            <span className="font-display font-bold">{t.langToggle}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

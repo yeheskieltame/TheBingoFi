@@ -902,6 +902,35 @@ curl http://localhost:3001/quests/progress/<accountId>
 { "ok": true, "data": [ { "questId": "daily_win_1_match", "playerId": "...", "periodKey": "2026-08-01", "count": 1, "completed": true } ] }
 ```
 
+### `GET /progression/:playerId`
+
+That account's lifetime progression (`ProgressionView`, `@thebingofi/protocol`):
+XP, level, season points and W/L counters. `:playerId` is the `accountId`
+from `identity:hello`, exactly the same convention as `/quests/progress/:playerId`
+above.
+
+Written by the SAME code path that records quest progress (see
+`apps/server/src/api/progressionStore.ts`), so XP earned in a match shows up
+here immediately: `match_played` grants 20 XP, `match_won` a further 60, and
+every quest completed by an event adds that quest's `reward.xp` /
+`reward.seasonPoints` on top. Rewards are XP / season points / cosmetics
+only — never money or tokens.
+
+`level`/`xpIntoLevel`/`xpForNextLevel` are derived server-side from `xp`
+(linear curve, 150 XP per level — see `packages/engine/src/progression/progression.ts`)
+so every client renders the same curve rather than reimplementing it.
+
+An account with nothing recorded yet is **not** a 404 — it gets the zeroed
+level-1 view, since "no rows" and "a brand-new player" are the same thing.
+
+```bash
+curl http://localhost:3001/progression/<accountId>
+```
+
+```json
+{ "ok": true, "data": { "xp": 80, "level": 1, "xpIntoLevel": 80, "xpForNextLevel": 150, "seasonPoints": 0, "wins": 1, "matchesPlayed": 1 } }
+```
+
 ### `GET /metadata/:id.json`
 
 Standard ERC-1155 metadata for one skill/skin — used directly as the

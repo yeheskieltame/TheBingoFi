@@ -30,7 +30,7 @@ export interface LobbyProps {
   readonly connectedWalletAddress?: string;
   readonly walletLinkPending?: boolean;
   readonly onLinkWallet?: () => void;
-  /** Rendered loadout picker subtree (see components/LoadoutPicker.tsx) - /play's page.tsx owns the on-chain catalog/ownership fetching, Lobby just slots it in once wallet-linked. */
+  /** Rendered loadout picker subtree (see components/LoadoutPicker.tsx) - /play/match's page.tsx owns the on-chain catalog/ownership fetching, Lobby just slots it in once wallet-linked. */
   readonly loadoutPicker?: ReactNode;
 }
 

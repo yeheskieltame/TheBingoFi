@@ -49,6 +49,7 @@ import type {
   WalletNonceAckData,
 } from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
+import { recordProgressionEvent } from "../api/progressionStore.ts";
 import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
 import {
   EngineError,
@@ -484,9 +485,18 @@ function accountIdFor(room: Room, ephemeralPlayerId: string): string | undefined
   return room.players.find((p) => p.playerId === ephemeralPlayerId)?.accountId;
 }
 
-/** Folds one GameEvent (already carrying an accountId in `playerId` - see accountIdFor) into the shared quest store and broadcasts quest:completed (to that account's socket(s) only) for anything it newly completes. */
+/** Folds one GameEvent (already carrying an accountId in `playerId` - see accountIdFor) into the shared quest store AND the progression store, then broadcasts quest:completed (to that account's socket(s) only) for anything it newly completes. */
 async function emitQuestEvent(io: RealtimeServer, event: GameEvent, dateISO: string): Promise<void> {
   const result = await recordEvent(event, dateISO);
+  // Progression folds in the SAME place, from the same event: direct
+  // match_played/match_won xp plus the rewards of whatever quests this very
+  // event just completed (see api/progressionStore.ts). Every caller has
+  // already mapped the ephemeral seat id to a stable accountId and dropped
+  // the synthetic VS Bot seat, so the bot can never accrue progression.
+  await recordProgressionEvent(
+    event,
+    result.completed.map((quest) => quest.reward),
+  );
   for (const quest of result.completed) {
     io.to(accountChannel(event.playerId)).emit("quest:completed", { questId: quest.id, title: quest.title });
   }

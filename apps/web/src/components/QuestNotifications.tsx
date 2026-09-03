@@ -8,7 +8,7 @@ export interface QuestNotificationsProps {
   readonly notifications: readonly QuestCompletedPayload[];
 }
 
-/** Dumb: plain list of quest:completed events received this session (see /play). */
+/** Dumb: plain list of quest:completed events received this session (see /play/match). */
 export default function QuestNotifications({ notifications }: QuestNotificationsProps) {
   const locale = useLocale();
   const t = strings[locale].play.quests;
