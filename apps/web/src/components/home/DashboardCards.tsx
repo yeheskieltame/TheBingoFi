@@ -6,6 +6,7 @@ import { LuFlame } from "react-icons/lu";
 
 import { pickText } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
+import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 import HomeCard, { CardError, CardSkeleton } from "@/components/home/HomeCard";
 import SkillMedia from "@/components/SkillMedia";
@@ -32,6 +33,8 @@ const PLAY_ART = "/images/card/vs-player.webp";
 const LEADERBOARD_PEEK = 5;
 /** How many owned skills the row shows before it would start scrolling. */
 const SKILLS_PEEK = 4;
+/** Stands in for a skill whose GET /metadata/:id.json art is missing (the same webp /market's spotlight falls back to). */
+const SKILL_ART_FALLBACK = "/images/card/card-marketplace.webp";
 
 /**
  * The dominant card: one tap into the Play hub. Deliberately the only card
@@ -162,12 +165,21 @@ export interface OwnedSkillsCardProps {
   readonly catalog: readonly SkillCatalogEntry[] | null;
   /** skillId -> balance from SkillCollection.balanceOfBatch. */
   readonly balances: ReadonlyMap<number, bigint>;
+  /** skillId -> GET /metadata/:id.json, the real per-skill art (hooks/useSkillMetadata.ts). A missing entry is normal, not an error. */
+  readonly metadata: ReadonlyMap<number, SkillMetadataResponse>;
   readonly error: UiError | null;
   readonly className?: string;
 }
 
 /** The skills this wallet owns; a guest gets the wallet nudge instead - guest play never needs one. */
-export function OwnedSkillsCard({ walletConnected, catalog, balances, error, className }: OwnedSkillsCardProps) {
+export function OwnedSkillsCard({
+  walletConnected,
+  catalog,
+  balances,
+  metadata,
+  error,
+  className,
+}: OwnedSkillsCardProps) {
   const locale = useLocale();
   const t = strings[locale];
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
@@ -187,12 +199,22 @@ export function OwnedSkillsCard({ walletConnected, catalog, balances, error, cla
           {owned.map((entry) => {
             const name = effectNames[entry.effectType] ?? entry.effectType;
             const balance = balances.get(entry.skillId) ?? 0n;
+            // Real artwork where the server has it, the marketplace webp
+            // where it does not - and SkillMedia still has its own initials
+            // fallback for a URL that resolves to nothing (the placeholder
+            // asset host is not live yet, see apps/server/API.md).
+            const art = metadata.get(entry.skillId);
             return (
               <li
                 key={entry.skillId}
                 className="relative overflow-hidden rounded-xl border border-white/10 bg-night/60"
               >
-                <SkillMedia imageUrl="/images/card/card-marketplace.webp" label={name} className="h-16 w-full" />
+                <SkillMedia
+                  imageUrl={art?.image ?? SKILL_ART_FALLBACK}
+                  animationUrl={art?.animation_url}
+                  label={name}
+                  className="h-16 w-full"
+                />
                 {balance > 1n && (
                   <span className="absolute right-1 top-1 rounded-full bg-night/85 px-1.5 font-display text-[0.65rem] font-bold text-frost ring-1 ring-white/15">
                     ×{balance.toString()}

@@ -94,10 +94,10 @@ export function setStoredAccountId(accountId: string): void {
 /**
  * The player's own board from their most recently FINISHED match (numbers,
  * row-major, plus which of those numbers were marked) - purely a cache so
- * /plaza's composer can offer "Attach board" (CONCEPT.md §7.4b) even
- * though Plaza itself never sees room/match state. Written by /play/match (see
+ * /clubhouse's composer can offer "Attach board" (CONCEPT.md §7.4b) even
+ * though Clubhouse (née Plaza) itself never sees room/match state. Written by /play/match (see
  * lib/matchShare.ts's `boardAttachmentFrom`) once a match reaches
- * `MatchView.status === "finished"`; read by app/plaza/page.tsx. Not
+ * `MatchView.status === "finished"`; read by app/clubhouse/page.tsx. Not
  * identity-scoped (same caveat as nickname above) - single browser tab,
  * single "last board", overwritten every time a match finishes.
  */

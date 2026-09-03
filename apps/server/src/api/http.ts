@@ -38,6 +38,20 @@ const MAX_BODY_BYTES = 10 * 1024;
 const MAX_NICKNAME_LENGTH = 24;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Both :playerId routes key stores by the uuid accountId (players.id) - reject garbage before it can 500 the Postgres path (uuid column comparison). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function requirePlayerId(pathname: string, prefix: string): string {
+  let playerId: string;
+  try {
+    playerId = decodeURIComponent(pathname.slice(prefix.length));
+  } catch {
+    throw new HttpError(400, "playerId must be a UUID", "INVALID_PAYLOAD");
+  }
+  if (!UUID_RE.test(playerId)) throw new HttpError(400, "playerId must be a UUID", "INVALID_PAYLOAD");
+  return playerId;
+}
+
 // -- metadata (GET /metadata/:id.json) -----------------------------------
 
 /**
@@ -401,8 +415,7 @@ async function handleRequest(
       // (see server/API.md's "Identity" section) - kept in the URL/param
       // name for backward compatibility, but it is NOT realtime/rooms.ts's
       // ephemeral per-room playerId.
-      const playerId = decodeURIComponent(pathname.slice("/quests/progress/".length));
-      if (playerId.length === 0) throw new HttpError(400, "playerId is required", "INVALID_PAYLOAD");
+      const playerId = requirePlayerId(pathname, "/quests/progress/");
       ok(res, await getProgress(playerId));
       return;
     }
@@ -412,8 +425,7 @@ async function handleRequest(
       // /quests/progress/ above. An account with nothing recorded yet is
       // NOT a 404 - it gets the zeroed level-1 view, since "no progression
       // rows" and "a brand-new player" are the same thing here.
-      const playerId = decodeURIComponent(pathname.slice("/progression/".length));
-      if (playerId.length === 0) throw new HttpError(400, "playerId is required", "INVALID_PAYLOAD");
+      const playerId = requirePlayerId(pathname, "/progression/");
       const state = await getProgression(playerId);
       // Level fields are derived here, server-side, so every client renders
       // the same curve (see engine progression's levelForXp).

@@ -12,6 +12,7 @@ import SkillMarketCard, { type BuyStatus } from "@/components/SkillMarketCard";
 import SkillCardSkeleton from "@/components/SkillCardSkeleton";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
+import PageHeader from "@/components/shell/PageHeader";
 import { useBuySkill } from "@/hooks/useBuySkill";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
@@ -115,9 +116,12 @@ export default function MarketPage() {
           />
           <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-night via-night/70 to-night/20" />
           <div className="relative space-y-3 p-4 sm:p-6">
-            <h1 className="max-w-sm font-display text-xl font-bold leading-tight tracking-tight text-frost sm:text-3xl">
+            {/* Promo copy, not the page heading: the surface is titled by the
+                PageHeader below, so this stays a paragraph and the page keeps
+                exactly one h1. */}
+            <p className="max-w-sm font-display text-xl font-bold leading-tight tracking-tight text-frost sm:text-3xl">
               {t.heroTitle}
-            </h1>
+            </p>
             <p className="max-w-sm text-xs text-frost/60">{t.subtitle}</p>
             <a
               href="#catalog"
@@ -166,23 +170,29 @@ export default function MarketPage() {
         </section>
       </div>
 
-      {/* Catalog title + contract link, aligned like the storefront section header. */}
-      <div id="catalog" className="mt-8 flex items-baseline justify-between gap-3 scroll-mt-24">
-        <h2 className="font-display text-xl font-bold uppercase italic tracking-tight text-frost sm:text-3xl">
-          {t.catalogTitle}
-        </h2>
-        <a
-          href={explorerAddressUrl(contractAddresses.marketplace)}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs text-ice/50 transition-colors hover:text-frost"
-        >
-          {t.viewOnExplorer}
-          <LuExternalLink aria-hidden className="size-3.5" />
-        </a>
+      {/* The surface's header proper (components/shell/PageHeader.tsx - the
+          banner above is a promo, not the heading): the contract link is its
+          right-side action. The wrapper keeps the #catalog anchor the hero
+          CTA scrolls to. */}
+      <div id="catalog" className="mt-8 scroll-mt-24">
+        <PageHeader
+          label={t.title}
+          title={t.catalogTitle}
+          action={
+            <a
+              href={explorerAddressUrl(contractAddresses.marketplace)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-ice/50 transition-colors hover:text-frost"
+            >
+              {t.viewOnExplorer}
+              <LuExternalLink aria-hidden className="size-3.5" />
+            </a>
+          }
+        />
       </div>
 
-      <div className="mt-4 space-y-3">
+      <div className="space-y-3">
         {!wallet.isConnected && (
           <p className="rounded-2xl border border-amber-400/30 bg-amber-950/40 px-4 py-2.5 text-center text-xs text-amber-200 backdrop-blur-md">
             {t.connectPrompt}

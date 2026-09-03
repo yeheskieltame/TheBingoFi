@@ -75,8 +75,9 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 - `lib/skillTier.ts` — skill rarity tier classification derived purely from the
   on-chain `maxSupply` (`tierForMaxSupply`: ≤10 Super Rare, ≤100 Rare, ≤500
   Uncommon, everything else Common) + a map of Tailwind classes per tier
-  (`TIER_BADGE_CLASS`) — shared by `/market`, `/plaza`
-  (skill cards in chat) and `/profile` (collection) through `SkillTierBadge`.
+  (`TIER_BADGE_CLASS`) — shared by `/market`, `/clubhouse`
+  (skill cards in chat) and both profile pages (`/profile` and `/profile/[address]`,
+  collection) through `SkillTierBadge`.
   Not an on-chain concept, purely a visual "premium feel" hook — the UI team
   is free to re-skin its classes.
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
@@ -131,7 +132,8 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   (`/play/match` and below → the shell renders no chrome at all). Pure, so
   both rules are unit-tested without a DOM; the icons stay in `GameShell`.
 - `lib/playerChip.ts` — `playerChipDisplay(progression, accountId, nickname)`:
-  everything `shell/PlayerChip` prints, as plain data — trimmed name (`null`
+  everything `shell/PlayerChip` prints, as plain data (the own-account
+  `/profile` reads the same name/initial/tint fields) — trimmed name (`null`
   → the localized `shell.guest`), avatar initial + `avatarTint` seed
   (accountId first, so the disc survives a rename), `level` and `xpPercent`.
   `xpForNextLevel` is the level's SIZE (the engine's `LEVEL_XP`), not "xp
@@ -160,6 +162,12 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   daily scores but not streaks yet (CONCEPT.md §7.1), and the date it counts
   is always the server's own `GET /daily/today` date, never a client clock —
   it moves server-side the moment streaks do. Pure, unit-tested.
+- `lib/profileStats.ts` — what the own-account `/profile` derives:
+  `questSummary(progress)` → `{ completed, total } | null`, counted off the
+  server's own `completed` flag (never recomputed from `count` against a
+  target — the quest evaluator owns that rule). `null` in, `null` out, so a
+  guest and an in-flight fetch both render a dash; an EMPTY array is the
+  opposite case and returns a genuine `{ 0, 0 }`. Pure, unit-tested.
 
 ### Detail on each new hook in `hooks/`
 
@@ -170,16 +178,17 @@ Existing (contracts unchanged, see `apps/server/API.md`):
 - `hooks/useSkillCatalog.ts` — reads the on-chain skill catalog
   (`SkillRegistry.nextSkillId`, then `getSkill` 1..n) through `lib/chain.ts`'s
   `publicClient` — no wallet needed. The `enabled` param (default true) lets a
-  `casual` room make no RPC call at all. Used by the loadout picker (`/play/match`)
-  and `/market`.
+  `casual` room make no RPC call at all (`/profile` passes it the wallet
+  connection, so a guest issues no RPC). Used by the loadout picker
+  (`/play/match`), `/market`, `/clubhouse` and both profile pages.
 - `hooks/useSkillOwnership.ts` — `SkillCollection.balanceOfBatch(owner,
-  skillIds)`, a no-op (empty map) when `owner` is undefined or `skillIds` is
-  empty. Used by `/play/match` (loadout picker), `/market` (your balance), `/plaza`
-  (which skills can be attached), `/profile/[address]` (collection).
+skillIds)`, a no-op (empty map) when `owner` is undefined or `skillIds` is
+  empty. Used by `/play/match` (loadout picker), `/market` (your balance), `/clubhouse`
+  (which skills can be attached), `/profile` + `/profile/[address]` (collection).
 - `hooks/useMarketplaceSales.ts` — `Marketplace.sales(skillId)` per skill
   (Marketplace v2: `basePrice`/`maxSupply`/`minted`/`active`/`lastPurchaseAt`)
   — stock + base price (NOT a purchase quote, see `useSkillPrices.ts`). Used by
-  `/market`, `/plaza` (tier from `maxSupply`), `/profile/[address]`.
+  `/market`, `/clubhouse` (tier from `maxSupply`), `/profile` + `/profile/[address]`.
 - `hooks/useSkillPrices.ts` — `Marketplace.priceOf(skillId)`, the ONLY source
   of a price quote (contracts/README.md: "The FE MUST quote through `priceOf`
   and never compute the price by hand from `basePrice`" — the price moves with
@@ -187,7 +196,7 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   is open, plus a manual `reload()` (called by `/market` after a purchase tx
   confirms).
 - `hooks/useSkillMetadata.ts` — fetches `GET <NEXT_PUBLIC_SERVER_URL>/metadata/
-  <id>.json` (apps/server/API.md) per skill — name/description/image/
+<id>.json` (apps/server/API.md) per skill — name/description/image/
   animation_url (CONCEPT.md §3, "premium identity"). Purely decorative: an id
   that fails/404s/503s is silently absent from the map and the caller falls
   back to the name from `effectNames` (i18n) — it never turns into a page
@@ -200,7 +209,7 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   auto-refunds the excess, CEI, see contracts/README.md's Dynamic Pricing).
 - `hooks/usePlaza.ts` — state for the global Plaza feed (apps/server/API.md's
   "Plaza chat"): connects/disconnects the socket on mount/unmount of the
-  `/plaza` page (the same singleton as `useRoom.ts`, see `lib/socket.ts`),
+  `/clubhouse` page (the same singleton as `useRoom.ts`, see `lib/socket.ts`),
   `plaza:history` once on connect, listens to `plaza:message` (broadcast to
   ALL sockets including the sender itself — so no optimistic local append is
   needed), `send(nickname, text, skillId?)` for a new post,
@@ -269,8 +278,9 @@ Existing (logic unchanged, only new actions added — see below):
   at all. A guest with no accountId is not an error: `progression` is a zeroed
   level-1 view built from the engine's own `levelForXp(0)` (never hardcoded
   numbers) and no request is made; `progression` is `null` only between
-  knowing an accountId and its response landing. Consumed by
-  `shell/PlayerChip` and `home/PlayerBanner`.
+  knowing an accountId and its response landing. Called by `shell/PlayerChip`
+  (cross-cutting chrome, so it reads the hook itself) and by `app/page.tsx`,
+  which hands the result down to the dumb `home/PlayerBanner` as props.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -337,32 +347,37 @@ only to target another RPC/deployment.
   turn — there is no separate 1–25 grid; the **B-I-N-G-O** letters per
   completed line, large for yourself + compact per player; skill panel,
   Nullify banner) → finished (+ "Play Again" repeats the same mode; + "Share
-  to Plaza" — only shown for a match that ended organically / has a
+  to Clubhouse" — only shown for a match that ended organically / has a
   `winnerId`, sends `plaza:send` with `attachment: {kind:"result", won,
-  lines, calls, opponent?}` built from the `MatchView`/`MatchEndedPayload`
+lines, calls, opponent?}` built from the `MatchView`/`MatchEndedPayload`
   already held in `hooks/useRoom.ts` — not invented numbers — then redirects
-  to `/plaza`, see `hooks/usePlazaShare.ts`). The player's own board is saved
+  to `/clubhouse`, see `hooks/usePlazaShare.ts`). The player's own board is saved
   to `lib/storage.ts` (`setStoredLastBoard`, via `lib/matchShare.ts`'s
   `boardAttachmentFrom`) whenever a match ends, whether or not the share
   button was pressed — that is what feeds the "attach Board" option in the
-  `/plaza` composer. Reads `?code=`/`?mode=`/`?quick=`/`?bot=` from the URL
+  `/clubhouse` composer. Reads `?code=`/`?mode=`/`?quick=`/`?bot=` from the URL
   (set by `/play`).
   See `hooks/useRoom.ts`.
-- `/daily` — Daily Challenge: arrange the board (reuses `DraftBoard`), play,
-  see the score + share card + leaderboard.
+- `/daily` — Daily Challenge: `shell/PageHeader` (the leaderboard dialog is
+  its header action), then arrange the board (reuses `DraftBoard`), play, see
+  the score + share card.
 - `/quests` — the quest catalog + a progress bar per quest.
 - `/market` — the on-chain skill catalog + dynamic price
   (`Marketplace.priceOf`, refetched periodically + a discount/premium badge,
   ▼/▲ x% against `basePrice`) + stock with a progress bar + rarity tier
   (`lib/skillTier.ts`, from `maxSupply`) + off-chain metadata (`GET
-  /metadata/:id.json` — name/description, `image`/`animation_url` with an
+/metadata/:id.json` — name/description, `image`/`animation_url` with an
   initials fallback through `SkillMedia`) + your balance
   (`SkillCollection.balanceOfBatch`) + buying (`Marketplace.buy`, sending
   quote×amount×1.02, the excess is auto-refunded). Without a wallet: the
   catalog is still visible, the buy button is disabled and prompts you to
   connect. Sold out → the button is disabled.
-- `/plaza` — the global X/Twitter-style social feed (CONCEPT.md §7.4b),
-  realtime via `plaza:send`/`plaza:history`/`plaza:message`
+- `/clubhouse` — the global X/Twitter-style social feed (CONCEPT.md §7.4b);
+  the surface was named Plaza until wave 2, and `/plaza` still resolves to it
+  through a permanent, query-preserving redirect in `next.config.ts` (the
+  socket events and the `Plaza*` component/hook names are deliberately
+  unchanged — that identifier refactor is a recorded follow-up, not this
+  wave). Realtime via `plaza:send`/`plaza:history`/`plaza:message`
   (apps/server/API.md). The server still sends history FLAT & chronological
   (`PlazaMessage[]`, with an optional `replyTo` — max depth 1 level); grouping
   it into threads (a post + its replies, newest post first) is purely client
@@ -400,6 +415,22 @@ only to target another RPC/deployment.
   (no page change, and with NO attachment menu — it stays as light as X's
   reply box); a thread with many replies shows the top 2 plus an expand
   button. The server rate limit is surfaced as an error banner.
+
+- `/profile` — the player's **own account** page (no address in the URL, works
+  for a guest): `shell/PageHeader` (label `shell.myProfile`, title = the
+  nickname or `myProfile.guestTitle`), an identity card (avatar tint disc from
+  `lib/avatarTint.ts` keyed on the accountId so it survives a rename, plus an
+  inline-editable `NicknameField` writing straight to `lib/storage.ts`), a
+  Progress card (`Lv n`, XP bar from `lib/playerChip.ts`'s `xpPercent`, season
+  points, `W n · P n` — a `CardSkeleton` while a known account's `GET
+/progression` is in flight, never a guessed zero), a Quests card
+  (`lib/profileStats.ts`'s `questSummary` — a dash, not `0 / 0`, when the
+  server has served no progress rows → `/quests`), and a Wallet section:
+  connected → the collection grid (`ProfileSkillCard`, the same components the
+  public page uses) plus a link to `/profile/<address>`; guest → the
+  link-wallet nudge and a Connect button. **The stable accountId never enters
+  a URL or a share surface** (wave-2 spec §3): sharing happens on the public
+  page below, which is keyed on the wallet address.
 - `/profile/[address]` — a shareable public profile (CONCEPT.md §7.4b):
   address validation (viem `isAddress`, invalid → 404 through `notFound()`),
   the on-chain skill collection (`balanceOfBatch` over the whole catalog) +
@@ -419,56 +450,60 @@ avatar button top-right. Inside a live match (`/play/match` and below) it
 renders its children and nothing else — the board owns the viewport. The chip
 carries the identity (avatar, nickname or `shell.guest`, `Lv n` + XP bar from
 `GET /progression`) and the menu the header used to hold: "My Profile" →
-`/profile/<wallet>` (only while connected), Connect/Disconnect + the
-truncated address, the wrong-network switch, and the en/ko language toggle.
+`/profile` (always shown — the own-account page needs no wallet; it used to
+link `/profile/<wallet>` and was hidden from guests entirely),
+Connect/Disconnect + the truncated address, the wrong-network switch, and the
+en/ko language toggle.
 The nickname of a player who has already run `wallet:link` also becomes a link
-to their profile in the `/play/match` lobby (`PlayerList`/`Lobby`) — `/plaza`
+to their profile in the `/play/match` lobby (`PlayerList`/`Lobby`) — `/clubhouse`
 does not (the `PlazaMessage` payload does not carry an address, see
 apps/server/API.md).
 
 ## Components (`src/components/`)
 
-| Component | Props | Used in |
-|---|---|---|
-| `shell/GameShell` | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`) | every page (`app/layout.tsx`) |
-| `shell/PlayerChip` | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly | `shell/GameShell` (sidebar footer + mobile floating button) |
-| `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `ProgressionProvider`) |
-| `ProgressionProvider` | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context | `Providers` |
-| `home/PlayerBanner` | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number | `/` |
-| `home/HomeCard` | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (night-soft panel, frost border, 10px tracked uppercase micro-label linking to the full surface) | `home/DashboardCards` |
-| `home/DashboardCards` | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, error, className?`), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState` | `/` |
-| `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play/match` (lobby phase) |
-| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play/match` (draft phase) |
-| `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |
-| `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play/match` (draft phase), `/daily` (without `skins`) |
-| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`) | `/play/match` (playing phase) |
-| `BingoLetters` | `count, compact?` (1 line = B ... 5 = BINGO) | `MatchBoard` |
-| `match/CallStamp` | `calls ({id, value}[]), onDone` — the called number drops onto the board and stamps; `pointer-events-none`, `aria-hidden` | `MatchBoard` |
-| `match/LineSweep` | `lines ({id, lineIndex}[]), onDone` — a frost beam along each newly completed engine `LINES` index (`lib/lineGeometry.ts`) | `MatchBoard` |
-| `match/CallTicker` | `calls (number[])` — the last 8 calls, newest first, in one non-wrapping row | `MatchBoard` |
-| `match/SkillHand` | `loadout (SkillInstance[]), disabled, onPlay` — your own loadout as a fanned hand of cards (`lib/handFan.ts`) at the board's bottom edge, charges as pips, keyboard-operable; `disabled` is the whole `<fieldset>`'s state | `MatchBoard` |
-| `match/SkillCastCard` | `cast (SkillCast \| null), name, casterName, onDone` — the played card flying to the board centre, holding through the Nullify window, then fading (resolved) or smashing amber (nullified); `pointer-events-none`, `aria-hidden` | `MatchBoard` |
-| `match/NullifyRing` | `windowMs, secondsLeft, label, children` — the existing amber `pulse-glow` banner plus a 15s depleting SVG ring; the ring is an APPROXIMATION (see the file's honesty note), the server's broadcast is the authority | `SkillPanel` |
-| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play/match` (playing phase) |
-| `MatchResult` | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play/match` (finished phase) |
-| `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play/match` |
-| `DailyResult` | `number, score, callsToBingo, shareCard, copied, onCopy` | `/daily` |
-| `DailyLeaderboard` | `entries (DailyLeaderboardEntry[])` | `/daily` |
-| `QuestList` | `quests, progress` | `/quests` |
-| `SkillMarketCard` | `entry, sale, currentPrice, priceLoading, metadata, ownedBalance, amount, onAmountChange, walletConnected, buyDisabled, buyStatus, buyError, txHash, onBuy` | `/market` |
-| `SkillMedia` | `imageUrl?, animationUrl?, label` | `SkillMarketCard` — the art slot with an initials fallback (`onError`) |
-| `SkillTierBadge` | `tier` | `SkillMarketCard`, `PlazaSkillAttachment`, `ProfileSkillCard` |
-| `PlazaFeed` | `threads (readonly PlazaThread[]), skillName, skillTier, skillImage, nickname, sending, onReply(parentId, text, attachment?)` | `/plaza` |
-| `PlazaPost` | `post (PlazaMessage), replies (readonly PlazaMessage[]), skillName, skillTier, skillImage, nickname, sending, onReply(text, attachment?)` | `PlazaFeed` (one per thread) |
-| `PlazaReply` | `reply (PlazaMessage), skillName, skillTier, skillImage` | `PlazaPost` (one per reply) |
-| `PlazaComposer` | `nickname, placeholder, submitLabel, sending, onSubmit(text, attachment?), skillPicker? { label, noneLabel, options: {skillId, label, name, imageUrl?, tier?}[] }, boardOption? { label, activeLabel, numbers, marked }, removeAttachmentLabel?, compact?, onCancel?, cancelLabel?, autoFocus?` | `/plaza` (the main composer, with `skillPicker`/`boardOption`), `PlazaPost` (the inline reply composer, `compact`, without the attachment menu) |
-| `PlazaAvatar` | `nickname, className?` (size/text-size through classes, color from `lib/avatarTint.ts`) | `PlazaComposer`, `PlazaPost`, `PlazaReply` |
-| `PlazaAttachmentCard` | `attachment (PlazaAttachment), skillName, skillTier, skillImage` — one switch per `kind` | `PlazaPost`, `PlazaReply` (messages/replies with an `attachment`) |
-| `PlazaSkillAttachment` | `skillId, name, imageUrl?, tier?` — a large card, real artwork through `SkillMedia` | `PlazaAttachmentCard`, `PlazaComposer` (preview) |
-| `PlazaResultAttachment` | `won, lines, calls, opponent?` | `PlazaAttachmentCard` |
-| `PlazaBoardAttachment` | `numbers, marked?` — a mini 5×5 board, deliberately without skins (see the comment in the component) | `PlazaAttachmentCard`, `PlazaComposer` (preview) |
-| `ProfileView` | `address` | `app/profile/[address]/page.tsx` (Client Component body) |
-| `ProfileSkillCard` | `entry, balance, tier` | `ProfileView` |
+| Component               | Props                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Used in                                                                                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shell/GameShell`       | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                | every page (`app/layout.tsx`)                                                                                                                                               |
+| `shell/PlayerChip`      | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `shell/GameShell` (sidebar footer + mobile floating button)                                                                                                                 |
+| `shell/PageHeader`      | `label, title, action?, children?` — the one header pattern for content surfaces: 10px tracked uppercase micro-label over a `font-display` `h1`, an optional right-side action on the title's baseline, and an optional supporting line under it. Presentational only (no hooks): the page passes strings already localized. `/quests` deliberately keeps its bespoke "system window" instead                                                                                                                                                                                                                                                            | `/market`, `/clubhouse`, `/daily`, `/profile`                                                                                                                               |
+| `Providers`             | `children`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `ProgressionProvider`)                                                                                              |
+| `ProgressionProvider`   | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `Providers`                                                                                                                                                                 |
+| `home/PlayerBanner`     | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` (carrying Home's own `home.nicknameHint`) while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number                                                                                                                                                                                                                                                                                                                       | `/`                                                                                                                                                                         |
+| `home/HomeCard`         | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (night-soft panel, frost border, 10px tracked uppercase micro-label linking to the full surface)                                                                                                                                                                                                                                                                                                                                                                                                                                        | `home/DashboardCards`; `/profile` reuses `CardError`/`CardSkeleton` alone (they carry no Home-specific copy — the fallback line is `home.cardError`, "Could not load this") |
+| `home/DashboardCards`   | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, metadata, error, className?` — real per-skill art from `hooks/useSkillMetadata.ts`, the marketplace webp as the fallback), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState`                                                                                                                                                                 | `/`                                                                                                                                                                         |
+| `Lobby`                 | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?`                                                                                                                                                                                                                                                                                                                                                                                                                                              | `/play/match` (lobby phase)                                                                                                                                                 |
+| `PlayerList`            | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `Lobby`, `/play/match` (draft phase)                                                                                                                                        |
+| `LoadoutPicker`         | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `Lobby` (the `loadoutPicker` slot, standard mode)                                                                                                                           |
+| `DraftBoard`            | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable)                                                                                                                                                                                                                                                                                                                                                                                                          | `/play/match` (draft phase), `/daily` (without `skins`)                                                                                                                     |
+| `MatchBoard`            | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`)                                                                                | `/play/match` (playing phase)                                                                                                                                               |
+| `BingoLetters`          | `count, compact?` (1 line = B ... 5 = BINGO)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `MatchBoard`                                                                                                                                                                |
+| `match/CallStamp`       | `calls ({id, value}[]), onDone` — the called number drops onto the board and stamps; `pointer-events-none`, `aria-hidden`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `MatchBoard`                                                                                                                                                                |
+| `match/LineSweep`       | `lines ({id, lineIndex}[]), onDone` — a frost beam along each newly completed engine `LINES` index (`lib/lineGeometry.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `MatchBoard`                                                                                                                                                                |
+| `match/CallTicker`      | `calls (number[])` — the last 8 calls, newest first, in one non-wrapping row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `MatchBoard`                                                                                                                                                                |
+| `match/SkillHand`       | `loadout (SkillInstance[]), disabled, onPlay` — your own loadout as a fanned hand of cards (`lib/handFan.ts`) at the board's bottom edge, charges as pips, keyboard-operable; `disabled` is the whole `<fieldset>`'s state                                                                                                                                                                                                                                                                                                                                                                                                                               | `MatchBoard`                                                                                                                                                                |
+| `match/SkillCastCard`   | `cast (SkillCast \| null), name, casterName, onDone` — the played card flying to the board centre, holding through the Nullify window, then fading (resolved) or smashing amber (nullified); `pointer-events-none`, `aria-hidden`                                                                                                                                                                                                                                                                                                                                                                                                                        | `MatchBoard`                                                                                                                                                                |
+| `match/NullifyRing`     | `windowMs, secondsLeft, label, children` — the existing amber `pulse-glow` banner plus a 15s depleting SVG ring; the ring is an APPROXIMATION (see the file's honesty note), the server's broadcast is the authority                                                                                                                                                                                                                                                                                                                                                                                                                                     | `SkillPanel`                                                                                                                                                                |
+| `SkillPanel`            | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board                                                                                                                                                                                                                                                                                                                                                                                              | `/play/match` (playing phase)                                                                                                                                               |
+| `MatchResult`           | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play/match` (finished phase)                                                                                                                                              |
+| `QuestNotifications`    | `notifications (QuestCompletedPayload[])`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `/play/match`                                                                                                                                                               |
+| `DailyResult`           | `number, score, callsToBingo, shareCard, copied, onCopy`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `/daily`                                                                                                                                                                    |
+| `DailyLeaderboard`      | `entries (DailyLeaderboardEntry[])`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `/daily`                                                                                                                                                                    |
+| `QuestList`             | `quests, progress`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `/quests`                                                                                                                                                                   |
+| `SkillMarketCard`       | `entry, sale, currentPrice, priceLoading, metadata, ownedBalance, amount, onAmountChange, walletConnected, buyDisabled, buyStatus, buyError, txHash, onBuy`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `/market`                                                                                                                                                                   |
+| `SkillMedia`            | `imageUrl?, animationUrl?, label`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `SkillMarketCard`, `home/DashboardCards` — the art slot with an initials fallback (`onError`)                                                                               |
+| `NicknameField`         | `id, value, onChange, hint?` — the nickname input plus its "fill this in first" line while the value is empty; `hint` overrides the default mode-picking wording (Home passes `home.nicknameHint`, since Home picks no mode)                                                                                                                                                                                                                                                                                                                                                                                                                             | `/play` (hub + every mode dialog), `home/PlayerBanner`, `/profile` (the own-account page, where it is the permanent inline editor rather than a one-off prompt)             |
+| `SkillTierBadge`        | `tier`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `SkillMarketCard`, `PlazaSkillAttachment`, `ProfileSkillCard`                                                                                                               |
+| `PlazaFeed`             | `threads (readonly PlazaThread[]), skillName, skillTier, skillImage, nickname, sending, onReply(parentId, text, attachment?)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `/clubhouse`                                                                                                                                                                |
+| `PlazaPost`             | `post (PlazaMessage), replies (readonly PlazaMessage[]), skillName, skillTier, skillImage, nickname, sending, onReply(text, attachment?)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `PlazaFeed` (one per thread)                                                                                                                                                |
+| `PlazaReply`            | `reply (PlazaMessage), skillName, skillTier, skillImage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `PlazaPost` (one per reply)                                                                                                                                                 |
+| `PlazaComposer`         | `nickname, placeholder, submitLabel, sending, onSubmit(text, attachment?), skillPicker? { label, noneLabel, options: {skillId, label, name, imageUrl?, tier?}[] }, boardOption? { label, activeLabel, numbers, marked }, removeAttachmentLabel?, compact?, onCancel?, cancelLabel?, autoFocus?`                                                                                                                                                                                                                                                                                                                                                          | `/clubhouse` (the main composer, with `skillPicker`/`boardOption`), `PlazaPost` (the inline reply composer, `compact`, without the attachment menu)                         |
+| `PlazaAvatar`           | `nickname, className?` (size/text-size through classes, color from `lib/avatarTint.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `PlazaComposer`, `PlazaPost`, `PlazaReply`                                                                                                                                  |
+| `PlazaAttachmentCard`   | `attachment (PlazaAttachment), skillName, skillTier, skillImage` — one switch per `kind`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `PlazaPost`, `PlazaReply` (messages/replies with an `attachment`)                                                                                                           |
+| `PlazaSkillAttachment`  | `skillId, name, imageUrl?, tier?` — a large card, real artwork through `SkillMedia`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `PlazaAttachmentCard`, `PlazaComposer` (preview)                                                                                                                            |
+| `PlazaResultAttachment` | `won, lines, calls, opponent?`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `PlazaAttachmentCard`                                                                                                                                                       |
+| `PlazaBoardAttachment`  | `numbers, marked?` — a mini 5×5 board, deliberately without skins (see the comment in the component)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `PlazaAttachmentCard`, `PlazaComposer` (preview)                                                                                                                            |
+| `ProfileView`           | `address`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `app/profile/[address]/page.tsx` (Client Component body)                                                                                                                    |
+| `ProfileSkillCard`      | `entry, balance, tier`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `ProfileView`, `/profile` (the own-account collection grid)                                                                                                                 |
 
 Every component above (except `shell/*`/`Providers`, which are genuinely
 cross-cutting) stays "dumb": no direct fetch/socket, it only takes props and
@@ -485,7 +520,7 @@ Every animation and sound in a match is a REACTION to a server view change,
 never a prediction. The chain is one way:
 
 1. `hooks/useJuice.ts` keeps the previous `{ phase, match, myPlayerId,
-   resolutions }` snapshot in a ref and runs `lib/juice.ts`'s pure
+resolutions }` snapshot in a ref and runs `lib/juice.ts`'s pure
    `diffJuice(prev, next)` once per new snapshot.
 2. `diffJuice` returns `JuiceEvent`s — `phase_changed`, `number_called`,
    `cells_marked`, `lines_completed`, `turn_changed`, `skill_pending`,
@@ -503,7 +538,7 @@ never a prediction. The chain is one way:
 
 **Honesty rules (the server is authoritative).** No fake timers and no
 invented numbers. There is no turn deadline in `MatchView`, so the active
-turn gets a *pulse*, not a countdown. The Nullify ring may draw 15 s only
+turn gets a _pulse_, not a countdown. The Nullify ring may draw 15 s only
 because the server's window really is 15 s (`DEFAULT_NULLIFY_TIMEOUT_MS`); it
 is labelled an approximation, and the authority over when the window ends is
 the server's broadcast alone. The result card counts up lines and calls — the
@@ -548,7 +583,7 @@ playable.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 225 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 229 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 

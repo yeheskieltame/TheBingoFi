@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaFeed from "@/components/PlazaFeed";
+import PageHeader from "@/components/shell/PageHeader";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { usePlaza } from "@/hooks/usePlaza";
@@ -17,17 +18,18 @@ import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
 import { getStoredLastBoard, getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /**
- * Global social feed (CONCEPT.md §7.4b "Plaza") - guest play works fully for
- * posting/replying; connecting a wallet only unlocks attaching an owned
- * skill to a post ("Show off your skills"). Nickname comes from the same localStorage
- * key /play and /daily use (lib/storage.ts) - if it's empty, this page asks
- * for one inline rather than bouncing to "/" (same ask-for-it-inline pattern as
- * /daily's inline nickname field), so a first-time visitor can land
- * straight on /plaza and still read/join the feed.
+ * Global social feed (CONCEPT.md §7.4b "Clubhouse (née Plaza)") - guest play
+ * works fully for posting/replying; connecting a wallet only unlocks
+ * attaching an owned skill to a post ("Show off your skills"). Nickname
+ * comes from the same localStorage key /play and /daily use (lib/storage.ts)
+ * - if it's empty, this page asks for one inline rather than bouncing to "/"
+ * (same ask-for-it-inline pattern as /daily's inline nickname field), so a
+ * first-time visitor can land straight on /clubhouse and still read/join
+ * the feed.
  */
 export default function PlazaPage() {
   const locale = useLocale();
-  const t = strings[locale].plaza;
+  const t = strings[locale].clubhouse;
   const wallet = useWallet();
   const plaza = usePlaza();
 
@@ -88,10 +90,11 @@ export default function PlazaPage() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 py-4 sm:py-6">
-      <header className="text-center">
-        <h1 className="font-display text-xl font-bold tracking-tight text-frost sm:text-3xl">{t.title}</h1>
-        <p className="mx-auto max-w-md text-sm text-frost/60">{t.subtitle}</p>
-      </header>
+      {/* Shared content-surface header (components/shell/PageHeader.tsx) -
+          same micro-label + display title as /market, /daily and /profile. */}
+      <PageHeader label={t.headerLabel} title={t.title}>
+        {t.subtitle}
+      </PageHeader>
 
       {plaza.error && (
         <div

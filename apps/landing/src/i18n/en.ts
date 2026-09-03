@@ -122,14 +122,17 @@ export const en = {
   },
   social: {
     title: "Play every day",
-    subtitle: "Daily puzzles, quests, and a public plaza keep the game moving between matches.",
+    subtitle: "Daily puzzles, quests, and a public clubhouse keep the game moving between matches.",
     tiles: {
       daily: {
         title: "Daily Challenge",
         body: "One seeded puzzle a day, the same for everyone. Beat it fast, share your grid, climb the daily leaderboard.",
       },
       quests: { title: "Quests", body: "Daily and weekly goals that pay out XP and season points." },
-      plaza: { title: "Plaza", body: "A global chat where you can show off your skill cards and match results." },
+      plaza: {
+        title: "Clubhouse",
+        body: "A global chat where you can show off your skill cards and match results.",
+      },
       market: {
         title: "Marketplace",
         body: "Primary sales of Skill and Skin NFTs with dynamic pricing and a 5% creator royalty.",

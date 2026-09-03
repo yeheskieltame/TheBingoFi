@@ -140,9 +140,9 @@ function PlayScreen() {
 
   // Persists this player's own board (lib/storage.ts's setStoredLastBoard,
   // via the pure lib/matchShare.ts's boardAttachmentFrom) as soon as a match
-  // finishes - independent of whether "Share to Plaza" below is ever
-  // clicked, since /plaza's composer "Attach board" option (see
-  // app/plaza/page.tsx) should have data available any time a player has
+  // finishes - independent of whether "Share to Clubhouse" below is ever
+  // clicked, since /clubhouse's composer "Attach board" option (see
+  // app/clubhouse/page.tsx) should have data available any time a player has
   // finished at least one match, not only right after sharing a result.
   // Re-runs (and simply overwrites with the same/newer data) on every
   // match:state received while finished, including after "Play Again" starts
@@ -189,13 +189,13 @@ function PlayScreen() {
   }
 
   /**
-   * "Share to Plaza" (CONCEPT.md §7.4b): builds a `result` PlazaAttachment
+   * "Share to Clubhouse" (CONCEPT.md §7.4b; née Plaza): builds a `result` PlazaAttachment
    * from real state already held by this room session (hooks/useRoom.ts's
    * `state.match`/`state.matchEnded`) - never invented numbers. `won`/`lines`/
    * `calls` read straight off the viewer's own MatchView entry; `opponent`
    * only names someone when it's unambiguous (the winner when this player
    * lost, or the sole other player in a 1v1 win - omitted for a >2-player
-   * win, where "the opponent" isn't a single person). Navigates to /plaza
+   * win, where "the opponent" isn't a single person). Navigates to /clubhouse
    * only after the plaza:send ack succeeds, so a rate-limit/validation error
    * (hooks/usePlazaShare.ts's `error`) stays visible on this screen instead
    * of being lost mid-navigation.
@@ -227,7 +227,7 @@ function PlayScreen() {
         calls: view.calledNumbers.length,
         opponent,
       })
-      .then(() => router.push("/plaza"))
+      .then(() => router.push("/clubhouse"))
       .catch(() => {
         // Intentionally ignored here - hooks/usePlazaShare.ts already
         // captured the error in its own `error` state, surfaced via
@@ -270,7 +270,7 @@ function PlayScreen() {
    * What the result card counts up. Both numbers come STRAIGHT off the
    * finished MatchView - the viewer's own completed lines and how many
    * numbers the room called - which is the same pair handleShareToPlaza
-   * already sends to the Plaza. Nothing the server sends carries XP or a
+   * already sends to the Clubhouse. Nothing the server sends carries XP or a
    * season-point figure (match:ended is `{ winnerId, reason? }`), so there is
    * none to show and none is invented here.
    */
@@ -486,7 +486,7 @@ function PlayScreen() {
               players={room.state.match?.players ?? room.state.lobby?.players ?? []}
               viewerPlayerId={room.state.playerId}
               // The same two real numbers handleShareToPlaza sends to the
-              // Plaza, read straight off the finished view - never invented.
+              // Clubhouse, read straight off the finished view - never invented.
               stats={finishedStats}
               // The `match_won` event starts the win/lose sequence; the
               // win/lose NOTE comes from useJuice's own sound table, not from

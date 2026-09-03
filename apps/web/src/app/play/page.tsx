@@ -244,14 +244,16 @@ function PlayHub() {
 
         {/*
          * Ranked is LOCKED: there is no season, no ranked queue and no ranked
-         * server mode yet, so the card is inert - `aria-disabled` (not
-         * `disabled`, which would drop it out of the tab order) and no click
-         * handler at all, so it can never navigate anywhere.
+         * server mode yet, so the card is inert - a PLAIN element, NOT a
+         * `role="button"` with a `tabIndex`: a tab stop that announces itself
+         * as a button and then does nothing when activated is worse than no
+         * tab stop at all. The state is carried by the visible title + "coming
+         * soon" copy inside the card (both readable, neither aria-hidden),
+         * with `aria-label`/`aria-disabled` on the container as a hint, and
+         * there is no click handler, so it can never navigate anywhere.
          */}
         <div
-          role="button"
           aria-disabled="true"
-          tabIndex={0}
           className="relative aspect-[300/520] w-full"
           aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
         >

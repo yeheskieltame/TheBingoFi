@@ -26,7 +26,9 @@ export function Social({ locale }: SocialProps) {
   const hrefs: Record<(typeof TILE_KEYS)[number], string> = {
     daily: appPath("/daily"),
     quests: appPath("/quests"),
-    plaza: appPath("/plaza"),
+    // Wave 2: the surface renamed Plaza -> Clubhouse; link straight to the
+    // new route rather than round-tripping through the web app's redirect.
+    plaza: appPath("/clubhouse"),
     market: appPath("/market"),
     profiles: appPath(`/profile/${TREASURY_ADDRESS}`),
   };

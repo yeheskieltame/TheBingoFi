@@ -21,7 +21,8 @@ export interface ShellNavItem {
  * (components/home/DashboardCards.tsx's `DailyCard`), not a permanent tab,
  * and five tabs is the most a phone-width bar can hold without shrinking the
  * labels to noise.
- * "clubhouse" labels `/plaza` - the route name stays, the copy is the
+ * "clubhouse" labels `/clubhouse` (née `/plaza`; the old path permanently
+ * redirects, see next.config.ts) - the route and the copy now share the
  * social hub's product name.
  */
 export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
@@ -29,7 +30,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
   { href: "/play", key: "play" },
   { href: "/quests", key: "quests" },
   { href: "/market", key: "market" },
-  { href: "/plaza", key: "clubhouse" },
+  { href: "/clubhouse", key: "clubhouse" },
 ];
 
 /**

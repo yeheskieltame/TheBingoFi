@@ -1,4 +1,4 @@
-/** i18n strings a caller must supply - see i18n/{en,ko}.ts's `plaza` block. */
+/** i18n strings a caller must supply - see i18n/{en,ko}.ts's `clubhouse` block. */
 export interface RelativeTimeStrings {
   readonly justNow: string;
   /** Appended directly after a minute count, e.g. "2" + "m" -> "2m". */

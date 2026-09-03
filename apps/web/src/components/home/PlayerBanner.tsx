@@ -124,7 +124,7 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
           asked for one here rather than at the door of the Play hub. */}
       {trimmed.length === 0 && (
         <div className="mt-4 max-w-sm">
-          <NicknameField id="nickname-home" value={nickname} onChange={onNicknameChange} />
+          <NicknameField id="nickname-home" value={nickname} onChange={onNicknameChange} hint={t.home.nicknameHint} />
         </div>
       )}
     </section>

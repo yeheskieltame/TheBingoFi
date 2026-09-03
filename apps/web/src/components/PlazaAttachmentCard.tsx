@@ -7,15 +7,15 @@ import type { SkillTier } from "@/lib/skillTier";
 
 export interface PlazaAttachmentCardProps {
   readonly attachment: PlazaAttachment;
-  /** Resolves a skillId to a display name - see app/plaza/page.tsx's `skillName`. Only used for `kind: "skill"`. */
+  /** Resolves a skillId to a display name - see app/clubhouse/page.tsx's `skillName`. Only used for `kind: "skill"`. */
   readonly skillName: (skillId: number) => string;
   readonly skillTier: (skillId: number) => SkillTier | undefined;
-  /** GET /metadata/:id.json's `image` per skillId - see app/plaza/page.tsx's `skillImage`. */
+  /** GET /metadata/:id.json's `image` per skillId - see app/clubhouse/page.tsx's `skillImage`. */
   readonly skillImage: (skillId: number) => string | undefined;
 }
 
 /**
- * Picks the right showcase card for a Plaza message's `attachment`
+ * Picks the right showcase card for a Clubhouse (née Plaza) message's `attachment`
  * (server/API.md's Plaza chat section - `PlazaAttachment` is a `kind`
  * discriminated union: skill/result/board). One switch, shared by
  * PlazaPost and PlazaReply so both surfaces render every attachment kind

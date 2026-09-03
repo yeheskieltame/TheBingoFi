@@ -146,16 +146,19 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
             </p>
           )}
 
-          {wallet.isConnected && (
-            <Link
-              role="menuitem"
-              href={`/profile/${wallet.address}`}
-              className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
-            >
-              <LuUser aria-hidden className="size-4" />
-              {t.myProfile}
-            </Link>
-          )}
+          {/* Always shown: /profile is the player's OWN account page and needs
+              no wallet (app/profile/page.tsx). It used to be the public
+              /profile/<address> card, which left a guest with no way to reach
+              their own profile at all - that page is now linked FROM /profile,
+              once a wallet is actually linked. */}
+          <Link
+            role="menuitem"
+            href="/profile"
+            className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
+          >
+            <LuUser aria-hidden className="size-4" />
+            {t.myProfile}
+          </Link>
 
           {wallet.isConnected && wallet.wrongNetwork && (
             <button

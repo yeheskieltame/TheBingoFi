@@ -69,6 +69,7 @@ export const ko: AppDictionary = {
     skills: "보유 스킬",
     skillsEmpty: "아직 보유한 스킬이 없습니다",
     linkWalletNudge: "지갑을 연결하고 스킬을 소유하세요",
+    nicknameHint: "먼저 닉네임을 정하세요. 모든 대전에 필요합니다",
     leaderboard: "데일리 랭킹",
     cardError: "불러오지 못했습니다",
   },
@@ -194,9 +195,9 @@ export const ko: AppDictionary = {
       reasonPlayerLeft: "플레이어가 방을 나갔습니다",
       reasonPlayerDisconnected: "플레이어의 연결이 끊겼습니다",
       playAgain: "다시 플레이",
-      shareToPlaza: "플라자에 공유",
+      shareToPlaza: "클럽하우스에 공유",
       sharingToPlaza: "공유하는 중...",
-      shareToPlazaError: "플라자에 공유하지 못했습니다",
+      shareToPlazaError: "클럽하우스에 공유하지 못했습니다",
       shareText: "방금 TheBingoFi에서 BINGO 한 판 하고 왔습니다!",
     },
     quests: {
@@ -227,6 +228,7 @@ export const ko: AppDictionary = {
     },
   },
   daily: {
+    headerLabel: "솔로 플레이",
     title: "데일리 챌린지",
     subtitle:
       "하루에 한 문제, 전 세계 모든 플레이어가 같은 퍼즐을 풉니다. 5라인까지 부른 숫자가 적을수록 점수가 높습니다.",
@@ -305,10 +307,11 @@ export const ko: AppDictionary = {
     tierRare: "레어",
     tierSuperRare: "슈퍼 레어",
   },
-  plaza: {
-    title: "플라자",
+  clubhouse: {
+    headerLabel: "커뮤니티",
+    title: "클럽하우스",
     subtitle: "글로벌 소통 공간입니다. 전략을 나누고, 상대를 찾고, 컬렉션을 자랑하고 홍보하세요.",
-    nicknamePrompt: "플라자에서 대화하려면 먼저 닉네임을 설정하세요",
+    nicknamePrompt: "클럽하우스에서 대화하려면 먼저 닉네임을 설정하세요",
     nicknameLabel: "닉네임",
     nicknameSave: "저장",
     composerPlaceholder:
@@ -321,7 +324,7 @@ export const ko: AppDictionary = {
     removeAttachment: "첨부 삭제",
     connectForSkills: "보유한 스킬을 메시지에 첨부하려면 지갑을 연결하세요. 지갑이 없어도 텍스트 채팅은 가능합니다.",
     noSkillsOwned: "첨부할 스킬 NFT가 아직 없습니다. 마켓플레이스에서 구매하거나 텍스트로 대화하세요.",
-    emptyFeedTitle: "플라자가 조용합니다",
+    emptyFeedTitle: "클럽하우스가 조용합니다",
     emptyHistory: "아직 메시지가 없습니다. 가장 먼저 인사를 건네 보세요!",
     viewInMarket: "마켓에서 보기",
     resultWon: "승리",
@@ -341,6 +344,18 @@ export const ko: AppDictionary = {
     timeHourSuffix: "시간",
     timeYesterday: "어제",
     timeDaySuffix: "일",
+  },
+  myProfile: {
+    guestTitle: "게스트 플레이어",
+    subtitle: "내 계정 한눈에 보기 - 진행도, 퀘스트, 보유 스킬입니다.",
+    statsTitle: "진행도",
+    walletTitle: "지갑",
+    questsValue: "{completed} / {total}",
+    questsCaption: "이 계정에서 기록 중인 퀘스트 중 완료한 개수입니다",
+    viewQuests: "퀘스트 전체 보기",
+    viewPublicProfile: "공개 컬렉션 보기",
+    shareNote: "공유는 공개 컬렉션 페이지에서 합니다. 지갑 주소만 표시되며 계정 정보는 노출되지 않습니다.",
+    walletGuestNote: "지갑 없이도 게스트로 모든 플레이가 가능합니다. 지갑은 스킬/스킨 NFT를 소유할 때만 필요합니다.",
   },
   profile: {
     heading: "스킬 컬렉션",
@@ -393,7 +408,7 @@ export const ko: AppDictionary = {
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "이 지갑에서는 사용할 수 없는 로드아웃입니다.",
     LOADOUT_NOT_OWNED: "보유하지 않은 스킬이 포함되어 있습니다.",
-    // -- plaza chat ----------------------------------------------------------
+    // -- clubhouse chat (née plaza) --------------------------------------------
     RATE_LIMITED: "메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해 주세요.",
     MESSAGE_EMPTY: "먼저 메시지를 입력하세요.",
     MESSAGE_TOO_LONG: "메시지가 너무 깁니다.",
@@ -425,4 +440,7 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   "play.skills.effectNames.NULLIFY",
   "daily.leaderboard.rank",
   "quests.table.reward",
+  // Two numerals and a slash - the sentence that says what they COUNT is
+  // myProfile.questsCaption, which is translated.
+  "myProfile.questsValue",
 ];

@@ -42,7 +42,7 @@ export const en = {
     play: "Play",
     quests: "Quests",
     market: "Market",
-    /** Labels the /plaza route - the route name stays, the copy is the social hub's product name. */
+    /** Labels the /clubhouse route (née /plaza; the old path permanently redirects). */
     clubhouse: "Clubhouse",
     /** Shown instead of a nickname by a player who has not entered one yet. */
     guest: "Guest",
@@ -90,6 +90,12 @@ export const en = {
     skills: "Your skills",
     skillsEmpty: "No skills yet - the Market has them",
     linkWalletNudge: "Link a wallet to own skills",
+    /**
+     * The nickname prompt on Home's banner. Home picks no mode, so it cannot
+     * reuse `landing.nicknameRequiredHint` ("...to pick a game mode") - the
+     * reason a nickname is needed here is that every match asks for one.
+     */
+    nicknameHint: "Pick a nickname first - every match needs one",
     leaderboard: "Daily leaderboard",
     /** Compact per-card failure line - one card failing never blanks the others. */
     cardError: "Could not load this",
@@ -235,9 +241,9 @@ export const en = {
       reasonPlayerLeft: "A player left the room",
       reasonPlayerDisconnected: "A player disconnected",
       playAgain: "Play Again",
-      shareToPlaza: "Share to Plaza",
+      shareToPlaza: "Share to Clubhouse",
       sharingToPlaza: "Sharing...",
-      shareToPlazaError: "Failed to share to Plaza",
+      shareToPlazaError: "Failed to share to Clubhouse",
       shareText: "Just played a round of BINGO on TheBingoFi!",
     },
     quests: {
@@ -271,6 +277,8 @@ export const en = {
     },
   },
   daily: {
+    /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
+    headerLabel: "Solo play",
     title: "Daily Challenge",
     subtitle: "One puzzle a day, same for every player. Fewer calls to 5 lines means a higher score.",
     challengeNumber: "Challenge",
@@ -353,10 +361,12 @@ export const en = {
     tierRare: "Rare",
     tierSuperRare: "Super Rare",
   },
-  plaza: {
-    title: "Plaza",
+  clubhouse: {
+    /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
+    headerLabel: "Community",
+    title: "Clubhouse",
     subtitle: "Global social hub. Talk strategy, find opponents, show off & promote your collection.",
-    nicknamePrompt: "Set a nickname first to start chatting in the Plaza",
+    nicknamePrompt: "Set a nickname first to start chatting in the Clubhouse",
     nicknameLabel: "Nickname",
     nicknameSave: "Save",
     composerPlaceholder: 'Chat, show off, or sell your collection... e.g. "selling a rare Wild Daub, check my profile"',
@@ -368,7 +378,7 @@ export const en = {
     removeAttachment: "Remove attachment",
     connectForSkills: "Connect a wallet to attach a skill you own to a message. Text chat still works without one.",
     noSkillsOwned: "You don't own any skill NFTs to attach yet. Buy some on the Marketplace, or just chat.",
-    emptyFeedTitle: "The Plaza is quiet",
+    emptyFeedTitle: "The Clubhouse is quiet",
     emptyHistory: "No messages yet. Be the first to say hi!",
     viewInMarket: "view in Market",
     resultWon: "Won",
@@ -389,6 +399,39 @@ export const en = {
     timeHourSuffix: "h",
     timeYesterday: "yesterday",
     timeDaySuffix: "d",
+  },
+  /**
+   * The OWN-account profile (app/profile/page.tsx) - "who am I on this
+   * account": nickname, progress, quests, and the collection when a wallet
+   * is linked. Distinct from `profile` below, which is the PUBLIC
+   * /profile/<address> collection card anyone can open.
+   *
+   * Vocabulary is deliberately borrowed rather than retyped, so only what is
+   * genuinely new to this surface lives here: the header label is
+   * `shell.myProfile` (the menu item that leads here), the level line is
+   * `shell.level`, the quests heading is `home.quests`, and the stat labels
+   * and nudges are `home.seasonPoints` / `home.record` / `home.recordValue` /
+   * `home.nicknameHint` / `home.skillsEmpty` / `home.linkWalletNudge` - so
+   * the two identity surfaces name the same numbers the same way.
+   */
+  myProfile: {
+    /** PageHeader title for a player who has not picked a nickname yet. */
+    guestTitle: "Guest player",
+    /** PageHeader supporting line. */
+    subtitle: "Your account at a glance - progress, quests, and the skills you own.",
+    /** Section headings (the quests one reuses `home.quests`). */
+    statsTitle: "Progress",
+    walletTitle: "Wallet",
+    /** `{completed}`/`{total}` come straight off GET /quests/progress - a dash replaces the whole line when the server has said nothing yet. */
+    questsValue: "{completed} / {total}",
+    /** Says exactly what that fraction counts: progress rows this account has, NOT the whole catalog. */
+    questsCaption: "Completed, out of the quests tracked for this account",
+    viewQuests: "View all quests",
+    /** The linked wallet's public, shareable collection page - /profile/<address>. An account id is private and never goes into a URL. */
+    viewPublicProfile: "View public collection",
+    shareNote: "Sharing happens on your public collection page - it shows your wallet address, never your account.",
+    /** Shown in place of the collection while no wallet is linked; guest play needs none (CLAUDE.md). */
+    walletGuestNote: "Guest play works fully without a wallet - one is only needed to own Skill & Skin NFTs.",
   },
   profile: {
     heading: "Skill Collection",
@@ -455,7 +498,7 @@ export const en = {
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "That loadout isn't valid for this wallet.",
     LOADOUT_NOT_OWNED: "You don't own one of those skills.",
-    // -- plaza chat ----------------------------------------------------------
+    // -- clubhouse chat (née plaza) --------------------------------------------
     RATE_LIMITED: "You're sending messages too fast - wait a moment.",
     MESSAGE_EMPTY: "Write something first.",
     MESSAGE_TOO_LONG: "That message is too long.",

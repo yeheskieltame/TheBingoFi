@@ -8,6 +8,7 @@ import DailyLeaderboard from "@/components/DailyLeaderboard";
 import DailyResult from "@/components/DailyResult";
 import Dialog from "@/components/Dialog";
 import DraftBoard from "@/components/DraftBoard";
+import PageHeader from "@/components/shell/PageHeader";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -48,8 +49,28 @@ export default function DailyPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl py-4 sm:py-6">
-      <div className="mx-auto w-full max-w-md space-y-5 text-center">
+    <main className="mx-auto w-full max-w-md py-4 sm:py-6">
+      {/* Shared content-surface header (components/shell/PageHeader.tsx). The
+          leaderboard is this page's one secondary action, so it lives in the
+          header slot rather than trailing the card. */}
+      <PageHeader
+        label={t.headerLabel}
+        title={t.title}
+        action={
+          <button
+            type="button"
+            onClick={() => setLeaderboardOpen(true)}
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-night/50 px-4 py-1.5 font-display text-xs font-semibold text-ice backdrop-blur-md transition-colors hover:border-white/35 hover:text-frost"
+          >
+            <LuTrophy aria-hidden className="size-4" />
+            {t.leaderboard.title}
+          </button>
+        }
+      >
+        {t.subtitle}
+      </PageHeader>
+
+      <div className="space-y-5 text-center">
         {/* Main card: the portrait art becomes the CARD's background (not the page's).
           A dark gradient overlay is required - the lower half of the art is bright
           snow, and frost-colored text wouldn't be readable without it. */}
@@ -65,19 +86,16 @@ export default function DailyPage() {
           <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-night/55 via-night/70 to-night/90" />
 
           <div className="relative space-y-5 px-4 py-7 sm:px-6">
-            <header className="space-y-2.5">
-              {daily.today ? (
-                <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-night/40 px-3 py-1 font-display text-xs font-semibold text-ice backdrop-blur-md">
-                  {t.challengeNumber} #{daily.today.number}
-                  <span className="text-ice/50">{daily.today.date}</span>
-                </p>
-              ) : !daily.error ? (
-                <p className="text-xs text-ice/50">{strings[locale].common.loading}</p>
-              ) : null}
-
-              <h1 className="font-display text-2xl font-bold tracking-tight text-frost sm:text-3xl">{t.title}</h1>
-              <p className="mx-auto max-w-xs text-sm leading-relaxed text-frost/65">{t.subtitle}</p>
-            </header>
+            {/* The page is titled by the PageHeader above; inside the card
+                only today's challenge stamp remains. */}
+            {daily.today ? (
+              <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-night/40 px-3 py-1 font-display text-xs font-semibold text-ice backdrop-blur-md">
+                {t.challengeNumber} #{daily.today.number}
+                <span className="text-ice/50">{daily.today.date}</span>
+              </p>
+            ) : !daily.error ? (
+              <p className="text-xs text-ice/50">{strings[locale].common.loading}</p>
+            ) : null}
 
             {daily.error && (
               <p
@@ -135,15 +153,6 @@ export default function DailyPage() {
             )}
           </div>
         </section>
-
-        <button
-          type="button"
-          onClick={() => setLeaderboardOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-night/50 px-5 py-2 font-display text-sm font-semibold text-ice backdrop-blur-md transition-colors hover:border-white/35 hover:text-frost"
-        >
-          <LuTrophy aria-hidden className="size-4" />
-          {t.leaderboard.title}
-        </button>
       </div>
 
       <Dialog

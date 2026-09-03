@@ -7,7 +7,7 @@ export interface PlazaAvatarProps {
 }
 
 /**
- * Round initials avatar shared by every Plaza surface (composer, post,
+ * Round initials avatar shared by every Clubhouse (née Plaza) surface (composer, post,
  * reply) - color comes from `lib/avatarTint.ts` so the same nickname always
  * reads as the same color, no state/storage needed.
  */

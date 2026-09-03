@@ -237,8 +237,30 @@ test("GET /quests returns the example quest catalog", async () => {
   assert.ok(quests.some((q) => q.id === "daily_win_1_match"));
 });
 
+test("GET /quests/progress/:playerId rejects non-UUID playerId with 400", async () => {
+  const { status, body } = await get("/quests/progress/not-a-uuid");
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  assert.equal(body.code, "INVALID_PAYLOAD");
+});
+
+test("GET /quests/progress/%zz with malformed percent-encoding is 400 INVALID_PAYLOAD (not 500)", async () => {
+  const { status, body } = await get("/quests/progress/%zz");
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  assert.equal(body.code, "INVALID_PAYLOAD");
+});
+
+test("GET /quests/progress/:playerId with valid UUID still returns 200", async () => {
+  const validUuid = "550e8400-e29b-41d4-a716-446655440000";
+  const { status, body } = await get(`/quests/progress/${validUuid}`);
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  if (body.ok) assert.deepEqual(body.data, []);
+});
+
 test("GET /quests/progress/:playerId returns [] for a player with no recorded progress", async () => {
-  const { status, body } = await get("/quests/progress/nobody-123");
+  const { status, body } = await get("/quests/progress/550e8400-e29b-41d4-a716-446655440002");
   assert.equal(status, 200);
   assert.equal(body.ok, true);
   if (body.ok) assert.deepEqual(body.data, []);
@@ -252,8 +274,39 @@ test("GET /quests/progress/:playerId returns [] for a player with no recorded pr
 // through the module-level store the realtime layer also uses, so each test
 // uses its own player id rather than sharing one.
 
+test("GET /progression/:playerId rejects non-UUID playerId with 400", async () => {
+  const { status, body } = await get("/progression/not-a-uuid");
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  assert.equal(body.code, "INVALID_PAYLOAD");
+});
+
+test("GET /progression/%zz with malformed percent-encoding is 400 INVALID_PAYLOAD (not 500)", async () => {
+  const { status, body } = await get("/progression/%zz");
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  assert.equal(body.code, "INVALID_PAYLOAD");
+});
+
+test("GET /progression/:playerId with valid UUID still returns 200", async () => {
+  const validUuid = "550e8400-e29b-41d4-a716-446655440001";
+  const { status, body } = await get(`/progression/${validUuid}`);
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  if (!body.ok) return;
+  assert.deepEqual(body.data, {
+    xp: 0,
+    level: 1,
+    xpIntoLevel: 0,
+    xpForNextLevel: 150,
+    seasonPoints: 0,
+    wins: 0,
+    matchesPlayed: 0,
+  });
+});
+
 test("GET /progression/:playerId returns a zeroed level-1 view for a player with no recorded events", async () => {
-  const { status, body } = await get("/progression/progression-unknown-1");
+  const { status, body } = await get("/progression/550e8400-e29b-41d4-a716-446655440003");
   assert.equal(status, 200);
   assert.equal(body.ok, true);
   if (!body.ok) return;
@@ -269,7 +322,7 @@ test("GET /progression/:playerId returns a zeroed level-1 view for a player with
 });
 
 test("GET /progression/:playerId reflects a recorded match_won, with the level fields derived server-side", async () => {
-  const playerId = "progression-winner-1";
+  const playerId = "550e8400-e29b-41d4-a716-446655440004";
   await recordProgressionEvent({ type: "match_won", playerId }, []);
 
   const { status, body } = await get(`/progression/${playerId}`);

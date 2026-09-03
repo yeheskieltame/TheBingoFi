@@ -5,7 +5,9 @@ import { avatarTint } from "./avatarTint.ts";
 /**
  * Everything components/shell/PlayerChip.tsx prints, derived once as plain
  * data so the rules below are unit-testable without a DOM (see
- * lib/shellNav.ts's note).
+ * lib/shellNav.ts's note). app/profile/page.tsx (the own-account page) reads
+ * the same three identity fields - name, initial, tint - rather than
+ * re-deriving them, so a rename tints the disc identically in both places.
  *
  * Honesty rule (CLAUDE.md: the server is authoritative): nothing here is
  * invented. `level`/`xpPercent` come straight off the server's

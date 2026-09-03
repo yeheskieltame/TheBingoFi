@@ -22,6 +22,11 @@ const nextConfig: NextConfig = {
       new URL("https://app.thebingofi.xyz/assets/skills/**"),
     ],
   },
+  async redirects() {
+    // Wave 2 (spec §1): the social surface renamed Plaza → Clubhouse; permanent,
+    // query-preserving so every previously shared /plaza link keeps working.
+    return [{ source: "/plaza", destination: "/clubhouse", permanent: true }];
+  },
 };
 
 export default nextConfig;
