@@ -15,7 +15,7 @@ export type { SkillMetadataResponse };
  * network error, ...) is simply absent from the returned map rather than
  * surfaced as a page-level error - callers fall back to the effectType-derived
  * name (see i18n/strings.ts's play.skills.effectNames) when metadata for a
- * given id isn't available, so /market/plaza/profile never show a broken
+ * given id isn't available, so /market/clubhouse/profile never show a broken
  * state over what's just missing art/copy.
  */
 export function useSkillMetadata(skillIds: readonly number[]) {

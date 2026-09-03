@@ -22,18 +22,18 @@ export interface PlazaPostProps {
   readonly replies: readonly PlazaMessage[];
   readonly skillName: (skillId: number) => string;
   readonly skillTier: (skillId: number) => SkillTier | undefined;
-  /** GET /metadata/:id.json's `image` per skillId - see app/plaza/page.tsx's `skillImage`, PlazaAttachmentCard. */
+  /** GET /metadata/:id.json's `image` per skillId - see app/clubhouse/page.tsx's `skillImage`, PlazaAttachmentCard. */
   readonly skillImage: (skillId: number) => string | undefined;
-  /** Current visitor's nickname - empty string when none is set yet (guest who hasn't filled the field, see app/plaza/page.tsx point 4: the feed itself still renders, only composing is gated). */
+  /** Current visitor's nickname - empty string when none is set yet (guest who hasn't filled the field, see app/clubhouse/page.tsx point 4: the feed itself still renders, only composing is gated). */
   readonly nickname: string;
   /** hooks/usePlaza.ts's `sending` - passed through to the inline reply composer. */
   readonly sending: boolean;
-  /** Fires with the reply's (trimmed text, attachment?) - the caller already knows which post this is (closed over `post.id` in app/plaza/page.tsx) and calls usePlaza's `reply`. */
+  /** Fires with the reply's (trimmed text, attachment?) - the caller already knows which post this is (closed over `post.id` in app/clubhouse/page.tsx) and calls usePlaza's `reply`. */
   readonly onReply: (text: string, attachment?: PlazaAttachment) => void;
 }
 
 /**
- * One top-level Plaza post card (CONCEPT.md §7.4b) - X-style: avatar,
+ * One top-level Clubhouse (née Plaza) post card (CONCEPT.md §7.4b) - X-style: avatar,
  * nickname, relative time, text, optional attachment card (skill/result/
  * board, see PlazaAttachmentCard), then a "Balas" action row with the reply
  * count. Clicking Balas opens an inline PlazaComposer (no navigation)
@@ -53,7 +53,7 @@ export default function PlazaPost({
   onReply,
 }: PlazaPostProps) {
   const locale = useLocale();
-  const t = strings[locale].plaza;
+  const t = strings[locale].clubhouse;
   const [replying, setReplying] = useState(false);
   const [expanded, setExpanded] = useState(false);
 

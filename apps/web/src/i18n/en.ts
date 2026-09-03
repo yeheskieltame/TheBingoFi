@@ -42,7 +42,7 @@ export const en = {
     play: "Play",
     quests: "Quests",
     market: "Market",
-    /** Labels the /plaza route - the route name stays, the copy is the social hub's product name. */
+    /** Labels the /clubhouse route (née /plaza; the old path permanently redirects). */
     clubhouse: "Clubhouse",
     /** Shown instead of a nickname by a player who has not entered one yet. */
     guest: "Guest",
@@ -235,9 +235,9 @@ export const en = {
       reasonPlayerLeft: "A player left the room",
       reasonPlayerDisconnected: "A player disconnected",
       playAgain: "Play Again",
-      shareToPlaza: "Share to Plaza",
+      shareToPlaza: "Share to Clubhouse",
       sharingToPlaza: "Sharing...",
-      shareToPlazaError: "Failed to share to Plaza",
+      shareToPlazaError: "Failed to share to Clubhouse",
       shareText: "Just played a round of BINGO on TheBingoFi!",
     },
     quests: {
@@ -353,10 +353,10 @@ export const en = {
     tierRare: "Rare",
     tierSuperRare: "Super Rare",
   },
-  plaza: {
-    title: "Plaza",
+  clubhouse: {
+    title: "Clubhouse",
     subtitle: "Global social hub. Talk strategy, find opponents, show off & promote your collection.",
-    nicknamePrompt: "Set a nickname first to start chatting in the Plaza",
+    nicknamePrompt: "Set a nickname first to start chatting in the Clubhouse",
     nicknameLabel: "Nickname",
     nicknameSave: "Save",
     composerPlaceholder: 'Chat, show off, or sell your collection... e.g. "selling a rare Wild Daub, check my profile"',
@@ -368,7 +368,7 @@ export const en = {
     removeAttachment: "Remove attachment",
     connectForSkills: "Connect a wallet to attach a skill you own to a message. Text chat still works without one.",
     noSkillsOwned: "You don't own any skill NFTs to attach yet. Buy some on the Marketplace, or just chat.",
-    emptyFeedTitle: "The Plaza is quiet",
+    emptyFeedTitle: "The Clubhouse is quiet",
     emptyHistory: "No messages yet. Be the first to say hi!",
     viewInMarket: "view in Market",
     resultWon: "Won",
@@ -455,7 +455,7 @@ export const en = {
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "That loadout isn't valid for this wallet.",
     LOADOUT_NOT_OWNED: "You don't own one of those skills.",
-    // -- plaza chat ----------------------------------------------------------
+    // -- clubhouse chat (née plaza) --------------------------------------------
     RATE_LIMITED: "You're sending messages too fast - wait a moment.",
     MESSAGE_EMPTY: "Write something first.",
     MESSAGE_TOO_LONG: "That message is too long.",

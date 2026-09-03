@@ -22,7 +22,7 @@ export interface PlazaComposerSkillOption {
 }
 
 export interface PlazaComposerProps {
-  /** Whose avatar/initials to show while drafting - the composer itself never touches storage/identity, that's resolved by the caller (app/plaza/page.tsx). */
+  /** Whose avatar/initials to show while drafting - the composer itself never touches storage/identity, that's resolved by the caller (app/clubhouse/page.tsx). */
   readonly nickname: string;
   readonly placeholder: string;
   readonly submitLabel: string;
@@ -64,7 +64,7 @@ export interface PlazaComposerProps {
 }
 
 /**
- * Post/reply composer for the Plaza feed (CONCEPT.md §7.4b). Owns its own
+ * Post/reply composer for the Clubhouse feed (CONCEPT.md §7.4b; née Plaza). Owns its own
  * unsent draft (`text`/`attachment`) as local, UI-only state - the same
  * carve-out web/README.md documents for Lobby's "copied" button and
  * SkillPanel's Nullify countdown: nothing here touches a socket directly,

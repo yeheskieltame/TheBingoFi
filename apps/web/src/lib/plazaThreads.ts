@@ -1,7 +1,7 @@
 import type { PlazaMessage } from "@thebingofi/protocol";
 
 /**
- * One top-level Plaza post plus its replies, oldest -> newest (see
+ * One top-level Clubhouse (née Plaza) post plus its replies, oldest -> newest (see
  * groupPlazaThreads below). Purely a display grouping - the server (see
  * server/src/plaza/plaza.ts) never stores this shape, only the flat
  * chronological `PlazaMessage[]` history/broadcast.

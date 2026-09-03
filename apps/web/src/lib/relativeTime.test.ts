@@ -4,14 +4,14 @@ import { test } from "node:test";
 import { dictionaries } from "../i18n/index.ts";
 import { relativeTime, type RelativeTimeStrings } from "./relativeTime.ts";
 
-/** Same mapping components/PlazaPost.tsx and PlazaReply.tsx use to go from the dictionary's `plaza` block to RelativeTimeStrings. */
+/** Same mapping components/PlazaPost.tsx and PlazaReply.tsx use to go from the dictionary's `clubhouse` block to RelativeTimeStrings. */
 function stringsFor(dict: (typeof dictionaries)[keyof typeof dictionaries]): RelativeTimeStrings {
   return {
-    justNow: dict.plaza.timeJustNow,
-    minuteSuffix: dict.plaza.timeMinuteSuffix,
-    hourSuffix: dict.plaza.timeHourSuffix,
-    yesterday: dict.plaza.timeYesterday,
-    daySuffix: dict.plaza.timeDaySuffix,
+    justNow: dict.clubhouse.timeJustNow,
+    minuteSuffix: dict.clubhouse.timeMinuteSuffix,
+    hourSuffix: dict.clubhouse.timeHourSuffix,
+    yesterday: dict.clubhouse.timeYesterday,
+    daySuffix: dict.clubhouse.timeDaySuffix,
   };
 }
 

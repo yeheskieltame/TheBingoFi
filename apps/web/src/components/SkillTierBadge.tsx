@@ -8,7 +8,7 @@ export interface SkillTierBadgeProps {
 
 /**
  * Small colored label naming a skill's scarcity tier (see lib/skillTier.ts).
- * Shared by /market (SkillMarketCard), /plaza (PlazaSkillAttachment) and
+ * Shared by /market (SkillMarketCard), /clubhouse (PlazaSkillAttachment) and
  * /profile (ProfileSkillCard) so all three read a skill's rarity the same way.
  * Deliberately minimal styling - a HOOK for the UI team to make this feel
  * premium later with a different style per tier, not a finished visual

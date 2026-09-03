@@ -42,12 +42,12 @@ function reducer(state: PlazaState, action: Action): PlazaState {
 }
 
 /**
- * Client-side state for /plaza (CONCEPT.md §7.4b "Plaza — Social Space &
- * Showcase", server/API.md's "Plaza chat"): global chat, NOT scoped to a
- * room - works fully guest (no room:create/join/wallet:link needed), same
- * socket.io-client singleton as hooks/useRoom.ts (lib/socket.ts), connected/
- * disconnected on this hook's own mount/unmount since /plaza is its own
- * page.
+ * Client-side state for /clubhouse (née /plaza; CONCEPT.md §7.4b "Plaza —
+ * Social Space & Showcase", server/API.md's "Plaza chat"): global chat, NOT
+ * scoped to a room - works fully guest (no room:create/join/wallet:link
+ * needed), same socket.io-client singleton as hooks/useRoom.ts
+ * (lib/socket.ts), connected/disconnected on this hook's own mount/unmount
+ * since /clubhouse is its own page.
  *
  * `plaza:message` is broadcast to EVERY connected socket including the
  * sender (server/API.md), so a sent message simply arrives back through the

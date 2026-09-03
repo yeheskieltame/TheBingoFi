@@ -32,7 +32,7 @@ export interface MatchResultPlayer {
 /**
  * The two numbers this card counts up. Both come STRAIGHT off the finished
  * MatchView (`me.lineCount`, `view.calledNumbers.length`) - the same pair
- * /play/match already sends to the Plaza. There is no XP or season-point figure to
+ * /play/match already sends to the Clubhouse. There is no XP or season-point figure to
  * show: nothing the server sends a client carries one (MatchEndedPayload is
  * `{ winnerId, reason? }`, QuestCompletedPayload is `{ questId, title }`), and
  * inventing one on the client would be exactly the "never invented numbers"
@@ -69,7 +69,7 @@ export interface MatchResultProps {
   readonly onBackToLanding: () => void;
   readonly onPlayAgain?: () => void;
   /**
-   * "Share to Plaza" (CONCEPT.md §7.4b) - present only when the caller has
+   * "Share to Clubhouse" (CONCEPT.md §7.4b; née Plaza) - present only when the caller has
    * real match data to build a `result` PlazaAttachment from (see
    * app/play/match/page.tsx's handleShareToPlaza: winnerId must be non-null, i.e.
    * an organically completed match, not a cancelled one). Omitted entirely

@@ -6,7 +6,7 @@
  * seeded catalog (5 skills, maxSupply 10..1000) for the thresholds this
  * mirrors.
  *
- * Shared by /market (SkillMarketCard), /plaza (PlazaSkillAttachment, the
+ * Shared by /market (SkillMarketCard), /clubhouse (PlazaSkillAttachment, the
  * `kind: "skill"` card attached to chat messages) and /profile
  * (ProfileSkillCard) so all three surfaces classify the same skillId the
  * same way.

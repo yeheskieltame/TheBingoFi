@@ -27,7 +27,7 @@ import { getStoredAccountId, getStoredDailyRecord, setStoredDailyRecord } from "
  * rather than going through lib/identity.ts's `ensureIdentity` - /daily
  * doesn't necessarily ever open a socket, and it shouldn't have to just to
  * play the daily challenge; an accountId is used opportunistically if one
- * was already established elsewhere (e.g. a prior /play or /plaza visit).
+ * was already established elsewhere (e.g. a prior /play or /clubhouse visit).
  */
 export function useDailyChallenge() {
   const [today, setToday] = useState<DailyToday | null>(null);

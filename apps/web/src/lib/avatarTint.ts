@@ -1,6 +1,6 @@
 /**
  * Avatar tint derived from a nickname - the same person always gets the same
- * color, with no state/storage needed. Shared by every Plaza avatar
+ * color, with no state/storage needed. Shared by every Clubhouse (née Plaza) avatar
  * (PlazaAvatar) so a nickname reads consistently across the composer, posts,
  * and replies. Previously lived inline in components/PlazaMessageList.tsx;
  * moved to lib/ once more than one component needed it (see web/README.md's

@@ -11,7 +11,7 @@ export interface PlazaReplyProps {
   readonly reply: PlazaMessage;
   readonly skillName: (skillId: number) => string;
   readonly skillTier: (skillId: number) => SkillTier | undefined;
-  /** GET /metadata/:id.json's `image` per skillId - see app/plaza/page.tsx's `skillImage`, PlazaAttachmentCard. */
+  /** GET /metadata/:id.json's `image` per skillId - see app/clubhouse/page.tsx's `skillImage`, PlazaAttachmentCard. */
   readonly skillImage: (skillId: number) => string | undefined;
 }
 
@@ -27,7 +27,7 @@ export interface PlazaReplyProps {
  */
 export default function PlazaReply({ reply, skillName, skillTier, skillImage }: PlazaReplyProps) {
   const locale = useLocale();
-  const t = strings[locale].plaza;
+  const t = strings[locale].clubhouse;
 
   return (
     <div className="flex gap-2 text-sm">

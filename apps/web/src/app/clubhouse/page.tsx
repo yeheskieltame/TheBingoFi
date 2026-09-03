@@ -17,17 +17,18 @@ import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
 import { getStoredLastBoard, getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /**
- * Global social feed (CONCEPT.md §7.4b "Plaza") - guest play works fully for
- * posting/replying; connecting a wallet only unlocks attaching an owned
- * skill to a post ("Show off your skills"). Nickname comes from the same localStorage
- * key /play and /daily use (lib/storage.ts) - if it's empty, this page asks
- * for one inline rather than bouncing to "/" (same ask-for-it-inline pattern as
- * /daily's inline nickname field), so a first-time visitor can land
- * straight on /plaza and still read/join the feed.
+ * Global social feed (CONCEPT.md §7.4b "Clubhouse (née Plaza)") - guest play
+ * works fully for posting/replying; connecting a wallet only unlocks
+ * attaching an owned skill to a post ("Show off your skills"). Nickname
+ * comes from the same localStorage key /play and /daily use (lib/storage.ts)
+ * - if it's empty, this page asks for one inline rather than bouncing to "/"
+ * (same ask-for-it-inline pattern as /daily's inline nickname field), so a
+ * first-time visitor can land straight on /clubhouse and still read/join
+ * the feed.
  */
 export default function PlazaPage() {
   const locale = useLocale();
-  const t = strings[locale].plaza;
+  const t = strings[locale].clubhouse;
   const wallet = useWallet();
   const plaza = usePlaza();
 

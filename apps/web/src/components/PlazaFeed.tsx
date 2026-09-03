@@ -13,16 +13,16 @@ export interface PlazaFeedProps {
   /** Resolves a skillId (a `kind: "skill"` attachment's skillId) to a display name - falls back to "Skill #<id>" if the catalog hasn't loaded that id (yet). */
   readonly skillName: (skillId: number) => string;
   readonly skillTier: (skillId: number) => SkillTier | undefined;
-  /** GET /metadata/:id.json's `image` per skillId - see app/plaza/page.tsx's `skillImage`. */
+  /** GET /metadata/:id.json's `image` per skillId - see app/clubhouse/page.tsx's `skillImage`. */
   readonly skillImage: (skillId: number) => string | undefined;
-  /** Current visitor's nickname, "" when not set yet - threaded down to each PlazaPost so its inline reply composer can gate itself (see app/plaza/page.tsx point 4). */
+  /** Current visitor's nickname, "" when not set yet - threaded down to each PlazaPost so its inline reply composer can gate itself (see app/clubhouse/page.tsx point 4). */
   readonly nickname: string;
   readonly sending: boolean;
   readonly onReply: (parentId: string, text: string, attachment?: PlazaAttachment) => void;
 }
 
 /**
- * X-style feed body for /plaza (CONCEPT.md §7.4b): one card per top-level
+ * X-style feed body for /clubhouse (CONCEPT.md §7.4b; née /plaza): one card per top-level
  * post (PlazaPost), each carrying its own replies. Replaces the old flat,
  * fixed-height auto-scrolled chat list (previously PlazaMessageList) -
  * newest post is first, so the feed is normal page flow (the page itself
@@ -38,7 +38,7 @@ export default function PlazaFeed({
   onReply,
 }: PlazaFeedProps) {
   const locale = useLocale();
-  const t = strings[locale].plaza;
+  const t = strings[locale].clubhouse;
 
   if (threads.length === 0) {
     return (

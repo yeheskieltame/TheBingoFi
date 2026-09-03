@@ -15,7 +15,7 @@ export interface PlazaSkillAttachmentProps {
 }
 
 /**
- * Big "showcase" skill card attached to a Plaza message or shown live in the
+ * Big "showcase" skill card attached to a Clubhouse (née Plaza) message or shown live in the
  * composer's preview (CONCEPT.md §7.4b "Show off your skills": "rendered as a
  * card, not as text"). Replaces the old small text-only PlazaSkillCard - real
  * NFT artwork via SkillMedia (same broken-URL fallback /market's
@@ -25,7 +25,7 @@ export interface PlazaSkillAttachmentProps {
  */
 export default function PlazaSkillAttachment({ skillId, name, imageUrl, tier }: PlazaSkillAttachmentProps) {
   const locale = useLocale();
-  const t = strings[locale].plaza;
+  const t = strings[locale].clubhouse;
 
   return (
     <Link
