@@ -22,9 +22,17 @@ import type { SkillDef } from "../chain/reader.ts";
 import { challengeNumber, playChallenge } from "@thebingofi/engine/daily";
 import { CELL_SWAP, DOUBLE_CALL, EngineError, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
+import { levelForXp } from "@thebingofi/engine/progression";
 import { getLeaderboard, submitScore } from "./dailyLeaderboard.ts";
-import type { DailyPlayResponse, DailyTodayResponse, ErrorCode, SkillMetadataResponse } from "@thebingofi/protocol";
+import type {
+  DailyPlayResponse,
+  DailyTodayResponse,
+  ErrorCode,
+  ProgressionView,
+  SkillMetadataResponse,
+} from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
+import { getProgression } from "./progressionStore.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
 const MAX_NICKNAME_LENGTH = 24;
@@ -396,6 +404,21 @@ async function handleRequest(
       const playerId = decodeURIComponent(pathname.slice("/quests/progress/".length));
       if (playerId.length === 0) throw new HttpError(400, "playerId is required", "INVALID_PAYLOAD");
       ok(res, await getProgress(playerId));
+      return;
+    }
+
+    if (method === "GET" && pathname.startsWith("/progression/")) {
+      // `:playerId` = the stable accountId, same convention as
+      // /quests/progress/ above. An account with nothing recorded yet is
+      // NOT a 404 - it gets the zeroed level-1 view, since "no progression
+      // rows" and "a brand-new player" are the same thing here.
+      const playerId = decodeURIComponent(pathname.slice("/progression/".length));
+      if (playerId.length === 0) throw new HttpError(400, "playerId is required", "INVALID_PAYLOAD");
+      const state = await getProgression(playerId);
+      // Level fields are derived here, server-side, so every client renders
+      // the same curve (see engine progression's levelForXp).
+      const view: ProgressionView = { ...state, ...levelForXp(state.xp) };
+      ok(res, view);
       return;
     }
 

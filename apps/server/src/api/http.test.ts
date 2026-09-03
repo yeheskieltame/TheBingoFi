@@ -15,6 +15,7 @@ import type { SkillDef } from "../chain/reader.ts";
 import { BOARD_SIZE, type Board } from "@thebingofi/engine";
 import { playChallenge } from "@thebingofi/engine/daily";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
+import { recordProgressionEvent } from "./progressionStore.ts";
 
 type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
 
@@ -241,6 +242,49 @@ test("GET /quests/progress/:playerId returns [] for a player with no recorded pr
   assert.equal(status, 200);
   assert.equal(body.ok, true);
   if (body.ok) assert.deepEqual(body.data, []);
+});
+
+// -- GET /progression/:playerId ----------------------------------------
+//
+// Deliberately never a 404: an account with nothing recorded yet is
+// indistinguishable from a brand-new player, so it gets the zeroed level-1
+// view (see api/http.ts's route and api/progressionStore.ts). These write
+// through the module-level store the realtime layer also uses, so each test
+// uses its own player id rather than sharing one.
+
+test("GET /progression/:playerId returns a zeroed level-1 view for a player with no recorded events", async () => {
+  const { status, body } = await get("/progression/progression-unknown-1");
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  if (!body.ok) return;
+  assert.deepEqual(body.data, {
+    xp: 0,
+    level: 1,
+    xpIntoLevel: 0,
+    xpForNextLevel: 150,
+    seasonPoints: 0,
+    wins: 0,
+    matchesPlayed: 0,
+  });
+});
+
+test("GET /progression/:playerId reflects a recorded match_won, with the level fields derived server-side", async () => {
+  const playerId = "progression-winner-1";
+  await recordProgressionEvent({ type: "match_won", playerId }, []);
+
+  const { status, body } = await get(`/progression/${playerId}`);
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  if (!body.ok) return;
+  assert.deepEqual(body.data, {
+    xp: 60,
+    level: 1,
+    xpIntoLevel: 60,
+    xpForNextLevel: 150,
+    seasonPoints: 0,
+    wins: 1,
+    matchesPlayed: 0,
+  });
 });
 
 // -- GET /metadata/:id.json ------------------------------------------------

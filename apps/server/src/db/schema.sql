@@ -72,3 +72,15 @@ ALTER TABLE plaza_messages ADD COLUMN IF NOT EXISTS reply_to uuid;
 -- synthesizes an equivalent `{ kind: "skill", skillId }` from the legacy
 -- skill_id column on read, so old rows keep displaying correctly.
 ALTER TABLE plaza_messages ADD COLUMN IF NOT EXISTS attachment jsonb;
+
+-- Lifetime progression per stable account (see api/progressionStore.ts):
+-- xp/level, season points, W/L counters. player_id references players(id) -
+-- progression only ever accrues to a real account, same rule as
+-- quest_progress above.
+CREATE TABLE IF NOT EXISTS progression (
+  player_id uuid PRIMARY KEY REFERENCES players(id),
+  xp int NOT NULL,
+  season_points int NOT NULL,
+  wins int NOT NULL,
+  matches_played int NOT NULL
+);

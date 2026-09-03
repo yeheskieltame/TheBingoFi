@@ -16,8 +16,10 @@ import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
 import { getProgress } from "../api/questStore.ts";
+import { getProgression } from "../api/progressionStore.ts";
 import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
+import { EMPTY_PROGRESSION, MATCH_PLAYED_XP, MATCH_WON_XP } from "@thebingofi/engine/progression";
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
 import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
 
@@ -524,6 +526,85 @@ test("room:createBot: a full game against a Lv10 bot always runs to completion w
       ended.winnerId === humanId || ended.winnerId === botEntry!.playerId,
       `winner must be the human or the bot, got ${ended.winnerId}`,
     );
+  });
+});
+
+test("room:createBot: a finished match folds progression into the HUMAN's account only - the bot seat records nothing", async () => {
+  await withServer({ botDelayMs: 0 }, async ({ connect }) => {
+    const human = await connect();
+
+    // Explicit identity:hello (rather than the automatic anonymous
+    // fallback) purely so the test knows the accountId progression is
+    // recorded against - see server/API.md's "Identity" section.
+    const hello = await emit(human, "identity:hello", {});
+    assert.equal(hello.ok, true);
+    if (!hello.ok) throw new Error("unreachable");
+    const accountId = hello.playerId as string;
+
+    const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    const humanId = created.playerId as string;
+    const view = created.view as { players: { playerId: string; isBot: boolean }[] };
+    const botEntry = view.players.find((p) => p.isBot);
+    assert.ok(botEntry, "expected exactly one bot player in the lobby view");
+
+    // Quest rewards fold into progression on the very event that completes
+    // them, so the expected xp is match xp PLUS the reward of every quest
+    // that actually completed here - derived from the quest:completed
+    // broadcasts and exampleQuests rather than hardcoded, since which
+    // quests fire depends on how the match happens to play out.
+    const questsCompleted: QuestCompletedPayload[] = [];
+    human.on("quest:completed", (payload: QuestCompletedPayload) => questsCompleted.push(payload));
+
+    const nextState = eventQueue<Record<string, unknown>>(human, "match:state");
+    const matchEnded = waitForEvent<{ winnerId: string | null }>(human, "match:ended");
+
+    const submitRes = await emit(human, "draft:submit", { numbers: identityBoard() });
+    assert.equal(submitRes.ok, true, `expected draft:submit to succeed: ${JSON.stringify(submitRes)}`);
+
+    let state = await nextState();
+    const called = new Set<number>();
+    let guard = 0;
+    while (state.status !== "finished" && guard < 30) {
+      guard++;
+      if (state.currentTurnPlayerId === humanId) {
+        let n = 1;
+        while (called.has(n)) n++;
+        called.add(n);
+        const callRes = await emit(human, "match:call", { number: n });
+        assert.equal(callRes.ok, true, `expected human's call to succeed: ${JSON.stringify(callRes)}`);
+      }
+      state = await nextState();
+      for (const n of state.calledNumbers as number[]) called.add(n);
+    }
+    assert.equal(state.status, "finished", "the match must terminate, whoever wins");
+
+    // match:ended is emitted only AFTER the server has awaited the quest +
+    // progression fold (see server.ts's processQuestEvents call sites), and
+    // both travel over this same connection - so the store is settled here.
+    const ended = await matchEnded;
+    const humanWon = ended.winnerId === humanId;
+
+    let rewardXp = 0;
+    let rewardSeasonPoints = 0;
+    for (const completed of questsCompleted) {
+      const def = exampleQuests.find((q) => q.id === completed.questId);
+      assert.ok(def, `quest:completed named an unknown quest: ${completed.questId}`);
+      rewardXp += def!.reward.xp;
+      rewardSeasonPoints += def!.reward.seasonPoints;
+    }
+
+    const progression = await getProgression(accountId);
+    assert.equal(progression.matchesPlayed, 1, "exactly one match_played, however the match went");
+    assert.equal(progression.wins, humanWon ? 1 : 0);
+    assert.equal(progression.xp, MATCH_PLAYED_XP + (humanWon ? MATCH_WON_XP : 0) + rewardXp);
+    assert.equal(progression.seasonPoints, rewardSeasonPoints);
+
+    // The synthetic VS Bot seat has no accountId at all, so nothing is ever
+    // recorded under its ephemeral seat id either (see server.ts's
+    // accountIdFor guards at both emitQuestEvent call sites).
+    assert.deepEqual(await getProgression(botEntry!.playerId), EMPTY_PROGRESSION);
   });
 });
 
