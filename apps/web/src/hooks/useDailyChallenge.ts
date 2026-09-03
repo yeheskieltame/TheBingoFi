@@ -11,7 +11,8 @@ import {
   type DailyToday,
 } from "@/lib/api";
 import type { UiError } from "@/i18n/errors";
-import { getStoredAccountId } from "@/lib/storage";
+import { advanceDailyStreak } from "@/lib/homeDashboard";
+import { getStoredAccountId, getStoredDailyRecord, setStoredDailyRecord } from "@/lib/storage";
 
 /**
  * Loads today's Daily Challenge (GET /daily/today) and its leaderboard
@@ -71,9 +72,13 @@ export function useDailyChallenge() {
         return;
       }
       setResult(res.data);
+      // Streak bookkeeping for the Home dashboard's Daily card, keyed on the
+      // SERVER's challenge date (never a client clock reading) - see
+      // lib/homeDashboard.ts's `DailyPlayRecord` for why this is local.
+      if (today) setStoredDailyRecord(advanceDailyStreak(getStoredDailyRecord(), today.date));
       await loadLeaderboard();
     },
-    [loadLeaderboard],
+    [loadLeaderboard, today],
   );
 
   return { today, result, leaderboard, error, pending, play };

@@ -49,9 +49,10 @@ export function playerChipDisplay(
  * `xpForNextLevel` is the level's SIZE (the engine's constant LEVEL_XP), not
  * "xp still to go" - so the fraction is xpIntoLevel / xpForNextLevel. Clamped
  * both ways, and a non-positive size reads as an empty bar rather than a
- * division by zero.
+ * division by zero. Exported because Home's PlayerBanner fills a level RING
+ * from the same number the chip's bar uses - one rule, two shapes.
  */
-function xpPercent(progression: ProgressionView): number {
+export function xpPercent(progression: ProgressionView): number {
   if (progression.xpForNextLevel <= 0) return 0;
   const fraction = progression.xpIntoLevel / progression.xpForNextLevel;
   return Math.round(Math.min(1, Math.max(0, fraction)) * 100);

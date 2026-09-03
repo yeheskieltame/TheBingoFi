@@ -116,7 +116,8 @@ Existing (contracts unchanged, see `apps/server/API.md`):
 
 - `lib/socket.ts` — singleton typed Socket.IO client.
 - `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests/progression).
-- `lib/storage.ts` — localStorage nickname/playerId.
+- `lib/storage.ts` — localStorage nickname/playerId, the identity handshake
+  pair, the last finished board, and the Daily Challenge streak record.
 - `lib/roomPhase.ts` — derives the UI phase from `LobbyView`+`match:ended`.
 - `lib/playHub.ts` — `legacyMatchQuery(params)`: the `/play` hub's
   forwarding rule for links shared while the live room still lived at
@@ -134,9 +135,22 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   → the localized `shell.guest`), avatar initial + `avatarTint` seed
   (accountId first, so the disc survives a rename), `level` and `xpPercent`.
   `xpForNextLevel` is the level's SIZE (the engine's `LEVEL_XP`), not "xp
-  remaining", so the bar is `xpIntoLevel / xpForNextLevel`, clamped. A `null`
+  remaining", so the bar is `xpIntoLevel / xpForNextLevel`, clamped — the same
+  `xpPercent` is exported for Home's level ring. A `null`
   progression (a known account still loading) reports `level: null` so the
   chip renders no level rather than a guess.
+- `lib/homeDashboard.ts` — everything the Home dashboard derives:
+  `questSnapshot(quests, progress, limit=3)` (incomplete quests only, closest
+  to complete first by `count/target`, ties keep catalog order),
+  `homeCardState(data, error)` (`ready` as soon as a card HAS its data —
+  which is what keeps one failed fetch from blanking a sibling — otherwise
+  `error` or `loading`), and the Daily streak pair `advanceDailyStreak` /
+  `dailyStreakStatus`. The streak is deliberately BROWSER-LOCAL
+  (`lib/storage.ts`'s `getStoredDailyRecord`/`setStoredDailyRecord`, written
+  by `hooks/useDailyChallenge.ts` when a play is accepted): the server keeps
+  daily scores but not streaks yet (CONCEPT.md §7.1), and the date it counts
+  is always the server's own `GET /daily/today` date, never a client clock —
+  it moves server-side the moment streaks do. Pure, unit-tested.
 
 ### Detail on each new hook in `hooks/`
 
@@ -276,11 +290,18 @@ only to target another RPC/deployment.
 
 ## Pages
 
-- `/` — landing: nickname + **4 mode cards**: Quick Match (pick 2–5
-  players → `/play/match?quick=N`), Open Rooms (the public Room Browser via
-  `listRooms()`, auto-refresh every 10s, join → `/play/match?code=...`), Create
-  Room (target player count 2–5, casual/standard, public/private), VS Bot (a
-  grid of levels 1–10 → `/play/match?bot=N`), plus the "Join via Code" form.
+- `/` — the **Home dashboard** (it picks no game mode any more — that moved to
+  the `/play` hub): a full-width `home/PlayerBanner` (greeting, level ring +
+  XP bar, season points, `W n · P n`, and a nickname prompt for a guest who
+  has none) over five cards — the dominant PLAY card (art panel → `/play`),
+  Daily Challenge (today's number + played/not-played + streak → `/daily`),
+  the three quests closest to done with mini bars (→ `/quests`), the skills
+  the connected wallet owns (guest → "Link a wallet to own skills", → `/market`)
+  and the daily leaderboard's top 5 (→ `/daily`). Mobile stacks in that order;
+  from `lg:` it is a 12-column grid (7+5, 5+7, 12). Every card is fed by
+  `app/page.tsx`'s hooks with its OWN data and its OWN error, so a failed
+  fetch renders a compact error in that card and never blanks a sibling —
+  there is no page-level early return.
 - `/play` — the Play hub: nickname + **4 mode cards** in a 2×2 grid, each
   opening its options in a `Dialog` with the card art as backdrop — Quick
   Match (2–5 → `/play/match?quick=N`), VS Bot (levels 1–10, default 3 →
@@ -397,6 +418,9 @@ apps/server/API.md).
 | `shell/GameShell` | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`) | every page (`app/layout.tsx`) |
 | `shell/PlayerChip` | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly | `shell/GameShell` (sidebar footer + mobile floating button) |
 | `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider) |
+| `home/PlayerBanner` | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number | `/` |
+| `home/HomeCard` | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (night-soft panel, frost border, 10px tracked uppercase micro-label linking to the full surface) | `home/DashboardCards` |
+| `home/DashboardCards` | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, error, className?`), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState` | `/` |
 | `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play/match` (lobby phase) |
 | `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play/match` (draft phase) |
 | `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |

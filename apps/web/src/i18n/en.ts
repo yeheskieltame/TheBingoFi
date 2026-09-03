@@ -64,25 +64,47 @@ export const en = {
     langFlag: "🇬🇧",
     langSwitch: "한국어로 전환 (Switch to Korean)",
   },
+  /**
+   * The Home dashboard (app/page.tsx + components/home/*): the launcher's
+   * front page - who you are, one dominant PLAY card, and a peek at the
+   * daily challenge, quests, owned skills and the daily leaderboard. Every
+   * mode-picking word lives in `landing`/`playHub` instead: Home never picks
+   * a mode, it links to /play.
+   */
+  home: {
+    /** `{name}` is the stored nickname. */
+    greeting: "Welcome back, {name}",
+    guestGreeting: "Welcome, Guest",
+    seasonPoints: "Season points",
+    record: "Record",
+    /** Wins and matches played, straight off GET /progression - never a computed win rate. */
+    recordValue: "W {wins} · P {played}",
+    playCta: "Jump into a match",
+    daily: "Daily Challenge",
+    dailyDone: "Played today",
+    dailyTodo: "Not played yet",
+    /** `{n}` consecutive days finished, counted by THIS browser (see lib/homeDashboard.ts). */
+    dailyStreak: "{n}-day streak",
+    quests: "Quests",
+    questsEmpty: "Nothing left to chase right now",
+    skills: "Your skills",
+    skillsEmpty: "No skills yet - the Market has them",
+    linkWalletNudge: "Link a wallet to own skills",
+    leaderboard: "Daily leaderboard",
+    /** Compact per-card failure line - one card failing never blanks the others. */
+    cardError: "Could not load this",
+  },
   landing: {
     title: brandVocabulary.en.productName,
-    /** Hero card art at the top of the page (big headline + one-line pitch). */
-    heroTitle: "Draft Your Board, Claim the BINGO",
-    heroSubtitle: "Turn-based bingo. Strategy, not luck.",
     nicknameLabel: "Nickname",
     nicknameRequiredHint: "Enter a nickname first to pick a game mode",
     nicknamePlaceholder: "Your nickname",
     joinCodeLabel: "Room Code",
     joinRoom: "Join",
-    /** "Join via code" row under the mode cards. */
-    joinPrompt: "Got a room code?",
     /** Primary action under the selected mode card. */
     playNow: "Play Now",
     /** a11y label for the row of mode cards (radiogroup). */
     modePickerLabel: "Pick a game mode",
-    dailyLink: "Daily Challenge",
-    questsLink: "Quests",
-    marketLink: "Marketplace",
     /** Quick Match (VS Player) card - CONCEPT.md §2b. */
     quickMatch: {
       ...modesVocabulary.en.quickMatch,

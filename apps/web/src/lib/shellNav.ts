@@ -18,8 +18,9 @@ export interface ShellNavItem {
  * desktop sidebar and the mobile tab bar, so they can never drift apart.
  *
  * `/daily` is deliberately absent: the Daily Challenge is a HOME-page card
- * (app/page.tsx's `dailyLink`), not a permanent tab, and five tabs is the
- * most a phone-width bar can hold without shrinking the labels to noise.
+ * (components/home/DashboardCards.tsx's `DailyCard`), not a permanent tab,
+ * and five tabs is the most a phone-width bar can hold without shrinking the
+ * labels to noise.
  * "clubhouse" labels `/plaza` - the route name stays, the copy is the
  * social hub's product name.
  */

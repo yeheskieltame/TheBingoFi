@@ -22,11 +22,14 @@
  *    the UI, never send it anywhere other than this project's own server.
  */
 
+import type { DailyPlayRecord } from "./homeDashboard.ts";
+
 const NICKNAME_KEY = "thebingofi:nickname";
 const PLAYER_ID_KEY = "thebingofi:playerId";
 const IDENTITY_TOKEN_KEY = "thebingofi:identityToken";
 const ACCOUNT_ID_KEY = "thebingofi:accountId";
 const LAST_BOARD_KEY = "thebingofi:lastBoard";
+const DAILY_RECORD_KEY = "thebingofi:dailyRecord";
 
 function readKey(key: string): string | null {
   if (typeof window === "undefined") return null;
@@ -117,4 +120,31 @@ export function getStoredLastBoard(): StoredBoard | null {
 
 export function setStoredLastBoard(board: StoredBoard): void {
   writeKey(LAST_BOARD_KEY, JSON.stringify(board));
+}
+
+/**
+ * This browser's Daily Challenge streak record (see lib/homeDashboard.ts's
+ * `DailyPlayRecord`): the challenge date last completed here plus how many
+ * consecutive days that made. Written by hooks/useDailyChallenge.ts once the
+ * server accepts a play, read by the Home dashboard's Daily card.
+ *
+ * Local on purpose - the server keeps daily SCORES but not streaks yet
+ * (CONCEPT.md §7.1), so this is what this browser itself watched happen, not
+ * an invented server figure. Same single-browser caveat as the nickname
+ * above; it moves server-side the moment streaks do.
+ */
+export function getStoredDailyRecord(): DailyPlayRecord | null {
+  const raw = readKey(DAILY_RECORD_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<DailyPlayRecord>;
+    if (typeof parsed.date !== "string" || typeof parsed.streak !== "number") return null;
+    return { date: parsed.date, streak: parsed.streak };
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredDailyRecord(record: DailyPlayRecord): void {
+  writeKey(DAILY_RECORD_KEY, JSON.stringify(record));
 }
