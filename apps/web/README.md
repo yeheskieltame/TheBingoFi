@@ -82,7 +82,7 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
   en/ko store backed by localStorage with a small pub-sub (not React Context),
   so the `useLocale` hook re-renders every consumer the moment the language
-  switcher (Header) is clicked.
+  switcher (in `shell/PlayerChip`'s menu) is clicked.
 - `lib/plazaThreads.ts` — `groupPlazaThreads(messages)`: turns the flat
   `PlazaMessage[]` array (the server contract, chronological oldest→newest)
   into X-style threads, `{ post, replies }[]`, newest post first, with replies
@@ -115,20 +115,35 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 Existing (contracts unchanged, see `apps/server/API.md`):
 
 - `lib/socket.ts` — singleton typed Socket.IO client.
-- `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests).
+- `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests/progression).
 - `lib/storage.ts` — localStorage nickname/playerId.
 - `lib/roomPhase.ts` — derives the UI phase from `LobbyView`+`match:ended`.
 - `lib/playHub.ts` — `legacyMatchQuery(params)`: the `/play` hub's
   forwarding rule for links shared while the live room still lived at
   `/play` (a query carrying `code`/`quick`/`bot`/`maxPlayers` →
   `/play/match?<same query>`; anything else → `null`). Pure.
+- `lib/shellNav.ts` — the game shell's navigation model: `SHELL_NAV_ITEMS`
+  (the five destinations + their `shell.*` i18n key, one list feeding both the
+  desktop sidebar and the mobile tab bar), `isNavActive(pathname, href)`
+  (exact match for `/`, `/`-boundary prefix for the rest — so `/market/12`
+  lights Market and `/marketplace` does not) and `isImmersive(pathname)`
+  (`/play/match` and below → the shell renders no chrome at all). Pure, so
+  both rules are unit-tested without a DOM; the icons stay in `GameShell`.
+- `lib/playerChip.ts` — `playerChipDisplay(progression, accountId, nickname)`:
+  everything `shell/PlayerChip` prints, as plain data — trimmed name (`null`
+  → the localized `shell.guest`), avatar initial + `avatarTint` seed
+  (accountId first, so the disc survives a rename), `level` and `xpPercent`.
+  `xpForNextLevel` is the level's SIZE (the engine's `LEVEL_XP`), not "xp
+  remaining", so the bar is `xpIntoLevel / xpForNextLevel`, clamped. A `null`
+  progression (a known account still loading) reports `level: null` so the
+  chip renders no level rather than a guess.
 
 ### Detail on each new hook in `hooks/`
 
 - `hooks/useWallet.ts` — a wagmi wrapper (`useAccount`/`useConnect`/
   `useDisconnect`/`useSignMessage`/`useSwitchChain`), the single place that
   resolves "which connector to use" (the first registered injected one) and
-  detects `wrongNetwork`. Used by `Header`, `/play/match` (wallet link), `/market`.
+  detects `wrongNetwork`. Used by `shell/PlayerChip`, `/play/match` (wallet link), `/market`.
 - `hooks/useSkillCatalog.ts` — reads the on-chain skill catalog
   (`SkillRegistry.nextSkillId`, then `getSkill` 1..n) through `lib/chain.ts`'s
   `publicClient` — no wallet needed. The `enabled` param (default true) lets a
@@ -217,6 +232,16 @@ Existing (logic unchanged, only new actions added — see below):
   finished phase retires an un-consumed `match_won` the same way, so "Play
   Again" clicked inside the celebration window can't leave a stale win riding
   into the next match's queue (Task 4 review round 1, C1).
+- `hooks/useProgression.ts` — `GET /progression/:playerId` for the stored
+  accountId (same `useQuests` shape: `{ progression, accountId, error }`,
+  the error keeping both the wire `code` and the English diagnostic). A guest
+  with no accountId is not an error: `progression` is a zeroed level-1 view
+  built from the engine's own `levelForXp(0)` (never hardcoded numbers) and no
+  request is made. `progression` is `null` only between knowing an accountId
+  and its response landing. An `enabled` param (default true, same idea as
+  `useSkillCatalog`'s) lets a caller that only needs the identity skip the
+  request — the shell mounts `PlayerChip` twice (one hidden per breakpoint)
+  and only the full one prints a level. Consumed by `shell/PlayerChip`.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -348,21 +373,29 @@ only to target another RPC/deployment.
   Component (`components/ProfileView.tsx`) for the on-chain/`window`/
   `navigator` reads.
 
-Header (every page, `components/Header.tsx`, mounted in `app/layout.tsx`):
-links between pages (Plaza included), a "My Profile" link →
-`/profile/<wallet>` (disabled while not connected), Connect/Disconnect buttons
-+ the truncated address + a wrong-network warning, the language switcher
-(en/ko), plus the brand mark rendered by `Logo` from `@thebingofi/ui`. The
-nickname of a player who has already run `wallet:link` also becomes a link to
-their profile in the `/play/match` lobby (`PlayerList`/`Lobby`) — `/plaza` does not
-(the `PlazaMessage` payload does not carry an address, see
+Game shell (every page, `components/shell/GameShell.tsx`, mounted in
+`app/layout.tsx` — it replaced the old `Header`): on `lg:` a fixed 14rem
+sidebar (brand mark via `Logo` from `@thebingofi/ui`, the five nav entries,
+the `PlayerChip` pinned at the bottom) with the content inset by the same
+width; below `lg:` the SAME `<nav>` element re-lays-out as a fixed bottom tab
+bar (one navigation landmark, not two) and the chip floats as a compact
+avatar button top-right. Inside a live match (`/play/match` and below) it
+renders its children and nothing else — the board owns the viewport. The chip
+carries the identity (avatar, nickname or `shell.guest`, `Lv n` + XP bar from
+`GET /progression`) and the menu the header used to hold: "My Profile" →
+`/profile/<wallet>` (only while connected), Connect/Disconnect + the
+truncated address, the wrong-network switch, and the en/ko language toggle.
+The nickname of a player who has already run `wallet:link` also becomes a link
+to their profile in the `/play/match` lobby (`PlayerList`/`Lobby`) — `/plaza`
+does not (the `PlazaMessage` payload does not carry an address, see
 apps/server/API.md).
 
 ## Components (`src/components/`)
 
 | Component | Props | Used in |
 |---|---|---|
-| `Header` | (none — reads wagmi/locale directly) | every page (`app/layout.tsx`) |
+| `shell/GameShell` | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`) | every page (`app/layout.tsx`) |
+| `shell/PlayerChip` | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly | `shell/GameShell` (sidebar footer + mobile floating button) |
 | `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider) |
 | `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play/match` (lobby phase) |
 | `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play/match` (draft phase) |
@@ -397,11 +430,13 @@ apps/server/API.md).
 | `ProfileView` | `address` | `app/profile/[address]/page.tsx` (Client Component body) |
 | `ProfileSkillCard` | `entry, balance, tier` | `ProfileView` |
 
-Every component above (except `Header`/`Providers`, which are genuinely
+Every component above (except `shell/*`/`Providers`, which are genuinely
 cross-cutting) stays "dumb": no direct fetch/socket, it only takes props and
 renders markup + calls the callbacks passed down from `app/*/page.tsx` (which
-orchestrates the hooks). `Header` reads `useWallet`/`useLocale` directly
-because wallet/locale state does not belong to any single page/hook.
+orchestrates the hooks). `shell/PlayerChip` reads
+`useWallet`/`useLocale`/`useProgression` directly because wallet, locale and
+progression belong to no single page/hook; its display rules still live in
+`lib/playerChip.ts` so they stay testable.
 
 ## Match juice (phase 8)
 

@@ -3,7 +3,7 @@ import Image from "next/image";
 import { Baloo_2, Geist_Mono, Nunito } from "next/font/google";
 import "./globals.css";
 
-import Header from "@/components/Header";
+import GameShell from "@/components/shell/GameShell";
 import Providers from "@/components/Providers";
 
 /** Display: rounded & chunky, casual-game feel - headings, buttons, nav, chips (utility `font-display`). */
@@ -56,8 +56,10 @@ export default function RootLayout({
         </div>
 
         <Providers>
-          <Header />
-          <div className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</div>
+          {/* GameShell is the single owner of app chrome (sidebar / tab bar /
+              PlayerChip) AND of the content container's width and padding -
+              including rendering nothing but `children` inside a live match. */}
+          <GameShell>{children}</GameShell>
         </Providers>
       </body>
     </html>

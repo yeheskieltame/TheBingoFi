@@ -32,25 +32,26 @@ export const ko: AppDictionary = {
     off: "소리 꺼짐",
     aria: "소리 전환",
   },
-  nav: {
+  shell: {
+    navLabel: "주요 메뉴",
     home: "홈",
     play: "플레이",
-    daily: "데일리 챌린지",
     quests: "퀘스트",
-    market: "마켓플레이스",
-    plaza: "플라자",
-    profile: "내 프로필",
-    langToggle: "KO",
-    langFlag: "🇰🇷",
-    langSwitch: "Switch to English (영어로 전환)",
-  },
-  wallet: {
+    market: "마켓",
+    clubhouse: "클럽하우스",
+    guest: "게스트",
+    level: "Lv {level}",
+    accountMenu: "계정 메뉴",
+    myProfile: "내 프로필",
     connect: "지갑 연결",
     connecting: "연결하는 중...",
     disconnect: "연결 해제",
     notInstalled: "지갑 확장 프로그램이 감지되지 않았습니다 (MetaMask 등을 설치하세요)",
     switchNetwork: "GIWA Sepolia로 전환",
     switching: "네트워크를 전환하는 중...",
+    langToggle: "KO",
+    langFlag: "🇰🇷",
+    langSwitch: "Switch to English (영어로 전환)",
   },
   landing: {
     title: brandVocabulary.ko.productName,
@@ -400,6 +401,7 @@ export const ko: AppDictionary = {
  * Nullify button) or language-neutral symbols ("#", "XP", "BOT").
  */
 export const KO_INTENTIONALLY_LATIN: readonly string[] = [
+  "shell.level",
   "landing.title",
   "play.lobby.botBadge",
   "play.skills.nullify",

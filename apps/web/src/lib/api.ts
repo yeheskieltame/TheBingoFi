@@ -23,12 +23,13 @@ import type {
   DailyPlayResponse,
   DailyTodayResponse,
   LeaderboardEntry,
+  ProgressionView,
   QuestDef,
   QuestProgress,
 } from "@thebingofi/protocol";
 
 export type ApiResult<T> = ApiEnvelope<T>;
-export type { DailyPlayResponse, DailyTodayResponse, LeaderboardEntry, QuestDef, QuestProgress };
+export type { DailyPlayResponse, DailyTodayResponse, LeaderboardEntry, ProgressionView, QuestDef, QuestProgress };
 
 // Old aliases already used by components/hooks — kept exported so
 // consumers only need to know one name per concept.
@@ -103,4 +104,15 @@ export function getQuests(): Promise<ApiResult<readonly QuestDef[]>> {
 
 export function getQuestProgress(playerId: string): Promise<ApiResult<readonly QuestProgress[]>> {
   return request<readonly QuestProgress[]>(`/quests/progress/${encodeURIComponent(playerId)}`);
+}
+
+// -- GET /progression/:playerId ---------------------------------------
+
+/**
+ * One account's XP / level / season points / W-L counters (server/API.md
+ * section 2). Same `:playerId` naming quirk as /quests/progress: the segment
+ * carries the stable accountId, not the ephemeral per-room seat id.
+ */
+export function getProgression(playerId: string): Promise<ApiResult<ProgressionView>> {
+  return request<ProgressionView>(`/progression/${encodeURIComponent(playerId)}`);
 }

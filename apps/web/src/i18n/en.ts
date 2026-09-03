@@ -30,14 +30,32 @@ export const en = {
     off: "Sound off",
     aria: "Toggle sound",
   },
-  nav: {
+  /**
+   * The game shell - components/shell/GameShell.tsx (desktop sidebar +
+   * mobile tab bar) and components/shell/PlayerChip.tsx (the account chip
+   * both of them pin). It absorbed the removed header's nav, wallet and
+   * language copy: one chrome owner, one copy section.
+   */
+  shell: {
+    navLabel: "Main navigation",
     home: "Home",
     play: "Play",
-    daily: "Daily Challenge",
     quests: "Quests",
-    market: "Marketplace",
-    plaza: "Plaza",
-    profile: "My Profile",
+    market: "Market",
+    /** Labels the /plaza route - the route name stays, the copy is the social hub's product name. */
+    clubhouse: "Clubhouse",
+    /** Shown instead of a nickname by a player who has not entered one yet. */
+    guest: "Guest",
+    /** `{level}` is replaced with the server-reported level (never a client guess). */
+    level: "Lv {level}",
+    accountMenu: "Account menu",
+    myProfile: "My Profile",
+    connect: "Connect Wallet",
+    connecting: "Connecting...",
+    disconnect: "Disconnect",
+    notInstalled: "No wallet extension detected (install MetaMask or similar)",
+    switchNetwork: "Switch to GIWA Sepolia",
+    switching: "Switching network...",
     // langToggle/langFlag = the language CURRENTLY active (an indicator, not a
     // target). What clicking does is spelled out by langSwitch in aria-label/title
     // - and it names the other language IN that language first, so a Korean
@@ -45,14 +63,6 @@ export const en = {
     langToggle: "EN",
     langFlag: "🇬🇧",
     langSwitch: "한국어로 전환 (Switch to Korean)",
-  },
-  wallet: {
-    connect: "Connect Wallet",
-    connecting: "Connecting...",
-    disconnect: "Disconnect",
-    notInstalled: "No wallet extension detected (install MetaMask or similar)",
-    switchNetwork: "Switch to GIWA Sepolia",
-    switching: "Switching network...",
   },
   landing: {
     title: brandVocabulary.en.productName,
