@@ -57,8 +57,9 @@ no wallet required.
   one level, large values).
 - **`apps/server`**: `api/progressionStore.ts`, mirroring `questStore.ts`
   exactly (Postgres when the pool is configured, in-memory fallback):
-  table `progression(account_id text primary key, xp int, season_points int,
-  wins int, matches_played int)`. Fold rules:
+  table `progression(player_id uuid PRIMARY KEY REFERENCES players(id),
+  xp int, season_points int, wins int, matches_played int)` — same
+  `player_id` FK shape as `quest_progress`. Fold rules:
   - `match_played` → `+MATCH_PLAYED_XP` xp, `matches_played + 1`
   - `match_won` → `+MATCH_WON_XP` xp, `wins + 1`
   - quest completion → `+reward.xp` xp, `+reward.seasonPoints` season points

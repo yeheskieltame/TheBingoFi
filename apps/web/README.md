@@ -548,7 +548,7 @@ playable.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 183 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 225 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 
