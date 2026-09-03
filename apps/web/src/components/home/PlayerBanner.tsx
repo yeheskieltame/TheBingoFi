@@ -23,9 +23,11 @@ const RING_RADIUS = 30;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 /**
- * Home's full-width identity banner: the greeting, the level ring + XP bar,
- * season points and the W/P record - all of it straight off GET /progression
- * (hooks/useProgression.ts), never a client-side guess.
+ * Home's full-width identity banner: the level ring + XP bar, season points
+ * and the W/P record - all of it straight off GET /progression
+ * (hooks/useProgression.ts), never a client-side guess. The greeting that
+ * used to open this banner is now the page's own display row, above it
+ * (app/page.tsx + lib/greeting.ts), so the banner is purely the numbers.
  *
  * Honesty (CLAUDE.md - the server is authoritative): while a known account's
  * progression is still loading there is no level, no XP figure and an empty
@@ -69,13 +71,10 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
           />
         </svg>
 
-        {/* min-w keeps the greeting readable at phone widths: the stats below
-            wrap onto their own line instead of squeezing it to nothing. */}
+        {/* min-w keeps the level line readable at phone widths: the stats
+            below wrap onto their own line instead of squeezing it to
+            nothing. */}
         <div className="min-w-[9rem] flex-1 space-y-1.5">
-          <p className="font-display text-lg font-bold leading-tight text-frost sm:text-2xl">
-            {trimmed ? t.home.greeting.replace("{name}", trimmed) : t.home.guestGreeting}
-          </p>
-
           {progression ? (
             <>
               <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">

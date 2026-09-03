@@ -29,10 +29,12 @@ import type {
   DailyTodayResponse,
   ErrorCode,
   ProgressionView,
+  PlazaRecentItem,
   SkillMetadataResponse,
 } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
+import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
 const MAX_NICKNAME_LENGTH = 24;
@@ -313,6 +315,13 @@ export interface HttpHandlerOptions {
    * instead (see http.test.ts).
    */
   readonly resolveSkill?: (skillId: number) => Promise<SkillDef | undefined>;
+  /**
+   * Plaza store instance for GET /plaza/recent. When injected (production
+   * index.ts), shared with the realtime layer so both see the same messages.
+   * When absent (default), a fresh PlazaStore is created for this handler.
+   * Tests can inject a specific store for isolation or sharing as needed.
+   */
+  readonly plazaStore?: PlazaStore;
 }
 
 // -- router ---------------------------------------------------------
@@ -329,6 +338,7 @@ async function handleRequest(
   res: ServerResponse,
   resolveSkill: ((skillId: number) => Promise<SkillDef | undefined>) | undefined,
   metadataCache: Map<number, CachedMetadata>,
+  plazaStore: PlazaStore,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const url = new URL(req.url ?? "/", "http://internal");
@@ -434,6 +444,26 @@ async function handleRequest(
       return;
     }
 
+    if (method === "GET" && pathname === "/plaza/recent") {
+      const rawLimit = url.searchParams.get("limit");
+      const parsed = rawLimit === null ? NaN : Number.parseInt(rawLimit, 10);
+      const limit = Number.isNaN(parsed) ? 3 : Math.min(10, Math.max(1, parsed));
+      const history = await plazaStore.getHistory();
+      const items: PlazaRecentItem[] = history
+        .filter((message) => message.replyTo === undefined)
+        .slice(-limit)
+        .reverse()
+        .map((message) => ({
+          id: message.id,
+          nickname: message.nickname,
+          text: message.text,
+          at: message.at,
+          hasAttachment: message.attachment !== undefined,
+        }));
+      ok(res, items);
+      return;
+    }
+
     if (method === "GET" && pathname.startsWith("/metadata/") && pathname.endsWith(".json")) {
       const idPart = pathname.slice("/metadata/".length, -".json".length);
       const skillId = parseMetadataId(idPart);
@@ -485,9 +515,14 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   // e.g. one per test - never share cached metadata across different
   // resolveSkill implementations.
   const metadataCache = new Map<number, CachedMetadata>();
+  // Use the injected plaza store, or create a fresh one as a fallback.
+  // Postgres shares the DB across stores, but the in-memory backend does
+  // NOT share history - production must inject the single shared store
+  // (see index.ts), or /plaza/recent would read an empty private buffer.
+  const plazaStore = opts.plazaStore ?? createPlazaStore();
 
   return (req, res) => {
-    handleRequest(req, res, resolveSkill, metadataCache).catch((err: unknown) => {
+    handleRequest(req, res, resolveSkill, metadataCache, plazaStore).catch((err: unknown) => {
       try {
         console.error("[http] unhandled error:", err);
         if (!res.headersSent) {

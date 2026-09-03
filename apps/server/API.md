@@ -931,6 +931,30 @@ curl http://localhost:3001/progression/<accountId>
 { "ok": true, "data": { "xp": 80, "level": 1, "xpIntoLevel": 80, "xpForNextLevel": 150, "seasonPoints": 0, "wins": 1, "matchesPlayed": 1 } }
 ```
 
+### `GET /plaza/recent?limit=N`
+
+The newest top-level plaza posts (no replies), for summary surfaces like the
+web app's right rail. Returns a read-only projection of each message as
+`PlazaRecentItem` (id, nickname, text, at, hasAttachment) — attachments are
+summarized as a boolean, summary surfaces render text snippets only.
+
+`limit` (optional, default 3) is the number of items returned, clamped 1–10.
+The response array is ordered newest first — most recent posts appear at index 0.
+
+```bash
+curl "http://localhost:3001/plaza/recent?limit=5"
+```
+
+```json
+{
+  "ok": true,
+  "data": [
+    { "id": "uuid", "nickname": "Alice", "text": "Hello plaza", "at": 1700000000000, "hasAttachment": false },
+    { "id": "uuid", "nickname": "Bob", "text": "Winning streak!", "at": 1699999999000, "hasAttachment": true }
+  ]
+}
+```
+
 ### `GET /metadata/:id.json`
 
 Standard ERC-1155 metadata for one skill/skin — used directly as the

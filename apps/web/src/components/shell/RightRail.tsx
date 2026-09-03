@@ -1,0 +1,163 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { LuChevronRight, LuPaperclip } from "react-icons/lu";
+
+import { useLocale } from "@thebingofi/i18n/react";
+
+import { CardError, CardSkeleton } from "@/components/home/HomeCard";
+import PlayerChip from "@/components/shell/PlayerChip";
+import { usePlazaRecent } from "@/hooks/usePlazaRecent";
+import { strings } from "@/i18n";
+import type { UiError } from "@/i18n/errors";
+import { getDailyLeaderboard, type DailyLeaderboardEntry } from "@/lib/api";
+import { avatarTint } from "@/lib/avatarTint";
+import { homeCardState } from "@/lib/homeDashboard";
+import { relativeTime } from "@/lib/relativeTime";
+
+/**
+ * The shell's second rail (`xl:` and wider only): who you are, plus the two
+ * live-ops surfaces worth a permanent glance - today's leaderboard and the
+ * Clubhouse's newest posts. It is the social half of the launcher frame the
+ * slim left rail gave up when its labels went away.
+ *
+ * Each module owns its OWN fetch and its OWN error, exactly like Home's
+ * dashboard cards (lib/homeDashboard.ts's `homeCardState`): one failed
+ * request renders a compact line inside that module and never blanks a
+ * sibling. There is deliberately no rail-level loading or error state.
+ *
+ * Honesty (CLAUDE.md - the server is authoritative): nothing here is
+ * computed client-side. A module with no data yet shows a skeleton, never a
+ * plausible-looking number.
+ */
+
+/** Rows the leaderboard module shows; the full board (podium + table) lives on /daily. */
+const RAIL_LEADERBOARD_SIZE = 5;
+/** Posts the Clubhouse module shows; the full feed lives on /clubhouse. */
+const RAIL_POST_COUNT = 3;
+
+/** The frame both modules share: micro-label, body, and a footer link to the full surface. */
+function RailModule({
+  href,
+  label,
+  children,
+}: {
+  readonly href: string;
+  readonly label: string;
+  readonly children: React.ReactNode;
+}) {
+  const locale = useLocale();
+  const t = strings[locale].shell;
+
+  return (
+    <section className="rounded-2xl border border-white/8 bg-white/4 p-3">
+      <h2 className="mb-2 font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">{label}</h2>
+      {children}
+      <Link
+        href={href}
+        className="mt-2 flex items-center justify-end gap-1 font-display text-[0.7rem] font-bold text-ice/45 transition-colors hover:text-frost"
+      >
+        {t.viewAll}
+        <LuChevronRight aria-hidden className="size-3.5 shrink-0" />
+      </Link>
+    </section>
+  );
+}
+
+/** Today's top scores (GET /daily/leaderboard), fetched on mount by this module alone. */
+function LeaderboardModule() {
+  const locale = useLocale();
+  const t = strings[locale];
+  const [entries, setEntries] = useState<readonly DailyLeaderboardEntry[] | null>(null);
+  const [error, setError] = useState<UiError | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await getDailyLeaderboard();
+      if (cancelled) return;
+      // `{ message, code }`, not a rendered sentence - localized at render time by i18n/errors.ts.
+      if (res.ok) setEntries(res.data);
+      else setError({ message: res.error, code: res.code });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const state = homeCardState(entries, error);
+  const top = (entries ?? []).slice(0, RAIL_LEADERBOARD_SIZE);
+
+  return (
+    <RailModule href="/daily" label={t.shell.leaderboard}>
+      {state === "loading" && <CardSkeleton rows={3} />}
+      {state === "error" && error && <CardError error={error} />}
+      {state === "ready" && top.length === 0 && <p className="text-xs text-ice/45">{t.daily.leaderboard.empty}</p>}
+      {state === "ready" && top.length > 0 && (
+        <ol className="space-y-1">
+          {top.map((entry, index) => (
+            <li key={`${index}-${entry.nickname}`} className="flex items-center gap-2 text-sm">
+              <span className="w-3 shrink-0 font-display text-xs font-bold text-ice/40">{index + 1}</span>
+              <span className="min-w-0 flex-1 truncate text-frost/85">{entry.nickname}</span>
+              <span className="shrink-0 font-display font-bold text-frost">{entry.score}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </RailModule>
+  );
+}
+
+/** The Clubhouse's newest top-level posts (GET /plaza/recent), one line each. */
+function ClubhouseModule() {
+  const locale = useLocale();
+  const t = strings[locale];
+  const { posts, error } = usePlazaRecent(RAIL_POST_COUNT);
+  const state = homeCardState(posts, error);
+
+  return (
+    <RailModule href="/clubhouse" label={t.shell.clubhouseLatest}>
+      {state === "loading" && <CardSkeleton rows={3} />}
+      {state === "error" && error && <CardError error={error} />}
+      {state === "ready" && posts?.length === 0 && <p className="text-xs text-ice/45">{t.clubhouse.emptyHistory}</p>}
+      {state === "ready" && posts && posts.length > 0 && (
+        <ul className="space-y-2">
+          {posts.map((post) => (
+            <li key={post.id} className="flex items-start gap-2">
+              {/* The same nickname-hashed color the Clubhouse feed's avatars use, shrunk to a dot. */}
+              <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${avatarTint(post.nickname)}`} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="min-w-0 truncate font-display text-xs font-bold text-frost">{post.nickname}</span>
+                  <span className="shrink-0 text-[0.65rem] text-ice/40">
+                    {relativeTime(post.at, {
+                      justNow: t.clubhouse.timeJustNow,
+                      minuteSuffix: t.clubhouse.timeMinuteSuffix,
+                      hourSuffix: t.clubhouse.timeHourSuffix,
+                      yesterday: t.clubhouse.timeYesterday,
+                      daySuffix: t.clubhouse.timeDaySuffix,
+                    })}
+                  </span>
+                  {/* Decorative: the attachment itself is only rendered on /clubhouse, which the footer links to. */}
+                  {post.hasAttachment && <LuPaperclip aria-hidden className="size-3 shrink-0 text-ice/40" />}
+                </span>
+                <span className="block truncate text-xs text-ice/60">{post.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </RailModule>
+  );
+}
+
+export default function RightRail() {
+  return (
+    <aside className="fixed inset-y-0 right-0 hidden w-72 flex-col gap-3 overflow-y-auto border-l border-white/8 bg-night-soft/60 p-3 backdrop-blur-md xl:flex">
+      <PlayerChip />
+      <LeaderboardModule />
+      <ClubhouseModule />
+    </aside>
+  );
+}

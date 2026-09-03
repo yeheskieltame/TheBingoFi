@@ -2,6 +2,8 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 
+import { useLocale } from "@thebingofi/i18n/react";
+
 import {
   DailyCard,
   LeaderboardPeekCard,
@@ -17,14 +19,17 @@ import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillMetadata } from "@/hooks/useSkillMetadata";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
+import { strings } from "@/i18n";
+import { greetingKeyFor } from "@/lib/greeting";
 import { getStoredDailyRecord, getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /**
  * Home: the launcher's dashboard. It picks no game mode any more - that is
  * the /play hub's job since wave 1 - it answers "who am I, and what is worth
- * doing right now": the progression banner, one dominant PLAY card, and a
- * peek at the daily challenge, the quests closest to done, the skills this
- * wallet owns and today's leaderboard.
+ * doing right now": a greeting row that opens the page by name, the
+ * progression banner, one dominant PLAY card, and a peek at the daily
+ * challenge, the quests closest to done, the skills this wallet owns and
+ * today's leaderboard.
  *
  * Every card's data is fetched CLIENT-side by the existing hooks and handed
  * down as props, one slice and one error per card (components/home/*). That
@@ -40,7 +45,20 @@ import { getStoredDailyRecord, getStoredNickname, setStoredNickname } from "@/li
 /** Mount-state never changes after hydrate, so there is nothing to subscribe to (same trick as app/play/page.tsx). */
 const subscribeNoop = () => () => {};
 
+/**
+ * The `home.*` key each lib/greeting.ts bucket names. Spelled out rather
+ * than built from a template string so the dictionary keys stay greppable
+ * and typo-proof.
+ */
+const GREETING_KEYS = {
+  morning: "greetingMorning",
+  afternoon: "greetingAfternoon",
+  evening: "greetingEvening",
+} as const;
+
 export default function Home() {
+  const locale = useLocale();
+  const t = strings[locale];
   const { progression, error: progressionError } = useProgression();
   const daily = useDailyChallenge();
   const quests = useQuests();
@@ -73,6 +91,19 @@ export default function Home() {
     () => false,
   );
 
+  /**
+   * The greeting row. The time of day is a LOCAL clock reading, so it exists
+   * only after mount - before that (SSR and the first client pass, which
+   * have no localStorage nickname either) the row prints the name alone,
+   * then the full "Good evening, ..." line swaps in with the nickname. Same
+   * `mounted` snapshot as everything else on this page: no hydration
+   * mismatch, and no time-of-day word guessed on the server.
+   */
+  const displayName = (mounted ? nickname.trim() : "") || t.shell.guest;
+  const greeting = mounted
+    ? t.home[GREETING_KEYS[greetingKeyFor(new Date().getHours())]].replace("{name}", displayName)
+    : displayName;
+
   function handleNicknameChange(value: string) {
     setNickname(value);
     setStoredNickname(value);
@@ -82,6 +113,11 @@ export default function Home() {
 
   return (
     <main className="space-y-4 py-2 sm:py-4">
+      <header className="space-y-1">
+        <h1 className="font-display text-3xl font-bold tracking-tight text-frost sm:text-4xl">{greeting}</h1>
+        <p className="text-sm text-ice/55">{t.home.greetingSub}</p>
+      </header>
+
       <PlayerBanner
         progression={progression}
         error={progressionError}

@@ -32,3 +32,17 @@ export interface PlazaMessage {
   /** Structured showcase attachment (skill card / result card / board snapshot) - see PlazaAttachment and apps/server/src/plaza/plaza.ts's module doc on `skillId` normalization. */
   readonly attachment?: PlazaAttachment;
 }
+
+/**
+ * One item of GET /plaza/recent (apps/server/src/api/http.ts): a read-only
+ * projection of the newest top-level plaza posts for summary surfaces (the
+ * web app's right rail). Attachments are summarized as a boolean - summary
+ * surfaces render text snippets only.
+ */
+export interface PlazaRecentItem {
+  readonly id: string;
+  readonly nickname: string;
+  readonly text: string;
+  readonly at: number;
+  readonly hasAttachment: boolean;
+}
