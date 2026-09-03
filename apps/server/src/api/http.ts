@@ -515,8 +515,10 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   // e.g. one per test - never share cached metadata across different
   // resolveSkill implementations.
   const metadataCache = new Map<number, CachedMetadata>();
-  // Use the injected plaza store (for tests) or create a fresh one
-  // (which connects to Postgres or the shared in-memory backend).
+  // Use the injected plaza store, or create a fresh one as a fallback.
+  // Postgres shares the DB across stores, but the in-memory backend does
+  // NOT share history - production must inject the single shared store
+  // (see index.ts), or /plaza/recent would read an empty private buffer.
   const plazaStore = opts.plazaStore ?? createPlazaStore();
 
   return (req, res) => {

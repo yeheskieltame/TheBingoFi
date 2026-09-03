@@ -129,7 +129,7 @@ export function getProgression(playerId: string): Promise<ApiResult<ProgressionV
 // -- GET /plaza/recent -------------------------------------------------
 
 /**
- * The newest top-level Clubhouse posts, newest first (server/API.md §2.2.6) -
+ * The newest top-level Clubhouse posts, newest first (server/API.md "GET /plaza/recent") -
  * the read-only projection the shell's right rail peeks at, NOT the live feed
  * (that stays the `plaza:*` socket flow in hooks/usePlaza.ts). `limit` is
  * clamped 1-10 by the server, which also picks the default, so it is passed

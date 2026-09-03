@@ -7,7 +7,7 @@ import type { UiError } from "@/i18n/errors";
 
 /**
  * Loads the newest top-level Clubhouse posts (GET /plaza/recent,
- * server/API.md §2.2.6) once on mount, for the shell right rail's summary
+ * server/API.md "GET /plaza/recent") once on mount, for the shell right rail's summary
  * module. Same shape as hooks/useQuests.ts: the data slice plus an
  * `{ message, code }` error the caller localizes at render time through
  * i18n/errors.ts's `errorMessage`.

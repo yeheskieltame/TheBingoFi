@@ -39,7 +39,7 @@ export default function RootLayout({
     <html lang="en" className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col overflow-x-clip bg-night font-sans text-slate-100">
         {/* Background art for the WHOLE app. Each page used to mount its own,
-            and on /market it got trapped: <main> uses -translate-x-1/2 for
+            and on /market it got trapped: <main> used -translate-x-1/2 for
             full-bleed, and a transformed element becomes the containing block for
             `fixed` children, so the background shrank along with it. In the
             layout (with no transform above it) it always stays viewport-sized. */}

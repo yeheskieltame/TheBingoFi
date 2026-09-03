@@ -79,7 +79,8 @@ is rebuilt:
 - **Catalog grid**: art-forward cards — art fills the card top (aspect
   ~3/4, gradient bottom scrim), name + tier chip over the scrim, below it a
   compact row: price pill, stock line, amount stepper + Buy. Hover: lift +
-  ring. Grid `grid-cols-2 sm:3 lg:4 xl:5` within the new content width.
+  ring. Grid `grid-cols-2 sm:3 lg:4` within the new content width (4 columns is
+  the right density inside max-w-7xl minus both rails).
 - The explorer link stays in the PageHeader action; one `h1` per page holds.
 
 ## 5. Home greeting row
