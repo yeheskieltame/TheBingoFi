@@ -47,7 +47,7 @@ it) — it only gets copy/spacing tweaks if a mismatch is found.
 ## 3. Own-account Profile page `/profile`
 
 The current `/profile/[address]` is a public wallet-collection business card
-and stays exactly that. What's missing is the "halaman profile akun":
+and stays exactly that. What is missing is the account profile page the user asked for:
 
 - New `app/profile/page.tsx` (own account, no address in the URL): avatar
   tint + nickname (inline-editable via the existing `NicknameField`
