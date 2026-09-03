@@ -100,9 +100,11 @@ export default function MarketPage() {
     : "";
 
   return (
-    // Full-bleed: the layout wraps the page at max-w-6xl, while the card
-    // showcase needs the full width so one row fits many cards.
-    <main className="relative left-1/2 w-screen max-w-[1700px] -translate-x-1/2 px-3 pb-12 pt-4 sm:px-8 sm:pb-16 sm:pt-6">
+    // The shell's container (max-w-7xl, inset by the icon rail and, from
+    // xl:, the right rail) is the whole width budget now. This page used to
+    // break out of it with `left-1/2 w-screen -translate-x-1/2` for a wider
+    // showcase row, which slid straight underneath the right rail.
+    <main className="w-full pb-12 pt-4 sm:pb-16 sm:pt-6">
       {/* Header row: wide banner + spotlight card, a collection-card showcase pattern. */}
       <div className="grid gap-3 lg:grid-cols-[2.4fr_1fr]">
         <section className="relative flex min-h-[12rem] flex-col justify-end overflow-hidden rounded-2xl ring-1 ring-white/10">

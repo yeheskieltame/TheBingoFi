@@ -19,9 +19,9 @@ import { getStoredNickname } from "@/lib/storage";
  * The account chip the shell pins: who you are (avatar, nickname, level, XP
  * bar) plus the menu that used to be the header's right-hand side - My
  * Profile, connect/disconnect, the wrong-network switch and the language
- * toggle. Two presentations of the SAME component: the sidebar's full chip
- * (`compact` off) and the mobile bar's floating avatar button
- * (`compact` on).
+ * toggle. Two presentations of the SAME component: the right rail's full
+ * chip (`compact` off, shell/RightRail.tsx's top card) and the floating
+ * avatar button pinned to the top-right corner below `xl:` (`compact` on).
  *
  * Like the header before it, this is not a "dumb" components/ entry in the
  * README's sense: wallet, locale and progression are cross-cutting state that
@@ -136,8 +136,12 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
       {menuOpen && (
         <div
           role="menu"
+          // Both presentations now sit at the TOP of their container (the
+          // right rail's first card, the floating corner button), so both
+          // menus open downward - the full chip used to open upward when it
+          // was pinned to the old sidebar's bottom edge.
           className={`absolute z-50 w-52 overflow-hidden rounded-2xl border border-white/12 bg-night/95 py-1 shadow-2xl shadow-black/60 backdrop-blur-md ${
-            compact ? "right-0 top-12" : "bottom-full left-0 mb-2"
+            compact ? "right-0 top-12" : "left-0 top-full mt-2"
           }`}
         >
           {wallet.isConnected && (

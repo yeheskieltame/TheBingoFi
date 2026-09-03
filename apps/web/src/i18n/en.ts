@@ -63,6 +63,15 @@ export const en = {
     langToggle: "EN",
     langFlag: "🇬🇧",
     langSwitch: "한국어로 전환 (Switch to Korean)",
+    /** Names the icon-only locale button at the bottom of the desktop rail; `langSwitch` is its tooltip. */
+    language: "Language",
+    // Right rail modules (components/shell/RightRail.tsx). `leaderboard`
+    // deliberately reads shorter than `home.leaderboard` ("Daily
+    // leaderboard"): the rail's micro-labels sit in a 18rem column.
+    leaderboard: "Today's top",
+    clubhouseLatest: "Latest posts",
+    /** Footer link on every rail module, to the surface it is a peek at. */
+    viewAll: "View all",
   },
   /**
    * The Home dashboard (app/page.tsx + components/home/*): the launcher's
@@ -72,9 +81,15 @@ export const en = {
    * a mode, it links to /play.
    */
   home: {
-    /** `{name}` is the stored nickname. */
-    greeting: "Welcome back, {name}",
-    guestGreeting: "Welcome, Guest",
+    // Home's greeting row (app/page.tsx): one of the three is picked from
+    // the player's LOCAL hour by lib/greeting.ts's `greetingKeyFor`.
+    // `{name}` is the stored nickname, or `shell.guest` for a guest who has
+    // not picked one yet.
+    greetingMorning: "Good morning, {name}",
+    greetingAfternoon: "Good afternoon, {name}",
+    greetingEvening: "Good evening, {name}",
+    /** The line under the greeting - what the dashboard below it is for. */
+    greetingSub: "Here's what's worth doing right now",
     seasonPoints: "Season points",
     record: "Record",
     /** Wins and matches played, straight off GET /progression - never a computed win rate. */

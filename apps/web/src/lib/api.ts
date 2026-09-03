@@ -23,13 +23,22 @@ import type {
   DailyPlayResponse,
   DailyTodayResponse,
   LeaderboardEntry,
+  PlazaRecentItem,
   ProgressionView,
   QuestDef,
   QuestProgress,
 } from "@thebingofi/protocol";
 
 export type ApiResult<T> = ApiEnvelope<T>;
-export type { DailyPlayResponse, DailyTodayResponse, LeaderboardEntry, ProgressionView, QuestDef, QuestProgress };
+export type {
+  DailyPlayResponse,
+  DailyTodayResponse,
+  LeaderboardEntry,
+  PlazaRecentItem,
+  ProgressionView,
+  QuestDef,
+  QuestProgress,
+};
 
 // Old aliases already used by components/hooks — kept exported so
 // consumers only need to know one name per concept.
@@ -115,4 +124,18 @@ export function getQuestProgress(playerId: string): Promise<ApiResult<readonly Q
  */
 export function getProgression(playerId: string): Promise<ApiResult<ProgressionView>> {
   return request<ProgressionView>(`/progression/${encodeURIComponent(playerId)}`);
+}
+
+// -- GET /plaza/recent -------------------------------------------------
+
+/**
+ * The newest top-level Clubhouse posts, newest first (server/API.md §2.2.6) -
+ * the read-only projection the shell's right rail peeks at, NOT the live feed
+ * (that stays the `plaza:*` socket flow in hooks/usePlaza.ts). `limit` is
+ * clamped 1-10 by the server, which also picks the default, so it is passed
+ * through untouched rather than second-guessed here.
+ */
+export function getPlazaRecent(limit?: number): Promise<ApiResult<readonly PlazaRecentItem[]>> {
+  const qs = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit))}`;
+  return request<readonly PlazaRecentItem[]>(`/plaza/recent${qs}`);
 }

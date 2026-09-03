@@ -98,6 +98,12 @@ not a "dumb component" violation, it is simply not fetch/socket state.
   text goes through the `strings` parameter (see `i18n/{en,ko}.ts`'s
   `plaza.time*`); the function itself never reads the locale. Used by
   `PlazaPost`/`PlazaReply`.
+- `lib/greeting.ts` — `greetingKeyFor(hour)`: the time-of-day bucket
+  (`"morning"` 5–11 / `"afternoon"` 12–17 / `"evening"` 18–4) behind Home's
+  greeting row. Pure — the caller passes the LOCAL hour it read, so the
+  greeting is honest for a player in any timezone and the rule is unit-tested
+  without a clock (`lib/greeting.test.ts`). `app/page.tsx` maps the bucket to
+  `home.greetingMorning/Afternoon/Evening`.
 - `lib/avatarTint.ts` — `avatarTint(nickname)`: an avatar color derived from a
   hash of the nickname (the same nickname always gets the same color, with no
   state/storage). Previously inline in the old chat component, moved into
@@ -116,7 +122,10 @@ not a "dumb component" violation, it is simply not fetch/socket state.
 Existing (contracts unchanged, see `apps/server/API.md`):
 
 - `lib/socket.ts` — singleton typed Socket.IO client.
-- `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests/progression).
+- `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests/progression),
+  plus `getPlazaRecent(limit?)` — `GET /plaza/recent`, the read-only newest-first
+  projection of top-level Clubhouse posts the right rail peeks at (the live feed
+  stays on the socket, `hooks/usePlaza.ts`).
 - `lib/storage.ts` — localStorage nickname/playerId, the identity handshake
   pair, the last finished board, and the Daily Challenge streak record.
 - `lib/roomPhase.ts` — derives the UI phase from `LobbyView`+`match:ended`.
@@ -281,6 +290,11 @@ Existing (logic unchanged, only new actions added — see below):
   knowing an accountId and its response landing. Called by `shell/PlayerChip`
   (cross-cutting chrome, so it reads the hook itself) and by `app/page.tsx`,
   which hands the result down to the dumb `home/PlayerBanner` as props.
+- `hooks/usePlazaRecent.ts` — `{ posts, error }` from `GET /plaza/recent`,
+  fetched once on mount (same shape as `useQuests`, the error keeping both the
+  wire `code` and the English diagnostic). Deliberately NOT `usePlaza`: the
+  right rail's three-line peek sits on every page and must not open a socket
+  or hold the whole feed. An empty Clubhouse is `[]`, not an error.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -316,9 +330,10 @@ only to target another RPC/deployment.
 ## Pages
 
 - `/` — the **Home dashboard** (it picks no game mode any more — that moved to
-  the `/play` hub): a full-width `home/PlayerBanner` (greeting, level ring +
-  XP bar, season points, `W n · P n`, and a nickname prompt for a guest who
-  has none) over five cards — the dominant PLAY card (art panel → `/play`),
+  the `/play` hub): a display-scale greeting row that opens the page by name
+  (`lib/greeting.ts`, guest fallback `shell.guest`) over a full-width
+  `home/PlayerBanner` (level ring + XP bar, season points, `W n · P n`, and a
+  nickname prompt for a guest who has none) and five cards — the dominant PLAY card (art panel → `/play`),
   Daily Challenge (today's number + played/not-played + streak → `/daily`),
   the three quests closest to done with mini bars (→ `/quests`), the skills
   the connected wallet owns (guest → "Link a wallet to own skills", → `/market`)
@@ -441,13 +456,20 @@ lines, calls, opponent?}` built from the `MatchView`/`MatchEndedPayload`
   `navigator` reads.
 
 Game shell (every page, `components/shell/GameShell.tsx`, mounted in
-`app/layout.tsx` — it replaced the old `Header`): on `lg:` a fixed 14rem
-sidebar (brand mark via `Logo` from `@thebingofi/ui`, the five nav entries,
-the `PlayerChip` pinned at the bottom) with the content inset by the same
-width; below `lg:` the SAME `<nav>` element re-lays-out as a fixed bottom tab
-bar (one navigation landmark, not two) and the chip floats as a compact
-avatar button top-right. Inside a live match (`/play/match` and below) it
-renders its children and nothing else — the board owns the viewport. The chip
+`app/layout.tsx` — it replaced the old `Header`): on `lg:` a fixed 4.5rem
+rail of ICONS ONLY (brand mark via `Logo` from `@thebingofi/ui`, the five nav
+entries as square pills, an en/ko toggle pinned at the bottom) — the labels
+live on for assistive tech as `aria-label`+`title`, they just stop taking a
+column of width from the content. From `xl:` a second, right-hand rail
+(`shell/RightRail`) carries the account chip and the social modules, and the
+content is inset by both (`lg:pl-[4.5rem] xl:pr-72`, container `max-w-7xl`).
+Below `lg:` the SAME `<nav>` element re-lays-out as a fixed bottom tab bar
+(one navigation landmark, not two) with the icon over its label. The
+`PlayerChip` is wherever it can be reached: the right rail's top card from
+`xl:`, a floating compact avatar button top-right below that (mobile AND the
+`lg:` band, where the icon rail has no room and the right rail is not mounted
+yet). Inside a live match (`/play/match` and below) the shell renders its
+children and nothing else — the board owns the viewport. The chip
 carries the identity (avatar, nickname or `shell.guest`, `Lv n` + XP bar from
 `GET /progression`) and the menu the header used to hold: "My Profile" →
 `/profile` (always shown — the own-account page needs no wallet; it used to
@@ -463,12 +485,13 @@ apps/server/API.md).
 
 | Component               | Props                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Used in                                                                                                                                                                     |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shell/GameShell`       | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                | every page (`app/layout.tsx`)                                                                                                                                               |
-| `shell/PlayerChip`      | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `shell/GameShell` (sidebar footer + mobile floating button)                                                                                                                 |
+| `shell/GameShell`       | `children` — the app's only chrome owner: the 4.5rem icon rail (`lg:`) / bottom tab bar (mobile) / `shell/RightRail` (`xl:`) / content container (`max-w-7xl`, inset by both rails); renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`)                                                                                                                                                                                                                                                                                                                                                                                    | every page (`app/layout.tsx`)                                                                                                                                               |
+| `shell/PlayerChip`      | `compact?` (avatar disc only, for the floating corner button below `xl:`) — reads wagmi/locale/progression directly; both presentations sit at the top of their container, so both menus open downward                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `shell/RightRail` (top card, full) + `shell/GameShell` (floating button, compact)                                                                                           |
+| `shell/RightRail`       | _(no props)_ — the `xl:`-only right rail: `PlayerChip`, the daily leaderboard's top 5 (`getDailyLeaderboard()` on mount) and the Clubhouse's 3 newest posts (`hooks/usePlazaRecent.ts`), each module footer-linked to its full surface. Every module owns its OWN fetch and error and renders `home/HomeCard`'s `CardSkeleton`/`CardError` from `lib/homeDashboard.ts`'s `homeCardState`, so one failed request never blanks a sibling                                                                                                                                                                                                                   | `shell/GameShell`                                                                                                                                                           |
 | `shell/PageHeader`      | `label, title, action?, children?` — the one header pattern for content surfaces: 10px tracked uppercase micro-label over a `font-display` `h1`, an optional right-side action on the title's baseline, and an optional supporting line under it. Presentational only (no hooks): the page passes strings already localized. `/quests` deliberately keeps its bespoke "system window" instead                                                                                                                                                                                                                                                            | `/market`, `/clubhouse`, `/daily`, `/profile`                                                                                                                               |
 | `Providers`             | `children`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `ProgressionProvider`)                                                                                              |
 | `ProgressionProvider`   | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `Providers`                                                                                                                                                                 |
-| `home/PlayerBanner`     | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` (carrying Home's own `home.nicknameHint`) while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number                                                                                                                                                                                                                                                                                                                       | `/`                                                                                                                                                                         |
+| `home/PlayerBanner`     | `progression, error, nickname, onNicknameChange` — Home's identity banner, the numbers only (the greeting moved up into `app/page.tsx`'s own display row): level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` (carrying Home's own `home.nicknameHint`) while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number                                                                                                                                                                                                                                       | `/`                                                                                                                                                                         |
 | `home/HomeCard`         | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (night-soft panel, frost border, 10px tracked uppercase micro-label linking to the full surface)                                                                                                                                                                                                                                                                                                                                                                                                                                        | `home/DashboardCards`; `/profile` reuses `CardError`/`CardSkeleton` alone (they carry no Home-specific copy — the fallback line is `home.cardError`, "Could not load this") |
 | `home/DashboardCards`   | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, metadata, error, className?` — real per-skill art from `hooks/useSkillMetadata.ts`, the marketplace webp as the fallback), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState`                                                                                                                                                                 | `/`                                                                                                                                                                         |
 | `Lobby`                 | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?`                                                                                                                                                                                                                                                                                                                                                                                                                                              | `/play/match` (lobby phase)                                                                                                                                                 |
