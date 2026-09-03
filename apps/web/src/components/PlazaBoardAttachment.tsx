@@ -30,8 +30,8 @@ export default function PlazaBoardAttachment({ numbers, marked }: PlazaBoardAtta
   const markedSet = new Set(marked ?? []);
 
   return (
-    <div className="mt-2 w-full max-w-[220px] rounded-2xl border border-white/10 bg-night/55 p-2 backdrop-blur-md">
-      <p className="mb-1.5 px-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-ice/45">
+    <div className="mt-2 w-full max-w-[220px] rounded-2xl bg-hall-deep p-2">
+      <p className="mb-1.5 px-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-cream-muted">
         {t.boardAttachmentLabel}
       </p>
       <div className="grid grid-cols-5 gap-1">
@@ -41,7 +41,7 @@ export default function PlazaBoardAttachment({ numbers, marked }: PlazaBoardAtta
             <span
               key={index}
               className={`flex aspect-square items-center justify-center rounded-md font-display text-[10px] font-bold sm:text-xs ${
-                isMarked ? "bg-frost text-glacier-ink" : "bg-white/8 text-ice/70"
+                isMarked ? "bg-butter text-hall-deep" : "bg-card-raised text-cream-muted"
               }`}
             >
               {number}

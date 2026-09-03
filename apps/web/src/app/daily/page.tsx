@@ -60,7 +60,7 @@ export default function DailyPage() {
           <button
             type="button"
             onClick={() => setLeaderboardOpen(true)}
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-night/50 px-4 py-1.5 font-display text-xs font-semibold text-ice backdrop-blur-md transition-colors hover:border-white/35 hover:text-frost"
+            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-1.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-ember-deep"
           >
             <LuTrophy aria-hidden className="size-4" />
             {t.leaderboard.title}
@@ -71,10 +71,11 @@ export default function DailyPage() {
       </PageHeader>
 
       <div className="space-y-5 text-center">
-        {/* Main card: the portrait art becomes the CARD's background (not the page's).
-          A dark gradient overlay is required - the lower half of the art is bright
-          snow, and frost-colored text wouldn't be readable without it. */}
-        <section className="relative overflow-hidden rounded-3xl">
+        {/* Main card: the portrait art becomes the CARD's background (not the page's)
+          - art lives INSIDE cards in this language (spec 2026-09-04 §1). The scrim
+          is required either way: the lower half of the art is bright snow, and
+          cream text wouldn't be readable over it. */}
+        <section className="relative overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
           <Image
             src="/images/background/potrait-bg.webp"
             alt=""
@@ -83,24 +84,29 @@ export default function DailyPage() {
             sizes="(max-width: 1024px) 100vw, 416px"
             className="object-cover object-center"
           />
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-night/55 via-night/70 to-night/90" />
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-gradient-to-b from-hall-deep/80 via-hall-deep/90 to-hall-deep/97"
+          />
 
           <div className="relative space-y-5 px-4 py-7 sm:px-6">
             {/* The page is titled by the PageHeader above; inside the card
                 only today's challenge stamp remains. */}
             {daily.today ? (
-              <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-night/40 px-3 py-1 font-display text-xs font-semibold text-ice backdrop-blur-md">
+              <p className="inline-flex items-center gap-2 rounded-full bg-hall-deep px-3 py-1 font-display text-xs font-semibold text-cream">
                 {t.challengeNumber} #{daily.today.number}
-                <span className="text-ice/50">{daily.today.date}</span>
+                <span className="text-cream-muted">{daily.today.date}</span>
               </p>
             ) : !daily.error ? (
-              <p className="text-xs text-ice/50">{strings[locale].common.loading}</p>
+              <p className="text-xs text-cream-muted">{strings[locale].common.loading}</p>
             ) : null}
 
+            {/* Calm state (spec §2): a muted note in a hall-deep well, never a
+                red box - `role="alert"` kept. */}
             {daily.error && (
               <p
                 role="alert"
-                className="mx-auto max-w-md rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
+                className="mx-auto max-w-md rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted"
               >
                 {errorMessage(strings[locale], daily.error.code, daily.error.message)}
               </p>
@@ -127,12 +133,12 @@ export default function DailyPage() {
                     value={nickname}
                     onChange={(event) => setNickname(event.target.value)}
                     placeholder={t.nicknameLabel}
-                    className="w-full rounded-full border border-white/15 bg-night/40 px-4 py-2 text-center font-display text-sm font-medium text-frost backdrop-blur-md placeholder:text-ice/40 focus:border-white/35 focus:outline-none"
+                    className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-butter/60"
                   />
                   <button
                     type="submit"
                     disabled={daily.pending || !draft.validation.valid || !nickname.trim()}
-                    className="rounded-full bg-glacier-deep px-8 py-2 font-display text-base font-bold text-frost shadow-lg shadow-night/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-full bg-ember px-8 py-2 font-display text-base font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {daily.pending ? strings[locale].common.loading : t.play}
                   </button>
@@ -164,7 +170,7 @@ export default function DailyPage() {
         {daily.leaderboard ? (
           <DailyLeaderboard entries={daily.leaderboard} />
         ) : (
-          <p className="text-center text-sm text-ice/40">{strings[locale].common.loading}</p>
+          <p className="text-center text-sm text-cream-muted">{strings[locale].common.loading}</p>
         )}
       </Dialog>
     </main>

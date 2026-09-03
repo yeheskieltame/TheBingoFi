@@ -76,18 +76,18 @@ export default function ProfileView({ address }: ProfileViewProps) {
     <main className="mx-auto max-w-3xl space-y-6 py-6">
       {/* Identity card: this is the "business card" that gets shared out, so the
           address, collection count, and share button all sit in one block. */}
-      <section className="rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
+      <section className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
           <div className="space-y-1">
-            <h1 className="font-display text-xl font-bold tracking-tight text-frost sm:text-3xl">{t.heading}</h1>
-            <p className="font-mono text-sm text-ice/50" title={address}>
+            <h1 className="font-display text-xl font-bold tracking-tight text-cream sm:text-3xl">{t.heading}</h1>
+            <p className="font-mono text-sm text-cream-muted" title={address}>
               {truncateAddress(address)}
             </p>
           </div>
 
           <div className="text-right">
-            <p className="font-display text-3xl font-bold leading-none text-frost">{totalItems.toString()}</p>
-            <p className="text-xs uppercase tracking-wide text-ice/45">{t.totalItemsLabel}</p>
+            <p className="font-display text-3xl font-bold leading-none text-butter">{totalItems.toString()}</p>
+            <p className="text-xs uppercase tracking-wide text-cream-muted">{t.totalItemsLabel}</p>
           </div>
         </div>
 
@@ -95,7 +95,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
           <button
             type="button"
             onClick={handleCopyLink}
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 font-display text-sm font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost"
+            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
           >
             {copied ? <LuCheck aria-hidden className="size-4" /> : <LuCopy aria-hidden className="size-4" />}
             {copied ? t.linkCopied : t.copyLink}
@@ -103,7 +103,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
           <button
             type="button"
             onClick={handleShareX}
-            className="inline-flex items-center gap-2 rounded-full bg-frost px-4 py-2 font-display text-sm font-bold text-glacier-ink transition-opacity hover:opacity-85"
+            className="inline-flex items-center gap-2 rounded-full bg-ember px-4 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep"
           >
             <FaXTwitter aria-hidden className="size-4" />
             {t.shareX}
@@ -111,7 +111,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
           <button
             type="button"
             onClick={handleShareTelegram}
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 font-display text-sm font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost"
+            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
           >
             <LuSend aria-hidden className="size-4" />
             {t.shareTelegram}
@@ -123,28 +123,22 @@ export default function ProfileView({ address }: ProfileViewProps) {
         {catalog.loading && (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (
-              <li
-                key={index}
-                aria-hidden
-                className="aspect-[3/4] animate-pulse rounded-2xl border border-white/10 bg-night/55"
-              />
+              <li key={index} aria-hidden className="aspect-[3/4] animate-pulse rounded-2xl bg-card-raised/40" />
             ))}
           </ul>
         )}
 
+        {/* Calm state (spec 2026-09-04 §2): a muted note in a hall-deep well,
+            `role="alert"` kept - a collection that could not load is not an
+            alarming moment. */}
         {catalog.error && (
-          <p
-            role="alert"
-            className="rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
-          >
+          <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
             {t.error}: {catalog.error}
           </p>
         )}
 
         {catalog.catalog && owned.length === 0 && (
-          <p className="rounded-2xl border border-white/10 bg-night/45 px-4 py-8 text-center text-sm text-ice/50 backdrop-blur-md">
-            {t.empty}
-          </p>
+          <p className="rounded-2xl bg-hall-deep px-4 py-8 text-center text-sm text-cream-muted">{t.empty}</p>
         )}
 
         {owned.length > 0 && (

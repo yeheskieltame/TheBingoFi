@@ -23,24 +23,32 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
   return (
     <section className="space-y-4">
       {entries.length === 0 ? (
-        <p className="text-center text-xs text-ice/50">{t.empty}</p>
+        <p className="text-center text-xs text-cream-muted">{t.empty}</p>
       ) : (
         <>
           <ol className="space-y-2">
             {podium.map((entry, index) => (
               <li
                 key={entry.nickname}
+                // The podium is ranked by VALUE, not by rings (spec
+                // 2026-09-04 §1): the leader sits one surface step up on
+                // `bg-card-raised` with a butter score, the other two on the
+                // hall-deep well underneath it.
                 className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${
-                  index === 0 ? "bg-frost/15 ring-1 ring-frost/50" : "bg-white/6 ring-1 ring-white/10"
+                  index === 0 ? "bg-card-raised" : "bg-hall-deep"
                 }`}
               >
                 <span aria-hidden className={index === 0 ? "text-2xl" : "text-xl"}>
                   {MEDALS[index]}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-display font-bold text-frost">{entry.nickname}</span>
+                <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">{entry.nickname}</span>
                 <span className="text-right">
-                  <span className="block font-display text-lg font-bold leading-none text-frost">{entry.score}</span>
-                  <span className="text-[0.65rem] uppercase tracking-wide text-ice/45">
+                  <span
+                    className={`block font-display text-lg font-bold leading-none ${index === 0 ? "text-butter" : "text-cream"}`}
+                  >
+                    {entry.score}
+                  </span>
+                  <span className="text-[0.65rem] uppercase tracking-wide text-cream-muted">
                     {entry.callsToBingo} {t.callsToBingo}
                   </span>
                 </span>
@@ -51,7 +59,7 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
           {rest.length > 0 && (
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="text-[0.65rem] uppercase tracking-wide text-ice/40">
+                <tr className="text-[0.65rem] uppercase tracking-wide text-cream-muted">
                   <th scope="col" className="pb-1.5 pr-2 font-medium">
                     {t.rank}
                   </th>
@@ -68,11 +76,11 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
               </thead>
               <tbody>
                 {rest.map((entry, index) => (
-                  <tr key={entry.nickname} className="border-t border-white/5">
-                    <td className="py-1.5 pr-2 font-display font-bold text-ice/45">{index + 4}</td>
-                    <td className="py-1.5 pr-2 font-medium text-frost">{entry.nickname}</td>
-                    <td className="py-1.5 pr-2 text-right font-display font-bold text-frost">{entry.score}</td>
-                    <td className="py-1.5 text-right text-ice/60">{entry.callsToBingo}</td>
+                  <tr key={entry.nickname} className="border-t border-cream/10">
+                    <td className="py-1.5 pr-2 font-display font-bold text-cream-muted">{index + 4}</td>
+                    <td className="py-1.5 pr-2 font-medium text-cream">{entry.nickname}</td>
+                    <td className="py-1.5 pr-2 text-right font-display font-bold text-cream">{entry.score}</td>
+                    <td className="py-1.5 text-right text-cream-muted">{entry.callsToBingo}</td>
                   </tr>
                 ))}
               </tbody>

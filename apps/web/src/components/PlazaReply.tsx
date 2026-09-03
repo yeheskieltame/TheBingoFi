@@ -34,8 +34,8 @@ export default function PlazaReply({ reply, skillName, skillTier, skillImage }: 
       <PlazaAvatar nickname={reply.nickname} className="size-7 shrink-0 text-[10px]" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="font-display text-sm font-bold text-frost">{reply.nickname}</span>
-          <span className="text-[10px] text-ice/40">
+          <span className="font-display text-sm font-bold text-cream">{reply.nickname}</span>
+          <span className="text-[10px] text-cream-muted">
             {relativeTime(reply.at, {
               justNow: t.timeJustNow,
               minuteSuffix: t.timeMinuteSuffix,
@@ -45,7 +45,7 @@ export default function PlazaReply({ reply, skillName, skillTier, skillImage }: 
             })}
           </span>
         </div>
-        <p className="whitespace-pre-wrap break-words text-frost/80">{reply.text}</p>
+        <p className="whitespace-pre-wrap break-words text-cream/85">{reply.text}</p>
         {reply.attachment && (
           <PlazaAttachmentCard
             attachment={reply.attachment}

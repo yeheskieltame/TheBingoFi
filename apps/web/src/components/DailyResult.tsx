@@ -58,39 +58,39 @@ export default function DailyResult({
 
   return (
     <div className="space-y-4">
-      {/* Share card: one solid block, safe to crop in any screenshot. */}
-      <section className="mx-auto max-w-xs overflow-hidden rounded-3xl bg-gradient-to-b from-glacier-deep/60 to-night p-5 text-center ring-1 ring-frost/25">
-        <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-frost/70">{brand}</p>
-        <p className="mt-0.5 font-display text-lg font-bold text-frost">#{number}</p>
+      {/* Share card: one solid block, safe to crop in any screenshot. It is a
+          CARD in the hall language (spec 2026-09-04 §1) - `bg-card` lifts it off
+          the scrimmed art behind it by value alone, so the crop edge needs no
+          ring. */}
+      <section className="mx-auto max-w-xs overflow-hidden rounded-3xl bg-card p-5 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+        <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-butter">{brand}</p>
+        <p className="mt-0.5 font-display text-lg font-bold text-cream">#{number}</p>
 
         <div className="mx-auto mt-4 grid w-fit grid-cols-5 gap-1.5" aria-hidden>
           {markedAtBingo.map((marked, index) => (
-            <span
-              key={index}
-              className={`size-8 rounded-md ${marked ? "bg-frost shadow-lg shadow-frost/20" : "bg-white/10"}`}
-            />
+            <span key={index} className={`size-8 rounded-md ${marked ? "bg-butter" : "bg-hall-deep"}`} />
           ))}
         </div>
 
         <dl className="mt-4 flex items-end justify-center gap-6">
           <div>
-            <dt className="text-[0.65rem] uppercase tracking-wide text-frost/50">{t.score}</dt>
-            <dd className="font-display text-3xl font-bold leading-none text-frost">{score}</dd>
+            <dt className="text-[0.65rem] uppercase tracking-wide text-cream-muted">{t.score}</dt>
+            <dd className="font-display text-3xl font-bold leading-none text-cream">{score}</dd>
           </div>
           <div>
-            <dt className="text-[0.65rem] uppercase tracking-wide text-frost/50">{t.callsToBingo}</dt>
-            <dd className="font-display text-3xl font-bold leading-none text-frost">{callsToBingo}</dd>
+            <dt className="text-[0.65rem] uppercase tracking-wide text-cream-muted">{t.callsToBingo}</dt>
+            <dd className="font-display text-3xl font-bold leading-none text-cream">{callsToBingo}</dd>
           </div>
         </dl>
       </section>
 
-      <p className="text-center text-xs text-ice/45">{t.shareHint}</p>
+      <p className="text-center text-xs text-cream-muted">{t.shareHint}</p>
 
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button
           type="button"
           onClick={handleShareX}
-          className="inline-flex items-center gap-2 rounded-full bg-frost px-5 py-2 font-display text-sm font-bold text-glacier-ink transition-opacity hover:opacity-85"
+          className="inline-flex items-center gap-2 rounded-full bg-ember px-5 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep"
         >
           <FaXTwitter aria-hidden className="size-4" />
           {t.shareX}
@@ -98,7 +98,7 @@ export default function DailyResult({
         <button
           type="button"
           onClick={handleShareTelegram}
-          className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 font-display text-sm font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost"
+          className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
         >
           <LuSend aria-hidden className="size-4" />
           {t.shareTelegram}
@@ -106,7 +106,7 @@ export default function DailyResult({
         <button
           type="button"
           onClick={onCopy}
-          className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 font-display text-sm font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost"
+          className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
         >
           {copied ? <LuCheck aria-hidden className="size-4" /> : <LuCopy aria-hidden className="size-4" />}
           {copied ? strings[locale].common.copied : t.copyText}

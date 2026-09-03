@@ -24,7 +24,7 @@ export default function ProfileSkillCard({ entry, balance, tier }: ProfileSkillC
   const name = effectNames[entry.effectType] ?? entry.effectType;
 
   return (
-    <li className="group relative flex aspect-[3/4] flex-col justify-end overflow-hidden rounded-2xl border border-white/10 bg-night/70 transition-all hover:-translate-y-1 hover:border-frost/40">
+    <li className="group relative flex aspect-[3/4] flex-col justify-end overflow-hidden rounded-2xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-all hover:-translate-y-1 hover:bg-card-raised">
       <SkillMedia
         imageUrl="/images/card/card-marketplace.webp"
         label={name}
@@ -32,19 +32,19 @@ export default function ProfileSkillCard({ entry, balance, tier }: ProfileSkillC
       />
       <div
         aria-hidden
-        className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-night via-night/85 to-transparent"
+        className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-hall-deep via-hall-deep/85 to-transparent"
       />
 
       {balance > 1n && (
-        <span className="absolute right-2 top-2 rounded-full bg-night/85 px-2 py-0.5 font-display text-xs font-bold text-frost ring-1 ring-white/15">
+        <span className="absolute right-2 top-2 rounded-full bg-butter px-2 py-0.5 font-display text-xs font-bold text-hall-deep">
           ×{balance.toString()}
         </span>
       )}
 
       <div className="relative space-y-1 p-3">
-        <h3 className="truncate font-display text-sm font-bold leading-tight text-frost">{name}</h3>
+        <h3 className="truncate font-display text-sm font-bold leading-tight text-cream">{name}</h3>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[0.7rem] text-ice/45">#{entry.skillId}</span>
+          <span className="text-[0.7rem] text-cream-muted">#{entry.skillId}</span>
           {tier && <SkillTierBadge tier={tier} />}
         </div>
       </div>

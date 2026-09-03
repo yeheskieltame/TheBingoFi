@@ -40,7 +40,7 @@ export default function SkillMedia({
     return (
       <video
         src={animationUrl}
-        className={`${className} bg-white/5 object-cover object-top`}
+        className={`${className} bg-hall-deep object-cover object-top`}
         muted
         loop
         playsInline
@@ -57,7 +57,7 @@ export default function SkillMedia({
       <img
         src={imageUrl}
         alt={label}
-        className={`${className} bg-white/5 object-cover object-top`}
+        className={`${className} bg-hall-deep object-cover object-top`}
         onError={() => setImageBroken(true)}
       />
     );
@@ -66,7 +66,11 @@ export default function SkillMedia({
   return (
     <div
       aria-hidden="true"
-      className={`${className} flex items-center justify-center bg-gradient-to-br from-white/10 to-white/[0.02] font-display text-3xl font-bold tracking-widest text-ice/25`}
+      // The art slot's own well while (or instead of) the asset loads - the
+      // container adopts the hall language (spec 2026-09-04 §3's shared
+      // presentational pieces); its appearance inside the match is an
+      // accepted seam.
+      className={`${className} flex items-center justify-center bg-hall-deep font-display text-3xl font-bold tracking-widest text-cream-muted/40`}
     >
       {initials}
     </div>

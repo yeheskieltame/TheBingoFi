@@ -103,11 +103,11 @@ export default function MyProfilePage() {
           rather than behind a "settings" detour - the nickname is the one
           thing a player actually owns before a wallet. The PageHeader above
           already NAMES them, so the card deliberately does not repeat it. */}
-      <section className="rounded-3xl border border-white/10 bg-night-soft/70 p-4 backdrop-blur-md sm:p-6">
+      <section className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
         <div className="flex flex-wrap items-center gap-4 sm:gap-6">
           <span
             aria-hidden
-            className={`grid size-16 shrink-0 place-items-center rounded-full font-display text-2xl font-bold text-frost ring-1 ring-white/15 ${display.tint}`}
+            className={`grid size-16 shrink-0 place-items-center rounded-full font-display text-2xl font-bold text-cream ${display.tint}`}
           >
             {display.initial ?? <LuUser className="size-6" />}
           </span>
@@ -122,7 +122,7 @@ export default function MyProfilePage() {
               hint={t.home.nicknameHint}
             />
             {wallet.isConnected && wallet.address && (
-              <p className="font-mono text-xs text-ice/50" title={wallet.address}>
+              <p className="font-mono text-xs text-cream-muted" title={wallet.address}>
                 {truncateAddress(wallet.address)}
               </p>
             )}
@@ -135,8 +135,8 @@ export default function MyProfilePage() {
             the same xpIntoLevel/xpForNextLevel fraction the shell chip's bar
             and Home's ring fill from (lib/playerChip.ts's xpPercent) - one
             rule, three shapes. */}
-        <section className="rounded-3xl border border-white/10 bg-night-soft/70 p-4 backdrop-blur-md sm:p-6">
-          <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">
+        <section className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+          <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
             {t.myProfile.statsTitle}
           </h2>
 
@@ -144,30 +144,30 @@ export default function MyProfilePage() {
             <div className="mt-3 space-y-4">
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-display text-2xl font-bold text-frost">
+                  <span className="font-display text-2xl font-bold text-cream">
                     {t.shell.level.replace("{level}", String(progression.level))}
                   </span>
-                  <span className="font-mono text-xs text-ice/55">
+                  <span className="font-mono text-xs text-cream-muted">
                     {progression.xpIntoLevel}/{progression.xpForNextLevel} XP
                   </span>
                 </div>
-                <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full rounded-full bg-glacier" style={{ width: `${display.xpPercent}%` }} />
+                <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-hall-deep">
+                  <div className="h-full rounded-full bg-ember" style={{ width: `${display.xpPercent}%` }} />
                 </div>
               </div>
 
               <dl className="flex flex-wrap gap-6">
                 <div>
-                  <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">
+                  <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
                     {t.home.seasonPoints}
                   </dt>
-                  <dd className="font-display text-xl font-bold text-frost">{progression.seasonPoints}</dd>
+                  <dd className="font-display text-xl font-bold text-cream">{progression.seasonPoints}</dd>
                 </div>
                 <div>
-                  <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">
+                  <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
                     {t.home.record}
                   </dt>
-                  <dd className="font-display text-xl font-bold text-frost">
+                  <dd className="font-display text-xl font-bold text-cream">
                     {t.home.recordValue
                       .replace("{wins}", String(progression.wins))
                       .replace("{played}", String(progression.matchesPlayed))}
@@ -189,8 +189,10 @@ export default function MyProfilePage() {
 
         {/* Quests: a count, not a claim - what the fraction actually counts is
             spelled out under it, and the full list stays on /quests. */}
-        <section className="flex flex-col rounded-3xl border border-white/10 bg-night-soft/70 p-4 backdrop-blur-md sm:p-6">
-          <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">{t.home.quests}</h2>
+        <section className="flex flex-col rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+          <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
+            {t.home.quests}
+          </h2>
 
           {quests.error && !summary ? (
             <div className="mt-3">
@@ -198,7 +200,7 @@ export default function MyProfilePage() {
             </div>
           ) : (
             <div className="mt-3 space-y-1">
-              <p className="font-display text-2xl font-bold text-frost">
+              <p className="font-display text-2xl font-bold text-cream">
                 {summary
                   ? t.myProfile.questsValue
                       .replace("{completed}", String(summary.completed))
@@ -207,13 +209,13 @@ export default function MyProfilePage() {
                     // flight) - a dash, never a "0 / 0" that would read as earned.
                     "—"}
               </p>
-              <p className="text-xs leading-relaxed text-ice/50">{t.myProfile.questsCaption}</p>
+              <p className="text-xs leading-relaxed text-cream-muted">{t.myProfile.questsCaption}</p>
             </div>
           )}
 
           <Link
             href="/quests"
-            className="mt-auto flex items-center gap-1.5 pt-4 font-display text-xs font-semibold text-ice/60 transition-colors hover:text-frost"
+            className="mt-auto flex items-center gap-1.5 pt-4 font-display text-xs font-semibold text-cream-muted transition-colors hover:text-cream"
           >
             {t.myProfile.viewQuests}
             <LuChevronRight aria-hidden className="size-4 shrink-0" />
@@ -226,15 +228,15 @@ export default function MyProfilePage() {
           that page for sharing - the accountId above is never part of a URL.
           Unlinked, it is a nudge and nothing more: guest play is complete
           without a wallet (CLAUDE.md). */}
-      <section className="rounded-3xl border border-white/10 bg-night-soft/70 p-4 backdrop-blur-md sm:p-6">
+      <section className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">
+          <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
             {t.myProfile.walletTitle}
           </h2>
           {wallet.isConnected && wallet.address && (
             <Link
               href={`/profile/${wallet.address}`}
-              className="flex items-center gap-1.5 font-display text-xs font-semibold text-ice/60 transition-colors hover:text-frost"
+              className="flex items-center gap-1.5 font-display text-xs font-semibold text-cream-muted transition-colors hover:text-cream"
             >
               {t.myProfile.viewPublicProfile}
               <LuChevronRight aria-hidden className="size-4 shrink-0" />
@@ -244,16 +246,12 @@ export default function MyProfilePage() {
 
         {wallet.isConnected ? (
           <div className="mt-3 space-y-3">
-            <p className="text-xs leading-relaxed text-ice/50">{t.myProfile.shareNote}</p>
+            <p className="text-xs leading-relaxed text-cream-muted">{t.myProfile.shareNote}</p>
 
             {catalog.loading && !catalog.catalog && (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {Array.from({ length: 4 }, (_, index) => (
-                  <li
-                    key={index}
-                    aria-hidden
-                    className="aspect-[3/4] animate-pulse rounded-2xl border border-white/10 bg-night/55"
-                  />
+                  <li key={index} aria-hidden className="aspect-[3/4] animate-pulse rounded-2xl bg-card-raised/40" />
                 ))}
               </ul>
             )}
@@ -261,7 +259,7 @@ export default function MyProfilePage() {
             {chainError && <CardError error={{ message: chainError }} />}
 
             {catalog.catalog && owned.length === 0 && (
-              <p className="rounded-2xl border border-white/10 bg-night/45 px-4 py-6 text-center text-sm text-ice/50">
+              <p className="rounded-2xl bg-hall-deep px-4 py-6 text-center text-sm text-cream-muted">
                 {t.home.skillsEmpty}
               </p>
             )}
@@ -284,8 +282,8 @@ export default function MyProfilePage() {
           </div>
         ) : (
           <div className="mt-3 space-y-3">
-            <p className="font-display text-sm font-semibold text-frost">{t.home.linkWalletNudge}</p>
-            <p className="text-xs leading-relaxed text-ice/50">{t.myProfile.walletGuestNote}</p>
+            <p className="font-display text-sm font-semibold text-cream">{t.home.linkWalletNudge}</p>
+            <p className="text-xs leading-relaxed text-cream-muted">{t.myProfile.walletGuestNote}</p>
             <button
               type="button"
               onClick={wallet.connect}
@@ -293,7 +291,7 @@ export default function MyProfilePage() {
               // A missing extension is a disabled button with an explanation,
               // never a blocker - nothing on this page needs a wallet.
               title={wallet.hasConnector ? undefined : t.shell.notInstalled}
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 font-display text-sm font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-50"
             >
               <LuWallet aria-hidden className="size-4" />
               {wallet.isConnecting ? t.shell.connecting : t.shell.connect}

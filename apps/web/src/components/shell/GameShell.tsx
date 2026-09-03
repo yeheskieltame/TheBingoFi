@@ -135,11 +135,24 @@ export default function GameShell({ children }: { readonly children: React.React
                   // label stops rendering as text, so this is all there is.
                   aria-label={t.shell[item.key]}
                   title={t.shell[item.key]}
-                  className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-2 transition-colors lg:mx-auto lg:grid lg:size-11 lg:gap-0 lg:place-items-center lg:p-0 ${
-                    active ? "bg-ember text-cream" : "text-cream-muted hover:bg-card hover:text-cream"
+                  // Only the ICON wears the ember pill. On phone the 10px label
+                  // sits OUTSIDE it, on the hall-deep bar: cream-on-ember is
+                  // 3.47:1, which passes for the icon (a graphical object) but
+                  // not for text that small, while cream-on-hall-deep clears AA
+                  // comfortably. From lg: the label is gone and the pill is all
+                  // there is, exactly as before.
+                  className={`group flex flex-col items-center gap-0.5 py-1.5 transition-colors lg:py-0 ${
+                    active ? "text-cream" : "text-cream-muted hover:text-cream"
                   }`}
                 >
-                  <Icon aria-hidden className="size-5 shrink-0" />
+                  <span
+                    aria-hidden
+                    className={`grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
+                      active ? "bg-ember text-cream" : "group-hover:bg-card"
+                    }`}
+                  >
+                    <Icon aria-hidden className="size-5 shrink-0" />
+                  </span>
                   <span className="truncate font-display text-[0.65rem] font-bold lg:hidden">{t.shell[item.key]}</span>
                 </Link>
               </li>

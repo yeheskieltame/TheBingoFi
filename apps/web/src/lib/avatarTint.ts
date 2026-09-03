@@ -7,13 +7,20 @@
  * "Division of work": pure logic belongs in lib/, components just
  * render).
  */
+/*
+ * Six WARM tints (spec 2026-09-04 §1): the cool glacier/sky/indigo/teal set
+ * belonged to the night world and read as foreign discs on the hall canvas.
+ * All six are mid-dark so the cream initials on top stay legible, and they
+ * step across the warm hues (ember -> rose -> orange -> amber) so two nearby
+ * nicknames still land on visibly different colors.
+ */
 const AVATAR_TINTS = [
-  "bg-glacier/70",
-  "bg-sky-500/60",
-  "bg-indigo-500/60",
-  "bg-teal-500/55",
-  "bg-violet-500/55",
-  "bg-cyan-500/55",
+  "bg-ember/70",
+  "bg-ember-deep",
+  "bg-rose-700/70",
+  "bg-orange-700/70",
+  "bg-amber-700/70",
+  "bg-yellow-800/70",
 ] as const;
 
 export function avatarTint(nickname: string): string {
