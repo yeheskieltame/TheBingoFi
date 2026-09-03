@@ -12,8 +12,8 @@ export interface PlazaResultAttachmentProps {
 
 /**
  * Match-result card attached to a Plaza message (CONCEPT.md §7.4b) - built
- * from real /play match data (see components/MatchResult.tsx's "Share to
- * Plaza" button, app/play/page.tsx's handleShareToPlaza), never invented
+ * from real /play/match data (see components/MatchResult.tsx's "Share to
+ * Plaza" button, app/play/match/page.tsx's handleShareToPlaza), never invented
  * numbers. Win/loss status is the biggest, most contrasted element (same
  * "a moment, not just a notification" intent as MatchResult itself); line
  * progress reuses the same B-I-N-G-O letters players already read in-match

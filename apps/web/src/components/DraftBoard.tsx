@@ -37,10 +37,10 @@ const CELL_SPRING = { type: "spring", stiffness: 120, damping: 20 } as const;
  *   to click-to-swap, no extra dependency)
  * State lives in hooks/useDraftBoard.ts; only dragOverIndex (pure visual
  * hint) and the "was that a swap or a shuffle?" flag below are local. Reused
- * by /play's draft phase and /daily.
+ * by /play/match's draft phase and /daily.
  *
  * Renders the grid only - the section heading belongs to the caller, since
- * /daily makes the board its hero (own big title) while /play labels it as
+ * /daily makes the board its hero (own big title) while /play/match labels it as
  * one phase among several.
  *
  * MOTION. Every cell is keyed by its NUMBER rather than by its grid index, so
@@ -89,7 +89,7 @@ export default function DraftBoard({
     <div className="flex w-full flex-col items-center gap-3.5">
       {/* Dark glass panel: makes the board stand out and stay legible over
           background art (/daily), without getting in the way of a plain
-          background (/play). Its width follows available space (cells are
+          background (/play/match). Its width follows available space (cells are
           `aspect-square`) so the board doesn't exceed small phone screens. */}
       <div className="w-full max-w-[20rem] rounded-3xl bg-night/40 p-2 backdrop-blur-md sm:max-w-[21rem] sm:p-2.5">
         <div className="grid grid-cols-5 gap-1 sm:gap-1.5">

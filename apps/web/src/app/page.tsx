@@ -46,14 +46,14 @@ const FOOTER_LINKS = [
  * Landing page: pick a nickname, then pick HOW to get into a match - Quick
  * Match (VS Player), an open public room from the browser, a manually
  * configured room, or VS Bot (CONCEPT.md §2b "Into a Match Without Waiting").
- * Every path here only ever navigates to /play with query params (?quick=,
- * ?bot=, ?code=, ?mode=&maxPlayers=&public=) - the actual room:create/
- * room:quick/room:createBot/room:join socket calls happen once on /play's
- * mount (hooks/useRoom.ts + app/play/page.tsx), never here, so a single
- * socket connection owns the whole room session from creation onward. The
- * one exception is the Room Browser list itself (room:list), which this
- * page issues directly since it's read-only and needs to live-poll while
- * the user is still deciding.
+ * Every path here only ever navigates to /play/match with query params
+ * (?quick=, ?bot=, ?code=, ?mode=&maxPlayers=&public=) - the actual
+ * room:create/room:quick/room:createBot/room:join socket calls happen once on
+ * /play/match's mount (hooks/useRoom.ts + app/play/match/page.tsx), never
+ * here, so a single socket connection owns the whole room session from
+ * creation onward. The one exception is the Room Browser list itself
+ * (room:list), which this page issues directly since it's read-only and needs
+ * to live-poll while the user is still deciding.
  */
 export default function Home() {
   const locale = useLocale();
@@ -122,25 +122,25 @@ export default function Home() {
     setStoredNickname(value);
   }
 
-  function goToPlay(query: string) {
+  function goToMatch(query: string) {
     setStoredNickname(trimmedNickname);
-    router.push(`/play${query}`);
+    router.push(`/play/match${query}`);
   }
 
   function handleQuickMatch(size: number) {
     if (!hasNickname) return;
-    goToPlay(`?quick=${size}`);
+    goToMatch(`?quick=${size}`);
   }
 
   function handleVsBot(level: number) {
     if (!hasNickname) return;
-    goToPlay(`?bot=${level}`);
+    goToMatch(`?bot=${level}`);
   }
 
   function handleJoinRoom(code: string) {
     const trimmedCode = code.trim();
     if (!hasNickname || !trimmedCode) return;
-    goToPlay(`?code=${encodeURIComponent(trimmedCode)}`);
+    goToMatch(`?code=${encodeURIComponent(trimmedCode)}`);
   }
 
   function handleCreateRoom(event: React.FormEvent<HTMLFormElement>) {
@@ -150,7 +150,7 @@ export default function Home() {
     if (createMode === "standard") params.set("mode", "standard");
     params.set("maxPlayers", String(createSize));
     if (createPublic) params.set("public", "1");
-    goToPlay(`?${params.toString()}`);
+    goToMatch(`?${params.toString()}`);
   }
 
   function handleJoinByCode(event: React.FormEvent<HTMLFormElement>) {

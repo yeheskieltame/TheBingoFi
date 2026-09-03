@@ -7,7 +7,7 @@ const MAX_LOADOUT_SIZE = 2;
 export interface LoadoutPickerProps {
   readonly catalog: readonly SkillCatalogEntry[];
   readonly ownedSkillIds: ReadonlySet<number>;
-  /** In-progress selection (before onSave commits it via loadout:set) - see /play's page.tsx. */
+  /** In-progress selection (before onSave commits it via loadout:set) - see /play/match's page.tsx. */
   readonly selected: readonly number[];
   /** Already-saved loadout for the viewer, from LobbyView.players[].loadout, if any. */
   readonly savedLoadout: readonly number[] | undefined;
@@ -21,7 +21,7 @@ export interface LoadoutPickerProps {
 /**
  * Dumb: on-chain skill catalog + ownership as a togglable picker (max 2,
  * owned-only), plus the current saved loadout. Catalog/ownership are read
- * on-chain by /play's page.tsx via hooks/useSkillCatalog.ts +
+ * on-chain by /play/match's page.tsx via hooks/useSkillCatalog.ts +
  * hooks/useSkillOwnership.ts; this component only renders + toggles/saves.
  */
 export default function LoadoutPicker({

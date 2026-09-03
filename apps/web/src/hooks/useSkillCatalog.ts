@@ -32,11 +32,11 @@ interface RawSkillDef {
  * Reads the full on-chain skill catalog: SkillRegistry.nextSkillId, then
  * getSkill(1..nextSkillId-1) - see contracts/README.md's "Functions the
  * Frontend Calls". Read-only, works without a connected wallet (used by
- * both the /play standard-mode loadout picker and /market). Uses the
+ * both the /play/match standard-mode loadout picker and /market). Uses the
  * standalone publicClient from lib/chain.ts, not a wagmi hook, so it works
  * identically for guests and connected wallets alike.
  *
- * `enabled` (default true) skips the fetch entirely - e.g. /play's page.tsx
+ * `enabled` (default true) skips the fetch entirely - e.g. /play/match's page.tsx
  * passes `false` for "casual" rooms, where the loadout picker never
  * renders, to avoid a pointless RPC round-trip.
  */

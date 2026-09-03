@@ -20,7 +20,7 @@ export interface PlayerListProps {
 
 /**
  * Dumb table of room players: nickname, host flag, connection, board-submit
- * status (+ wallet/loadout in "standard" mode). Used by Lobby and /play's
+ * status (+ wallet/loadout in "standard" mode). Used by Lobby and /play/match's
  * draft phase. Nickname links to `/profile/<wallet>` when the player has one
  * linked (`wallet` is public per server/API.md, regardless of room mode) -
  * plain text otherwise, since there's no address to link to.

@@ -43,7 +43,7 @@ export interface PlazaComposerProps {
   };
   /**
    * Renders the "attach my last board" toggle when present - the player's
-   * own board from lib/storage.ts's getStoredLastBoard (saved by /play once
+   * own board from lib/storage.ts's getStoredLastBoard (saved by /play/match once
    * a match finishes, see lib/matchShare.ts). Only ever ONE candidate board
    * (the last one played), so this is a toggle, not a picker like skills.
    */

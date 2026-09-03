@@ -28,7 +28,7 @@ export interface MatchBoardProps {
   /** WILD_DAUB/CELL_SWAP cell selection in progress, if any - see hooks/useRoom.ts. While set, own board cells select skill targets instead of calling numbers. */
   readonly skillSelection?: SkillSelectionState | null;
   readonly onSelectSkillCell?: (index: number) => void;
-  /** A skill card was played - /play's handleActivateSkill (arms a cell selection, or casts straight away). Omitted -> no hand is rendered. */
+  /** A skill card was played - /play/match's handleActivateSkill (arms a cell selection, or casts straight away). Omitted -> no hand is rendered. */
   readonly onActivateSkill?: (effectType: string) => void;
   /** Board-number -> owned-skill artwork (hooks/useBoardSkins.ts), empty when no skill is owned/wallet isn't connected - cosmetic only, see lib/boardSkins.ts. */
   readonly skins?: ReadonlyMap<number, BoardSkin>;

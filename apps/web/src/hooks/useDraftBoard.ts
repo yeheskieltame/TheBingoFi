@@ -16,7 +16,7 @@ function shuffledNumbers(): number[] {
 /**
  * Draft-board editing state: the 25 numbers (row-major, same layout as
  * engine's Board) plus the "select a cell, select a second cell to swap
- * them" interaction CLAUDE.md/API.md describe. Reused by both /play's
+ * them" interaction CLAUDE.md/API.md describe. Reused by both /play/match's
  * draft phase (draft:submit) and /daily (POST /daily/play) - both just
  * need "let the player arrange 1-25 on a 5x5 board", nothing room-specific
  * lives here.

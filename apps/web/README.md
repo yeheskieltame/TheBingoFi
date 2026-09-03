@@ -6,7 +6,7 @@ Next.js frontend (App Router, TS strict) for TheBingoFi. Every core flow
 guest play without a wallet stays 100% supported (CLAUDE.md); a wallet is
 only used for `standard` mode (loadout) and `/market`.
 
-**Visual status**: `/play` carries the phase 8 match juice; the other surfaces
+**Visual status**: `/play/match` carries the phase 8 match juice; the other surfaces
 are still a utilitarian Tailwind layout (spacing/hierarchy/loading-error-
 disabled states/basic responsiveness). Re-skinning `components/`+`app/*` is free
 (swap classes, markup, styling) as long as the **logic stays in `hooks/`+`lib/`**
@@ -118,21 +118,25 @@ Existing (contracts unchanged, see `apps/server/API.md`):
 - `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests).
 - `lib/storage.ts` — localStorage nickname/playerId.
 - `lib/roomPhase.ts` — derives the UI phase from `LobbyView`+`match:ended`.
+- `lib/playHub.ts` — `legacyMatchQuery(params)`: the `/play` hub's
+  forwarding rule for links shared while the live room still lived at
+  `/play` (a query carrying `code`/`quick`/`bot`/`maxPlayers` →
+  `/play/match?<same query>`; anything else → `null`). Pure.
 
 ### Detail on each new hook in `hooks/`
 
 - `hooks/useWallet.ts` — a wagmi wrapper (`useAccount`/`useConnect`/
   `useDisconnect`/`useSignMessage`/`useSwitchChain`), the single place that
   resolves "which connector to use" (the first registered injected one) and
-  detects `wrongNetwork`. Used by `Header`, `/play` (wallet link), `/market`.
+  detects `wrongNetwork`. Used by `Header`, `/play/match` (wallet link), `/market`.
 - `hooks/useSkillCatalog.ts` — reads the on-chain skill catalog
   (`SkillRegistry.nextSkillId`, then `getSkill` 1..n) through `lib/chain.ts`'s
   `publicClient` — no wallet needed. The `enabled` param (default true) lets a
-  `casual` room make no RPC call at all. Used by the loadout picker (`/play`)
+  `casual` room make no RPC call at all. Used by the loadout picker (`/play/match`)
   and `/market`.
 - `hooks/useSkillOwnership.ts` — `SkillCollection.balanceOfBatch(owner,
   skillIds)`, a no-op (empty map) when `owner` is undefined or `skillIds` is
-  empty. Used by `/play` (loadout picker), `/market` (your balance), `/plaza`
+  empty. Used by `/play/match` (loadout picker), `/market` (your balance), `/plaza`
   (which skills can be attached), `/profile/[address]` (collection).
 - `hooks/useMarketplaceSales.ts` — `Marketplace.sales(skillId)` per skill
   (Marketplace v2: `basePrice`/`maxSupply`/`minted`/`active`/`lastPurchaseAt`)
@@ -181,7 +185,7 @@ Existing (contracts unchanged, see `apps/server/API.md`):
 
 Existing (logic unchanged, only new actions added — see below):
 
-- `hooks/useRoom.ts` — the main `/play` state machine. Actions:
+- `hooks/useRoom.ts` — the main `/play/match` state machine. Actions:
   `createRoom(nickname, mode?, { maxPlayers?, isPublic? })`, `joinRoom`,
   **`quickMatch(nickname, size)`** (`room:quick` — auto-join/auto-create a
   public 2–5 room, the draft starts automatically once it is full),
@@ -247,12 +251,25 @@ only to target another RPC/deployment.
 
 ## Pages
 
-- `/` — landing/hub: nickname + **4 mode cards**: Quick Match (pick 2–5
-  players → `/play?quick=N`), Open Rooms (the public Room Browser via
-  `listRooms()`, auto-refresh every 10s, join → `/play?code=...`), Create Room
-  (target player count 2–5, casual/standard, public/private), VS Bot (a grid
-  of levels 1–10 → `/play?bot=N`), plus the "Join via Code" form.
-- `/play` — the whole room flow: lobby ("X/Y players", Public/Private/BOT
+- `/` — landing: nickname + **4 mode cards**: Quick Match (pick 2–5
+  players → `/play/match?quick=N`), Open Rooms (the public Room Browser via
+  `listRooms()`, auto-refresh every 10s, join → `/play/match?code=...`), Create
+  Room (target player count 2–5, casual/standard, public/private), VS Bot (a
+  grid of levels 1–10 → `/play/match?bot=N`), plus the "Join via Code" form.
+- `/play` — the Play hub: nickname + **4 mode cards** in a 2×2 grid, each
+  opening its options in a `Dialog` with the card art as backdrop — Quick
+  Match (2–5 → `/play/match?quick=N`), VS Bot (levels 1–10, default 3 →
+  `/play/match?bot=N`), With Friends (three tabs: create a room →
+  `/play/match?mode=&maxPlayers=&public=`, join by code →
+  `/play/match?code=X`, and the open-room browser via `listRooms()` with a
+  10s poll + manual refresh, live only while that tab is on screen), and
+  **Ranked, which is locked** (dimmed art, lock badge, "Season 1 — coming
+  soon", `aria-disabled`, never navigates — there is no ranked season yet).
+  A visit carrying a legacy room-entry query (`?code=`/`?quick=`/`?bot=`/
+  `?maxPlayers=`, i.e. a link shared while the room still lived at `/play`)
+  is `router.replace`d onto `/play/match` with the query intact — see
+  `lib/playHub.ts`'s `legacyMatchQuery`.
+- `/play/match` — the whole room flow: lobby ("X/Y players", Public/Private/BOT
   badge, Quick Match auto-starts with no host button; + wallet link & loadout
   picker in `standard` mode) → draft (click 2 cells OR drag & drop) → playing
   (**your own board is the number picker**: click an unmarked cell on your
@@ -267,7 +284,8 @@ only to target another RPC/deployment.
   to `lib/storage.ts` (`setStoredLastBoard`, via `lib/matchShare.ts`'s
   `boardAttachmentFrom`) whenever a match ends, whether or not the share
   button was pressed — that is what feeds the "attach Board" option in the
-  `/plaza` composer. Reads `?code=`/`?mode=`/`?quick=`/`?bot=` from the URL.
+  `/plaza` composer. Reads `?code=`/`?mode=`/`?quick=`/`?bot=` from the URL
+  (set by `/play`).
   See `hooks/useRoom.ts`.
 - `/daily` — Daily Challenge: arrange the board (reuses `DraftBoard`), play,
   see the score + share card + leaderboard.
@@ -336,7 +354,7 @@ links between pages (Plaza included), a "My Profile" link →
 + the truncated address + a wrong-network warning, the language switcher
 (en/ko), plus the brand mark rendered by `Logo` from `@thebingofi/ui`. The
 nickname of a player who has already run `wallet:link` also becomes a link to
-their profile in the `/play` lobby (`PlayerList`/`Lobby`) — `/plaza` does not
+their profile in the `/play/match` lobby (`PlayerList`/`Lobby`) — `/plaza` does not
 (the `PlazaMessage` payload does not carry an address, see
 apps/server/API.md).
 
@@ -346,11 +364,11 @@ apps/server/API.md).
 |---|---|---|
 | `Header` | (none — reads wagmi/locale directly) | every page (`app/layout.tsx`) |
 | `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider) |
-| `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play` (lobby phase) |
-| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play` (draft phase) |
+| `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play/match` (lobby phase) |
+| `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play/match` (draft phase) |
 | `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |
-| `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play` (draft phase), `/daily` (without `skins`) |
-| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`) | `/play` (playing phase) |
+| `DraftBoard` | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable) | `/play/match` (draft phase), `/daily` (without `skins`) |
+| `MatchBoard` | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`) | `/play/match` (playing phase) |
 | `BingoLetters` | `count, compact?` (1 line = B ... 5 = BINGO) | `MatchBoard` |
 | `match/CallStamp` | `calls ({id, value}[]), onDone` — the called number drops onto the board and stamps; `pointer-events-none`, `aria-hidden` | `MatchBoard` |
 | `match/LineSweep` | `lines ({id, lineIndex}[]), onDone` — a frost beam along each newly completed engine `LINES` index (`lib/lineGeometry.ts`) | `MatchBoard` |
@@ -358,9 +376,9 @@ apps/server/API.md).
 | `match/SkillHand` | `loadout (SkillInstance[]), disabled, onPlay` — your own loadout as a fanned hand of cards (`lib/handFan.ts`) at the board's bottom edge, charges as pips, keyboard-operable; `disabled` is the whole `<fieldset>`'s state | `MatchBoard` |
 | `match/SkillCastCard` | `cast (SkillCast \| null), name, casterName, onDone` — the played card flying to the board centre, holding through the Nullify window, then fading (resolved) or smashing amber (nullified); `pointer-events-none`, `aria-hidden` | `MatchBoard` |
 | `match/NullifyRing` | `windowMs, secondsLeft, label, children` — the existing amber `pulse-glow` banner plus a 15s depleting SVG ring; the ring is an APPROXIMATION (see the file's honesty note), the server's broadcast is the authority | `SkillPanel` |
-| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play` (playing phase) |
-| `MatchResult` | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play` (finished phase) |
-| `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play` |
+| `SkillPanel` | `view (MatchView), viewerPlayerId, pending, selection, resolutions, onCancelSelection, onNullify, onPass` — the Nullify banner, the armed Double/Ghost Call notes and the resolution history; the loadout itself moved to `match/SkillHand` under the board | `/play/match` (playing phase) |
+| `MatchResult` | `winnerId, reason?, players, viewerPlayerId?, stats?, juice?, onBackToLanding, onPlayAgain?, onShareToPlaza?, sharePending?, shareError?` — the win/lose moment. `viewerPlayerId` decides win vs defeat, `stats` (`{ lines, calls }`, straight off the finished `MatchView` — there is no XP figure in any server payload) is what counts up, and `juice`'s `match_won` event is what STARTS the sequence: letters cascade → `win-burst` + particles (`match/WinBurst`) → the name springs in → the numbers count up, all inside 1.77 s (`lib/winSequence.ts`). Without `juice`, with reduced motion, or on a defeat the card renders complete and still | `/play/match` (finished phase) |
+| `QuestNotifications` | `notifications (QuestCompletedPayload[])` | `/play/match` |
 | `DailyResult` | `number, score, callsToBingo, shareCard, copied, onCopy` | `/daily` |
 | `DailyLeaderboard` | `entries (DailyLeaderboardEntry[])` | `/daily` |
 | `QuestList` | `quests, progress` | `/quests` |
@@ -420,7 +438,7 @@ payload contains. Nothing is marked optimistically: a cell daubs because
 **SFX** (`lib/sfx.ts`): six sounds synthesised with plain oscillators and gain
 envelopes, no audio files. Sound is ON by default; the `AudioContext` is
 constructed lazily and only after a real user gesture (autoplay policy), and
-the mute button on `/play` (`aria-pressed`, both locales) persists to
+the mute button on `/play/match` (`aria-pressed`, both locales) persists to
 `localStorage` under `SFX_STORAGE_KEY` — an unreadable storage falls back to
 ON. Reduced motion does NOT mute: motion and sound are separate accessibility
 choices, and mute is the only control over audio.
@@ -454,7 +472,7 @@ playable.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 181 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 183 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 

@@ -100,6 +100,16 @@ export const ko: AppDictionary = {
       questHint: "Lv1/3/5/7/10을 이기면 시즌 퀘스트 보상을 받습니다",
     },
   },
+  playHub: {
+    title: "게임을 선택하세요",
+    subtitle: "모드를 골라 바로 시작하세요.",
+    rankedTitle: "랭크",
+    rankedLocked: "시즌 1 — 곧 공개됩니다",
+    withFriends: "친구와 함께",
+    createTab: "방 만들기",
+    joinTab: "코드로 참가",
+    browserTab: "공개 방",
+  },
   play: {
     title: "방",
     connecting: "방에 연결하는 중...",

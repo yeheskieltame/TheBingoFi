@@ -110,6 +110,23 @@ export const en = {
       questHint: "Beat Lv1/3/5/7/10 for seasonal quest rewards",
     },
   },
+  /**
+   * The Play hub (app/play/page.tsx): the one screen that picks HOW to get
+   * into a match. Only hub-specific copy lives here - the four modes' own
+   * titles/descriptions and every option label are reused from `landing`
+   * above, so a wording change still lands in one place.
+   */
+  playHub: {
+    title: "Choose your game",
+    subtitle: "Pick a mode and jump in.",
+    rankedTitle: "Ranked",
+    /** The Ranked card is deliberately locked: ranked play does not exist yet, so the card never navigates. */
+    rankedLocked: "Season 1 — coming soon",
+    withFriends: "With Friends",
+    createTab: "Create room",
+    joinTab: "Join with code",
+    browserTab: "Open rooms",
+  },
   play: {
     title: "Room",
     connecting: "Connecting to room...",

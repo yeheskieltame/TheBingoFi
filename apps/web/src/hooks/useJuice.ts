@@ -13,7 +13,7 @@ import {
 } from "@/lib/juiceQueue";
 import { createSfx, type Sfx, type SfxName } from "@/lib/sfx";
 
-/** What /play hands to the juice components. `events` only ever holds moments that still owe the player an animation. */
+/** What /play/match hands to the juice components. `events` only ever holds moments that still owe the player an animation. */
 export interface Juice {
   /** Un-consumed events, oldest first (lib/juiceQueue.ts's bounded queue). */
   readonly events: readonly IdentifiedJuiceEvent[];

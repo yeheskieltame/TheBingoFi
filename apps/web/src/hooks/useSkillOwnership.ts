@@ -7,7 +7,7 @@ import { contractAddresses, publicClient, skillCollectionAbi } from "@/lib/chain
 
 /**
  * Reads SkillCollection.balanceOfBatch(owner, skillIds) - the on-chain
- * ownership check the FE needs for both the /play standard-mode loadout
+ * ownership check the FE needs for both the /play/match standard-mode loadout
  * picker (which skills can I even pick) and /market ("you own N"). Returns
  * a skillId -> balance map; skills with balance 0 are simply absent-safe
  * (use `balances.get(id) ?? 0n`).

@@ -16,16 +16,16 @@ export interface ShareResultInput {
 }
 
 /**
- * One-shot "Share to Plaza" action for /play's finished screen
+ * One-shot "Share to Plaza" action for /play/match's finished screen
  * (components/MatchResult.tsx) - emits a single `plaza:send` carrying a
  * `result` PlazaAttachment (server/API.md's Plaza chat section) built from
- * real match data (see app/play/page.tsx's handleShareToPlaza).
+ * real match data (see app/play/match/page.tsx's handleShareToPlaza).
  *
  * Deliberately NOT a full hooks/usePlaza.ts instance: this hook never
  * listens for `plaza:message`/`plaza:history` and never calls
  * connect()/disconnect() itself - it reuses the SAME socket.io-client
  * singleton (lib/socket.ts) that hooks/useRoom.ts already keeps connected
- * for the whole /play session, and only ever emits once per call. The
+ * for the whole /play/match session, and only ever emits once per call. The
  * caller navigates to /plaza after a successful ack, where usePlaza takes
  * over with its own connect/history/listen lifecycle.
  */

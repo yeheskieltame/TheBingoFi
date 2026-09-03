@@ -92,7 +92,7 @@ export function setStoredAccountId(accountId: string): void {
  * The player's own board from their most recently FINISHED match (numbers,
  * row-major, plus which of those numbers were marked) - purely a cache so
  * /plaza's composer can offer "Attach board" (CONCEPT.md §7.4b) even
- * though Plaza itself never sees room/match state. Written by /play (see
+ * though Plaza itself never sees room/match state. Written by /play/match (see
  * lib/matchShare.ts's `boardAttachmentFrom`) once a match reaches
  * `MatchView.status === "finished"`; read by app/plaza/page.tsx. Not
  * identity-scoped (same caveat as nickname above) - single browser tab,

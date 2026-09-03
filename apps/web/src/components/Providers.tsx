@@ -10,7 +10,7 @@ import { wagmiConfig } from "@/lib/chain";
  * App-wide providers: wagmi (wallet connection, GIWA Sepolia - see
  * lib/chain.ts) + its required @tanstack/react-query client. Mounted once
  * in app/layout.tsx so every page can use wagmi hooks (Header's
- * connect/disconnect, /play's wallet link, /market's buy flow) without
+ * connect/disconnect, /play/match's wallet link, /market's buy flow) without
  * re-wiring this per page.
  */
 export default function Providers({ children }: { readonly children: React.ReactNode }) {

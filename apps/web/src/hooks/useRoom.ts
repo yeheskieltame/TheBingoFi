@@ -152,7 +152,7 @@ function reducer(state: RoomState, action: Action): RoomState {
 }
 
 /**
- * Client-side state machine for the whole /play flow (CLAUDE.md: room ->
+ * Client-side state machine for the whole /play/match flow (CLAUDE.md: room ->
  * draft -> playing -> finished), backed by the socket.io-client singleton
  * from lib/socket.ts. Every room:state / match:state / match:ended /
  * quest:completed event server/API.md documents folds into one reducer

@@ -23,9 +23,9 @@ import { truncateAddress } from "@/lib/chain";
 
 /**
  * Nav links, in display order - a single source so the markup isn't repeated 4x.
- * "Play" points to the landing page (the nickname form + mode selection live
- * there; /play itself goes straight into creating/joining a room), but `also`
- * keeps it lit while the player is already inside a room.
+ * "Play" points to the landing page (which still carries a mode picker of its
+ * own), but `also` keeps it lit on the Play hub (/play) and inside a live
+ * room (/play/match), which the `${href}/` prefix match below covers.
  */
 const NAV_ITEMS = [
   { href: "/", key: "play", also: "/play" },
