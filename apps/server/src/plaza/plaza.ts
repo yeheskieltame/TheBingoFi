@@ -459,3 +459,22 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
     },
   };
 }
+
+/**
+ * Backend-only instance for reading plaza history - used by the HTTP API to
+ * fetch recent top-level posts. The realtime layer creates its own PlazaStore
+ * (with rate-limiting) per server instance (see createRealtimeServer).
+ * This backend reader connects to the same Postgres/in-memory backend so
+ * messages persisted via the realtime layer are visible here, but HTTP
+ * requests don't go through the rate limiter (they're stateless).
+ */
+const plazaBackend = defaultPool ? createPostgresBackend(defaultPool) : createInMemoryBackend();
+
+/**
+ * Reads the plaza message history (oldest → newest, up to PLAZA_HISTORY_LIMIT).
+ * Used by GET /plaza/recent to fetch recent top-level posts for summary
+ * surfaces like the web app's right rail.
+ */
+export async function getPlazaHistory(): Promise<PlazaMessage[]> {
+  return plazaBackend.getHistory();
+}

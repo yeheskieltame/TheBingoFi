@@ -16,6 +16,7 @@ import { BOARD_SIZE, type Board } from "@thebingofi/engine";
 import { playChallenge } from "@thebingofi/engine/daily";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 import { recordProgressionEvent } from "./progressionStore.ts";
+import { createPlazaStore } from "../plaza/plaza.ts";
 
 type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
 
@@ -337,6 +338,114 @@ test("GET /progression/:playerId reflects a recorded match_won, with the level f
     seasonPoints: 0,
     wins: 1,
     matchesPlayed: 0,
+  });
+});
+
+// -- GET /plaza/recent -----------------------------------------------
+
+test("GET /plaza/recent with an empty store returns an empty array", async () => {
+  const store = createPlazaStore();
+  await withHandler({ plazaStore: store }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/plaza/recent`);
+    const body = (await res.json()) as Envelope;
+    assert.equal(res.status, 200);
+    assert.equal(body.ok, true);
+    if (body.ok) assert.deepEqual(body.data, []);
+  });
+});
+
+test("GET /plaza/recent returns only top-level posts, newest first, after adding a post and a reply", async () => {
+  const store = createPlazaStore();
+  // Add a top-level post
+  const post = await store.addMessage("socket1", {
+    nickname: "Alice",
+    text: "Hello plaza",
+  });
+  // Add a reply to that post
+  await store.addMessage("socket2", {
+    nickname: "Bob",
+    text: "Hi Alice",
+    replyTo: post.id,
+  });
+
+  await withHandler({ plazaStore: store }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/plaza/recent`);
+    const body = (await res.json()) as Envelope;
+    assert.equal(res.status, 200);
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    const items = body.data as Record<string, unknown>[];
+    assert.equal(items.length, 1, "should return only the top-level post, not the reply");
+    assert.equal(items[0]!.id, post.id);
+    assert.equal(items[0]!.nickname, "Alice");
+    assert.equal(items[0]!.text, "Hello plaza");
+  });
+});
+
+test("GET /plaza/recent?limit=1 returns 1 item", async () => {
+  const store = createPlazaStore();
+  await store.addMessage("socket1", { nickname: "Alice", text: "First" });
+  await store.addMessage("socket2", { nickname: "Bob", text: "Second" });
+
+  await withHandler({ plazaStore: store }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/plaza/recent?limit=1`);
+    const body = (await res.json()) as Envelope;
+    assert.equal(res.status, 200);
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    const items = body.data as Record<string, unknown>[];
+    assert.equal(items.length, 1);
+    assert.equal(items[0]!.text, "Second", "should return newest first");
+  });
+});
+
+test("GET /plaza/recent?limit=99 clamps to 10", async () => {
+  const store = createPlazaStore();
+  for (let i = 0; i < 15; i++) {
+    await store.addMessage(`socket${i}`, { nickname: `User${i}`, text: `Message ${i}` });
+  }
+
+  await withHandler({ plazaStore: store }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/plaza/recent?limit=99`);
+    const body = (await res.json()) as Envelope;
+    assert.equal(res.status, 200);
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    const items = body.data as Record<string, unknown>[];
+    assert.equal(items.length, 10, "should clamp to 10");
+  });
+});
+
+test("GET /plaza/recent items have exactly the 5 fields with correct hasAttachment", async () => {
+  const store = createPlazaStore();
+  const postWithoutAttachment = await store.addMessage("socket1", {
+    nickname: "Alice",
+    text: "No attachment",
+  });
+  const postWithAttachment = await store.addMessage("socket2", {
+    nickname: "Bob",
+    text: "With skill",
+    attachment: { kind: "skill", skillId: 1 },
+  });
+
+  await withHandler({ plazaStore: store }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/plaza/recent`);
+    const body = (await res.json()) as Envelope;
+    assert.equal(res.status, 200);
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    const items = body.data as Record<string, unknown>[];
+    assert.equal(items.length, 2);
+
+    const withoutAttach = items.find((item) => item.id === postWithoutAttachment.id);
+    assert.ok(withoutAttach);
+    assert.deepEqual(Object.keys(withoutAttach).sort(), ["at", "hasAttachment", "id", "nickname", "text"].sort());
+    assert.equal(withoutAttach.hasAttachment, false);
+
+    const withAttach = items.find((item) => item.id === postWithAttachment.id);
+    assert.ok(withAttach);
+    assert.deepEqual(Object.keys(withAttach).sort(), ["at", "hasAttachment", "id", "nickname", "text"].sort());
+    assert.equal(withAttach.hasAttachment, true);
   });
 });
 
