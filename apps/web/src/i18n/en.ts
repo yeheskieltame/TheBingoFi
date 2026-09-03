@@ -400,6 +400,39 @@ export const en = {
     timeYesterday: "yesterday",
     timeDaySuffix: "d",
   },
+  /**
+   * The OWN-account profile (app/profile/page.tsx) - "who am I on this
+   * account": nickname, progress, quests, and the collection when a wallet
+   * is linked. Distinct from `profile` below, which is the PUBLIC
+   * /profile/<address> collection card anyone can open.
+   *
+   * Vocabulary is deliberately borrowed rather than retyped, so only what is
+   * genuinely new to this surface lives here: the header label is
+   * `shell.myProfile` (the menu item that leads here), the level line is
+   * `shell.level`, the quests heading is `home.quests`, and the stat labels
+   * and nudges are `home.seasonPoints` / `home.record` / `home.recordValue` /
+   * `home.nicknameHint` / `home.skillsEmpty` / `home.linkWalletNudge` - so
+   * the two identity surfaces name the same numbers the same way.
+   */
+  myProfile: {
+    /** PageHeader title for a player who has not picked a nickname yet. */
+    guestTitle: "Guest player",
+    /** PageHeader supporting line. */
+    subtitle: "Your account at a glance - progress, quests, and the skills you own.",
+    /** Section headings (the quests one reuses `home.quests`). */
+    statsTitle: "Progress",
+    walletTitle: "Wallet",
+    /** `{completed}`/`{total}` come straight off GET /quests/progress - a dash replaces the whole line when the server has said nothing yet. */
+    questsValue: "{completed} / {total}",
+    /** Says exactly what that fraction counts: progress rows this account has, NOT the whole catalog. */
+    questsCaption: "Completed, out of the quests tracked for this account",
+    viewQuests: "View all quests",
+    /** The linked wallet's public, shareable collection page - /profile/<address>. An account id is private and never goes into a URL. */
+    viewPublicProfile: "View public collection",
+    shareNote: "Sharing happens on your public collection page - it shows your wallet address, never your account.",
+    /** Shown in place of the collection while no wallet is linked; guest play needs none (CLAUDE.md). */
+    walletGuestNote: "Guest play works fully without a wallet - one is only needed to own Skill & Skin NFTs.",
+  },
   profile: {
     heading: "Skill Collection",
     totalItemsLabel: "Total items",
