@@ -88,101 +88,105 @@ export default function SkillMarketCard({
   }
 
   return (
-    /* Single surface: art fills the card, and all info sits as an overlay on
-       top of it. Previously the art and text block were separate, which made
-       the card too tall (the buy button ran off-screen) and left empty space. */
-    /* Card height is only locked to a 3:4 ratio from `sm` up. On phones the
-       card is only ~155px wide, so that ratio would leave ~200px of height -
-       shorter than the info+action block, whose content would overflow upward,
-       covering the tier badge and spilling out of the gradient (white text over
-       bright art). On mobile the height follows the content instead. */
-    <li className="group relative flex min-h-72 flex-col justify-end overflow-hidden rounded-2xl border border-white/10 bg-night/70 transition-all hover:-translate-y-1 hover:border-frost/40 sm:aspect-[3/4] sm:min-h-0">
-      <SkillMedia
-        imageUrl={artUrl}
-        animationUrl={metadata?.animation_url}
-        label={displayName}
-        className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
-      />
-      <div
-        aria-hidden
-        className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-night via-night/90 to-transparent sm:h-3/5"
-      />
+    /* Art-first storefront card: a full-width 3:4 art block carrying the name
+       and tier, then a compact commerce block underneath. The previous card
+       stacked EVERYTHING on top of the art as an overlay, which forced the
+       text over the illustration and left the buy row fighting the artwork
+       for contrast. */
+    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-night-soft/70 ring-1 ring-white/10 transition hover:-translate-y-1 hover:ring-glacier/50">
+      <div className="relative aspect-[3/4] w-full overflow-hidden">
+        <SkillMedia
+          imageUrl={artUrl}
+          animationUrl={metadata?.animation_url}
+          label={displayName}
+          className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-night via-night/85 to-transparent"
+        />
 
-      <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
-        {tier && <SkillTierBadge tier={tier} />}
-        {priceBadge === "discount" && (
-          <span className="rounded-full bg-emerald-500/90 px-2 py-0.5 font-display text-[0.7rem] font-bold text-night">
-            ▼ {pricePct}%
-          </span>
-        )}
-        {priceBadge === "premium" && (
-          <span className="rounded-full bg-amber-400/90 px-2 py-0.5 font-display text-[0.7rem] font-bold text-night">
-            ▲ {pricePct}%
-          </span>
-        )}
         {!entry.active && (
-          <span className="rounded-full bg-night/80 px-2 py-0.5 text-[0.7rem] text-ice">{t.inactive}</span>
+          <span className="absolute left-2 top-2 rounded-full bg-night/85 px-2 py-0.5 text-[0.7rem] text-ice ring-1 ring-white/15">
+            {t.inactive}
+          </span>
         )}
-      </div>
 
-      <div className="relative space-y-2 p-2.5 sm:p-3">
-        <div>
-          <button
-            type="button"
-            onClick={onViewDetails}
-            className="block max-w-full truncate text-left font-display text-sm font-bold leading-tight text-frost transition-colors hover:text-glacier sm:text-base"
-          >
-            {displayName}
-          </button>
-          {/* The full labels ("Charges/match", "Max per loadout") don't fit on
-              phone-sized cards and would just become word fragments there; only
-              the numbers show there, and the full text stays in the detail dialog. */}
-          <p className="truncate text-[0.65rem] text-ice/50 sm:text-[0.7rem]">
-            <span>#{entry.skillId}</span>
-            <span className="hidden sm:inline">
-              {" "}
-              · {t.charges} {entry.charges} · {t.maxPerLoadout} {entry.maxPerLoadout}
-            </span>
-            <span className="sm:hidden">
-              {" "}
-              · {entry.charges}/{entry.maxPerLoadout}
-            </span>
+        <div className="absolute inset-x-0 bottom-0 space-y-1 p-2.5">
+          <div className="flex items-center gap-1.5">
+            {tier && <SkillTierBadge tier={tier} />}
+            <span className="truncate text-[0.65rem] text-ice/45">#{entry.skillId}</span>
+          </div>
+          <p className="truncate font-display text-sm font-bold leading-tight text-frost sm:text-base">{displayName}</p>
+          {/* Visible details affordance; the accessible one is the overlay
+              button's own label below, so this copy is not announced twice. */}
+          <p aria-hidden className="text-[0.65rem] font-semibold text-ice/50 transition-colors group-hover:text-frost">
+            {t.viewDetails} →
           </p>
         </div>
 
+        {/* The whole art block opens the detail dialog. It is an overlay
+            button rather than a <button> wrapped around the art because
+            SkillMedia's initials fallback renders a <div>, which is not valid
+            content for a button. */}
+        <button
+          type="button"
+          onClick={onViewDetails}
+          className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-glacier"
+        >
+          <span className="sr-only">
+            {t.viewDetails}: {displayName}
+          </span>
+        </button>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-2 p-2.5 sm:p-3">
         {sale ? (
           <>
-            {/* flex-wrap: price + remaining stock don't fit on one line on
-                phone-sized cards, so stock wraps to the next line instead of overlapping. */}
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <span className="flex items-baseline gap-1.5">
-                <span className="font-display text-base font-bold leading-none text-frost sm:text-lg">
+            {/* flex-wrap: the price pill and its discount/premium badge don't
+                fit on one line on phone-sized cards. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span className="inline-flex items-baseline gap-1.5 rounded-full bg-white/8 px-2.5 py-1 ring-1 ring-white/10">
+                <span className="font-display text-sm font-bold leading-none text-frost sm:text-base">
                   {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
                 </span>
-                <span className="text-[0.7rem] text-ice/45">ETH</span>
+                <span className="text-[0.65rem] text-ice/45">ETH</span>
                 {priceBadge === "discount" && (
-                  <span className="text-[0.7rem] text-ice/35 line-through">{formatEther(sale.basePrice)}</span>
+                  <span className="text-[0.65rem] text-ice/35 line-through">{formatEther(sale.basePrice)}</span>
                 )}
               </span>
-              <span className={`text-[0.7rem] ${soldOut ? "text-red-300" : "text-ice/45"}`}>
-                {soldOut ? t.soldOut : `${remaining.toString()}/${sale.maxSupply.toString()}`}
-              </span>
+              {priceBadge === "discount" && (
+                <span className="font-display text-[0.7rem] font-bold text-emerald-300">▼ {pricePct}%</span>
+              )}
+              {priceBadge === "premium" && (
+                <span className="font-display text-[0.7rem] font-bold text-amber-300">▲ {pricePct}%</span>
+              )}
             </div>
 
-            <div className="h-1 w-full overflow-hidden rounded-full bg-white/15" aria-hidden="true">
-              <div
-                className={`h-full ${soldOut ? "bg-red-400" : "bg-glacier"}`}
-                style={{ width: `${Math.min(100, Math.max(0, stockPct))}%` }}
-              />
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between gap-2 text-[0.7rem]">
+                <span className="text-ice/40">{t.stock}</span>
+                <span className={soldOut ? "text-red-300" : "text-ice/55"}>
+                  {soldOut ? t.soldOut : `${remaining.toString()}/${sale.maxSupply.toString()}`}
+                </span>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+                <div
+                  className={`h-full ${soldOut ? "bg-red-400" : "bg-glacier"}`}
+                  style={{ width: `${Math.min(100, Math.max(0, stockPct))}%` }}
+                />
+              </div>
             </div>
           </>
         ) : (
           <p className="text-xs text-ice/45">{t.loading}</p>
         )}
 
-        {/* flex-wrap: on narrow cards (2 columns on phone) the stepper + buy
+        {/* mt-auto: the buy row sits on the card's bottom edge, so a card
+            still waiting for its sale doesn't misalign the grid's action row.
+            flex-wrap: on narrow cards (2 columns on phone) the stepper + buy
             button don't fit on one line, so the button wraps to a full row. */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
           <AmountStepper
             id={`amount-${entry.skillId}`}
             label={t.amountLabel}
@@ -206,14 +210,6 @@ export default function SkillMarketCard({
                   : `${t.buy} · ${ownedBalance.toString()}`}
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={onViewDetails}
-          className="w-full rounded-full border border-white/15 py-1.5 font-display text-xs font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost"
-        >
-          {t.viewDetails}
-        </button>
 
         {buyStatus === "success" && txHash && (
           <p className="text-[0.7rem] text-frost">

@@ -25,6 +25,9 @@ import { strings } from "@/i18n";
 import { contractAddresses, explorerAddressUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
+/** Shared by the hero and its loading state so the two never differ in height. */
+const HERO_SHELL = "relative overflow-hidden rounded-3xl ring-1 ring-white/10 min-h-80 sm:min-h-[22rem]";
+
 /**
  * Primary-sale storefront (contracts/README.md's "Purchase flow (user)"):
  * on-chain catalog (SkillRegistry) + dynamic price (Marketplace.priceOf,
@@ -98,6 +101,12 @@ export default function MarketPage() {
   const spotlightName = spotlight
     ? (spotlightMetadata?.name ?? effectNames[spotlight.effectType] ?? spotlight.effectType)
     : "";
+  const spotlightSoldOut = spotlightSale ? spotlightSale.maxSupply - spotlightSale.minted <= 0n : false;
+  // Same gate the cards use, minus the price read - the hero's CTA only OPENS
+  // the detail dialog (where the real, wallet-gated buy button lives), so it
+  // stays clickable for guests and only its styling reflects the gate.
+  const spotlightBuyable =
+    wallet.isConnected && spotlightSale?.active === true && !spotlightSoldOut && spotlight?.active === true;
 
   return (
     // The shell's container (max-w-7xl, inset by the icon rail and, from
@@ -105,75 +114,96 @@ export default function MarketPage() {
     // break out of it with `left-1/2 w-screen -translate-x-1/2` for a wider
     // showcase row, which slid straight underneath the right rail.
     <main className="w-full pb-12 pt-4 sm:pb-16 sm:pt-6">
-      {/* Header row: wide banner + spotlight card, a collection-card showcase pattern. */}
-      <div className="grid gap-3 lg:grid-cols-[2.4fr_1fr]">
-        <section className="relative flex min-h-[12rem] flex-col justify-end overflow-hidden rounded-2xl ring-1 ring-white/10">
+      {/* Hero: ONE art-filled panel featuring the spotlight skill, the way a
+          game storefront leads with a key art slot. It is a promo, not the
+          page heading - the surface is titled by the PageHeader below, so the
+          page keeps exactly one h1. */}
+      {spotlight ? (
+        <section className={`${HERO_SHELL} flex flex-col justify-end`}>
+          {/* Two art layers: a local key-art plate that always resolves, and
+              the skill's own illustration on top. Skill art comes from
+              GET /metadata/:id.json, whose URLs are still placeholders that
+              may not resolve (apps/server/API.md's ASSET_BASE_URL) - when
+              SkillMedia falls back to its initials tile, the plate below
+              keeps the hero from becoming a flat rectangle. */}
           <Image
             src="/images/background/potrait-bg.webp"
             alt=""
             fill
             priority
-            sizes="(max-width: 1024px) 100vw, 1100px"
+            sizes="(max-width: 1280px) 100vw, 1100px"
             className="object-cover object-bottom"
           />
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-night via-night/70 to-night/20" />
-          <div className="relative space-y-3 p-4 sm:p-6">
-            {/* Promo copy, not the page heading: the surface is titled by the
-                PageHeader below, so this stays a paragraph and the page keeps
-                exactly one h1. */}
-            <p className="max-w-sm font-display text-xl font-bold leading-tight tracking-tight text-frost sm:text-3xl">
-              {t.heroTitle}
+          {/* SkillMedia hard-codes `object-top`, which is right for a portrait
+              tile and wrong for a wide hero band - it would show nothing but
+              the art's top edge. A descendant selector outranks that utility
+              (0,1,1 vs 0,1,0) without changing the shared component. */}
+          <div aria-hidden className="absolute inset-0 [&_img]:object-center [&_video]:object-center">
+            <SkillMedia
+              imageUrl={spotlightMetadata?.image ?? "/images/card/card-marketplace.webp"}
+              animationUrl={spotlightMetadata?.animation_url}
+              label={spotlightName}
+              className="h-full w-full"
+            />
+          </div>
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-night via-night/85 to-night/20" />
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-night via-night/30 to-transparent" />
+
+          <p className="absolute left-5 top-5 max-w-xs font-display text-sm font-bold leading-snug text-frost/75 sm:left-8 sm:top-8">
+            {t.heroTitle}
+          </p>
+
+          <div className="relative max-w-lg space-y-2 p-5 sm:p-8">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/60">
+                {t.spotlightLabel}
+              </p>
+              {spotlightTier && <SkillTierBadge tier={spotlightTier} />}
+            </div>
+            <h2 className="font-display text-3xl font-bold leading-none tracking-tight text-frost sm:text-5xl">
+              {spotlightName}
+            </h2>
+            <p className="text-xs leading-relaxed text-ice/55">{t.spotlightNote}</p>
+            <p className="flex items-baseline gap-1.5 pt-1">
+              <span className="font-display text-2xl font-bold text-frost">
+                {spotlightPrice === undefined ? "—" : formatEther(spotlightPrice)}
+              </span>
+              <span className="text-sm text-ice/50">ETH</span>
             </p>
-            <p className="max-w-sm text-xs text-frost/60">{t.subtitle}</p>
-            <a
-              href="#catalog"
-              className="inline-flex w-fit items-center gap-2 rounded-full bg-frost px-5 py-2 font-display text-sm font-bold text-glacier-ink transition-opacity hover:opacity-85"
-            >
-              {t.heroCta}
-            </a>
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDetailSkillId(spotlight.skillId)}
+                className={`inline-flex items-center rounded-full px-6 py-2.5 font-display text-sm font-bold transition ${
+                  spotlightBuyable
+                    ? "bg-frost text-glacier-ink hover:opacity-85"
+                    : "bg-white/10 text-ice ring-1 ring-white/20 hover:bg-white/15"
+                }`}
+              >
+                {spotlightSoldOut ? t.soldOut : t.buy}
+              </button>
+              <a
+                href="#catalog"
+                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 font-display text-sm font-semibold text-ice transition-colors hover:text-frost"
+              >
+                {t.heroCta} →
+              </a>
+            </div>
           </div>
         </section>
-
-        {/* Spotlight = the skill with the smallest supply (computed from the on-chain sale). */}
-        <section className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-5">
-          <p className="text-[0.7rem] uppercase tracking-[0.2em] text-ice/40">{t.spotlightLabel}</p>
-          {spotlight ? (
-            <>
-              <div className="flex items-center gap-3">
-                <SkillMedia
-                  imageUrl={spotlightMetadata?.image ?? "/images/card/card-marketplace.webp"}
-                  animationUrl={spotlightMetadata?.animation_url}
-                  label={spotlightName}
-                  className="h-16 w-11 shrink-0 rounded-lg object-cover"
-                />
-                <div className="min-w-0">
-                  <h2 className="truncate font-display text-lg font-bold text-frost">{spotlightName}</h2>
-                  {spotlightTier && <SkillTierBadge tier={spotlightTier} />}
-                </div>
-              </div>
-              <p className="text-xs leading-relaxed text-ice/55">{t.spotlightNote}</p>
-              <p className="mt-auto font-display text-xl font-bold text-frost">
-                {spotlightPrice === undefined ? "—" : `${formatEther(spotlightPrice)} ETH`}
-              </p>
-            </>
-          ) : (
-            <div className="animate-pulse space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="h-16 w-11 shrink-0 rounded-lg bg-white/10" />
-                <div className="w-full space-y-2">
-                  <div className="h-4 w-2/3 rounded bg-white/10" />
-                  <div className="h-3 w-1/3 rounded bg-white/8" />
-                </div>
-              </div>
-              <div className="h-3 w-full rounded bg-white/8" />
-              <div className="h-6 w-1/2 rounded bg-white/10" />
-            </div>
-          )}
+      ) : (
+        <section aria-hidden className={`${HERO_SHELL} animate-pulse bg-night-soft/70`}>
+          <div className="absolute inset-x-5 bottom-5 space-y-3 sm:inset-x-8 sm:bottom-8">
+            <div className="h-3 w-24 rounded bg-white/10" />
+            <div className="h-10 w-2/3 max-w-sm rounded bg-white/10" />
+            <div className="h-3 w-1/2 max-w-xs rounded bg-white/8" />
+            <div className="h-8 w-32 rounded-full bg-white/10" />
+          </div>
         </section>
-      </div>
+      )}
 
       {/* The surface's header proper (components/shell/PageHeader.tsx - the
-          banner above is a promo, not the heading): the contract link is its
+          hero above is a promo, not the heading): the contract link is its
           right-side action. The wrapper keeps the #catalog anchor the hero
           CTA scrolls to. */}
       <div id="catalog" className="mt-8 scroll-mt-24">
@@ -191,7 +221,9 @@ export default function MarketPage() {
               <LuExternalLink aria-hidden className="size-3.5" />
             </a>
           }
-        />
+        >
+          {t.subtitle}
+        </PageHeader>
       </div>
 
       <div className="space-y-3">
@@ -204,7 +236,7 @@ export default function MarketPage() {
         {/* Card-shaped skeleton: grid height doesn't jump once the on-chain
             data lands, and the count approximates the existing catalog. */}
         {catalog.loading && !catalog.catalog && (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {Array.from({ length: 5 }, (_, index) => (
               <SkillCardSkeleton key={index} />
             ))}
@@ -232,7 +264,7 @@ export default function MarketPage() {
         )}
 
         {catalog.catalog && catalog.catalog.length > 0 && (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {catalog.catalog.map((entry) => (
               <SkillMarketCard
                 key={entry.skillId}
