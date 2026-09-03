@@ -51,12 +51,14 @@ function RailModule({
   const t = strings[locale].shell;
 
   return (
-    <section className="rounded-2xl border border-white/8 bg-white/4 p-3">
-      <h2 className="mb-2 font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">{label}</h2>
+    // A FLOATING card, not a slice of a rail slab: solid `bg-card` with a soft
+    // shadow and no rest border (spec 2026-09-04 §1).
+    <section className="rounded-2xl bg-card p-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+      <h2 className="mb-2 font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">{label}</h2>
       {children}
       <Link
         href={href}
-        className="mt-2 flex items-center justify-end gap-1 font-display text-[0.7rem] font-bold text-ice/45 transition-colors hover:text-frost"
+        className="mt-2 flex items-center justify-end gap-1 font-display text-[0.7rem] font-bold text-cream-muted transition-colors hover:text-cream"
       >
         {t.viewAll}
         <LuChevronRight aria-hidden className="size-3.5 shrink-0" />
@@ -93,14 +95,14 @@ function LeaderboardModule() {
     <RailModule href="/daily" label={t.shell.leaderboard}>
       {state === "loading" && <CardSkeleton rows={3} />}
       {state === "error" && error && <CardError error={error} />}
-      {state === "ready" && top.length === 0 && <p className="text-xs text-ice/45">{t.daily.leaderboard.empty}</p>}
+      {state === "ready" && top.length === 0 && <p className="text-xs text-cream-muted">{t.daily.leaderboard.empty}</p>}
       {state === "ready" && top.length > 0 && (
         <ol className="space-y-1">
           {top.map((entry, index) => (
             <li key={`${index}-${entry.nickname}`} className="flex items-center gap-2 text-sm">
-              <span className="w-3 shrink-0 font-display text-xs font-bold text-ice/40">{index + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-frost/85">{entry.nickname}</span>
-              <span className="shrink-0 font-display font-bold text-frost">{entry.score}</span>
+              <span className="w-3 shrink-0 font-display text-xs font-bold text-cream-muted">{index + 1}</span>
+              <span className="min-w-0 flex-1 truncate text-cream/85">{entry.nickname}</span>
+              <span className="shrink-0 font-display font-bold text-cream">{entry.score}</span>
             </li>
           ))}
         </ol>
@@ -120,7 +122,9 @@ function ClubhouseModule() {
     <RailModule href="/clubhouse" label={t.shell.clubhouseLatest}>
       {state === "loading" && <CardSkeleton rows={3} />}
       {state === "error" && error && <CardError error={error} />}
-      {state === "ready" && posts?.length === 0 && <p className="text-xs text-ice/45">{t.clubhouse.emptyHistory}</p>}
+      {state === "ready" && posts?.length === 0 && (
+        <p className="text-xs text-cream-muted">{t.clubhouse.emptyHistory}</p>
+      )}
       {state === "ready" && posts && posts.length > 0 && (
         <ul className="space-y-2">
           {posts.map((post) => (
@@ -129,8 +133,8 @@ function ClubhouseModule() {
               <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${avatarTint(post.nickname)}`} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  <span className="min-w-0 truncate font-display text-xs font-bold text-frost">{post.nickname}</span>
-                  <span className="shrink-0 text-[0.65rem] text-ice/40">
+                  <span className="min-w-0 truncate font-display text-xs font-bold text-cream">{post.nickname}</span>
+                  <span className="shrink-0 text-[0.65rem] text-cream-muted">
                     {relativeTime(post.at, {
                       justNow: t.clubhouse.timeJustNow,
                       minuteSuffix: t.clubhouse.timeMinuteSuffix,
@@ -140,9 +144,9 @@ function ClubhouseModule() {
                     })}
                   </span>
                   {/* Decorative: the attachment itself is only rendered on /clubhouse, which the footer links to. */}
-                  {post.hasAttachment && <LuPaperclip aria-hidden className="size-3 shrink-0 text-ice/40" />}
+                  {post.hasAttachment && <LuPaperclip aria-hidden className="size-3 shrink-0 text-cream-muted" />}
                 </span>
-                <span className="block truncate text-xs text-ice/60">{post.text}</span>
+                <span className="block truncate text-xs text-cream-muted">{post.text}</span>
               </span>
             </li>
           ))}
@@ -154,7 +158,9 @@ function ClubhouseModule() {
 
 export default function RightRail() {
   return (
-    <aside className="fixed inset-y-0 right-0 hidden w-72 flex-col gap-3 overflow-y-auto border-l border-white/8 bg-night-soft/60 p-3 backdrop-blur-md xl:flex">
+    // TRANSPARENT rail: it is a column of floating cards over the hall canvas,
+    // not the detached full-height slab it used to be (spec 2026-09-04 §1).
+    <aside className="fixed inset-y-0 right-0 hidden w-72 flex-col gap-3 overflow-y-auto p-3 xl:flex">
       <PlayerChip />
       <LeaderboardModule />
       <ClubhouseModule />

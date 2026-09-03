@@ -34,12 +34,12 @@ export default function PageHeader({ label, title, action, children }: PageHeade
           down the page. */}
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
-          <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">{label}</p>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-frost sm:text-3xl">{title}</h1>
+          <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">{label}</p>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-cream sm:text-3xl">{title}</h1>
         </div>
         {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>
-      {children ? <div className="max-w-prose text-sm leading-relaxed text-frost/60">{children}</div> : null}
+      {children ? <div className="max-w-prose text-sm leading-relaxed text-cream-muted">{children}</div> : null}
     </header>
   );
 }

@@ -1,9 +1,15 @@
 /*
- * Snow theme. Dark frame (blends with the black border already baked into
- * public/images/background/bg.png) + snow-toned content: frost/snow/ice
- * for surfaces, glacier for actions. Body background/text/font are set via
- * a utility on <body> (app/layout.tsx); the tokens here are used as Tailwind
- * utilities (bg-frost, text-ice, bg-glacier-deep, font-display, ...).
+ * Two palettes, one file.
+ *
+ * - NIGHT/FROST (snow theme): the live match's world - a dark frame that
+ *   blends with the black border baked into public/images/background/bg.png,
+ *   snow-toned surfaces (frost/snow/ice) and glacier actions.
+ * - HALL: the warm bingo-hall launcher palette every surface OUTSIDE the
+ *   match wears (see the block below).
+ *
+ * Body background/text/font are set via a utility on <body>
+ * (app/layout.tsx); the tokens here are used as Tailwind utilities
+ * (bg-hall, bg-card, text-cream, bg-frost, text-ice, font-display, ...).
  */
 :root {
   --background: #070c14;
@@ -28,6 +34,27 @@
   --color-glacier: #3a7cb8;
   --color-glacier-deep: #1d4d7d;
   --color-glacier-ink: #0d2942;
+
+  /*
+   * HALL - the warm bingo-hall launcher palette (spec 2026-09-04 §1). It sits
+   * ALONGSIDE the night/frost tokens above, which are NOT retired: hall paints
+   * the launcher surfaces (home, play, market, quests, clubhouse, daily,
+   * profile, both rails), night/frost stays the live match's own world
+   * (/play/match keeps its Phase 8 board, juice and background art).
+   *
+   * Elevation in this language comes from VALUE CONTRAST, never from hairline
+   * borders: the card surface is lighter than the canvas it sits on, and hover
+   * lifts it one more step.
+   */
+  --color-hall: #46161f;
+  --color-hall-deep: #380f17;
+  --color-card: #5c1f28;
+  --color-card-raised: #6e2630;
+  --color-ember: #e5484d;
+  --color-ember-deep: #b93a3f;
+  --color-butter: #f6d879;
+  --color-cream: #fbefea;
+  --color-cream-muted: #d9a7a5;
 
   --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);

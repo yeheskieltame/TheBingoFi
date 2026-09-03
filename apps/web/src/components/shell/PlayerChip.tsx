@@ -88,7 +88,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
   const avatar = (
     <span
       aria-hidden
-      className={`grid size-9 shrink-0 place-items-center rounded-full font-display text-sm font-bold text-frost ring-1 ring-white/15 ${display.tint}`}
+      className={`grid size-9 shrink-0 place-items-center rounded-full font-display text-sm font-bold text-cream ${display.tint}`}
     >
       {display.initial ?? <LuUser className="size-4" />}
     </span>
@@ -104,28 +104,28 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
         aria-label={t.accountMenu}
         className={
           compact
-            ? "grid place-items-center rounded-full border border-white/12 bg-night/85 p-1 backdrop-blur-md transition-colors hover:border-white/30"
-            : "flex w-full items-center gap-2.5 rounded-2xl border border-white/8 bg-white/5 p-2 text-left transition-colors hover:border-white/20 hover:bg-white/10"
+            ? "grid place-items-center rounded-full bg-card p-1 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-colors hover:bg-card-raised"
+            : "flex w-full items-center gap-2.5 rounded-2xl bg-card p-2 text-left shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-colors hover:bg-card-raised"
         }
       >
         {avatar}
         {!compact && (
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1">
-              <span className="truncate font-display text-sm font-bold text-frost">{display.name ?? t.guest}</span>
+              <span className="truncate font-display text-sm font-bold text-cream">{display.name ?? t.guest}</span>
               <LuChevronDown
                 aria-hidden
-                className={`ml-auto size-3.5 shrink-0 text-ice/50 transition-transform ${menuOpen ? "rotate-180" : ""}`}
+                className={`ml-auto size-3.5 shrink-0 text-cream-muted transition-transform ${menuOpen ? "rotate-180" : ""}`}
               />
             </span>
             {display.level !== null && (
               <>
-                <span className="block text-[0.7rem] leading-tight text-ice/55">
+                <span className="block text-[0.7rem] leading-tight text-cream-muted">
                   {t.level.replace("{level}", String(display.level))}
                 </span>
                 {/* 2px XP bar: xpIntoLevel / xpForNextLevel, where xpForNextLevel is the level's SIZE (see lib/playerChip.ts). */}
-                <span aria-hidden className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-white/10">
-                  <span className="block h-full rounded-full bg-glacier" style={{ width: `${display.xpPercent}%` }} />
+                <span aria-hidden className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-hall-deep">
+                  <span className="block h-full rounded-full bg-ember" style={{ width: `${display.xpPercent}%` }} />
                 </span>
               </>
             )}
@@ -140,12 +140,12 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
           // right rail's first card, the floating corner button), so both
           // menus open downward - the full chip used to open upward when it
           // was pinned to the old sidebar's bottom edge.
-          className={`absolute z-50 w-52 overflow-hidden rounded-2xl border border-white/12 bg-night/95 py-1 shadow-2xl shadow-black/60 backdrop-blur-md ${
+          className={`absolute z-50 w-52 overflow-hidden rounded-2xl bg-card py-1 shadow-2xl shadow-black/60 ${
             compact ? "right-0 top-12" : "left-0 top-full mt-2"
           }`}
         >
           {wallet.isConnected && (
-            <p className="px-4 pb-1.5 pt-1 font-mono text-[0.7rem] text-ice/45">
+            <p className="px-4 pb-1.5 pt-1 font-mono text-[0.7rem] text-cream-muted">
               {truncateAddress(wallet.address ?? "")}
             </p>
           )}
@@ -158,7 +158,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
           <Link
             role="menuitem"
             href="/profile"
-            className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
+            className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-cream-muted transition-colors hover:bg-card-raised hover:text-cream"
           >
             <LuUser aria-hidden className="size-4" />
             {t.myProfile}
@@ -170,7 +170,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
               type="button"
               onClick={wallet.switchToGiwaSepolia}
               disabled={wallet.isSwitchingNetwork}
-              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-amber-300 transition-colors hover:bg-white/10 disabled:opacity-60"
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-butter transition-colors hover:bg-card-raised disabled:opacity-60"
             >
               <LuTriangleAlert aria-hidden className="size-4" />
               {wallet.isSwitchingNetwork ? t.switching : t.switchNetwork}
@@ -185,7 +185,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
                 setMenuOpen(false);
                 wallet.disconnect();
               }}
-              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-cream-muted transition-colors hover:bg-card-raised hover:text-cream"
             >
               <LuLogOut aria-hidden className="size-4" />
               {t.disconnect}
@@ -199,7 +199,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
               // Guest play never needs a wallet (CLAUDE.md), so a missing
               // extension is a disabled item with an explanation, not a blocker.
               title={wallet.hasConnector ? undefined : t.notInstalled}
-              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-cream-muted transition-colors hover:bg-card-raised hover:text-cream disabled:cursor-not-allowed disabled:opacity-50"
             >
               <LuWallet aria-hidden className="size-4" />
               {wallet.isConnecting ? t.connecting : t.connect}
@@ -212,7 +212,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
             onClick={toggleLocale}
             aria-label={t.langSwitch}
             title={t.langSwitch}
-            className="flex w-full items-center gap-2.5 border-t border-white/8 px-4 py-2.5 text-left text-sm text-ice transition-colors hover:bg-white/10 hover:text-frost"
+            className="flex w-full items-center gap-2.5 border-t border-cream/10 px-4 py-2.5 text-left text-sm text-cream-muted transition-colors hover:bg-card-raised hover:text-cream"
           >
             <LuLanguages aria-hidden className="size-4" />
             {/* Names the language CURRENTLY active; what clicking does is in aria-label/title. */}
