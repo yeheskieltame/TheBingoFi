@@ -230,7 +230,7 @@ export function LeaderboardPeekCard({ entries, error, className }: LeaderboardPe
       {state === "ready" && top.length > 0 && (
         <ol className="space-y-1">
           {top.map((entry, index) => (
-            <li key={entry.nickname} className="flex items-center gap-3 rounded-lg px-1 py-1 text-sm">
+            <li key={`${index}-${entry.nickname}`} className="flex items-center gap-3 rounded-lg px-1 py-1 text-sm">
               <span className="w-4 shrink-0 font-display text-xs font-bold text-ice/40">{index + 1}</span>
               <span className="min-w-0 flex-1 truncate text-frost/85">{entry.nickname}</span>
               <span className="shrink-0 font-display font-bold text-frost">{entry.score}</span>

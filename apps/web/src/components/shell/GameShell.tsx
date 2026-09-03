@@ -61,7 +61,7 @@ export default function GameShell({ children }: { readonly children: React.React
     </>
   );
 
-  if (isImmersive(pathname)) return <>{children}</>;
+  if (isImmersive(pathname)) return <div className="flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</div>;
 
   return (
     <>
