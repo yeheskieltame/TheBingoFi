@@ -73,7 +73,10 @@ export default function SkillDetail({
 
   return (
     <div className="grid gap-5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
-      <div className="relative mx-auto aspect-[344/568] w-40 overflow-hidden rounded-xl sm:mx-0 sm:w-full">
+      {/* The art sits in a hall-deep well inside the dialog's card, so a skill
+          whose illustration has not resolved still reads as a deliberate slot
+          rather than a hole (spec 2026-09-04 §1). */}
+      <div className="relative mx-auto aspect-[344/568] w-40 overflow-hidden rounded-2xl bg-hall-deep sm:mx-0 sm:w-full">
         <SkillMedia
           imageUrl={artUrl}
           animationUrl={metadata?.animation_url}
@@ -85,34 +88,34 @@ export default function SkillDetail({
       <div className="space-y-4">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-display text-xl font-bold text-frost">{displayName}</h3>
+            <h3 className="font-display text-xl font-bold text-cream">{displayName}</h3>
             {tier && <SkillTierBadge tier={tier} />}
             {!entry.active && (
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs text-ice">{t.inactive}</span>
+              <span className="rounded-full bg-hall-deep px-2.5 py-0.5 text-xs text-cream-muted">{t.inactive}</span>
             )}
           </div>
-          <p className="text-xs text-ice/45">#{entry.skillId}</p>
-          {metadata?.description && <p className="text-sm leading-relaxed text-frost/70">{metadata.description}</p>}
+          <p className="text-xs text-cream-muted">#{entry.skillId}</p>
+          {metadata?.description && <p className="text-sm leading-relaxed text-cream">{metadata.description}</p>}
         </div>
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
           {stats.map(([label, value]) => (
-            <div key={label} className="flex items-baseline justify-between gap-2 border-b border-white/8 pb-1">
-              <dt className="text-xs text-ice/45">{label}</dt>
-              <dd className="font-display text-sm font-bold text-frost">{value}</dd>
+            <div key={label} className="flex items-baseline justify-between gap-2 border-b border-cream/10 pb-1">
+              <dt className="text-xs text-cream-muted">{label}</dt>
+              <dd className="font-display text-sm font-bold text-cream">{value}</dd>
             </div>
           ))}
         </dl>
 
         <div className="space-y-1">
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold text-frost">
+            <span className="font-display text-2xl font-bold text-cream">
               {currentPrice === undefined ? "—" : formatEther(currentPrice)}
             </span>
-            <span className="text-sm text-ice/45">ETH</span>
+            <span className="text-sm text-cream-muted">ETH</span>
           </div>
           {sale && currentPrice !== undefined && currentPrice !== sale.basePrice && (
-            <p className="text-xs text-ice/45">
+            <p className="text-xs text-cream-muted">
               {t.price}: <span className="line-through">{formatEther(sale.basePrice)} ETH</span>
             </p>
           )}
@@ -131,7 +134,7 @@ export default function SkillDetail({
             type="button"
             onClick={onBuy}
             disabled={!canBuy || buyDisabled}
-            className="flex-1 rounded-full bg-glacier-deep py-2.5 font-display text-base font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+            className="flex-1 rounded-full bg-ember py-2.5 font-display text-base font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30"
           >
             {soldOut
               ? t.soldOut
@@ -143,11 +146,11 @@ export default function SkillDetail({
           </button>
         </div>
 
-        {!walletConnected && <p className="text-xs text-amber-200">{t.connectPrompt}</p>}
-        <p className="text-[0.7rem] text-ice/35">{t.refundNote}</p>
+        {!walletConnected && <p className="text-xs text-butter">{t.connectPrompt}</p>}
+        <p className="text-[0.7rem] text-cream-muted">{t.refundNote}</p>
 
         {buyStatus === "success" && txHash && (
-          <p className="text-xs text-frost">
+          <p className="text-xs text-cream">
             {t.buySuccess} ·{" "}
             <a href={explorerTxUrl(txHash)} target="_blank" rel="noreferrer" className="underline">
               {t.viewTx}
@@ -155,7 +158,7 @@ export default function SkillDetail({
           </p>
         )}
         {buyStatus === "error" && buyError && (
-          <p role="alert" className="text-xs text-red-300">
+          <p role="alert" className="text-xs text-butter">
             {t.buyError}: {buyError}
           </p>
         )}

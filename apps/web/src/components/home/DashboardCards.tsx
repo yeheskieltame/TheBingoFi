@@ -22,9 +22,9 @@ import { dailyStreakStatus, homeCardState, questSnapshot, type DailyPlayRecord }
  * fetch shows a compact error inside that one card and leaves its siblings
  * rendering (lib/homeDashboard.ts's `homeCardState`).
  *
- * Card language matches the /play hub - night-soft panels, frost borders,
- * `font-display` headings, 10px tracked uppercase micro-labels - so the
- * launcher reads as one product.
+ * Card language matches the /play hub - solid `bg-card` panels with no rest
+ * border, `font-display` headings, 10px tracked uppercase micro-labels - so
+ * the launcher reads as one product (spec 2026-09-04 §1).
  */
 
 /** The PLAY card reuses the Quick Match mode art; the hub is where a mode is actually picked. */
@@ -48,7 +48,7 @@ export function PlayHeroCard({ className = "" }: { readonly className?: string }
   return (
     <Link
       href="/play"
-      className={`group relative flex min-h-52 items-end overflow-hidden rounded-3xl border border-white/10 transition-all hover:-translate-y-0.5 hover:border-frost/40 sm:min-h-64 ${className}`}
+      className={`group relative flex min-h-52 items-end overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-all hover:-translate-y-0.5 hover:bg-card-raised sm:min-h-64 ${className}`}
     >
       <Image
         src={PLAY_ART}
@@ -58,13 +58,21 @@ export function PlayHeroCard({ className = "" }: { readonly className?: string }
         sizes="(max-width: 1024px) 100vw, 640px"
         className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
       />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-night via-night/70 to-night/10" />
+      {/* Art fills the card; the hall-deep scrim is what makes the copy
+          readable on top of it (spec 2026-09-04 §1). */}
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-hall-deep via-hall-deep/70 to-hall-deep/10" />
 
       <div className="relative p-5 sm:p-6">
-        <p className="font-display text-4xl font-bold uppercase leading-none tracking-tight text-frost sm:text-6xl">
+        <p className="font-display text-4xl font-bold uppercase leading-none tracking-tight text-cream sm:text-6xl">
           PLAY
         </p>
-        <p className="mt-1.5 font-display text-sm text-ice/70 sm:text-base">{t.playCta}</p>
+        {/* The CTA is a pill rather than a line of copy: this card is the one
+            thing the dashboard exists to point at, so it carries the primary
+            ember action shape. The whole card is the link - the pill is a
+            <span>, never a nested interactive element. */}
+        <span className="mt-3 inline-flex rounded-full bg-ember px-5 py-2 font-display text-sm font-bold text-cream sm:text-base">
+          {t.playCta}
+        </span>
       </div>
     </Link>
   );
@@ -92,18 +100,18 @@ export function DailyCard({ today, error, record, className }: DailyCardProps) {
       {state === "error" && error && <CardError error={error} />}
       {state === "ready" && today && (
         <div className="space-y-2">
-          <p className="font-display text-3xl font-bold leading-none text-frost">#{today.number}</p>
-          <p className="font-mono text-xs text-ice/45">{today.date}</p>
+          <p className="font-display text-3xl font-bold leading-none text-cream">#{today.number}</p>
+          <p className="font-mono text-xs text-cream-muted">{today.date}</p>
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`rounded-full px-2.5 py-0.5 font-display text-xs font-bold ${
-                status?.playedToday ? "bg-emerald-400/15 text-emerald-300" : "bg-white/8 text-ice/70"
+                status?.playedToday ? "bg-butter text-hall-deep" : "bg-card-raised text-cream-muted"
               }`}
             >
               {status?.playedToday ? t.home.dailyDone : t.home.dailyTodo}
             </span>
             {status !== null && status.streak > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs text-amber-200/90">
+              <span className="inline-flex items-center gap-1 text-xs text-butter">
                 <LuFlame aria-hidden className="size-3.5" />
                 {t.home.dailyStreak.replace("{n}", String(status.streak))}
               </span>
@@ -135,21 +143,21 @@ export function QuestSnapshotCard({ quests, progress, error, className }: QuestS
     <HomeCard href="/quests" label={t.home.quests} className={className}>
       {state === "loading" && <CardSkeleton rows={3} />}
       {state === "error" && error && <CardError error={error} />}
-      {state === "ready" && entries.length === 0 && <p className="text-xs text-ice/45">{t.home.questsEmpty}</p>}
+      {state === "ready" && entries.length === 0 && <p className="text-xs text-cream-muted">{t.home.questsEmpty}</p>}
       {state === "ready" && entries.length > 0 && (
         <ul className="space-y-2.5">
           {entries.map((entry) => (
             <li key={entry.quest.id} className="space-y-1">
               <div className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm text-frost/85">
+                <span className="min-w-0 flex-1 truncate text-sm text-cream">
                   {pickText(entry.quest.title, locale)}
                 </span>
-                <span className="shrink-0 font-mono text-xs text-ice/55">
+                <span className="shrink-0 font-mono text-xs text-cream-muted">
                   {entry.count}/{entry.target}
                 </span>
               </div>
-              <div aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-white/8">
-                <div className="h-full rounded-full bg-glacier" style={{ width: `${entry.percent}%` }} />
+              <div aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-hall-deep">
+                <div className="h-full rounded-full bg-ember" style={{ width: `${entry.percent}%` }} />
               </div>
             </li>
           ))}
@@ -188,11 +196,11 @@ export function OwnedSkillsCard({
 
   return (
     <HomeCard href="/market" label={t.home.skills} className={className}>
-      {!walletConnected && <p className="text-xs text-ice/45">{t.home.linkWalletNudge}</p>}
+      {!walletConnected && <p className="text-xs text-cream-muted">{t.home.linkWalletNudge}</p>}
       {walletConnected && state === "loading" && <CardSkeleton rows={2} />}
       {walletConnected && state === "error" && error && <CardError error={error} />}
       {walletConnected && state === "ready" && owned.length === 0 && (
-        <p className="text-xs text-ice/45">{t.home.skillsEmpty}</p>
+        <p className="text-xs text-cream-muted">{t.home.skillsEmpty}</p>
       )}
       {walletConnected && state === "ready" && owned.length > 0 && (
         <ul className="grid grid-cols-4 gap-2">
@@ -205,10 +213,7 @@ export function OwnedSkillsCard({
             // asset host is not live yet, see apps/server/API.md).
             const art = metadata.get(entry.skillId);
             return (
-              <li
-                key={entry.skillId}
-                className="relative overflow-hidden rounded-xl border border-white/10 bg-night/60"
-              >
+              <li key={entry.skillId} className="relative overflow-hidden rounded-xl bg-hall-deep">
                 <SkillMedia
                   imageUrl={art?.image ?? SKILL_ART_FALLBACK}
                   animationUrl={art?.animation_url}
@@ -216,11 +221,11 @@ export function OwnedSkillsCard({
                   className="h-16 w-full"
                 />
                 {balance > 1n && (
-                  <span className="absolute right-1 top-1 rounded-full bg-night/85 px-1.5 font-display text-[0.65rem] font-bold text-frost ring-1 ring-white/15">
+                  <span className="absolute right-1 top-1 rounded-full bg-hall-deep/90 px-1.5 font-display text-[0.65rem] font-bold text-cream">
                     ×{balance.toString()}
                   </span>
                 )}
-                <p className="truncate px-1.5 py-1 text-center text-[0.65rem] text-ice/70">{name}</p>
+                <p className="truncate px-1.5 py-1 text-center text-[0.65rem] text-cream-muted">{name}</p>
               </li>
             );
           })}
@@ -248,14 +253,14 @@ export function LeaderboardPeekCard({ entries, error, className }: LeaderboardPe
     <HomeCard href="/daily" label={t.home.leaderboard} className={className}>
       {state === "loading" && <CardSkeleton rows={3} />}
       {state === "error" && error && <CardError error={error} />}
-      {state === "ready" && top.length === 0 && <p className="text-xs text-ice/45">{t.daily.leaderboard.empty}</p>}
+      {state === "ready" && top.length === 0 && <p className="text-xs text-cream-muted">{t.daily.leaderboard.empty}</p>}
       {state === "ready" && top.length > 0 && (
         <ol className="space-y-1">
           {top.map((entry, index) => (
             <li key={`${index}-${entry.nickname}`} className="flex items-center gap-3 rounded-lg px-1 py-1 text-sm">
-              <span className="w-4 shrink-0 font-display text-xs font-bold text-ice/40">{index + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-frost/85">{entry.nickname}</span>
-              <span className="shrink-0 font-display font-bold text-frost">{entry.score}</span>
+              <span className="w-4 shrink-0 font-display text-xs font-bold text-cream-muted">{index + 1}</span>
+              <span className="min-w-0 flex-1 truncate text-cream">{entry.nickname}</span>
+              <span className="shrink-0 font-display font-bold text-cream">{entry.score}</span>
             </li>
           ))}
         </ol>

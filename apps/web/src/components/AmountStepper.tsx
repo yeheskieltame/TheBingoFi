@@ -22,13 +22,15 @@ export default function AmountStepper({ id, label, value, max, disabled, onChang
   const clamp = (next: number) => Math.min(Math.max(1, next), Math.max(1, max));
 
   return (
-    <div className="flex items-center overflow-hidden rounded-full border border-white/20 bg-night/70">
+    /* A WELL, not a bordered box: the stepper insets into the card it sits on
+       (spec 2026-09-04 §1), same as NicknameField's input. */
+    <div className="flex items-center overflow-hidden rounded-full bg-hall-deep">
       <button
         type="button"
         aria-label={`${label} −`}
         disabled={disabled || value <= 1}
         onClick={() => onChange(clamp(value - 1))}
-        className="grid size-8 place-items-center font-display text-base font-bold text-ice transition-colors hover:text-frost disabled:cursor-not-allowed disabled:opacity-25"
+        className="grid size-8 place-items-center font-display text-base font-bold text-cream-muted transition-colors hover:text-cream disabled:cursor-not-allowed disabled:opacity-25"
       >
         −
       </button>
@@ -46,7 +48,7 @@ export default function AmountStepper({ id, label, value, max, disabled, onChang
         disabled={disabled}
         onChange={(event) => onChange(clamp(Number(event.target.value) || 1))}
         /* appearance-none: the native spinner is disabled, the −/+ buttons above are used instead. */
-        className="w-9 [appearance:textfield] bg-transparent text-center font-display text-sm font-bold text-frost outline-none disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="w-9 [appearance:textfield] bg-transparent text-center font-display text-sm font-bold text-cream outline-none disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
 
       <button
@@ -54,7 +56,7 @@ export default function AmountStepper({ id, label, value, max, disabled, onChang
         aria-label={`${label} +`}
         disabled={disabled || value >= max}
         onClick={() => onChange(clamp(value + 1))}
-        className="grid size-8 place-items-center font-display text-base font-bold text-ice transition-colors hover:text-frost disabled:cursor-not-allowed disabled:opacity-25"
+        className="grid size-8 place-items-center font-display text-base font-bold text-cream-muted transition-colors hover:text-cream disabled:cursor-not-allowed disabled:opacity-25"
       >
         +
       </button>
