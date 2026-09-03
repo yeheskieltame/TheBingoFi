@@ -449,6 +449,37 @@ test("GET /plaza/recent items have exactly the 5 fields with correct hasAttachme
   });
 });
 
+test("GET /plaza/recent regression: messages added via realtime layer are visible through HTTP (shared store)", async () => {
+  // Regression test for the critical bug: two separate PlazaStore instances
+  // (one in realtime, one in HTTP) were created with in-memory backends,
+  // so they never saw each other's messages. Fix: ONE shared store passed
+  // to both layers (index.ts). This test verifies that a message added via
+  // a realtime-layer store is visible when fetched through an HTTP handler
+  // that shares the same store instance.
+  const sharedStore = createPlazaStore();
+
+  // Simulate realtime layer: add a message via the store
+  const realtimePost = await sharedStore.addMessage("socket1", {
+    nickname: "RealtimeUser",
+    text: "Posted from realtime layer",
+  });
+
+  // HTTP layer: fetch through the same store via GET /plaza/recent
+  await withHandler({ plazaStore: sharedStore }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/plaza/recent`);
+    const body = (await res.json()) as Envelope;
+    assert.equal(res.status, 200);
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    const items = body.data as Record<string, unknown>[];
+    // The message added via realtime must appear in the HTTP response
+    assert.equal(items.length, 1);
+    assert.equal(items[0]!.id, realtimePost.id);
+    assert.equal(items[0]!.nickname, "RealtimeUser");
+    assert.equal(items[0]!.text, "Posted from realtime layer");
+  });
+});
+
 // -- GET /metadata/:id.json ------------------------------------------------
 //
 // Uses its own server per test (via withHandler) rather than the shared

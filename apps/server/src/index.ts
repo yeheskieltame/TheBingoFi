@@ -21,6 +21,7 @@ import { getCatalog, type SkillDef } from "./chain/reader.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
 import type { SkillInstance } from "@thebingofi/engine";
+import { createPlazaStore } from "./plaza/plaza.ts";
 import { createRealtimeServer } from "./realtime/server.ts";
 
 /**
@@ -66,6 +67,11 @@ if (import.meta.main) {
   await migrate(pool);
 
   const PORT = Number(process.env.PORT ?? 3001);
+  // One shared Plaza store for both HTTP (GET /plaza/recent) and realtime
+  // (plaza:send/plaza:history) layers - both see the same message history.
+  // See plaza/plaza.ts and api/http.ts for the per-instance rate-limit
+  // isolation vs shared backend semantics.
+  const plazaStore = createPlazaStore();
   // DI wiring: the HTTP layer never builds a viem client itself (see
   // api/http.ts's HttpHandlerOptions) - this resolves the real
   // GET /metadata/:id.json skill reader (env vars, falling back to the
@@ -73,7 +79,7 @@ if (import.meta.main) {
   // below does. undefined here (chain not configured) means the metadata
   // route responds 503 rather than the server failing to boot.
   const resolveSkill = createDefaultSkillMetadataReader();
-  const httpServer = createServer(createHttpHandler({ resolveSkill }));
+  const httpServer = createServer(createHttpHandler({ resolveSkill, plazaStore }));
   // DI wiring: the realtime layer never builds a viem client itself (see
   // realtime/server.ts's LoadoutVerifier/resolveLoadout / RealtimeServerOptions)
   // - this is the one spot that resolves the real ones (env vars, falling
@@ -87,7 +93,7 @@ if (import.meta.main) {
     );
   }
   const resolveLoadout = createDefaultLoadoutResolver();
-  createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout });
+  createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout, plazaStore });
   httpServer.listen(PORT, () => {
     console.log(`TheBingoFi realtime server ready on :${PORT}`);
   });

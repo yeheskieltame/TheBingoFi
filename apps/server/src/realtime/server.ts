@@ -61,7 +61,7 @@ import {
 } from "@thebingofi/engine";
 import { serverError } from "../errors.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
-import { createPlazaStore } from "../plaza/plaza.ts";
+import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
 import {
   assertCanSetLoadout,
@@ -155,6 +155,16 @@ export interface RealtimeServerOptions {
    * tests that need a specific store instance shared across assertions.
    */
   readonly identity?: IdentityStore;
+  /**
+   * Plaza store instance for plaza:send/plaza:history and the HTTP layer's
+   * GET /plaza/recent. When absent (default), a fresh PlazaStore is created
+   * for this server instance, keeping rate-limit state isolated (no cross-
+   * instance bleeding). For production (index.ts), pass the same store
+   * instance to both createRealtimeServer and createHttpHandler so the
+   * realtime and HTTP layers share one backend and see the same messages.
+   * Overridable for tests needing isolated or shared store configurations.
+   */
+  readonly plazaStore?: PlazaStore;
 }
 
 // -- wire types ---------------------------------------------------------
@@ -710,11 +720,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   // up with an accountId, explicitly via identity:hello or automatically
   // via ensureAccountId (see server/API.md's "Identity" section).
   const identity = opts.identity ?? createIdentityStore();
-  // One Plaza per server instance (not a module-level singleton) - see
-  // plaza/plaza.ts's createPlazaStore doc for why: it keeps this server's
-  // chat history/rate-limit state from bleeding into any other instance
-  // (e.g. two servers spun up back-to-back in tests).
-  const plaza = createPlazaStore();
+  // Plaza store - when injected (production index.ts), shared with the HTTP
+  // layer so realtime and HTTP see the same messages. When absent (default,
+  // tests), a fresh per-instance store keeps rate-limit state isolated - see
+  // plaza/plaza.ts's createPlazaStore doc.
+  const plaza = opts.plazaStore ?? createPlazaStore();
 
   io.on("connection", (socket) => {
     socket.on(

@@ -939,7 +939,7 @@ web app's right rail. Returns a read-only projection of each message as
 summarized as a boolean, summary surfaces render text snippets only.
 
 `limit` (optional, default 3) is the number of items returned, clamped 1–10.
-History is newest first (most recent posts appear first in the array).
+The response array is ordered newest first — most recent posts appear at index 0.
 
 ```bash
 curl "http://localhost:3001/plaza/recent?limit=5"

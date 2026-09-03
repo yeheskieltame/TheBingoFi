@@ -316,9 +316,10 @@ export interface HttpHandlerOptions {
    */
   readonly resolveSkill?: (skillId: number) => Promise<SkillDef | undefined>;
   /**
-   * Plaza store instance for GET /plaza/recent. Defaults to the module-level
-   * store that connects to the default Postgres or in-memory backend. Tests
-   * can inject a fresh store to avoid cross-test message leakage.
+   * Plaza store instance for GET /plaza/recent. When injected (production
+   * index.ts), shared with the realtime layer so both see the same messages.
+   * When absent (default), a fresh PlazaStore is created for this handler.
+   * Tests can inject a specific store for isolation or sharing as needed.
    */
   readonly plazaStore?: PlazaStore;
 }
