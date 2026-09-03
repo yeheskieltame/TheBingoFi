@@ -536,7 +536,7 @@ function PlayHub() {
                   type="button"
                   onClick={handleRefreshRooms}
                   disabled={roomsLoading}
-                  className="rounded-full bg-card-raised px-4 py-1 font-display text-xs font-semibold text-cream transition-colors hover:bg-hall-deep disabled:opacity-40"
+                  className="rounded-full bg-card-raised px-4 py-1 font-display text-xs font-semibold text-cream transition-colors hover:bg-ember-deep disabled:opacity-40"
                 >
                   {t.roomBrowser.refresh}
                 </button>
@@ -570,7 +570,7 @@ function PlayHub() {
                         type="button"
                         disabled={!hasNickname}
                         onClick={() => handleJoinRoom(r.code)}
-                        className="shrink-0 rounded-full bg-ember px-4 py-1.5 font-display text-xs font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30"
+                        className="shrink-0 rounded-full bg-ember px-4 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         {t.roomBrowser.join}
                       </button>

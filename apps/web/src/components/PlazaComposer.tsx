@@ -258,7 +258,7 @@ export default function PlazaComposer({
           <button
             type="submit"
             disabled={sending || !trimmed || remaining < 0}
-            className="rounded-full bg-ember px-5 py-1.5 font-display text-xs font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2 sm:text-sm"
+            className="rounded-full bg-ember px-5 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2"
           >
             {submitLabel}
           </button>

@@ -156,9 +156,9 @@ export default function SkillMarketCard({
                 <span className="font-display text-sm font-bold leading-none text-cream sm:text-base">
                   {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
                 </span>
-                <span className="text-[0.65rem] text-cream/75">ETH</span>
+                <span className="text-sm text-cream">ETH</span>
                 {priceBadge === "discount" && (
-                  <span className="text-[0.65rem] text-cream/70 line-through">{formatEther(sale.basePrice)}</span>
+                  <span className="text-sm text-cream line-through">{formatEther(sale.basePrice)}</span>
                 )}
               </span>
               {priceBadge === "discount" && (

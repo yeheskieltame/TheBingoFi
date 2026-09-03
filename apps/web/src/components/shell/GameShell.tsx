@@ -136,11 +136,10 @@ export default function GameShell({ children }: { readonly children: React.React
                   aria-label={t.shell[item.key]}
                   title={t.shell[item.key]}
                   // Only the ICON wears the ember pill. On phone the 10px label
-                  // sits OUTSIDE it, on the hall-deep bar: cream-on-ember is
-                  // 3.47:1, which passes for the icon (a graphical object) but
-                  // not for text that small, while cream-on-hall-deep clears AA
-                  // comfortably. From lg: the label is gone and the pill is all
-                  // there is, exactly as before.
+                  // sits OUTSIDE it on the hall-deep bar (cream-on-hall-deep clears
+                  // AA). Cream-on-ember is 3.47:1, which passes for the icon (a
+                  // graphical object, non-text) but not for WCAG AA-normal text.
+                  // From lg: the label is gone and the pill is all icon, exactly as before.
                   className={`group flex flex-col items-center gap-0.5 py-1.5 transition-colors lg:py-0 ${
                     active ? "text-cream" : "text-cream-muted hover:text-cream"
                   }`}
