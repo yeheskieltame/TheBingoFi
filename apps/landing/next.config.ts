@@ -8,8 +8,21 @@ import { VIDEO_PROXY_PATH, VIDEO_URL } from "./src/lib/hero.ts";
 const DEV_APP_URL = "http://localhost:3000";
 const DEV_SITE_URL = "http://localhost:3002";
 
-/** Paths that used to be the game app on the apex domain (spec §9.3). */
-const APP_PATHS = ["/play", "/daily", "/quests", "/market", "/plaza", "/profile/:path*"] as const;
+/**
+ * Apex-domain paths forwarded to the game app (spec §9.3): [source, app path].
+ * Most map 1:1; "/plaza" points straight at the app's renamed "/clubhouse"
+ * surface (one hop, instead of bouncing through the app's own 308), and
+ * "/clubhouse" itself works on the apex too.
+ */
+const APP_PATHS = [
+  ["/play", "/play"],
+  ["/daily", "/daily"],
+  ["/quests", "/quests"],
+  ["/market", "/market"],
+  ["/plaza", "/clubhouse"],
+  ["/clubhouse", "/clubhouse"],
+  ["/profile/:path*", "/profile/:path*"],
+] as const;
 
 /**
  * Production builds must know both origins; development falls back to the
@@ -40,9 +53,9 @@ export default function config(phase: string): NextConfig {
       root: path.join(__dirname, "../.."),
     },
     async redirects() {
-      return APP_PATHS.map((source) => ({
+      return APP_PATHS.map(([source, appPath]) => ({
         source,
-        destination: `${appUrl}${source}`,
+        destination: `${appUrl}${appPath}`,
         permanent: false,
       }));
     },

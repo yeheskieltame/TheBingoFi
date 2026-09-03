@@ -41,5 +41,5 @@ export const config = {
   // next.config.ts redirects, which run before the proxy. The app paths are
   // anchored to a whole first segment so that a merely similar path
   // (`/playground`) still reaches the proxy and gets a branded 404.
-  matcher: ["/((?!(?:_next|api|play|daily|quests|market|plaza|profile)(?:/|$)|.*\\..*).*)"],
+  matcher: ["/((?!(?:_next|api|play|daily|quests|market|plaza|clubhouse|profile)(?:/|$)|.*\\..*).*)"],
 };

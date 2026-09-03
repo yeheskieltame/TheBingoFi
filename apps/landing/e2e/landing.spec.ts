@@ -110,6 +110,7 @@ test.describe("legacy app path redirects", () => {
     ["/daily", `${APP_URL}/daily`],
     ["/quests", `${APP_URL}/quests`],
     ["/plaza", `${APP_URL}/clubhouse`],
+    ["/clubhouse", `${APP_URL}/clubhouse`],
   ];
 
   for (const [path, destination] of cases) {
