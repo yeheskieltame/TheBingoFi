@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaFeed from "@/components/PlazaFeed";
+import PageHeader from "@/components/shell/PageHeader";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { usePlaza } from "@/hooks/usePlaza";
@@ -89,10 +90,11 @@ export default function PlazaPage() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 py-4 sm:py-6">
-      <header className="text-center">
-        <h1 className="font-display text-xl font-bold tracking-tight text-frost sm:text-3xl">{t.title}</h1>
-        <p className="mx-auto max-w-md text-sm text-frost/60">{t.subtitle}</p>
-      </header>
+      {/* Shared content-surface header (components/shell/PageHeader.tsx) -
+          same micro-label + display title as /market, /daily and /profile. */}
+      <PageHeader label={t.headerLabel} title={t.title}>
+        {t.subtitle}
+      </PageHeader>
 
       {plaza.error && (
         <div

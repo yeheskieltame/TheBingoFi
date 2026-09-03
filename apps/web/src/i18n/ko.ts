@@ -69,6 +69,7 @@ export const ko: AppDictionary = {
     skills: "보유 스킬",
     skillsEmpty: "아직 보유한 스킬이 없습니다",
     linkWalletNudge: "지갑을 연결하고 스킬을 소유하세요",
+    nicknameHint: "먼저 닉네임을 정하세요. 모든 대전에 필요합니다",
     leaderboard: "데일리 랭킹",
     cardError: "불러오지 못했습니다",
   },
@@ -227,6 +228,7 @@ export const ko: AppDictionary = {
     },
   },
   daily: {
+    headerLabel: "솔로 플레이",
     title: "데일리 챌린지",
     subtitle:
       "하루에 한 문제, 전 세계 모든 플레이어가 같은 퍼즐을 풉니다. 5라인까지 부른 숫자가 적을수록 점수가 높습니다.",
@@ -306,6 +308,7 @@ export const ko: AppDictionary = {
     tierSuperRare: "슈퍼 레어",
   },
   clubhouse: {
+    headerLabel: "커뮤니티",
     title: "클럽하우스",
     subtitle: "글로벌 소통 공간입니다. 전략을 나누고, 상대를 찾고, 컬렉션을 자랑하고 홍보하세요.",
     nicknamePrompt: "클럽하우스에서 대화하려면 먼저 닉네임을 설정하세요",

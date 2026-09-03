@@ -269,8 +269,9 @@ Existing (logic unchanged, only new actions added — see below):
   at all. A guest with no accountId is not an error: `progression` is a zeroed
   level-1 view built from the engine's own `levelForXp(0)` (never hardcoded
   numbers) and no request is made; `progression` is `null` only between
-  knowing an accountId and its response landing. Consumed by
-  `shell/PlayerChip` and `home/PlayerBanner`.
+  knowing an accountId and its response landing. Called by `shell/PlayerChip`
+  (cross-cutting chrome, so it reads the hook itself) and by `app/page.tsx`,
+  which hands the result down to the dumb `home/PlayerBanner` as props.
 - `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
   `hooks/useStoredAccountId.ts` — unchanged.
 
@@ -348,8 +349,9 @@ only to target another RPC/deployment.
   `/plaza` composer. Reads `?code=`/`?mode=`/`?quick=`/`?bot=` from the URL
   (set by `/play`).
   See `hooks/useRoom.ts`.
-- `/daily` — Daily Challenge: arrange the board (reuses `DraftBoard`), play,
-  see the score + share card + leaderboard.
+- `/daily` — Daily Challenge: `shell/PageHeader` (the leaderboard dialog is
+  its header action), then arrange the board (reuses `DraftBoard`), play, see
+  the score + share card.
 - `/quests` — the quest catalog + a progress bar per quest.
 - `/market` — the on-chain skill catalog + dynamic price
   (`Marketplace.priceOf`, refetched periodically + a discount/premium badge,
@@ -432,11 +434,12 @@ apps/server/API.md).
 |---|---|---|
 | `shell/GameShell` | `children` — the app's only chrome owner: sidebar (`lg:`) / bottom tab bar (mobile) / content container; renders `children` alone inside a live match (`lib/shellNav.ts`'s `isImmersive`) | every page (`app/layout.tsx`) |
 | `shell/PlayerChip` | `compact?` (mobile: avatar disc only, menu opens downward) — reads wagmi/locale/progression directly | `shell/GameShell` (sidebar footer + mobile floating button) |
+| `shell/PageHeader` | `label, title, action?, children?` — the one header pattern for content surfaces: 10px tracked uppercase micro-label over a `font-display` `h1`, an optional right-side action on the title's baseline, and an optional supporting line under it. Presentational only (no hooks): the page passes strings already localized. `/quests` deliberately keeps its bespoke "system window" instead | `/market`, `/clubhouse`, `/daily` |
 | `Providers` | `children` | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `ProgressionProvider`) |
 | `ProgressionProvider` | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context | `Providers` |
-| `home/PlayerBanner` | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number | `/` |
+| `home/PlayerBanner` | `progression, error, nickname, onNicknameChange` — Home's identity banner: level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` (carrying Home's own `home.nicknameHint`) while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number | `/` |
 | `home/HomeCard` | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (night-soft panel, frost border, 10px tracked uppercase micro-label linking to the full surface) | `home/DashboardCards` |
-| `home/DashboardCards` | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, error, className?`), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState` | `/` |
+| `home/DashboardCards` | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, metadata, error, className?` — real per-skill art from `hooks/useSkillMetadata.ts`, the marketplace webp as the fallback), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState` | `/` |
 | `Lobby` | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?` | `/play/match` (lobby phase) |
 | `PlayerList` | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill) | `Lobby`, `/play/match` (draft phase) |
 | `LoadoutPicker` | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave` | `Lobby` (the `loadoutPicker` slot, standard mode) |
@@ -456,7 +459,8 @@ apps/server/API.md).
 | `DailyLeaderboard` | `entries (DailyLeaderboardEntry[])` | `/daily` |
 | `QuestList` | `quests, progress` | `/quests` |
 | `SkillMarketCard` | `entry, sale, currentPrice, priceLoading, metadata, ownedBalance, amount, onAmountChange, walletConnected, buyDisabled, buyStatus, buyError, txHash, onBuy` | `/market` |
-| `SkillMedia` | `imageUrl?, animationUrl?, label` | `SkillMarketCard` — the art slot with an initials fallback (`onError`) |
+| `SkillMedia` | `imageUrl?, animationUrl?, label` | `SkillMarketCard`, `home/DashboardCards` — the art slot with an initials fallback (`onError`) |
+| `NicknameField` | `id, value, onChange, hint?` — the nickname input plus its "fill this in first" line while the value is empty; `hint` overrides the default mode-picking wording (Home passes `home.nicknameHint`, since Home picks no mode) | `/play` (hub + every mode dialog), `home/PlayerBanner` |
 | `SkillTierBadge` | `tier` | `SkillMarketCard`, `PlazaSkillAttachment`, `ProfileSkillCard` |
 | `PlazaFeed` | `threads (readonly PlazaThread[]), skillName, skillTier, skillImage, nickname, sending, onReply(parentId, text, attachment?)` | `/plaza` |
 | `PlazaPost` | `post (PlazaMessage), replies (readonly PlazaMessage[]), skillName, skillTier, skillImage, nickname, sending, onReply(text, attachment?)` | `PlazaFeed` (one per thread) |

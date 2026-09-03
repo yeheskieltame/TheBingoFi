@@ -14,6 +14,7 @@ import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useProgression } from "@/hooks/useProgression";
 import { useQuests } from "@/hooks/useQuests";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
+import { useSkillMetadata } from "@/hooks/useSkillMetadata";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { getStoredDailyRecord, getStoredNickname, setStoredNickname } from "@/lib/storage";
@@ -50,6 +51,11 @@ export default function Home() {
   const catalog = useSkillCatalog(wallet.isConnected);
   const catalogSkillIds = useMemo(() => catalog.catalog?.map((entry) => entry.skillId) ?? [], [catalog.catalog]);
   const ownership = useSkillOwnership(wallet.address, catalogSkillIds);
+  // Per-skill art for the owned-skills peek, the same source /market uses.
+  // It is decorative only: a missing/failed entry falls back to the
+  // marketplace webp inside the card, never to a page-level error - and for
+  // a guest there is no catalog, so no request is made at all.
+  const metadata = useSkillMetadata(catalogSkillIds);
 
   // Lazy initializer (not an effect): the stored nickname and daily record
   // only exist in the browser, so they are read once at first render...
@@ -103,6 +109,7 @@ export default function Home() {
           walletConnected={wallet.isConnected}
           catalog={catalog.catalog}
           balances={ownership.balances}
+          metadata={metadata.metadata}
           error={chainError ? { message: chainError } : null}
           className="lg:col-span-7"
         />

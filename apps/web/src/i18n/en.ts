@@ -90,6 +90,12 @@ export const en = {
     skills: "Your skills",
     skillsEmpty: "No skills yet - the Market has them",
     linkWalletNudge: "Link a wallet to own skills",
+    /**
+     * The nickname prompt on Home's banner. Home picks no mode, so it cannot
+     * reuse `landing.nicknameRequiredHint` ("...to pick a game mode") - the
+     * reason a nickname is needed here is that every match asks for one.
+     */
+    nicknameHint: "Pick a nickname first - every match needs one",
     leaderboard: "Daily leaderboard",
     /** Compact per-card failure line - one card failing never blanks the others. */
     cardError: "Could not load this",
@@ -271,6 +277,8 @@ export const en = {
     },
   },
   daily: {
+    /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
+    headerLabel: "Solo play",
     title: "Daily Challenge",
     subtitle: "One puzzle a day, same for every player. Fewer calls to 5 lines means a higher score.",
     challengeNumber: "Challenge",
@@ -354,6 +362,8 @@ export const en = {
     tierSuperRare: "Super Rare",
   },
   clubhouse: {
+    /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
+    headerLabel: "Community",
     title: "Clubhouse",
     subtitle: "Global social hub. Talk strategy, find opponents, show off & promote your collection.",
     nicknamePrompt: "Set a nickname first to start chatting in the Clubhouse",
