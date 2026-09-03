@@ -42,7 +42,12 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function requirePlayerId(pathname: string, prefix: string): string {
-  const playerId = decodeURIComponent(pathname.slice(prefix.length));
+  let playerId: string;
+  try {
+    playerId = decodeURIComponent(pathname.slice(prefix.length));
+  } catch {
+    throw new HttpError(400, "playerId must be a UUID", "INVALID_PAYLOAD");
+  }
   if (!UUID_RE.test(playerId)) throw new HttpError(400, "playerId must be a UUID", "INVALID_PAYLOAD");
   return playerId;
 }
