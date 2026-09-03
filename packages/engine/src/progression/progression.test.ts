@@ -37,15 +37,18 @@ describe("applyProgression", () => {
     assert.deepEqual(next, { xp: MATCH_WON_XP, seasonPoints: 0, wins: 1, matchesPlayed: 0 });
   });
   it("adds completed quest rewards on any event", () => {
-    const next = applyProgression(
-      EMPTY_PROGRESSION,
-      { type: "line_completed", playerId: "a", lineIndexes: [0] },
-      [{ xp: 50, seasonPoints: 10 }, { xp: 100, seasonPoints: 20, cosmeticId: "frame_x" }],
-    );
+    const next = applyProgression(EMPTY_PROGRESSION, { type: "line_completed", playerId: "a", lineIndexes: [0] }, [
+      { xp: 50, seasonPoints: 10 },
+      { xp: 100, seasonPoints: 20, cosmeticId: "frame_x" },
+    ]);
     assert.deepEqual(next, { xp: 150, seasonPoints: 30, wins: 0, matchesPlayed: 0 });
   });
   it("ignores event types with no direct award (skill_used, friend_invited)", () => {
-    const next = applyProgression(EMPTY_PROGRESSION, { type: "skill_used", playerId: "a", effectType: "WILD_DAUB" }, []);
+    const next = applyProgression(
+      EMPTY_PROGRESSION,
+      { type: "skill_used", playerId: "a", effectType: "WILD_DAUB" },
+      [],
+    );
     assert.deepEqual(next, EMPTY_PROGRESSION);
   });
   it("never mutates its input", () => {
