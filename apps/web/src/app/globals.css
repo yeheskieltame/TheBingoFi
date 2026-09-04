@@ -472,6 +472,10 @@
  * 1px border, a fail for text. Every stop here is `gold` or lighter, so the
  * darkest pixel of a gilt headline is 7.7:1 on `hall` and clears WCAG
  * AA-normal on its own, with no text-shadow lift needed.
+  * NOTE: the bloom variant's / any `filter` on these classes creates a new
+ * containing block - an absolutely-positioned child of a .text-gilt element
+ * would position against IT, not its normal ancestor. All current call sites
+ * are text-only; keep it that way or hoist the positioned child.
  */
 .text-gilt {
   background-image: linear-gradient(135deg, #c9a86a 0%, #f0e2c4 45%, #e3d0a6 62%, #c9a86a 100%);
