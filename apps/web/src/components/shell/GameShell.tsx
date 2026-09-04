@@ -200,7 +200,7 @@ export default function GameShell({ children }: { readonly children: React.React
                     // gold stays where it belongs - on the frame.
                     className={`relative grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
                       active
-                        ? "bg-arctic text-cream shadow-[0_0_22px_-4px_rgb(198_160_84/0.5)]"
+                        ? "bg-arctic-deep text-cream shadow-[0_0_22px_-4px_rgb(198_160_84/0.5)]"
                         : "text-gold/70 group-hover:bg-card group-hover:text-gold"
                     }`}
                   >
