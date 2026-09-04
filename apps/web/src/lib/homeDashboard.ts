@@ -86,7 +86,15 @@ export interface DailyPlayRecord {
   readonly streak: number;
 }
 
-/** The record to store after finishing `todayDate`'s challenge. */
+/**
+ * The record to store after finishing `todayDate`'s challenge.
+ *
+ * Cross-reference: packages/engine/src/daily/streak.ts is the server-side
+ * source of truth for an account's streak (see hooks/useDailyChallenge.ts's
+ * `streak` / lib/dailyStreakSource.ts's `resolveStreak`); the day-advance
+ * logic here (and in `dailyStreakStatus`/`previousDay` below) is the guest
+ * fallback only.
+ */
 export function advanceDailyStreak(record: DailyPlayRecord | null, todayDate: string): DailyPlayRecord {
   if (record?.date === todayDate) return record;
   const continued = record !== null && record.date === previousDay(todayDate);

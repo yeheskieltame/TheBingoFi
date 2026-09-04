@@ -88,7 +88,7 @@ export interface DailyCardProps {
   readonly className?: string;
 }
 
-/** Today's challenge number and whether this browser has already played it. */
+/** Today's challenge number and whether it has already been played - server-sourced/cross-device for an account, this browser's local record only as a guest fallback. */
 export function DailyCard({ today, error, status, className }: DailyCardProps) {
   const locale = useLocale();
   const t = strings[locale];
