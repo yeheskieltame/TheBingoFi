@@ -100,9 +100,14 @@ export default function Home() {
    * mismatch, and no time-of-day word guessed on the server.
    */
   const displayName = (mounted ? nickname.trim() : "") || t.shell.guest;
-  const greeting = mounted
-    ? t.home[GREETING_KEYS[greetingKeyFor(new Date().getHours())]].replace("{name}", displayName)
-    : displayName;
+  // Split rather than `.replace()`: the name is printed in `gold` while the
+  // rest of the line stays `cream` (spec 2026-09-04 §1), so the two halves of
+  // the sentence have to be separate nodes. Before mount the template is just
+  // "{name}", which yields the bare name exactly as before. Both locales place
+  // `{name}` once, at opposite ends of the line, so the order is preserved by
+  // construction.
+  const greetingTemplate = mounted ? t.home[GREETING_KEYS[greetingKeyFor(new Date().getHours())]] : "{name}";
+  const [greetingBefore = "", greetingAfter = ""] = greetingTemplate.split("{name}");
 
   function handleNicknameChange(value: string) {
     setNickname(value);
@@ -114,8 +119,12 @@ export default function Home() {
   return (
     <main className="space-y-4 py-2 sm:py-4">
       <header className="space-y-1">
-        <h1 className="font-display text-3xl font-bold tracking-tight text-frost sm:text-4xl">{greeting}</h1>
-        <p className="text-sm text-ice/55">{t.home.greetingSub}</p>
+        <h1 className="font-display text-3xl font-bold tracking-tight text-cream sm:text-4xl">
+          {greetingBefore}
+          <span className="text-gold">{displayName}</span>
+          {greetingAfter}
+        </h1>
+        <p className="text-sm text-cream-muted">{t.home.greetingSub}</p>
       </header>
 
       <PlayerBanner

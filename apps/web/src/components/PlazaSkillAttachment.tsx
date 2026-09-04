@@ -30,16 +30,16 @@ export default function PlazaSkillAttachment({ skillId, name, imageUrl, tier }: 
   return (
     <Link
       href="/market"
-      className="group mt-2 block w-full max-w-[280px] overflow-hidden rounded-2xl border border-glacier/40 bg-glacier/10 backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-frost/50 hover:bg-glacier/20"
+      className="group mt-2 block w-full max-w-[280px] overflow-hidden rounded-2xl bg-hall-deep transition-all hover:-translate-y-0.5 hover:bg-card-raised"
     >
       <SkillMedia imageUrl={imageUrl} label={name} className="h-36 w-full object-cover" />
       <div className="space-y-1 p-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate font-display text-sm font-bold text-frost">{name}</span>
+          <span className="truncate font-display text-sm font-bold text-cream">{name}</span>
           {tier && <SkillTierBadge tier={tier} />}
         </div>
-        <span className="block text-[0.7rem] text-ice/55">
-          #{skillId} · <span className="text-frost/70 group-hover:text-frost">{t.viewInMarket} →</span>
+        <span className="block text-[0.7rem] text-cream-muted">
+          #{skillId} · <span className="text-gold group-hover:text-cream">{t.viewInMarket} →</span>
         </span>
       </div>
     </Link>

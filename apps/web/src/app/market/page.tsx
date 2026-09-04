@@ -26,7 +26,8 @@ import { contractAddresses, explorerAddressUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
 /** Shared by the hero and its loading state so the two never differ in height. */
-const HERO_SHELL = "relative overflow-hidden rounded-3xl ring-1 ring-white/10 min-h-80 sm:min-h-[22rem]";
+const HERO_SHELL =
+  "relative overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] min-h-80 sm:min-h-[22rem]";
 
 /**
  * Primary-sale storefront (contracts/README.md's "Purchase flow (user)"):
@@ -146,29 +147,38 @@ export default function MarketPage() {
               className="h-full w-full"
             />
           </div>
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-night via-night/85 to-night/20" />
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-night via-night/30 to-transparent" />
+          {/* Both scrims are `hall-deep` now: the art sits INSIDE the card and
+              the copy reads over a hall-deep well, never over the raw illustration
+              (spec 2026-09-04 §1). */}
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-gradient-to-r from-hall-deep via-hall-deep/85 to-hall-deep/20"
+          />
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-gradient-to-t from-hall-deep via-hall-deep/30 to-transparent"
+          />
 
-          <p className="absolute left-5 top-5 max-w-xs font-display text-sm font-bold leading-snug text-frost/75 sm:left-8 sm:top-8">
+          <p className="absolute left-5 top-5 max-w-xs font-display text-sm font-bold leading-snug text-cream sm:left-8 sm:top-8">
             {t.heroTitle}
           </p>
 
           <div className="relative max-w-lg space-y-2 p-5 sm:p-8">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/60">
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
                 {t.spotlightLabel}
               </p>
               {spotlightTier && <SkillTierBadge tier={spotlightTier} />}
             </div>
-            <h2 className="font-display text-3xl font-bold leading-none tracking-tight text-frost sm:text-5xl">
+            <h2 className="font-display text-3xl font-bold leading-none tracking-tight text-cream sm:text-5xl">
               {spotlightName}
             </h2>
-            <p className="text-xs leading-relaxed text-ice/55">{t.spotlightNote}</p>
+            <p className="text-xs leading-relaxed text-cream-muted">{t.spotlightNote}</p>
             <p className="flex items-baseline gap-1.5 pt-1">
-              <span className="font-display text-2xl font-bold text-frost">
+              <span className="font-display text-2xl font-bold text-cream">
                 {spotlightPrice === undefined ? "—" : formatEther(spotlightPrice)}
               </span>
-              <span className="text-sm text-ice/50">ETH</span>
+              <span className="text-sm text-cream-muted">ETH</span>
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <button
@@ -176,15 +186,15 @@ export default function MarketPage() {
                 onClick={() => setDetailSkillId(spotlight.skillId)}
                 className={`inline-flex items-center rounded-full px-6 py-2.5 font-display text-sm font-bold transition ${
                   spotlightBuyable
-                    ? "bg-frost text-glacier-ink hover:opacity-85"
-                    : "bg-white/10 text-ice ring-1 ring-white/20 hover:bg-white/15"
+                    ? "bg-arctic text-cream hover:bg-arctic-deep"
+                    : "bg-card-raised text-cream-muted hover:text-cream"
                 }`}
               >
                 {spotlightSoldOut ? t.soldOut : t.buy}
               </button>
               <a
                 href="#catalog"
-                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 font-display text-sm font-semibold text-ice transition-colors hover:text-frost"
+                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 font-display text-sm font-semibold text-cream-muted transition-colors hover:text-cream"
               >
                 {t.heroCta} →
               </a>
@@ -192,12 +202,12 @@ export default function MarketPage() {
           </div>
         </section>
       ) : (
-        <section aria-hidden className={`${HERO_SHELL} animate-pulse bg-night-soft/70`}>
+        <section aria-hidden className={`${HERO_SHELL} animate-pulse`}>
           <div className="absolute inset-x-5 bottom-5 space-y-3 sm:inset-x-8 sm:bottom-8">
-            <div className="h-3 w-24 rounded bg-white/10" />
-            <div className="h-10 w-2/3 max-w-sm rounded bg-white/10" />
-            <div className="h-3 w-1/2 max-w-xs rounded bg-white/8" />
-            <div className="h-8 w-32 rounded-full bg-white/10" />
+            <div className="h-3 w-24 rounded bg-card-raised/40" />
+            <div className="h-10 w-2/3 max-w-sm rounded bg-card-raised/40" />
+            <div className="h-3 w-1/2 max-w-xs rounded bg-card-raised/40" />
+            <div className="h-8 w-32 rounded-full bg-card-raised/40" />
           </div>
         </section>
       )}
@@ -215,7 +225,7 @@ export default function MarketPage() {
               href={explorerAddressUrl(contractAddresses.marketplace)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-ice/50 transition-colors hover:text-frost"
+              className="inline-flex items-center gap-1.5 text-xs text-cream-muted transition-colors hover:text-cream"
             >
               {t.viewOnExplorer}
               <LuExternalLink aria-hidden className="size-3.5" />
@@ -228,9 +238,9 @@ export default function MarketPage() {
 
       <div className="space-y-3">
         {!wallet.isConnected && (
-          <p className="rounded-2xl border border-amber-400/30 bg-amber-950/40 px-4 py-2.5 text-center text-xs text-amber-200 backdrop-blur-md">
-            {t.connectPrompt}
-          </p>
+          /* A nudge, not an alarm: a gold line in a hall-deep well, the same
+             treatment NicknameField's "you still owe a nickname" hint uses. */
+          <p className="rounded-2xl bg-hall-deep px-4 py-2.5 text-center text-xs text-gold">{t.connectPrompt}</p>
         )}
 
         {/* Card-shaped skeleton: grid height doesn't jump once the on-chain
@@ -242,25 +252,22 @@ export default function MarketPage() {
             ))}
           </ul>
         )}
+        {/* Page-level failures get the same calm treatment as a Home card's
+            (spec 2026-09-04 §2): a muted note in a hall-deep well, `role="alert"`
+            kept - quiet to look at, not hidden from assistive tech. */}
         {catalog.error && (
-          <p
-            role="alert"
-            className="rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
-          >
+          <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
             {t.error}: {catalog.error}
           </p>
         )}
         {sales.error && (
-          <p
-            role="alert"
-            className="rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
-          >
+          <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
             {t.error}: {sales.error}
           </p>
         )}
 
         {catalog.catalog && catalog.catalog.length === 0 && (
-          <p className="text-center text-xs text-ice/50">{t.empty}</p>
+          <p className="text-center text-xs text-cream-muted">{t.empty}</p>
         )}
 
         {catalog.catalog && catalog.catalog.length > 0 && (
@@ -292,7 +299,7 @@ export default function MarketPage() {
           </ul>
         )}
 
-        <p className="pt-1 text-center text-[0.7rem] text-ice/35">{t.refundNote}</p>
+        <p className="pt-1 text-center text-[0.7rem] text-cream-muted">{t.refundNote}</p>
       </div>
 
       <Dialog open={detailEntry !== undefined} size="lg" title={t.detailsTitle} onClose={() => setDetailSkillId(null)}>

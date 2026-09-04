@@ -132,9 +132,7 @@ export default function PlazaComposer({
     <form
       onSubmit={handleSubmit}
       className={
-        compact
-          ? "flex gap-2.5"
-          : "flex gap-3 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-5"
+        compact ? "flex gap-2.5" : "flex gap-3 rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-5"
       }
     >
       <PlazaAvatar
@@ -160,11 +158,14 @@ export default function PlazaComposer({
           ref={(node) => {
             if (autoFocus) node?.focus();
           }}
-          className="max-h-40 w-full resize-none overflow-hidden rounded-2xl border border-white/15 bg-night/60 px-4 py-2.5 text-sm text-frost backdrop-blur-md placeholder:text-ice/35 focus:border-white/35 focus:outline-none"
+          // A WELL, not a bordered box (spec 2026-09-04 §1): `bg-hall-deep`
+          // sits below whatever surface the composer is on, and focus is a
+          // gold ring rather than a brightened hairline.
+          className="max-h-40 w-full resize-none overflow-hidden rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
         />
 
         {(skillPicker || boardOption) && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ice/55">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-cream-muted">
             {skillPicker && (
               <>
                 <label htmlFor={skillSelectId}>{skillPicker.label}</label>
@@ -175,7 +176,7 @@ export default function PlazaComposer({
                     const value = event.target.value;
                     setAttachment(value === "" ? undefined : { kind: "skill", skillId: Number(value) });
                   }}
-                  className="rounded-full border border-white/15 bg-night/60 px-3 py-1 font-display text-ice"
+                  className="rounded-full bg-hall-deep px-3 py-1 font-display text-cream"
                 >
                   <option value="">{skillPicker.noneLabel}</option>
                   {skillPicker.options.map((option) => (
@@ -198,10 +199,14 @@ export default function PlazaComposer({
                       : { kind: "board", numbers: [...boardOption.numbers], marked: [...boardOption.marked] },
                   )
                 }
-                className={`rounded-full border px-3 py-1 font-display transition-colors ${
+                className={`rounded-full px-3 py-1 font-display transition-colors ${
                   attachment?.kind === "board"
-                    ? "border-frost/60 bg-frost/15 text-frost"
-                    : "border-white/15 bg-night/60 text-ice hover:border-white/30"
+                    ? // Gold, not arctic: gold flags the attached/selected state,
+                      // arctic stays reserved for actions (spec 2026-09-04 §1).
+                      // Cream-on-arctic now clears AA-normal (4.86:1) too, so this
+                      // is a role distinction, not a contrast one.
+                      "bg-gold text-hall-deep"
+                    : "bg-hall-deep text-cream-muted hover:text-cream"
                 }`}
               >
                 {attachment?.kind === "board" ? boardOption.activeLabel : boardOption.label}
@@ -216,7 +221,9 @@ export default function PlazaComposer({
               type="button"
               onClick={() => setAttachment(undefined)}
               aria-label={removeAttachmentLabel}
-              className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-full bg-night/80 text-frost ring-1 ring-white/20 transition-colors hover:bg-red-950/80 hover:ring-red-400/50"
+              // Removing an attachment IS the destructive action here, which is
+              // exactly what arctic is reserved for (spec 2026-09-04 §2).
+              className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-full bg-hall-deep/90 text-cream transition-colors hover:bg-arctic"
             >
               <LuX aria-hidden className="size-3.5" />
             </button>
@@ -235,14 +242,16 @@ export default function PlazaComposer({
         )}
 
         <div className="flex items-center justify-end gap-3">
-          <span className={`text-[11px] tabular-nums ${remaining < 20 ? "text-red-300" : "text-ice/35"}`}>
+          {/* Running out of characters is a nudge, not an alarm: gold, the
+              same nudge tone NicknameField's hint uses. */}
+          <span className={`text-[11px] tabular-nums ${remaining < 20 ? "text-gold" : "text-cream-muted"}`}>
             {remaining}
           </span>
           {onCancel && (
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-full px-3 py-1.5 font-display text-xs font-semibold text-ice/60 transition-colors hover:text-frost"
+              className="rounded-full px-3 py-1.5 font-display text-xs font-semibold text-cream-muted transition-colors hover:text-cream"
             >
               {cancelLabel}
             </button>
@@ -250,7 +259,7 @@ export default function PlazaComposer({
           <button
             type="submit"
             disabled={sending || !trimmed || remaining < 0}
-            className="rounded-full bg-glacier-deep px-5 py-1.5 font-display text-xs font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2 sm:text-sm"
+            className="rounded-full bg-arctic px-5 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2"
           >
             {submitLabel}
           </button>

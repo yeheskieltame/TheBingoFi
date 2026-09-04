@@ -31,7 +31,7 @@ export default function NicknameField({ id, value, onChange, hint }: NicknameFie
 
   return (
     <div className="space-y-2">
-      <label htmlFor={id} className="block text-xs uppercase tracking-wide text-ice/45">
+      <label htmlFor={id} className="block text-xs uppercase tracking-wide text-cream-muted">
         {t.nicknameLabel}
       </label>
       <input
@@ -41,9 +41,12 @@ export default function NicknameField({ id, value, onChange, hint }: NicknameFie
         onChange={(event) => onChange(event.target.value)}
         placeholder={t.nicknamePlaceholder}
         autoComplete="nickname"
-        className="w-full rounded-full border border-white/15 bg-night/60 px-4 py-2.5 font-display text-sm font-medium text-frost placeholder:text-ice/35 focus:border-white/35 focus:outline-none"
+        // A WELL, not a bordered box: the inset reads from `bg-hall-deep`
+        // being darker than the card around it, and focus is a gold ring
+        // rather than a brightened hairline (spec 2026-09-04 §1).
+        className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
       />
-      {empty && <p className="text-xs text-amber-200/90">{hint ?? t.nicknameRequiredHint}</p>}
+      {empty && <p className="text-xs text-gold">{hint ?? t.nicknameRequiredHint}</p>}
     </div>
   );
 }

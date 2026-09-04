@@ -42,10 +42,10 @@ export default function PlazaFeed({
 
   if (threads.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-3xl border border-white/10 bg-night/50 px-6 py-16 text-center backdrop-blur-md">
-        <LuMessagesSquare aria-hidden className="size-10 text-ice/30" />
-        <p className="font-display text-base font-bold text-frost">{t.emptyFeedTitle}</p>
-        <p className="max-w-xs text-sm text-ice/45">{t.emptyHistory}</p>
+      <div className="flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-16 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+        <LuMessagesSquare aria-hidden className="size-10 text-cream-muted/60" />
+        <p className="font-display text-base font-bold text-cream">{t.emptyFeedTitle}</p>
+        <p className="max-w-xs text-sm text-cream-muted">{t.emptyHistory}</p>
       </div>
     );
   }

@@ -66,14 +66,14 @@ export default function PlazaPost({
   }
 
   return (
-    <li className="rounded-3xl border border-white/10 bg-night/50 p-4 backdrop-blur-md sm:p-5">
+    <li className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-5">
       <div className="flex gap-3">
         <PlazaAvatar nickname={post.nickname} className="size-9 shrink-0 text-xs sm:size-10 sm:text-sm" />
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-display font-bold text-frost">{post.nickname}</span>
-            <span className="text-xs text-ice/40">
+            <span className="font-display font-bold text-cream">{post.nickname}</span>
+            <span className="text-xs text-cream-muted">
               {relativeTime(post.at, {
                 justNow: t.timeJustNow,
                 minuteSuffix: t.timeMinuteSuffix,
@@ -84,7 +84,7 @@ export default function PlazaPost({
             </span>
           </div>
 
-          <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-frost/85">{post.text}</p>
+          <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-cream/85">{post.text}</p>
 
           {post.attachment && (
             <PlazaAttachmentCard
@@ -95,12 +95,12 @@ export default function PlazaPost({
             />
           )}
 
-          <div className="mt-3 flex items-center gap-4 text-xs text-ice/50">
+          <div className="mt-3 flex items-center gap-4 text-xs text-cream-muted">
             <button
               type="button"
               onClick={() => setReplying((value) => !value)}
               aria-expanded={replying}
-              className="inline-flex items-center gap-1.5 transition-colors hover:text-frost"
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-cream"
             >
               <LuMessageCircle aria-hidden className="size-4" />
               {t.replyAction}
@@ -124,11 +124,11 @@ export default function PlazaPost({
                 />
               </div>
             ) : (
-              <p className="mt-3 text-xs text-ice/45">{t.replyNicknamePrompt}</p>
+              <p className="mt-3 text-xs text-cream-muted">{t.replyNicknamePrompt}</p>
             ))}
 
           {visibleReplies.length > 0 && (
-            <ul className="mt-3 space-y-3 border-l border-white/10 pl-3.5">
+            <ul className="mt-3 space-y-3 border-l border-cream/15 pl-3.5">
               {visibleReplies.map((reply) => (
                 <PlazaReply
                   key={reply.id}
@@ -145,7 +145,7 @@ export default function PlazaPost({
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="mt-2 text-xs font-semibold text-glacier transition-colors hover:text-frost"
+              className="mt-2 text-xs font-semibold text-gold transition-colors hover:text-cream"
             >
               {t.viewMoreRepliesPrefix}
               {hiddenCount}
@@ -157,7 +157,7 @@ export default function PlazaPost({
             <button
               type="button"
               onClick={() => setExpanded(false)}
-              className="mt-2 block text-xs font-semibold text-ice/45 transition-colors hover:text-frost"
+              className="mt-2 block text-xs font-semibold text-cream-muted transition-colors hover:text-cream"
             >
               {t.hideReplies}
             </button>

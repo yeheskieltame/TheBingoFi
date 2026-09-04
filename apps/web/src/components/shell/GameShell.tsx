@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { IconType } from "react-icons";
@@ -28,7 +29,10 @@ import { isImmersive, isNavActive, SHELL_NAV_ITEMS, type ShellNavKey } from "@/l
  *   (one element, not two, so there is exactly one navigation landmark for
  *   assistive tech), with the icon over its label as before.
  * - Inside a live match (lib/shellNav.ts's `isImmersive`) it renders its
- *   children and nothing else: the board owns the viewport.
+ *   children and the background art, and nothing else: the board owns the
+ *   viewport. The art lives HERE rather than in app/layout.tsx because the
+ *   launcher canvas is flat (spec 2026-09-04 §1) - the photo is part of the
+ *   match's night world, not of the app frame.
  *
  * The PlayerChip is wherever it can actually be reached: the right rail from
  * `xl:`, and the floating compact button in the top-right corner below that
@@ -70,13 +74,41 @@ export default function GameShell({ children }: { readonly children: React.React
     setLocale(locale === "en" ? "ko" : "en");
   }
 
-  if (isImmersive(pathname)) return <div className="flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</div>;
+  if (isImmersive(pathname))
+    return (
+      <>
+        {/* The match's night world, unchanged since Phase 8. `fixed inset-0`
+            here (not in a page) because /market's full-bleed <main> uses
+            -translate-x-1/2, and a transformed element becomes the containing
+            block for `fixed` children - above the pages it always stays
+            viewport-sized. `bg-night` under the photo is what the body used to
+            paint before the canvas went flat. */}
+        <div aria-hidden className="fixed inset-0 -z-10 bg-night">
+          <Image
+            src="/images/background/bg.webp"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-top"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-night/45 via-night/80 to-night" />
+        </div>
+
+        {/* text-slate-100 is the body text color the match inherited before
+            the launcher body turned cream: the board is explicitly excluded
+            from the repaint. */}
+        <div className="flex-1 px-3 py-4 text-slate-100 sm:px-6 sm:py-6">{children}</div>
+      </>
+    );
 
   return (
     <>
       <nav
         aria-label={t.shell.navLabel}
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/8 bg-night-soft/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:right-auto lg:top-0 lg:flex lg:w-[4.5rem] lg:flex-col lg:border-r lg:border-t-0 lg:pb-0"
+        // No hairline borders: the rail/tab bar reads as chrome because it is
+        // DARKER than the hall canvas it sits against (spec §1's value contrast).
+        className="fixed bottom-0 left-0 right-0 z-40 bg-hall-deep pb-[env(safe-area-inset-bottom)] lg:right-auto lg:top-0 lg:flex lg:w-[4.5rem] lg:flex-col lg:pb-0"
       >
         <div className="hidden shrink-0 justify-center py-5 lg:flex">
           {landingUrl ? (
@@ -103,11 +135,24 @@ export default function GameShell({ children }: { readonly children: React.React
                   // label stops rendering as text, so this is all there is.
                   aria-label={t.shell[item.key]}
                   title={t.shell[item.key]}
-                  className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-2 transition-colors lg:mx-auto lg:grid lg:size-11 lg:gap-0 lg:place-items-center lg:p-0 ${
-                    active ? "bg-glacier/30 text-frost" : "text-ice/60 hover:bg-white/5 hover:text-frost"
+                  // Only the ICON wears the arctic pill. On phone the 10px label
+                  // sits OUTSIDE it on the hall-deep bar (cream-on-hall-deep clears
+                  // AA). Cream-on-arctic is 4.86:1, which clears WCAG AA-normal
+                  // outright now - the label just stays off the pill for layout
+                  // consistency with the lg: breakpoint below.
+                  // From lg: the label is gone and the pill is all icon, exactly as before.
+                  className={`group flex flex-col items-center gap-0.5 py-1.5 transition-colors lg:py-0 ${
+                    active ? "text-cream" : "text-cream-muted hover:text-cream"
                   }`}
                 >
-                  <Icon aria-hidden className="size-5 shrink-0" />
+                  <span
+                    aria-hidden
+                    className={`grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
+                      active ? "bg-arctic text-cream" : "group-hover:bg-card"
+                    }`}
+                  >
+                    <Icon aria-hidden className="size-5 shrink-0" />
+                  </span>
                   <span className="truncate font-display text-[0.65rem] font-bold lg:hidden">{t.shell[item.key]}</span>
                 </Link>
               </li>
@@ -128,7 +173,7 @@ export default function GameShell({ children }: { readonly children: React.React
             // still find the switch (same wording as PlayerChip's item).
             aria-label={t.shell.language}
             title={t.shell.langSwitch}
-            className="grid size-11 place-items-center rounded-xl text-ice/60 transition-colors hover:bg-white/5 hover:text-frost"
+            className="grid size-11 place-items-center rounded-xl text-cream-muted transition-colors hover:bg-card hover:text-cream"
           >
             <LuLanguages aria-hidden className="size-5" />
           </button>

@@ -93,7 +93,7 @@ export default function SkillMarketCard({
        stacked EVERYTHING on top of the art as an overlay, which forced the
        text over the illustration and left the buy row fighting the artwork
        for contrast. */
-    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-night-soft/70 ring-1 ring-white/10 transition hover:-translate-y-1 hover:ring-glacier/50">
+    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition hover:-translate-y-1 hover:bg-card-raised">
       <div className="relative aspect-[3/4] w-full overflow-hidden">
         <SkillMedia
           imageUrl={artUrl}
@@ -103,11 +103,11 @@ export default function SkillMarketCard({
         />
         <div
           aria-hidden
-          className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-night via-night/85 to-transparent"
+          className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-hall-deep via-hall-deep/85 to-transparent"
         />
 
         {!entry.active && (
-          <span className="absolute left-2 top-2 rounded-full bg-night/85 px-2 py-0.5 text-[0.7rem] text-ice ring-1 ring-white/15">
+          <span className="absolute left-2 top-2 rounded-full bg-hall-deep/90 px-2 py-0.5 text-[0.7rem] text-cream-muted">
             {t.inactive}
           </span>
         )}
@@ -115,12 +115,15 @@ export default function SkillMarketCard({
         <div className="absolute inset-x-0 bottom-0 space-y-1 p-2.5">
           <div className="flex items-center gap-1.5">
             {tier && <SkillTierBadge tier={tier} />}
-            <span className="truncate text-[0.65rem] text-ice/45">#{entry.skillId}</span>
+            <span className="truncate text-[0.65rem] text-cream-muted">#{entry.skillId}</span>
           </div>
-          <p className="truncate font-display text-sm font-bold leading-tight text-frost sm:text-base">{displayName}</p>
+          <p className="truncate font-display text-sm font-bold leading-tight text-cream sm:text-base">{displayName}</p>
           {/* Visible details affordance; the accessible one is the overlay
               button's own label below, so this copy is not announced twice. */}
-          <p aria-hidden className="text-[0.65rem] font-semibold text-ice/50 transition-colors group-hover:text-frost">
+          <p
+            aria-hidden
+            className="text-[0.65rem] font-semibold text-cream-muted transition-colors group-hover:text-cream"
+          >
             {t.viewDetails} →
           </p>
         </div>
@@ -132,7 +135,7 @@ export default function SkillMarketCard({
         <button
           type="button"
           onClick={onViewDetails}
-          className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-glacier"
+          className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
         >
           <span className="sr-only">
             {t.viewDetails}: {displayName}
@@ -146,40 +149,43 @@ export default function SkillMarketCard({
             {/* flex-wrap: the price pill and its discount/premium badge don't
                 fit on one line on phone-sized cards. */}
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <span className="inline-flex items-baseline gap-1.5 rounded-full bg-white/8 px-2.5 py-1 ring-1 ring-white/10">
-                <span className="font-display text-sm font-bold leading-none text-frost sm:text-base">
+              {/* The price is the card's headline fact, so it wears the arctic
+                  pill (spec 2026-09-04 §1's primary fill); gold marks a
+                  discount, the calmer muted tone a premium. */}
+              <span className="inline-flex items-baseline gap-1.5 rounded-full bg-arctic px-2.5 py-1">
+                <span className="font-display text-sm font-bold leading-none text-cream sm:text-base">
                   {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
                 </span>
-                <span className="text-[0.65rem] text-ice/45">ETH</span>
+                <span className="text-sm text-cream">ETH</span>
                 {priceBadge === "discount" && (
-                  <span className="text-[0.65rem] text-ice/35 line-through">{formatEther(sale.basePrice)}</span>
+                  <span className="text-sm text-cream line-through">{formatEther(sale.basePrice)}</span>
                 )}
               </span>
               {priceBadge === "discount" && (
-                <span className="font-display text-[0.7rem] font-bold text-emerald-300">▼ {pricePct}%</span>
+                <span className="font-display text-[0.7rem] font-bold text-gold">▼ {pricePct}%</span>
               )}
               {priceBadge === "premium" && (
-                <span className="font-display text-[0.7rem] font-bold text-amber-300">▲ {pricePct}%</span>
+                <span className="font-display text-[0.7rem] font-bold text-cream-muted">▲ {pricePct}%</span>
               )}
             </div>
 
             <div className="space-y-1">
               <div className="flex items-baseline justify-between gap-2 text-[0.7rem]">
-                <span className="text-ice/40">{t.stock}</span>
-                <span className={soldOut ? "text-red-300" : "text-ice/55"}>
+                <span className="text-cream-muted">{t.stock}</span>
+                <span className={soldOut ? "text-gold" : "text-cream-muted"}>
                   {soldOut ? t.soldOut : `${remaining.toString()}/${sale.maxSupply.toString()}`}
                 </span>
               </div>
-              <div className="h-1 w-full overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+              <div className="h-1 w-full overflow-hidden rounded-full bg-hall-deep" aria-hidden="true">
                 <div
-                  className={`h-full ${soldOut ? "bg-red-400" : "bg-glacier"}`}
+                  className={`h-full ${soldOut ? "bg-cream-muted/50" : "bg-arctic"}`}
                   style={{ width: `${Math.min(100, Math.max(0, stockPct))}%` }}
                 />
               </div>
             </div>
           </>
         ) : (
-          <p className="text-xs text-ice/45">{t.loading}</p>
+          <p className="text-xs text-cream-muted">{t.loading}</p>
         )}
 
         {/* mt-auto: the buy row sits on the card's bottom edge, so a card
@@ -199,7 +205,7 @@ export default function SkillMarketCard({
             type="button"
             onClick={onBuy}
             disabled={!canBuy || buyDisabled}
-            className="min-w-20 flex-1 truncate rounded-full bg-glacier-deep px-2 py-1.5 font-display text-sm font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+            className="min-w-20 flex-1 truncate rounded-full bg-arctic px-2 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
           >
             {soldOut
               ? t.soldOut
@@ -212,7 +218,7 @@ export default function SkillMarketCard({
         </div>
 
         {buyStatus === "success" && txHash && (
-          <p className="text-[0.7rem] text-frost">
+          <p className="text-[0.7rem] text-cream">
             {t.buySuccess} ·{" "}
             <a href={explorerTxUrl(txHash)} target="_blank" rel="noreferrer" className="underline">
               {t.viewTx}
@@ -220,7 +226,7 @@ export default function SkillMarketCard({
           </p>
         )}
         {buyStatus === "error" && buyError && (
-          <p role="alert" className="text-[0.7rem] text-red-300">
+          <p role="alert" className="text-[0.7rem] text-gold">
             {t.buyError}: {buyError}
           </p>
         )}

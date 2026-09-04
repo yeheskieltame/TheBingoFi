@@ -10,10 +10,14 @@ import { errorMessage } from "@/i18n/errors";
 import type { UiError } from "@/i18n/errors";
 
 /**
- * The frame every Home dashboard card shares: a frost-bordered night panel
- * whose whole header is the link to the full surface (/daily, /quests,
- * /market), titled by a 10px tracked uppercase micro-label - the same card
- * language the /play hub uses, so Home and Play read as one product.
+ * The frame every Home dashboard card shares: a SOLID card surface whose whole
+ * header is the link to the full surface (/daily, /quests, /market), titled by
+ * a 10px tracked uppercase micro-label - the same card language the /play hub
+ * uses, so Home and Play read as one product.
+ *
+ * Surface language (spec 2026-09-04 §1): `bg-card` is one value step lighter
+ * than the hall canvas, so the card lifts off the page WITHOUT a hairline
+ * border; the soft shadow does the rest.
  *
  * Cards are dumb: app/page.tsx owns the hooks and hands each card its OWN
  * data and its OWN error, which is what keeps them isolated - a card renders
@@ -31,12 +35,10 @@ export interface HomeCardProps {
 
 export default function HomeCard({ href, label, className = "", children }: HomeCardProps) {
   return (
-    <section
-      className={`overflow-hidden rounded-3xl border border-white/10 bg-night-soft/70 backdrop-blur-md ${className}`}
-    >
+    <section className={`overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] ${className}`}>
       <Link
         href={href}
-        className="flex items-center justify-between gap-2 px-4 pb-2 pt-4 text-ice/45 transition-colors hover:text-frost"
+        className="flex items-center justify-between gap-2 px-4 pb-2 pt-4 text-cream-muted transition-colors hover:text-cream"
       >
         <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em]">{label}</h2>
         <LuChevronRight aria-hidden className="size-4 shrink-0" />
@@ -47,10 +49,16 @@ export default function HomeCard({ href, label, className = "", children }: Home
 }
 
 /**
- * A card's compact failure line. Localized from the server's stable `code`
- * where there is one (i18n/errors.ts), falling back to `home.cardError`
- * rather than an English diagnostic - a dashboard card is too small a
- * surface for a developer sentence.
+ * A card's compact failure line, and THE error treatment for every module
+ * outside the live match (spec 2026-09-04 §2): a calm muted note in a
+ * `bg-hall-deep` well on the card's own surface - never a red-bordered box.
+ * Ice-blue (`arctic`) is reserved for actions and for genuinely destructive
+ * or blocking moments; a module that could not load is neither.
+ *
+ * Localized from the server's stable `code` where there is one
+ * (i18n/errors.ts), falling back to `home.cardError` rather than an English
+ * diagnostic - a dashboard card is too small a surface for a developer
+ * sentence. `role="alert"` stays: the state is quiet to LOOK at, not hidden.
  */
 export function CardError({ error }: { readonly error: UiError }) {
   const locale = useLocale();
@@ -58,7 +66,7 @@ export function CardError({ error }: { readonly error: UiError }) {
   const message = error.code ? errorMessage(t, error.code, t.home.cardError) : t.home.cardError;
 
   return (
-    <p role="alert" className="rounded-xl border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+    <p role="alert" className="rounded-xl bg-hall-deep px-3 py-2 text-xs leading-relaxed text-cream-muted">
       {message}
     </p>
   );
@@ -66,13 +74,15 @@ export function CardError({ error }: { readonly error: UiError }) {
 
 /**
  * The placeholder shown while a card's fetch is in flight - a shape, never a
- * guessed number (CLAUDE.md: the server is authoritative).
+ * guessed number (CLAUDE.md: the server is authoritative). It pulses one value
+ * step above the card it sits on, so waiting reads as calm rather than as a
+ * bright hole in the layout.
  */
 export function CardSkeleton({ rows = 2 }: { readonly rows?: number }) {
   return (
     <div aria-hidden className="space-y-2">
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="h-6 animate-pulse rounded-lg bg-white/5" />
+        <div key={index} className="h-6 animate-pulse rounded-lg bg-card-raised/40" />
       ))}
     </div>
   );

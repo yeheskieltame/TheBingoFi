@@ -96,16 +96,18 @@ export default function PlazaPage() {
         {t.subtitle}
       </PageHeader>
 
+      {/* Calm state (spec 2026-09-04 §2): a muted note in a hall-deep well with
+          its dismiss as a plain secondary pill - no red box, `role="alert"` kept. */}
       {plaza.error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
+          className="flex items-center justify-between gap-3 rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted"
         >
           <span>{errorMessage(strings[locale], plaza.error.code, plaza.error.message)}</span>
           <button
             type="button"
             onClick={plaza.clearError}
-            className="shrink-0 rounded-full border border-red-400/50 px-3 py-0.5 font-display text-xs font-semibold hover:bg-red-900/60"
+            className="shrink-0 rounded-full bg-card-raised px-3 py-0.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep"
           >
             {strings[locale].common.dismiss}
           </button>
@@ -118,9 +120,9 @@ export default function PlazaPage() {
       {!nickname ? (
         <form
           onSubmit={handleSaveNickname}
-          className="space-y-3 rounded-3xl border border-white/10 bg-night/55 p-5 backdrop-blur-md"
+          className="space-y-3 rounded-3xl bg-card p-5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]"
         >
-          <label htmlFor="plaza-nickname" className="block font-display text-sm font-bold text-frost">
+          <label htmlFor="plaza-nickname" className="block font-display text-sm font-bold text-cream">
             {t.nicknamePrompt}
           </label>
           <div className="flex gap-2">
@@ -129,12 +131,12 @@ export default function PlazaPage() {
               value={nicknameDraft}
               onChange={(event) => setNicknameDraft(event.target.value)}
               placeholder={t.nicknameLabel}
-              className="flex-1 rounded-full border border-white/15 bg-night/60 px-4 py-2 text-frost placeholder:text-ice/35 focus:border-white/35 focus:outline-none"
+              className="flex-1 rounded-full bg-hall-deep px-4 py-2 text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
             />
             <button
               type="submit"
               disabled={!nicknameDraft.trim()}
-              className="rounded-full bg-glacier-deep px-6 py-2 font-display text-sm font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+              className="rounded-full bg-arctic px-6 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
             >
               {t.nicknameSave}
             </button>
@@ -143,9 +145,9 @@ export default function PlazaPage() {
       ) : (
         <div className="space-y-2">
           {wallet.isConnected ? (
-            ownedSkills.length === 0 && <p className="px-1 text-xs text-ice/45">{t.noSkillsOwned}</p>
+            ownedSkills.length === 0 && <p className="px-1 text-xs text-cream-muted">{t.noSkillsOwned}</p>
           ) : (
-            <p className="px-1 text-xs text-ice/45">{t.connectForSkills}</p>
+            <p className="px-1 text-xs text-cream-muted">{t.connectForSkills}</p>
           )}
 
           <PlazaComposer

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { Baloo_2, Geist_Mono, Nunito } from "next/font/google";
 import "./globals.css";
 
@@ -37,24 +36,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col overflow-x-clip bg-night font-sans text-slate-100">
-        {/* Background art for the WHOLE app. Each page used to mount its own,
-            and on /market it got trapped: <main> used -translate-x-1/2 for
-            full-bleed, and a transformed element becomes the containing block for
-            `fixed` children, so the background shrank along with it. In the
-            layout (with no transform above it) it always stays viewport-sized. */}
-        <div aria-hidden className="fixed inset-0 -z-10">
-          <Image
-            src="/images/background/bg.webp"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-top"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-night/45 via-night/80 to-night" />
-        </div>
-
+      {/* The launcher canvas is FLAT (spec 2026-09-04 §1): night-blue hall, no
+          photography. The background art moved into GameShell's immersive
+          branch, so it now paints on the live match and nowhere else. */}
+      <body className="flex min-h-full flex-col overflow-x-clip bg-hall font-sans text-cream">
         <Providers>
           {/* GameShell is the single owner of app chrome (sidebar / tab bar /
               PlayerChip) AND of the content container's width and padding -

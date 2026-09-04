@@ -48,13 +48,30 @@ const OPEN_CARDS = [
   { id: "friends", art: FRIENDS_ART },
 ] as const satisfies readonly { readonly id: ModeId; readonly art: string }[];
 
+/**
+ * A mode card is a SOLID surface with its art inside it (spec 2026-09-04 §1):
+ * the illustration fills the card, a `hall-deep` scrim grounds it into the
+ * bottom edge, and hovering lifts the card to `card-raised` instead of casting
+ * the old blue glow.
+ */
 const CARD_CLASS =
-  "group relative aspect-[300/520] w-full transition-all duration-300 hover:-translate-y-1.5 hover:scale-[1.03] hover:drop-shadow-[0_0_26px_rgba(120,190,255,0.45)]";
+  "group relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-all duration-300 hover:-translate-y-1.5 hover:bg-card-raised";
+
+const CARD_ART_CLASS = "object-cover object-center transition-transform duration-500 group-hover:scale-105";
+
+/** The scrim under every mode card's art - short and soft, so the title printed inside the artwork stays readable. */
+const CARD_SCRIM_CLASS =
+  "absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-hall-deep via-hall-deep/30 to-transparent";
 
 const PRIMARY_BUTTON_CLASS =
-  "w-full rounded-full bg-glacier-deep py-3 font-display text-lg font-bold uppercase tracking-wide text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30";
+  "w-full rounded-full bg-arctic py-3 font-display text-lg font-bold uppercase tracking-wide text-cream shadow-lg shadow-black/30 transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30";
 
 const COUNT_BUTTON_CLASS = "size-11 rounded-full font-display text-base font-bold transition-all";
+
+/** Segmented/stepper buttons share one resting look: a `hall-deep` well that raises on hover. */
+const CHOICE_IDLE_CLASS = "bg-hall-deep text-cream-muted hover:bg-card-raised hover:text-cream";
+/** ...and one selected look: the arctic pill. */
+const CHOICE_ACTIVE_CLASS = "bg-arctic text-cream shadow-lg shadow-black/30";
 
 /** Mount-state never changes after hydrate, so there is nothing that needs subscribing (same trick as components/Dialog.tsx). */
 const subscribeNoop = () => () => {};
@@ -205,10 +222,10 @@ function PlayHub() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-6 py-4">
       <header className="flex flex-col items-center gap-2 text-center">
-        <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-frost sm:text-3xl">
+        <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-cream sm:text-3xl">
           {hub.title}
         </h1>
-        <p className="text-xs text-frost/60">{hub.subtitle}</p>
+        <p className="text-xs text-cream-muted">{hub.subtitle}</p>
       </header>
 
       {/* Nickname sits above the cards: it is needed by every mode, so it is
@@ -237,8 +254,9 @@ function PlayHub() {
               alt={cardLabels[card.id]}
               fill
               sizes="(max-width: 640px) 80vw, 320px"
-              className="object-contain"
+              className={CARD_ART_CLASS}
             />
+            <span aria-hidden className={CARD_SCRIM_CLASS} />
           </button>
         ))}
 
@@ -254,7 +272,7 @@ function PlayHub() {
          */}
         <div
           aria-disabled="true"
-          className="relative aspect-[300/520] w-full"
+          className="relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]"
           aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
         >
           <Image
@@ -262,19 +280,17 @@ function PlayHub() {
             alt=""
             fill
             sizes="(max-width: 640px) 80vw, 320px"
-            className="object-contain opacity-40 grayscale"
+            className="object-cover object-center opacity-25 grayscale"
           />
+          <span aria-hidden className="absolute inset-0 bg-hall-deep/45" />
           <div className="absolute inset-0 flex flex-col items-center justify-end gap-2 pb-[14%]">
-            <span
-              aria-hidden
-              className="grid size-11 place-items-center rounded-full border border-white/15 bg-night/80 text-ice/70 backdrop-blur-sm"
-            >
+            <span aria-hidden className="grid size-11 place-items-center rounded-full bg-hall-deep text-cream-muted">
               <LuLock className="size-5" />
             </span>
-            <span className="font-display text-xl font-bold uppercase tracking-wide text-ice/70">
+            <span className="font-display text-xl font-bold uppercase tracking-wide text-cream-muted">
               {hub.rankedTitle}
             </span>
-            <span className="px-4 text-center text-xs text-ice/45">{hub.rankedLocked}</span>
+            <span className="px-4 text-center text-xs text-cream-muted">{hub.rankedLocked}</span>
           </div>
         </div>
       </section>
@@ -290,7 +306,7 @@ function PlayHub() {
           <NicknameField id="nickname-quick" value={nickname} onChange={handleNicknameChange} />
 
           <fieldset>
-            <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-ice/45">
+            <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-cream-muted">
               {t.quickMatch.sizeLabel}
             </legend>
             <div className="flex justify-center gap-2">
@@ -300,11 +316,7 @@ function PlayHub() {
                   type="button"
                   aria-pressed={quickSize === size}
                   onClick={() => setQuickSize(size)}
-                  className={`${COUNT_BUTTON_CLASS} ${
-                    quickSize === size
-                      ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20"
-                      : "border border-white/15 text-ice hover:border-white/35 hover:text-frost"
-                  }`}
+                  className={`${COUNT_BUTTON_CLASS} ${quickSize === size ? CHOICE_ACTIVE_CLASS : CHOICE_IDLE_CLASS}`}
                 >
                   {size}
                 </button>
@@ -334,7 +346,7 @@ function PlayHub() {
           <NicknameField id="nickname-bot" value={nickname} onChange={handleNicknameChange} />
 
           <fieldset className="space-y-2">
-            <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-ice/45">
+            <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-cream-muted">
               {t.vsBot.levelLabel}
             </legend>
             {/* Difficulty ladder: the higher the level, the "hotter" its background. */}
@@ -346,9 +358,7 @@ function PlayHub() {
                   aria-pressed={botLevel === level}
                   onClick={() => setBotLevel(level)}
                   className={`relative rounded-xl py-2.5 font-display text-sm font-bold transition-all ${
-                    botLevel === level
-                      ? "-translate-y-0.5 bg-frost text-glacier-ink shadow-lg shadow-frost/20"
-                      : "border border-white/15 text-ice hover:border-white/35 hover:text-frost"
+                    botLevel === level ? `-translate-y-0.5 ${CHOICE_ACTIVE_CLASS}` : CHOICE_IDLE_CLASS
                   }`}
                   style={
                     botLevel === level
@@ -360,15 +370,15 @@ function PlayHub() {
                 >
                   {level}
                   {[1, 3, 5, 7, 10].includes(level) && (
-                    <span aria-hidden className="absolute right-1 top-0.5 text-[0.6rem] text-amber-300">
+                    <span aria-hidden className="absolute right-1 top-0.5 text-[0.6rem] text-gold">
                       ★
                     </span>
                   )}
                 </button>
               ))}
             </div>
-            <p className="text-center text-xs text-ice/45">{t.vsBot.levelHint}</p>
-            <p className="text-center text-xs text-ice/45">★ {t.vsBot.questHint}</p>
+            <p className="text-center text-xs text-cream-muted">{t.vsBot.levelHint}</p>
+            <p className="text-center text-xs text-cream-muted">★ {t.vsBot.questHint}</p>
           </fieldset>
 
           <button
@@ -398,7 +408,7 @@ function PlayHub() {
               pattern owes the user arrow-key navigation and a roving tabindex,
               and aria-pressed buttons (the same idiom as the player-count and
               bot-level rows) are honest about what these actually are. */}
-          <div className="flex gap-1 rounded-full border border-white/12 p-1">
+          <div className="flex gap-1 rounded-full bg-hall-deep p-1">
             {friendsTabs.map((tab) => (
               <button
                 key={tab.id}
@@ -406,7 +416,7 @@ function PlayHub() {
                 aria-pressed={friendsTab === tab.id}
                 onClick={() => setFriendsTab(tab.id)}
                 className={`flex-1 rounded-full px-2 py-1.5 font-display text-xs font-semibold transition-colors ${
-                  friendsTab === tab.id ? "bg-frost text-glacier-ink" : "text-ice/60 hover:text-frost"
+                  friendsTab === tab.id ? "bg-arctic text-cream" : "text-cream-muted hover:text-cream"
                 }`}
               >
                 {tab.label}
@@ -417,7 +427,7 @@ function PlayHub() {
           {friendsTab === "create" && (
             <form onSubmit={handleCreateRoom} className="space-y-5">
               <fieldset>
-                <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-ice/45">
+                <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-cream-muted">
                   {t.createRoom.targetPlayersLabel}
                 </legend>
                 <div className="flex justify-center gap-2">
@@ -428,9 +438,7 @@ function PlayHub() {
                       aria-pressed={createSize === size}
                       onClick={() => setCreateSize(size)}
                       className={`${COUNT_BUTTON_CLASS} ${
-                        createSize === size
-                          ? "bg-frost text-glacier-ink shadow-lg shadow-frost/20"
-                          : "border border-white/15 text-ice hover:border-white/35 hover:text-frost"
+                        createSize === size ? CHOICE_ACTIVE_CLASS : CHOICE_IDLE_CLASS
                       }`}
                     >
                       {size}
@@ -441,53 +449,51 @@ function PlayHub() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <fieldset className="space-y-1">
-                  <legend className="text-xs uppercase tracking-wide text-ice/45">{t.createRoom.modeLabel}</legend>
-                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                  <legend className="text-xs uppercase tracking-wide text-cream-muted">{t.createRoom.modeLabel}</legend>
+                  <label className="flex items-center gap-2 text-sm text-cream">
                     <input
                       type="radio"
                       name="createMode"
                       checked={createMode === "casual"}
                       onChange={() => setCreateMode("casual")}
-                      className="accent-glacier"
+                      className="accent-arctic"
                     />
                     {t.createRoom.modeCasual}
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                  <label className="flex items-center gap-2 text-sm text-cream">
                     <input
                       type="radio"
                       name="createMode"
                       checked={createMode === "standard"}
                       onChange={() => setCreateMode("standard")}
-                      className="accent-glacier"
+                      className="accent-arctic"
                     />
                     {t.createRoom.modeStandard}
                   </label>
-                  {createMode === "standard" && (
-                    <p className="text-xs text-amber-200">{t.createRoom.modeStandardHint}</p>
-                  )}
+                  {createMode === "standard" && <p className="text-xs text-gold">{t.createRoom.modeStandardHint}</p>}
                 </fieldset>
 
                 <fieldset className="space-y-1">
-                  <legend className="text-xs uppercase tracking-wide text-ice/45">
+                  <legend className="text-xs uppercase tracking-wide text-cream-muted">
                     {t.createRoom.visibilityLabel}
                   </legend>
-                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                  <label className="flex items-center gap-2 text-sm text-cream">
                     <input
                       type="radio"
                       name="createVisibility"
                       checked={!createPublic}
                       onChange={() => setCreatePublic(false)}
-                      className="accent-glacier"
+                      className="accent-arctic"
                     />
                     {t.createRoom.visibilityPrivate}
                   </label>
-                  <label className="flex items-center gap-2 text-sm text-frost/80">
+                  <label className="flex items-center gap-2 text-sm text-cream">
                     <input
                       type="radio"
                       name="createVisibility"
                       checked={createPublic}
                       onChange={() => setCreatePublic(true)}
-                      className="accent-glacier"
+                      className="accent-arctic"
                     />
                     {t.createRoom.visibilityPublic}
                   </label>
@@ -503,7 +509,7 @@ function PlayHub() {
           {friendsTab === "join" && (
             <form onSubmit={handleJoinByCode} className="space-y-5">
               <div className="space-y-2">
-                <label htmlFor="joinCode" className="block text-xs uppercase tracking-wide text-ice/45">
+                <label htmlFor="joinCode" className="block text-xs uppercase tracking-wide text-cream-muted">
                   {t.joinCodeLabel}
                 </label>
                 <input
@@ -512,7 +518,8 @@ function PlayHub() {
                   value={joinCode}
                   onChange={(event) => setJoinCode(event.target.value)}
                   placeholder="ABC123"
-                  className="w-full rounded-full border border-white/15 bg-night/60 px-4 py-2.5 font-mono text-sm uppercase tracking-widest text-frost placeholder:tracking-normal placeholder:text-ice/30 focus:border-white/35 focus:outline-none"
+                  /* A WELL like NicknameField's input: hall-deep ground, gold focus ring, no hairline (spec 2026-09-04 §1). */
+                  className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-mono text-sm uppercase tracking-widest text-cream placeholder:tracking-normal placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                 />
               </div>
 
@@ -529,18 +536,20 @@ function PlayHub() {
                   type="button"
                   onClick={handleRefreshRooms}
                   disabled={roomsLoading}
-                  className="rounded-full border border-white/15 px-4 py-1 font-display text-xs font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost disabled:opacity-40"
+                  className="rounded-full bg-card-raised px-4 py-1 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep disabled:opacity-40"
                 >
                   {t.roomBrowser.refresh}
                 </button>
               </div>
 
-              {roomsError && <p className="text-center text-xs text-red-300">{t.roomBrowser.error}</p>}
+              {/* Calm, not alarming (spec 2026-09-04 §2): a list that could
+                  not load is a muted note, not a red line. */}
+              {roomsError && <p className="text-center text-xs text-cream-muted">{t.roomBrowser.error}</p>}
               {!roomsError && rooms === null && (
-                <p className="text-center text-xs text-ice/45">{t.roomBrowser.loading}</p>
+                <p className="text-center text-xs text-cream-muted">{t.roomBrowser.loading}</p>
               )}
               {!roomsError && rooms !== null && rooms.length === 0 && (
-                <p className="text-center text-xs text-ice/45">{t.roomBrowser.empty}</p>
+                <p className="text-center text-xs text-cream-muted">{t.roomBrowser.empty}</p>
               )}
 
               {rooms && rooms.length > 0 && (
@@ -548,11 +557,11 @@ function PlayHub() {
                   {rooms.map((r) => (
                     <li
                       key={r.code}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-night/60 px-3 py-2 text-sm"
+                      className="flex items-center justify-between gap-2 rounded-xl bg-hall-deep px-3 py-2 text-sm"
                     >
                       <div>
-                        <p className="font-display font-bold text-frost">{r.hostNickname}</p>
-                        <p className="text-xs text-ice/55">
+                        <p className="font-display font-bold text-cream">{r.hostNickname}</p>
+                        <p className="text-xs text-cream-muted">
                           {r.playerCount}/{r.maxPlayers} ·{" "}
                           {r.mode === "standard" ? t.roomBrowser.modeStandard : t.roomBrowser.modeCasual}
                         </p>
@@ -561,7 +570,7 @@ function PlayHub() {
                         type="button"
                         disabled={!hasNickname}
                         onClick={() => handleJoinRoom(r.code)}
-                        className="shrink-0 rounded-full bg-glacier-deep px-4 py-1.5 font-display text-xs font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+                        className="shrink-0 rounded-full bg-arctic px-4 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         {t.roomBrowser.join}
                       </button>
@@ -598,7 +607,7 @@ function PlayHubRoute() {
   if (legacy) {
     return (
       <main className="py-10">
-        <p className="text-center text-sm text-ice/55">{strings[locale].common.loading}</p>
+        <p className="text-center text-sm text-cream-muted">{strings[locale].common.loading}</p>
       </main>
     );
   }
@@ -613,7 +622,7 @@ export default function PlayHubPage() {
     <Suspense
       fallback={
         <main className="py-10">
-          <p className="text-center text-sm text-ice/55">{strings[locale].common.loading}</p>
+          <p className="text-center text-sm text-cream-muted">{strings[locale].common.loading}</p>
         </main>
       }
     >

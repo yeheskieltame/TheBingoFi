@@ -53,10 +53,10 @@ export default function QuestList({ quests, progress }: QuestListProps) {
           <section key={window} className="space-y-3">
             {/* Short underlined sub-heading, like a game quest panel's "GOAL" label. */}
             <div className="flex items-baseline justify-center gap-2">
-              <h2 className="border-b border-glacier/60 pb-1.5 font-display text-sm font-bold uppercase tracking-[0.18em] text-frost sm:text-base sm:tracking-[0.25em]">
+              <h2 className="border-b border-cream/40 pb-1.5 font-display text-sm font-bold uppercase tracking-[0.18em] text-cream sm:text-base sm:tracking-[0.25em]">
                 {windowLabel[window] ?? window}
               </h2>
-              <span className="font-mono text-xs text-ice/40">
+              <span className="font-mono text-xs text-cream-muted">
                 {doneCount}/{group.length}
               </span>
             </div>
@@ -68,7 +68,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                 return (
                   <li key={quest.id} className="flex items-center gap-2 px-1 py-2.5 sm:gap-3">
                     <span
-                      className={`min-w-0 flex-1 truncate text-sm sm:text-base ${completed ? "text-frost" : "text-frost/75"}`}
+                      className={`min-w-0 flex-1 truncate text-sm sm:text-base ${completed ? "text-cream" : "text-cream/75"}`}
                     >
                       {pickText(quest.title, locale)}
                     </span>
@@ -76,9 +76,9 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                     {/* Dotted connector line: keeps the numbers right-aligned
                         regardless of how long the quest title runs. Hidden on
                         phone - there, the space is more useful for the quest title. */}
-                    <span aria-hidden className="hidden h-px flex-1 border-b border-dotted border-white/15 sm:block" />
+                    <span aria-hidden className="hidden h-px flex-1 border-b border-dotted border-cream/20 sm:block" />
 
-                    <span className="shrink-0 font-mono text-sm text-ice/70 sm:text-base">
+                    <span className="shrink-0 font-mono text-sm text-cream-muted sm:text-base">
                       [{count}/{quest.target}]
                     </span>
 
@@ -86,8 +86,11 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                       aria-hidden
                       className={`grid size-6 shrink-0 place-items-center rounded border text-sm font-bold ${
                         completed
-                          ? "border-emerald-400/70 bg-emerald-400/15 text-emerald-300"
-                          : "border-white/20 text-transparent"
+                          ? // Gold, not green: `gold` is this language's
+                            // "achieved" highlight (spec 2026-09-04 §1) and the
+                            // only accent besides arctic on the night-frost palette.
+                            "border-gold/70 bg-gold/15 text-gold"
+                          : "border-cream/25 text-transparent"
                       }`}
                     >
                       ✓
@@ -96,7 +99,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                       {completed ? t.done : `${count}/${quest.target}`} · +{quest.reward.xp} {t.table.reward}
                     </span>
 
-                    <span className="w-11 shrink-0 text-right font-mono text-[0.65rem] text-ice/35 sm:w-16 sm:text-xs">
+                    <span className="w-11 shrink-0 text-right font-mono text-[0.65rem] text-cream-muted sm:w-16 sm:text-xs">
                       +{quest.reward.xp}xp
                     </span>
                   </li>

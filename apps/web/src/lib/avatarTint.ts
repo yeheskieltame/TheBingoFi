@@ -7,13 +7,29 @@
  * "Division of work": pure logic belongs in lib/, components just
  * render).
  */
+/*
+ * Six tints, re-picked for the night-frost + gold HALL canvas (spec
+ * 2026-09-04 §1, palette corrected 2026-09-04 - see the spec's mood note).
+ * The mechanical ember->arctic rename would have left two slots reusing
+ * `bg-arctic`/`bg-arctic-deep` - but arctic is now the theme's own action-blue
+ * accent (every button on this canvas wears it), so an avatar in that color
+ * reads as a stray interactive pill and, being a blue on a blue #0D1B2E
+ * canvas, doesn't separate from the ground either. Swapped those two for
+ * violet/fuchsia: neither warm nor the canvas's own cool-blue, so they still
+ * pop against navy without borrowing a UI-role color. The four warm hues
+ * (rose/orange/amber/yellow) from the burgundy-canvas set are kept as-is -
+ * warm-on-navy is a clean complementary contrast, not a clash. All six stay
+ * mid-dark so the cream initials on top remain legible, and the mix (two
+ * cool-leaning, four warm) still steps far enough apart that two nearby
+ * nicknames land on visibly different colors.
+ */
 const AVATAR_TINTS = [
-  "bg-glacier/70",
-  "bg-sky-500/60",
-  "bg-indigo-500/60",
-  "bg-teal-500/55",
-  "bg-violet-500/55",
-  "bg-cyan-500/55",
+  "bg-violet-700/70",
+  "bg-fuchsia-700/70",
+  "bg-rose-700/70",
+  "bg-orange-700/70",
+  "bg-amber-700/70",
+  "bg-yellow-800/70",
 ] as const;
 
 export function avatarTint(nickname: string): string {

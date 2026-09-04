@@ -43,10 +43,13 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
   const percent = progression ? xpPercent(progression) : 0;
 
   return (
-    <section className="rounded-3xl border border-white/10 bg-night-soft/70 p-4 backdrop-blur-md sm:p-6">
+    <section className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
       <div className="flex flex-wrap items-center gap-4 sm:gap-6">
         {/* Level ring: the same xpIntoLevel/xpForNextLevel fraction the shell
-            chip's bar uses (lib/playerChip.ts), drawn as a circle. */}
+            chip's bar uses (lib/playerChip.ts), drawn as a circle. Gold for
+            the ring, arctic for the bar below it - spec 2026-09-04 §1 names
+            gold as the level ring's accent and arctic as the progress fill,
+            which also keeps the bar identical to the shell chip's. */}
         <svg viewBox="0 0 72 72" aria-hidden className="size-16 shrink-0 -rotate-90 sm:size-20">
           <circle
             cx="36"
@@ -54,7 +57,7 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
             r={RING_RADIUS}
             fill="none"
             stroke="currentColor"
-            className="text-white/10"
+            className="text-hall-deep"
             strokeWidth="6"
           />
           <circle
@@ -63,7 +66,7 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
             r={RING_RADIUS}
             fill="none"
             stroke="currentColor"
-            className="text-glacier transition-[stroke-dashoffset] duration-700"
+            className="text-gold transition-[stroke-dashoffset] duration-700"
             strokeWidth="6"
             strokeLinecap="round"
             strokeDasharray={RING_CIRCUMFERENCE}
@@ -77,13 +80,13 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
         <div className="min-w-[9rem] flex-1 space-y-1.5">
           {progression ? (
             <>
-              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">
+              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
                 {t.shell.level.replace("{level}", String(progression.level))}
               </p>
-              <div aria-hidden className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-white/10">
-                <div className="h-full rounded-full bg-glacier" style={{ width: `${percent}%` }} />
+              <div aria-hidden className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-hall-deep">
+                <div className="h-full rounded-full bg-arctic" style={{ width: `${percent}%` }} />
               </div>
-              <p className="font-mono text-xs text-ice/55">
+              <p className="font-mono text-xs text-cream-muted">
                 {progression.xpIntoLevel}/{progression.xpForNextLevel} XP
               </p>
             </>
@@ -91,24 +94,24 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
             <CardError error={error} />
           ) : (
             // No level, no numbers, no bar - a shape only, until the server answers.
-            <div aria-hidden className="h-1.5 w-full max-w-xs animate-pulse rounded-full bg-white/10" />
+            <div aria-hidden className="h-1.5 w-full max-w-xs animate-pulse rounded-full bg-card-raised/40" />
           )}
         </div>
 
         <dl className="flex shrink-0 gap-4 sm:gap-6">
           <div>
-            <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">
+            <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
               {t.home.seasonPoints}
             </dt>
-            <dd className="font-display text-xl font-bold text-frost sm:text-2xl">
+            <dd className="font-display text-xl font-bold text-cream sm:text-2xl">
               {progression ? progression.seasonPoints : "—"}
             </dd>
           </div>
           <div>
-            <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-ice/45">
+            <dt className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
               {t.home.record}
             </dt>
-            <dd className="font-display text-xl font-bold text-frost sm:text-2xl">
+            <dd className="font-display text-xl font-bold text-cream sm:text-2xl">
               {progression
                 ? t.home.recordValue
                     .replace("{wins}", String(progression.wins))

@@ -25,19 +25,19 @@ export default function PlazaResultAttachment({ won, lines, calls, opponent }: P
 
   return (
     <div
-      className={`mt-2 w-full max-w-[280px] rounded-2xl border p-3 backdrop-blur-md ${
-        won ? "border-frost/40 bg-glacier-deep/25" : "border-white/10 bg-night/55"
-      }`}
+      // A win is marked by SURFACE, not by a border (spec 2026-09-04 §1): it
+      // sits one value step up on `bg-card-raised`, a loss in the hall-deep well.
+      className={`mt-2 w-full max-w-[280px] rounded-2xl p-3 ${won ? "bg-card-raised" : "bg-hall-deep"}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span
-          className={`font-display text-sm font-bold uppercase tracking-wide ${won ? "text-frost" : "text-ice/60"}`}
+          className={`font-display text-sm font-bold uppercase tracking-wide ${won ? "text-gold" : "text-cream-muted"}`}
         >
           {won ? t.resultWon : t.resultLost}
         </span>
         <BingoLetters count={lines} compact />
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ice/55">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-cream-muted">
         <span>{t.resultCalls.replace("{count}", String(calls))}</span>
         {opponent && (
           <span className="truncate">

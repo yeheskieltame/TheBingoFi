@@ -74,9 +74,9 @@ export default function Dialog({ open, title, description, onClose, size = "md",
 
   const header = (
     <div className={split ? "space-y-1" : "px-10 text-center"}>
-      <h2 className="font-display text-xl font-bold text-frost">{title}</h2>
+      <h2 className="font-display text-xl font-bold text-cream">{title}</h2>
       {description && (
-        <p className={`text-sm leading-relaxed text-ice/55 ${split ? "" : "mx-auto max-w-sm"}`}>{description}</p>
+        <p className={`text-sm leading-relaxed text-cream-muted ${split ? "" : "mx-auto max-w-sm"}`}>{description}</p>
       )}
     </div>
   );
@@ -95,7 +95,7 @@ export default function Dialog({ open, title, description, onClose, size = "md",
             type="button"
             aria-label={t.close}
             onClick={onClose}
-            className="absolute inset-0 cursor-default bg-night/80 backdrop-blur-sm"
+            className="absolute inset-0 cursor-default bg-hall-deep/80 backdrop-blur-sm"
           />
 
           <motion.div
@@ -104,7 +104,7 @@ export default function Dialog({ open, title, description, onClose, size = "md",
             aria-label={title}
             tabIndex={-1}
             ref={(node) => node?.focus()}
-            className={`relative w-full ${maxWidth} max-h-[88vh] overflow-hidden rounded-3xl border border-white/12 bg-night/95 shadow-2xl shadow-black/60 outline-none`}
+            className={`relative w-full ${maxWidth} max-h-[88vh] overflow-hidden rounded-3xl bg-card shadow-2xl shadow-black/60 outline-none`}
             initial={{ opacity: 0, scale: 0.88, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 12 }}
@@ -115,7 +115,7 @@ export default function Dialog({ open, title, description, onClose, size = "md",
               onClick={onClose}
               aria-label={t.close}
               title={t.close}
-              className="absolute right-3 top-3 z-20 grid size-9 place-items-center sm:right-4 sm:top-4 sm:size-10 rounded-full bg-night/50 text-ice/70 backdrop-blur-sm transition-colors hover:bg-white/15 hover:text-frost focus-visible:bg-white/15 focus-visible:text-frost focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-frost/60 active:scale-95"
+              className="absolute right-3 top-3 z-20 grid size-9 place-items-center sm:right-4 sm:top-4 sm:size-10 rounded-full bg-hall-deep/70 text-cream-muted backdrop-blur-sm transition-colors hover:bg-card-raised hover:text-cream focus-visible:bg-card-raised focus-visible:text-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cream/60 active:scale-95"
             >
               <LuX aria-hidden className="size-5" />
             </button>
@@ -138,7 +138,9 @@ export default function Dialog({ open, title, description, onClose, size = "md",
                   />
                   <div
                     aria-hidden
-                    className="absolute inset-0 bg-gradient-to-t from-night via-night/25 to-transparent sm:bg-gradient-to-r sm:from-transparent sm:via-night/10 sm:to-night"
+                    // Art lives INSIDE the card, with a hall-deep scrim so the
+                    // copy beside/below it stays readable (spec 2026-09-04 §1).
+                    className="absolute inset-0 bg-gradient-to-t from-hall-deep via-hall-deep/25 to-transparent sm:bg-gradient-to-r sm:from-transparent sm:via-hall-deep/10 sm:to-card"
                   />
                 </div>
 
