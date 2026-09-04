@@ -8,6 +8,8 @@ import DailyLeaderboard from "@/components/DailyLeaderboard";
 import DailyResult from "@/components/DailyResult";
 import Dialog from "@/components/Dialog";
 import DraftBoard from "@/components/DraftBoard";
+import GiltButton from "@/components/ornament/GiltButton";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import PageHeader from "@/components/shell/PageHeader";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
@@ -75,7 +77,7 @@ export default function DailyPage() {
           - art lives INSIDE cards in this language (spec 2026-09-04 §1). The scrim
           is required either way: the lower half of the art is bright snow, and
           cream text wouldn't be readable over it. */}
-        <section className="relative overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+        <section className="relative overflow-hidden rounded-3xl bg-card card-lit">
           <Image
             src="/images/background/potrait-bg.webp"
             alt=""
@@ -89,12 +91,19 @@ export default function DailyPage() {
             className="absolute inset-0 bg-gradient-to-b from-hall-deep/80 via-hall-deep/90 to-hall-deep/97"
           />
 
+          {/* GILT (spec 2026-09-04 §4): /daily is a one-card surface, and this
+              is that card - it takes the full ornate frame. */}
+          <GiltFrame className="rounded-3xl" />
+
           <div className="relative space-y-5 px-4 py-7 sm:px-6">
             {/* The page is titled by the PageHeader above; inside the card
                 only today's challenge stamp remains. */}
             {daily.today ? (
-              <p className="inline-flex items-center gap-2 rounded-full bg-hall-deep px-3 py-1 font-display text-xs font-semibold text-cream">
-                {t.challengeNumber} #{daily.today.number}
+              <p className="inline-flex items-baseline gap-2 rounded-full bg-hall-deep px-3 py-1 font-display text-xs font-semibold text-cream">
+                {t.challengeNumber}
+                {/* Today's number is this surface's display numeral, the same
+                    gilt treatment Home's Daily card gives it (spec §3). */}
+                <span className="font-regal text-sm font-bold text-gilt">#{daily.today.number}</span>
                 <span className="text-cream-muted">{daily.today.date}</span>
               </p>
             ) : !daily.error ? (
@@ -135,13 +144,16 @@ export default function DailyPage() {
                     placeholder={t.nicknameLabel}
                     className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                   />
-                  <button
+                  {/* The surface's primary action, so it becomes the plaque -
+                      same `type="submit"`, same three-part disabled gate and
+                      the same pending label (spec 2026-09-04 §4). */}
+                  <GiltButton
                     type="submit"
                     disabled={daily.pending || !draft.validation.valid || !nickname.trim()}
-                    className="rounded-full bg-arctic px-8 py-2 font-display text-base font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-40"
+                    className="px-8"
                   >
                     {daily.pending ? strings[locale].common.loading : t.play}
-                  </button>
+                  </GiltButton>
                 </div>
               </form>
             )}

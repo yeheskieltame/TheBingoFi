@@ -1,3 +1,4 @@
+import GiltFrame from "@/components/ornament/GiltFrame";
 import type { DailyLeaderboardEntry } from "@/lib/api";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
@@ -34,17 +35,22 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
                 // 2026-09-04 §1): the leader sits one surface step up on
                 // `bg-card-raised` with a gold score, the other two on the
                 // hall-deep well underneath it.
-                className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${
+                className={`relative flex items-center gap-3 rounded-2xl px-3 py-2.5 ${
                   index === 0 ? "bg-card-raised" : "bg-hall-deep"
                 }`}
               >
+                {/* GILT (spec 2026-09-04 §4): the dialog's leaderboard gets the
+                    hairline only, and only on the LEADER's row - the one place
+                    on this list where gold means glory. Filigree corners on a
+                    table row would cage it. */}
+                {index === 0 && <GiltFrame corners={false} className="rounded-2xl" />}
                 <span aria-hidden className={index === 0 ? "text-2xl" : "text-xl"}>
                   {MEDALS[index]}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">{entry.nickname}</span>
                 <span className="text-right">
                   <span
-                    className={`block font-display text-lg font-bold leading-none ${index === 0 ? "text-gold" : "text-cream"}`}
+                    className={`block text-lg font-bold leading-none ${index === 0 ? "font-regal text-gilt" : "font-display text-cream"}`}
                   >
                     {entry.score}
                   </span>

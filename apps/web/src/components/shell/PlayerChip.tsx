@@ -8,6 +8,8 @@ import { LuChevronDown, LuLanguages, LuLogOut, LuTriangleAlert, LuUser, LuWallet
 import { setLocale } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
 
+import GiltFrame from "@/components/ornament/GiltFrame";
+import GiltRing from "@/components/ornament/GiltRing";
 import { useProgression } from "@/hooks/useProgression";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
@@ -85,13 +87,20 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
     setLocale(locale === "en" ? "ko" : "en");
   }
 
+  // GILT (spec 2026-09-04 §4): the tinted initial disc is unchanged - it just
+  // now sits inside the jewelled ring. `GiltRing` insets its child to 78% of
+  // the ring, so the disc draws at ~36px inside a 46px frame; the avatar box
+  // grew from 36px to 46px, so the expanded chip stands ~10px taller than the
+  // pre-GILT chip - deliberate (the ring needs breathing room).
   const avatar = (
-    <span
-      aria-hidden
-      className={`grid size-9 shrink-0 place-items-center rounded-full font-display text-sm font-bold text-cream ${display.tint}`}
-    >
-      {display.initial ?? <LuUser className="size-4" />}
-    </span>
+    <GiltRing size={46}>
+      <span
+        aria-hidden
+        className={`grid size-full place-items-center rounded-full font-display text-sm font-bold text-cream ${display.tint}`}
+      >
+        {display.initial ?? <LuUser className="size-4" />}
+      </span>
+    </GiltRing>
   );
 
   return (
@@ -104,10 +113,13 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
         aria-label={t.accountMenu}
         className={
           compact
-            ? "grid place-items-center rounded-full bg-card p-1 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-colors hover:bg-card-raised"
-            : "flex w-full items-center gap-2.5 rounded-2xl bg-card p-2 text-left shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-colors hover:bg-card-raised"
+            ? "relative grid place-items-center rounded-full bg-card p-1 card-lit transition-colors hover:bg-card-raised"
+            : "relative flex w-full items-center gap-2.5 rounded-2xl bg-card p-2 text-left card-lit transition-colors hover:bg-card-raised"
         }
       >
+        {/* The compact chip is already a ring around a ring - it takes the
+            hairline-only frame so the two do not fight. */}
+        <GiltFrame corners={!compact} className={compact ? "rounded-full" : "rounded-2xl"} />
         {avatar}
         {!compact && (
           <span className="min-w-0 flex-1">

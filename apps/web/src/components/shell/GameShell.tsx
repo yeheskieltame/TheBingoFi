@@ -10,6 +10,9 @@ import { setLocale } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
 import { Logo } from "@thebingofi/ui";
 
+import EmberField from "@/components/ornament/EmberField";
+import GiltFrame from "@/components/ornament/GiltFrame";
+import GiltRing from "@/components/ornament/GiltRing";
 import PlayerChip from "@/components/shell/PlayerChip";
 import RightRail from "@/components/shell/RightRail";
 import { strings } from "@/i18n";
@@ -68,7 +71,19 @@ export default function GameShell({ children }: { readonly children: React.React
   const brandClass = "grid size-11 place-items-center rounded-xl transition-opacity hover:opacity-80";
   // The wordmark is gone with the rail's width, so the link's accessible
   // name now comes from aria-label/title instead of from visible text.
-  const brandContent = <Logo className="size-7" />;
+  // GILT (spec 2026-09-04 §4): the logo slot is an EMBLEM - the mark sits
+  // inside the same jewelled ring the player avatars wear, which is what
+  // turns a 28px icon at the top of a dark rail into the crest of the house.
+  //
+  // LUMEN (spec 2026-09-04 §5): the emblem is the brightest thing on the
+  // rail. The ring already blooms (GiltRing), so the MARK inside it gets its
+  // own small halo - otherwise a lit ring around a flat icon reads as an
+  // empty frame.
+  const brandContent = (
+    <GiltRing size={40}>
+      <Logo className="size-6 drop-shadow-[0_0_7px_rgb(198_160_84/0.6)]" />
+    </GiltRing>
+  );
 
   function toggleLocale() {
     setLocale(locale === "en" ? "ko" : "en");
@@ -104,6 +119,11 @@ export default function GameShell({ children }: { readonly children: React.React
 
   return (
     <>
+      {/* GILT ambient layer (spec 2026-09-04 §2), mounted exactly once and
+          ONLY here: the launcher gets ember dust and a vignette, the live
+          match above keeps its own night world untouched. */}
+      <EmberField />
+
       <nav
         aria-label={t.shell.navLabel}
         // No hairline borders: the rail/tab bar reads as chrome because it is
@@ -121,6 +141,19 @@ export default function GameShell({ children }: { readonly children: React.React
             </Link>
           )}
         </div>
+
+        {/*
+         * LUMEN (spec 2026-09-04 §5) - a faint gilt separator. The rail has
+         * never had a hairline border (elevation here is value contrast, spec
+         * §1) and this is not one: it is a 36px rule that fades to nothing at
+         * both ends, so it groups the rail into crest / navigation / settings
+         * without drawing a box around anything. `lg:` only - the bottom tab
+         * bar is a single row and has nothing to separate.
+         */}
+        <div
+          aria-hidden
+          className="mx-auto mb-3 hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(198_160_84/0.4),transparent)] lg:block"
+        />
 
         <ul className="grid grid-cols-5 px-1 py-1 lg:flex lg:flex-col lg:gap-1 lg:px-0 lg:py-0">
           {SHELL_NAV_ITEMS.map((item) => {
@@ -141,16 +174,59 @@ export default function GameShell({ children }: { readonly children: React.React
                   // outright now - the label just stays off the pill for layout
                   // consistency with the lg: breakpoint below.
                   // From lg: the label is gone and the pill is all icon, exactly as before.
+                  // The LABEL keeps the cream ramp; the gold treatment below
+                  // applies to the icon alone, so the 10px phone label never
+                  // has to carry text in a metal tint.
                   className={`group flex flex-col items-center gap-0.5 py-1.5 transition-colors lg:py-0 ${
                     active ? "text-cream" : "text-cream-muted hover:text-cream"
                   }`}
                 >
                   <span
                     aria-hidden
-                    className={`grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
-                      active ? "bg-arctic text-cream" : "group-hover:bg-card"
+                    // GILT (spec 2026-09-04 §4). Idle icons are gold at 70%
+                    // (4.4:1 on hall-deep, clearing WCAG 1.4.11's 3:1 for a
+                    // non-text control) and go full gold on hover (8.0:1).
+                    // Both numbers ROSE under the MIDNIGHT retune: `hall-deep`
+                    // dropped further than `gold` did.
+                    //
+                    // JUDGMENT CALL - the ACTIVE state stays an ARCTIC FILL,
+                    // not the reference's lit-gold plaque. Navigation is
+                    // ACTION, and the kit's rule is gold = frame, arctic =
+                    // fill; a gold-filled pill would also have forced the icon
+                    // to dark metal to stay legible, which reads as disabled.
+                    // Instead the active pill is FRAMED: the arctic fill keeps
+                    // its cream icon (4.86:1) and gains the gilt hairline plus
+                    // the gold aura, so it is unmistakably the lit one while
+                    // gold stays where it belongs - on the frame.
+                    className={`relative grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
+                      active
+                        ? "bg-arctic-deep text-cream shadow-[0_0_22px_-4px_rgb(198_160_84/0.5)]"
+                        : "text-gold/70 group-hover:bg-card group-hover:text-gold"
                     }`}
                   >
+                    {active && <GiltFrame corners={false} className="rounded-xl" />}
+                    {/*
+                     * LUMEN (spec 2026-09-04 §5) - the rail's SIDE INDICATOR:
+                     * a short glowing gold bar in the rail's gutter, beside
+                     * the lit pill. It is the launcher's clearest "you are
+                     * here" mark and the one place gold is allowed to sit
+                     * next to an arctic fill, because it is FRAME, not fill -
+                     * the pill's own surface stays arctic and its icon stays
+                     * cream (spec §2's gold/arctic division, unchanged).
+                     *
+                     * `lg:` only, and `-left-2` puts it in the 14px of rail
+                     * that the 44px pill leaves over inside the 72px column,
+                     * so it never overflows the rail. Below `lg:` the same nav
+                     * is a bottom tab bar where a left-hand bar would read as
+                     * pointing at the neighbouring tab - there, the aura on
+                     * the pill and the cream label carry the state instead.
+                     */}
+                    {active && (
+                      <span
+                        aria-hidden
+                        className="absolute -left-2 top-1/2 hidden h-6 w-[3px] -translate-y-1/2 rounded-full bg-[image:var(--gradient-gilt)] shadow-[var(--glow-gilt-strong)] lg:block"
+                      />
+                    )}
                     <Icon aria-hidden className="size-5 shrink-0" />
                   </span>
                   <span className="truncate font-display text-[0.65rem] font-bold lg:hidden">{t.shell[item.key]}</span>
@@ -160,10 +236,15 @@ export default function GameShell({ children }: { readonly children: React.React
           })}
         </ul>
 
-        {/* mt-auto pins the language toggle to the rail's bottom edge. The
-            PlayerChip menu KEEPS its own copy of this toggle: the rail is
-            hidden below lg, so it is the only way to switch on a phone. */}
-        <div className="mt-auto hidden justify-center pb-4 lg:flex">
+        {/* mt-auto pins the language toggle (and the separator that now opens
+            its group) to the rail's bottom edge. The PlayerChip menu KEEPS its
+            own copy of this toggle: the rail is hidden below lg, so it is the
+            only way to switch on a phone. */}
+        <div
+          aria-hidden
+          className="mx-auto mb-4 mt-auto hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(198_160_84/0.4),transparent)] lg:block"
+        />
+        <div className="hidden justify-center pb-4 lg:flex">
           <button
             type="button"
             onClick={toggleLocale}
@@ -173,7 +254,7 @@ export default function GameShell({ children }: { readonly children: React.React
             // still find the switch (same wording as PlayerChip's item).
             aria-label={t.shell.language}
             title={t.shell.langSwitch}
-            className="grid size-11 place-items-center rounded-xl text-cream-muted transition-colors hover:bg-card hover:text-cream"
+            className="grid size-11 place-items-center rounded-xl text-gold/70 transition-colors hover:bg-card hover:text-gold"
           >
             <LuLanguages aria-hidden className="size-5" />
           </button>

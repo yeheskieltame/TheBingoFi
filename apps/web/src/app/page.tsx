@@ -12,6 +12,7 @@ import {
   QuestSnapshotCard,
 } from "@/components/home/DashboardCards";
 import PlayerBanner from "@/components/home/PlayerBanner";
+import Sparkle from "@/components/ornament/Sparkle";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useProgression } from "@/hooks/useProgression";
 import { useQuests } from "@/hooks/useQuests";
@@ -20,7 +21,7 @@ import { useSkillMetadata } from "@/hooks/useSkillMetadata";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
-import { greetingKeyFor } from "@/lib/greeting";
+import { greetingKeyFor, stackedGreeting } from "@/lib/greeting";
 import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /**
@@ -99,14 +100,15 @@ export default function Home() {
    * mismatch, and no time-of-day word guessed on the server.
    */
   const displayName = (mounted ? nickname.trim() : "") || t.shell.guest;
-  // Split rather than `.replace()`: the name is printed in `gold` while the
-  // rest of the line stays `cream` (spec 2026-09-04 §1), so the two halves of
+  // Split rather than `.replace()`: the name is printed as gilt display caps
+  // while the rest of the line stays `cream` Nunito, so the two halves of
   // the sentence have to be separate nodes. Before mount the template is just
   // "{name}", which yields the bare name exactly as before. Both locales place
   // `{name}` once, at opposite ends of the line, so the order is preserved by
-  // construction.
+  // construction - lib/greeting.ts's `stackedGreeting` is what turns that
+  // into the two-line arrangement, including ko's glued honorific.
   const greetingTemplate = mounted ? t.home[GREETING_KEYS[greetingKeyFor(new Date().getHours())]] : "{name}";
-  const [greetingBefore = "", greetingAfter = ""] = greetingTemplate.split("{name}");
+  const greeting = stackedGreeting(greetingTemplate);
 
   function handleNicknameChange(value: string) {
     setNickname(value);
@@ -118,10 +120,45 @@ export default function Home() {
   return (
     <main className="space-y-4 py-2 sm:py-4">
       <header className="space-y-1">
-        <h1 className="font-display text-3xl font-bold tracking-tight text-cream sm:text-4xl">
-          {greetingBefore}
-          <span className="text-gold">{displayName}</span>
-          {greetingAfter}
+        {/* GILT (spec 2026-09-04 §3/§4) + LUMEN (§5): the greeting is STACKED
+            now, exactly as the reference dashboard opens - a small tracked
+            caps line in cream-muted over the huge gilt serif NAME, which is
+            the launcher's biggest display moment and now carries the bloom
+            (`.text-gilt-bloom`).
+
+            The gradient still comes from `.text-gilt`, never from
+            `--gradient-gilt` directly: that gradient's dark stop is 2.8:1 on
+            `hall` and fails AA as text (globals.css). The bloom is a
+            drop-shadow around the glyphs, so it only ever ADDS separation.
+
+            Which line goes where is the TEMPLATE's decision, not this
+            component's (lib/greeting.ts's `stackedGreeting`): en's sentence
+            leads and sits above; ko's name leads, keeps "님," welded to it,
+            and drops the rest of the sentence below. Reading order - and so
+            the heading a screen reader announces - is identical to the
+            one-line version in both locales.
+
+            The Sparkle closes the NAME line, which is where the glory is; for
+            ko it follows the glued honorific, so it still never splits a word. */}
+        <h1 className="text-cream">
+          {!greeting.leadBelow && greeting.lead.length > 0 && (
+            <span className="block font-display text-xs font-bold uppercase tracking-[0.28em] text-cream-muted sm:text-sm">
+              {greeting.lead}
+            </span>
+          )}
+          <span className="block font-regal text-5xl font-bold uppercase leading-[1.05] tracking-[0.04em] text-gilt text-gilt-bloom sm:text-6xl">
+            {displayName}
+            {greeting.glue}
+            <Sparkle className="ml-3 inline-block size-5 align-baseline sm:size-7" />
+          </span>
+          {greeting.leadBelow && greeting.lead.length > 0 && (
+            // ko's fragment is Hangul, which `uppercase` leaves untouched and
+            // which loses its shape under Latin display tracking - so this
+            // line is tracked one step tighter than the en line above it.
+            <span className="mt-1 block font-display text-xs font-bold uppercase tracking-[0.18em] text-cream-muted sm:text-sm">
+              {greeting.lead}
+            </span>
+          )}
         </h1>
         <p className="text-sm text-cream-muted">{t.home.greetingSub}</p>
       </header>

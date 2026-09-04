@@ -2,6 +2,7 @@ import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 import AmountStepper from "@/components/AmountStepper";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -93,7 +94,13 @@ export default function SkillMarketCard({
        stacked EVERYTHING on top of the art as an overlay, which forced the
        text over the illustration and left the buy row fighting the artwork
        for contrast. */
-    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition hover:-translate-y-1 hover:bg-card-raised">
+    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-card card-lit transition hover:-translate-y-1 hover:bg-card-raised">
+      {/* GILT (spec 2026-09-04 §4): a storefront card is ART FIRST, so it gets
+          the thin gilt edge and no filigree - the corners would compete with
+          the illustration they frame. `z-10` puts the hairline over the art
+          block; the frame is `pointer-events-none`, so the art's overlay
+          button and the buy row underneath keep their whole hit areas. */}
+      <GiltFrame corners={false} className="z-10 rounded-2xl" />
       <div className="relative aspect-[3/4] w-full overflow-hidden">
         <SkillMedia
           imageUrl={artUrl}
@@ -149,16 +156,21 @@ export default function SkillMarketCard({
             {/* flex-wrap: the price pill and its discount/premium badge don't
                 fit on one line on phone-sized cards. */}
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              {/* The price is the card's headline fact, so it wears the arctic
-                  pill (spec 2026-09-04 §1's primary fill); gold marks a
+              {/* The price is the card's headline FACT, and the Buy button
+                  right below it is the card's ACTION - so under the GILT rule
+                  (gold frames, arctic acts) the pill hands its arctic fill
+                  over to that button and becomes a gold-framed well with a
+                  gilt numeral instead. Two arctic fills in one commerce block
+                  was the thing diluting the action. Gold still marks a
                   discount, the calmer muted tone a premium. */}
-              <span className="inline-flex items-baseline gap-1.5 rounded-full bg-arctic px-2.5 py-1">
-                <span className="font-display text-sm font-bold leading-none text-cream sm:text-base">
+              <span className="relative inline-flex items-baseline gap-1.5 rounded-full bg-hall-deep px-2.5 py-1">
+                <GiltFrame corners={false} className="rounded-full" />
+                <span className="font-regal text-sm font-bold leading-none text-gilt sm:text-base">
                   {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
                 </span>
-                <span className="text-sm text-cream">ETH</span>
+                <span className="text-sm text-cream-muted">ETH</span>
                 {priceBadge === "discount" && (
-                  <span className="text-sm text-cream line-through">{formatEther(sale.basePrice)}</span>
+                  <span className="text-sm text-cream-muted line-through">{formatEther(sale.basePrice)}</span>
                 )}
               </span>
               {priceBadge === "discount" && (

@@ -4,6 +4,8 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { PlazaAttachment } from "@thebingofi/protocol";
 import { LuX } from "react-icons/lu";
 
+import GiltButton from "@/components/ornament/GiltButton";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaAvatar from "@/components/PlazaAvatar";
 import PlazaBoardAttachment from "@/components/PlazaBoardAttachment";
 import PlazaSkillAttachment from "@/components/PlazaSkillAttachment";
@@ -131,10 +133,14 @@ export default function PlazaComposer({
   return (
     <form
       onSubmit={handleSubmit}
-      className={
-        compact ? "flex gap-2.5" : "flex gap-3 rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-5"
-      }
+      className={compact ? "flex gap-2.5" : "relative flex gap-3 rounded-3xl bg-card p-4 card-lit sm:p-5"}
     >
+      {/* GILT (spec 2026-09-04 §4): the top-of-feed composer is /clubhouse's
+          primary card, so it takes the full ornate frame. The INLINE reply
+          composer (`compact`) takes none - it already sits inside a framed
+          post, and a frame per open reply box is exactly the "mustard" the
+          spec's Risks warn about. */}
+      {!compact && <GiltFrame className="rounded-3xl" />}
       <PlazaAvatar
         nickname={nickname}
         className={compact ? "size-7 text-[10px]" : "size-9 text-xs sm:size-10 sm:text-sm"}
@@ -256,13 +262,24 @@ export default function PlazaComposer({
               {cancelLabel}
             </button>
           )}
-          <button
-            type="submit"
-            disabled={sending || !trimmed || remaining < 0}
-            className="rounded-full bg-arctic px-5 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2"
-          >
-            {submitLabel}
-          </button>
+          {/* Send is the surface's primary action, so the main composer wears
+              the plaque; the compact reply box keeps the quiet arctic pill so
+              a thread with several open replies stays calm. Both are the same
+              `<button type="submit">` with the same disabled gate - GiltButton
+              forwards every prop it is given. */}
+          {compact ? (
+            <button
+              type="submit"
+              disabled={sending || !trimmed || remaining < 0}
+              className="rounded-full bg-arctic px-5 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2"
+            >
+              {submitLabel}
+            </button>
+          ) : (
+            <GiltButton type="submit" disabled={sending || !trimmed || remaining < 0}>
+              {submitLabel}
+            </GiltButton>
+          )}
         </div>
       </div>
     </form>

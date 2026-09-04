@@ -7,6 +7,7 @@ import { LuChevronRight, LuPaperclip } from "react-icons/lu";
 import { useLocale } from "@thebingofi/i18n/react";
 
 import { CardError, CardSkeleton } from "@/components/home/HomeCard";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import PlayerChip from "@/components/shell/PlayerChip";
 import { usePlazaRecent } from "@/hooks/usePlazaRecent";
 import { strings } from "@/i18n";
@@ -52,9 +53,15 @@ function RailModule({
 
   return (
     // A FLOATING card, not a slice of a rail slab: solid `bg-card` with a soft
-    // shadow and no rest border (spec 2026-09-04 §1).
-    <section className="rounded-2xl bg-card p-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
-      <h2 className="mb-2 font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">{label}</h2>
+    // shadow and no rest border (spec 2026-09-04 §1) - now GILDED (spec
+    // 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative` is the only
+    // thing that changes about this card's own box.
+    <section className="relative rounded-2xl bg-card p-3 card-lit">
+      <GiltFrame className="rounded-2xl" />
+      {/* Gold micro-label: the rail's two module titles are the shell's own
+          section headings, which is exactly the "frame and glory" half of the
+          gold rule (#C6A054 on `card` is 7.3:1). */}
+      <h2 className="mb-2 font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{label}</h2>
       {children}
       <Link
         href={href}

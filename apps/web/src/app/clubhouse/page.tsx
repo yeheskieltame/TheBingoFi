@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 
+import GiltButton from "@/components/ornament/GiltButton";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaFeed from "@/components/PlazaFeed";
 import PageHeader from "@/components/shell/PageHeader";
@@ -118,10 +120,10 @@ export default function PlazaPage() {
           this page's doc + web/README.md: a first-time visitor without a
           nickname still sees every post/reply, just can't post/reply yet. */}
       {!nickname ? (
-        <form
-          onSubmit={handleSaveNickname}
-          className="space-y-3 rounded-3xl bg-card p-5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]"
-        >
+        <form onSubmit={handleSaveNickname} className="relative space-y-3 rounded-3xl bg-card p-5 card-lit">
+          {/* While the gate is up it IS the page's primary card, so it wears
+              the same frame the composer it replaces does. */}
+          <GiltFrame className="rounded-3xl" />
           <label htmlFor="plaza-nickname" className="block font-display text-sm font-bold text-cream">
             {t.nicknamePrompt}
           </label>
@@ -133,13 +135,11 @@ export default function PlazaPage() {
               placeholder={t.nicknameLabel}
               className="flex-1 rounded-full bg-hall-deep px-4 py-2 text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
             />
-            <button
-              type="submit"
-              disabled={!nicknameDraft.trim()}
-              className="rounded-full bg-arctic px-6 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
-            >
+            {/* Same `type="submit"`, same disabled gate - the gate's primary
+                action becomes the plaque (spec 2026-09-04 §4). */}
+            <GiltButton type="submit" disabled={!nicknameDraft.trim()}>
               {t.nicknameSave}
-            </button>
+            </GiltButton>
           </div>
         </form>
       ) : (

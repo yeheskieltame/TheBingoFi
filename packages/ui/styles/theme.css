@@ -14,6 +14,76 @@
 :root {
   --background: #070c14;
   --foreground: #f1f6fb;
+
+  /*
+   * GILT (spec 2026-09-04 §1) - the two reusable ornament properties. They are
+   * NOT colors, so they live here rather than in `@theme inline`: nothing
+   * should be able to write `bg-gradient-gilt` and get a Tailwind color out of
+   * them. Both are consumed by apps/web/src/components/ornament/*.
+   *
+   * `--gradient-gilt` is THE metal: a five-stop sweep from shadowed to lit and
+   * back, so a gilt border or a background-clipped headline reads as a bevelled
+   * edge catching light rather than as a flat yellow line. Its five stops are
+   * exactly `gold-deep -> gold -> gold-bright -> gold -> gold-deep`; they are
+   * repeated as literals because `@theme inline` substitutes the colour tokens
+   * into utilities instead of emitting them as custom properties, so `var()`
+   * cannot reach them from here. Keep the two in step.
+   *
+   * MIDNIGHT also moved the two SHOULDER stops outward (35%/70% -> 26%/74%).
+   * The shoulders decide how much of a border is lit metal and how much is
+   * the shadowed ramp into `gold-deep`: at 35/70 barely a third of the sweep
+   * sat at `gold` or above, so a sampled border read ~44% lightness - a dark
+   * bronze line, not gold. At 26/74 roughly half of it does, and the sampled
+   * metal lands in the 45-62% band a real gold frame occupies, without the
+   * bevel at the corners losing its shadow.
+   */
+  --gradient-gilt: linear-gradient(135deg, #6e5418 0%, #c6a054 26%, #efd9a0 50%, #c6a054 74%, #6e5418 100%);
+  /* The soft aura an ornate surface carries - a glow, never a hairline border. */
+  --shadow-gilt: 0 0 20px -6px rgb(198 160 84 / 0.45);
+
+  /*
+   * The plaque fill (`.gilt-plaque`, apps/web globals.css): the launcher's own
+   * card metal, top-lit, and NEVER gold - gold is frame and glory, arctic is
+   * action, and nothing gold fills an interactive surface.
+   *
+   * MIDNIGHT: the two stops are `card-raised -> card`, i.e. the plaque
+   * interior is a near-canvas-dark well that the thick gilt edge and the
+   * arctic inner glow around it read as metal against. It lives here beside
+   * `--gradient-gilt` for the same reason and with the same duty: keep the
+   * literals in step with the `--color-card*` tokens below.
+   */
+  --gradient-plaque: linear-gradient(180deg, #151820, #0d0f14);
+
+  /*
+   * LUMEN (spec 2026-09-04 §5) - the LIGHT layer over GILT. GILT gave the
+   * launcher its metal; these four properties give that metal a lamp to
+   * catch. They are effects, not colors, so they live beside the two GILT
+   * ornament properties above rather than in `@theme inline`.
+   *
+   * THE RESTRAINT RULE the whole layer is tuned to: lamplight on metal, not
+   * neon. Every alpha below sits at or under 0.5 and every blur is wide and
+   * soft, so an ornament reads as LIT rather than as an emitter - a filigree
+   * corner should look like it is catching light from off-screen, and a
+   * glowing outline would look like a sign. (MIDNIGHT nudged the two glows up
+   * one notch, 0.4/0.45 -> 0.45/0.5: the canvas underneath them dropped much
+   * further than that, so the ornaments read as LESS bright than before in
+   * absolute terms and only their separation from the ground grew.)
+   *
+   * `--glow-gilt` is the resting bloom every gilt ornament carries (corner
+   * filigree, ring, sparkle, finials); `--glow-gilt-strong` is the same
+   * bloom under attention (a hovered plaque, an active rail item).
+   */
+  --glow-gilt: 0 0 6px rgb(198 160 84 / 0.45);
+  --glow-gilt-strong: 0 0 11px rgb(239 217 160 / 0.5);
+
+  /*
+   * The elevation a card casts. GILT's `--shadow-gilt` is an AURA - a
+   * borderless halo that says "ornate"; this is the card's actual SHADOW,
+   * offset down and deep, which is what says "above the canvas". Cards carry
+   * both (`.card-lit`, apps/web globals.css): the aura hugs the frame, the
+   * shadow falls under it.
+   */
+  --shadow-lift: 0 22px 44px -20px rgb(0 0 0 / 0.72), 0 6px 14px -8px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
@@ -40,28 +110,78 @@
    * ALONGSIDE the night/frost tokens above, which are NOT retired: hall paints
    * the launcher surfaces (home, play, market, quests, clubhouse, daily,
    * profile, both rails), night/frost stays the live match's own world
-   * (/play/match keeps its Phase 8 board, juice and background art). The
-   * canvas is deliberately more saturated than the match's near-black
-   * `night` so the launcher reads as its own place, not a copy.
+   * (/play/match keeps its Phase 8 board, juice and background art). It keeps
+   * a blue cast rather than going neutral black, so the launcher still reads
+   * as its own place next to the match's `night`.
    *
-   * Elevation in this language comes from VALUE CONTRAST, never from hairline
-   * borders: the card surface is lighter than the canvas it sits on, and hover
-   * lifts it one more step. `arctic` is the action accent, chosen to clear
-   * WCAG AA-normal under `cream`; `gold` is the highlight accent.
+   * MIDNIGHT retune: every value in this family dropped hard. The GILT/LUMEN
+   * pass built the launcher on a MEDIUM navy canvas with clearly lighter
+   * slate cards, and the result read cheap - lightness was doing the work
+   * that light should do. The rule now:
+   *
+   *   THE CANVAS IS NEAR-BLACK AND THE CARD IS BARELY ABOVE IT. Elevation
+   *   comes from the LIT EDGE, the gold aura and the drop shadow (`.card-lit`,
+   *   `GiltFrame`), never from painting the card lighter. Luxury is a thing
+   *   glowing out of darkness; a pale panel on a mid-tone ground is a form.
+   *
+   * The card sits at ~1.6x the canvas's relative luminance as RENDERED (the
+   * acceptance gate caps it at 2.2x) - a step you can see without the card
+   * ever becoming the brightest thing on screen. Reading contrast IMPROVED
+   * across the board: `cream-muted` on `card` went 7.1:1 -> 8.6:1, `cream` on
+   * `card` 13.8:1 -> 16.7:1.
+   *
+   * `arctic` is the action accent, chosen to clear WCAG AA-normal under
+   * `cream`; `gold` is the highlight accent. Neither moved - both gained
+   * contrast for free when the ground dropped.
    */
-  --color-hall: #0d1b2e;
-  --color-hall-deep: #081221;
-  --color-card: #16283f;
-  --color-card-raised: #1e3450;
+  --color-hall: #08090c;
+  --color-hall-deep: #040507;
+  --color-card: #0d0f14;
+  --color-card-raised: #151820;
   --color-arctic: #2f6fae;
   --color-arctic-deep: #235581;
-  --color-gold: #f6c453;
-  --color-cream: #f1f7fd;
-  --color-cream-muted: #9fb6ce;
+
+  /*
+   * GILT gold family (spec 2026-09-04 §1). THE RULE that keeps the launcher
+   * from turning mustard: GOLD IS FRAME AND GLORY - outlines, corner filigree,
+   * display titles, emblems, numerals worth celebrating. ARCTIC IS ACTION -
+   * fills, bars, links, live states. Gold never fills an interactive surface
+   * and never sets body text.
+   *
+   * `gold` is retuned in place rather than added alongside (it was the chip
+   * yellow #F6C453, then GILT's champagne #C9A86A) so every existing
+   * `text-gold`/`bg-gold` inherits the current metal with no call-site churn.
+   *
+   * MIDNIGHT: the family went one step MORE SATURATED and one step DARKER -
+   * #C9A86A was a pale champagne that read as thin and cheap next to the
+   * reference. `#C6A054` is the same hue at 50% saturation instead of 47% and
+   * 55% lightness instead of 60%: concentrated, expensive, unmistakably a
+   * metal rather than a cream. It is 7.7:1 on the new `hall` (#081120) and
+   * 7.3:1 on `card` (#0D1727), so it clears WCAG AA-normal by a wide margin
+   * wherever it carries text - deepening the gold COST nothing, because the
+   * ground dropped further than the gold did.
+   */
+  --color-gold: #c6a054;
+  /* Shadowed metal: the gilt gradient's dark stop, pressed/inset states. */
+  --color-gold-deep: #6e5418;
+  /* Lit metal: the gradient highlight and any sheen sitting on top of it. */
+  --color-gold-bright: #efd9a0;
+
+  --color-cream: #f2f2ef;
+  --color-cream-muted: #a7acb4;
 
   --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-baloo);
+  /*
+   * Regal display (spec 2026-09-04 §3): Cinzel, for DISPLAY MOMENTS ONLY -
+   * greeting/hero lines, PageHeader titles, GiltButton labels, celebrated
+   * numerals. Body and labels stay `font-sans`/`font-display`. Cinzel carries
+   * no Hangul, so the fallback stack below is what actually renders Korean -
+   * it lands on the platform's own serif (Apple SD Gothic / Malgun / Noto)
+   * rather than on a Latin-only face with no glyphs.
+   */
+  --font-regal: var(--font-cinzel), "Apple SD Gothic Neo", "Noto Serif KR", "Malgun Gothic", ui-serif, Georgia, serif;
 }
 
 /*

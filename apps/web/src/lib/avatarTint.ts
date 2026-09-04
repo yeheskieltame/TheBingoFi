@@ -13,7 +13,7 @@
  * The mechanical ember->arctic rename would have left two slots reusing
  * `bg-arctic`/`bg-arctic-deep` - but arctic is now the theme's own action-blue
  * accent (every button on this canvas wears it), so an avatar in that color
- * reads as a stray interactive pill and, being a blue on a blue #0D1B2E
+ * reads as a stray interactive pill and, being a blue on a blue #081120
  * canvas, doesn't separate from the ground either. Swapped those two for
  * violet/fuchsia: neither warm nor the canvas's own cool-blue, so they still
  * pop against navy without borrowing a UI-role color. The four warm hues

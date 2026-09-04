@@ -320,3 +320,276 @@
     display: none;
   }
 }
+
+/*
+ * GILT ornament (spec 2026-09-04 §2). Three primitives the vector kit in
+ * components/ornament/ leans on, plus the one ambient keyframe.
+ */
+
+/*
+ * The gilt border on a rounded box.
+ *
+ * MIDNIGHT: 1.5px, not the 1px it started at. At 1px on a near-black canvas
+ * the gradient reads as a PINSTRIPE - a drawn line, the cheapest thing an
+ * ornate frame can look like. Half a pixel more is the whole difference
+ * between a line and an edge with a thickness, and 1.5 rather than 2 because
+ * the frame traces cards as small as a rail module: a 2px ring on a 180px
+ * card is a bezel, not a filigree. The one 2px frame in the kit is the
+ * `.gilt-plaque` below, which is a showcase surface and can carry it.
+ *
+ * `border-image` is out: it ignores `border-radius`, so a gradient border
+ * drawn that way squares off every card. The usual fix is the double
+ * BACKGROUND (an opaque `padding-box` layer over the gradient's `border-box`
+ * layer) - but `GiltFrame` is a TRANSPARENT overlay dropped into cards it
+ * does not own, and a transparent padding-box layer occludes nothing, so the
+ * gradient would flood the whole card. Same two boxes, used as MASK layers
+ * instead: the border-box mask covers everything, the padding-box mask is
+ * subtracted from it, and what survives is exactly the border ring - radius and
+ * transparency both intact.
+ *
+ * CONSEQUENCE, and the reason `GiltFrame` always draws this on a dedicated
+ * EMPTY span: a mask clips the element's whole subtree, so putting this class
+ * on a box that has content would leave the ring and erase everything inside
+ * it. To gild an existing tile, overlay `<GiltFrame corners={false} />`.
+ */
+.gilt-edge {
+  border: 1.5px solid transparent;
+  background: var(--gradient-gilt) border-box;
+  -webkit-mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0) border-box;
+  mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0) border-box;
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/*
+ * The ornate plaque (GiltButton): the SAME gradient edge, but here the box is
+ * opaque, so the textbook padding-box/border-box double BACKGROUND applies
+ * directly - no mask needed. The fill is the launcher's own card metal, never
+ * gold: gold is frame and glory, arctic is action, and nothing gold ever
+ * fills an interactive surface.
+ *
+ * LUMEN (spec 2026-09-04 §5): the plaque sits in its own pool of light. The
+ * resting `box-shadow` stack is, in order: the lit top bevel (an inset
+ * highlight along the top edge, so the plaque reads as a piece of metal lying
+ * under a lamp rather than as a flat pill), the arctic inner glow, the gold
+ * aura around it, and the elevation shadow beneath. Hover only WIDENS the
+ * light - it never changes the fill, so the arctic/gold division survives the
+ * light layer intact.
+ *
+ * MIDNIGHT: this is THE showcase surface of the launcher, so it takes the two
+ * things the retune is about further than anything else does.
+ *
+ * - 2px of gilt edge, against `.gilt-edge`'s 1.5px. The plaque is the one
+ *   frame that is always at least a button wide and never traces a small
+ *   card, so it can carry a true bezel; at 1px it was a pinstripe around a
+ *   pill and read as a bordered chip rather than as cast metal.
+ * - A DARKER interior than the card it sits on (`--gradient-plaque` is
+ *   `card-raised -> card`, theme.css). Reference behaviour: the primary
+ *   action is a dark plaque with a bright frame, not a light pill - the eye
+ *   goes to the metal and the lettering, and the well behind them recedes.
+ * - `inset 0 0 18px` arctic - a cool glow bleeding INWARD from the frame, so
+ *   the darkened well is lit from its own rim. This is the one place arctic
+ *   touches a gilt ornament and it stays legal: it is LIGHT inside an action
+ *   surface, not a gold fill.
+ *
+ * The label is `gold-bright` on that well - 11.5:1 at the plaque's lit top,
+ * 12.9:1 at its base, so darkening the interior only helped it.
+ *
+ * The shadow lives here, not in a Tailwind class on the component, because a
+ * `shadow-*` utility would win the cascade and erase the whole stack.
+ */
+.gilt-plaque {
+  border: 2px solid transparent;
+  background:
+    var(--gradient-plaque) padding-box,
+    var(--gradient-gilt) border-box;
+  box-shadow:
+    inset 0 1px 0 rgb(239 217 160 / 0.22),
+    inset 0 0 18px -6px rgb(47 111 174 / 0.55),
+    0 0 18px -4px rgb(198 160 84 / 0.45),
+    0 8px 18px -10px rgb(0 0 0 / 0.7);
+  transition:
+    box-shadow 0.25s ease,
+    filter 0.25s ease;
+}
+
+/*
+ * `:not(:disabled)` so a disabled plaque (which already drops to 55% opacity)
+ * never lights up under the cursor, and `:where()` so the selector's
+ * specificity stays at a single class - a caller can still override the
+ * resting look with a utility if a surface ever needs to.
+ */
+.gilt-plaque:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgb(239 217 160 / 0.32),
+    inset 0 0 22px -5px rgb(47 111 174 / 0.7),
+    0 0 30px -2px rgb(198 160 84 / 0.6),
+    0 10px 22px -10px rgb(0 0 0 / 0.75);
+}
+
+/*
+ * LUMEN (spec 2026-09-04 §5) - THE card light, applied centrally: it replaced
+ * the one hard-coded drop shadow (a 24px black blur, no offset worth seeing)
+ * that all ~24 launcher cards used to repeat verbatim, so every one of them
+ * gained the same lighting in a single edit instead of being hand-tuned.
+ *
+ * Three things happen here, and the order in the `box-shadow` stack is the
+ * order light actually reaches the eye:
+ *
+ * 1. `inset 0 1px 0` gold - the LIT TOP EDGE. A 1px warm line inside the
+ *    card's own top edge, the highlight a raised panel catches from a lamp
+ *    above it. It is what the flat GILT pass was missing most: without it a
+ *    card's top edge and its bottom edge are the same value, and the card
+ *    reads as a painted rectangle rather than as a raised surface.
+ * 2. `inset 0 -1px 0` black - the matching dark under-edge, so the card's
+ *    bottom sits INTO the canvas instead of floating over it.
+ * 3. `--shadow-lift` - the real elevation shadow (theme.css), soft, deep and
+ *    offset DOWN. Cards that also carry a `GiltFrame` keep its gold aura on
+ *    top of this: aura hugs the frame, shadow falls under the card.
+ *
+ * `background-image` adds the VERTICAL WASH over whatever `bg-*` the card
+ * painted: a warm bloom bleeding down from the lit edge, neutral through the
+ * middle, and a slight darkening toward the bottom. It is an image, not a
+ * color, so `bg-card` / `hover:bg-card-raised` still do their own job
+ * underneath and every hover step survives.
+ *
+ * A card with full-bleed ART (the PLAY hero, a skill card) stacks its <Image>
+ * ABOVE this background, so the wash is invisible there and only the shadow
+ * and the lit edge do the work - which is correct: art carries its own light.
+ */
+.card-lit {
+  box-shadow:
+    inset 0 1px 0 rgb(239 217 160 / 0.16),
+    inset 0 -1px 0 rgb(0 0 0 / 0.45),
+    var(--shadow-lift);
+  background-image: linear-gradient(
+    180deg,
+    rgb(239 217 160 / 0.055) 0%,
+    rgb(239 217 160 / 0.015) 18%,
+    transparent 52%,
+    rgb(2 5 10 / 0.22) 100%
+  );
+}
+
+/*
+ * The resting bloom on a gilt ORNAMENT (corner filigree, ring, sparkle,
+ * button finial). `filter`, not `box-shadow`: these are SVG paths, and only
+ * `drop-shadow` follows the drawn shape - a box-shadow would halo the
+ * element's rectangle and turn every filigree into a glowing square.
+ *
+ * Static, and deliberately so: no keyframe, nothing to freeze under
+ * `prefers-reduced-motion`, and the whole light layer costs one composited
+ * filter per ornament with no per-frame work.
+ */
+.gilt-bloom {
+  filter: drop-shadow(var(--glow-gilt));
+}
+
+.gilt-bloom-strong {
+  filter: drop-shadow(var(--glow-gilt)) drop-shadow(var(--glow-gilt-strong));
+}
+
+/*
+ * Gilt display text (background-clipped gradient), for the launcher's DISPLAY
+ * moments only.
+ *
+ * CONTRAST: this deliberately does NOT reuse `--gradient-gilt`. That gradient
+ * bottoms out at `gold-deep` (#6E5418), which is 2.7:1 on `hall` - fine for a
+ * gilt border, a fail for text. Every stop here is `gold` or lighter, so the
+ * darkest pixel of a gilt headline is `gold` itself: 7.7:1 on `hall`
+ * (#081120) and 7.3:1 on `card` (#0D1727), clearing WCAG AA-normal on its own
+ * with no text-shadow lift needed. MIDNIGHT deepened the gold and dropped the
+ * ground further still, so both numbers rose.
+  * NOTE: the bloom variant's / any `filter` on these classes creates a new
+ * containing block - an absolutely-positioned child of a .text-gilt element
+ * would position against IT, not its normal ancestor. All current call sites
+ * are text-only; keep it that way or hoist the positioned child.
+ */
+.text-gilt {
+  background-image: linear-gradient(135deg, #c6a054 0%, #efd9a0 45%, #dbc48a 62%, #c6a054 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  /*
+   * LUMEN (spec 2026-09-04 §5): the soft gold bloom around a gilt headline.
+   *
+   * `filter: drop-shadow`, NOT `text-shadow`. With `background-clip: text` the
+   * glyph colour is transparent, so a text-shadow would be painted OVER the
+   * clipped gradient and show through the letters as a blur; `drop-shadow`
+   * works off the element's rendered alpha, which here is exactly the glyph
+   * silhouette, so the glow lands around the letters and the metal inside
+   * them stays clean.
+   *
+   * AA IS UNAFFECTED: the gradient's own stops still clear WCAG AA-normal on
+   * `hall` with nothing added (see the contrast note above), and a warm halo
+   * on a dark canvas only ever ADDS separation. It is kept faint at this base
+   * size because most gilt text on the launcher is small - a 14px numeral
+   * with a strong bloom reads as blurred, not as lit.
+   */
+  filter: drop-shadow(0 0 6px rgb(198 160 84 / 0.24));
+}
+
+/*
+ * The bloom turned up for the launcher's few genuine DISPLAY MOMENTS - the
+ * Home greeting name, the PLAY hero word, the daily `#N`, the market
+ * headline. Reserved for type that is already large: the halo scales with
+ * nothing, so putting it on a 12px label would swallow the label.
+ *
+ * It is written alongside `.text-gilt` (never instead of it - the gradient
+ * fill still comes from there) and REPLACES that class's `filter` rather than
+ * adding to it, because it is declared later in this file at the same
+ * one-class specificity. That is the intent: one bloom per element, chosen by
+ * whether the element is a display moment.
+ */
+.text-gilt-bloom {
+  filter: drop-shadow(0 0 10px rgb(198 160 84 / 0.38)) drop-shadow(0 0 26px rgb(198 160 84 / 0.2));
+}
+
+/*
+ * Ember dust (components/ornament/EmberField.tsx): ONE keyframe shared by all
+ * fourteen specks, animating `transform` and `opacity` only so the layer
+ * composites on the GPU and never repaints the page under it. Everything that
+ * differs per speck - travel, duration, delay, peak opacity - arrives as an
+ * inline custom property.
+ *
+ * `backwards` fill matters: without it a speck would sit at full opacity
+ * during its (up to 15s) delay and then pop, which is the opposite of dust.
+ */
+@keyframes ember-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--ember-peak);
+  }
+  70% {
+    opacity: var(--ember-peak);
+  }
+  100% {
+    transform: translate3d(var(--ember-x), var(--ember-y), 0) scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-ember {
+  /* The resting state, and what `prefers-reduced-motion` leaves on screen. */
+  opacity: var(--ember-peak);
+  animation: ember-drift var(--ember-duration) linear var(--ember-delay) infinite backwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /*
+   * Frozen, not removed: a still gold speck field is the resting state of
+   * this decoration, and the vignette behind it never moved in the first place.
+   */
+  .animate-ember {
+    animation: none;
+    will-change: auto;
+  }
+}

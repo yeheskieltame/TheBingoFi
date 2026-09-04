@@ -51,9 +51,13 @@ export default function QuestList({ quests, progress }: QuestListProps) {
 
         return (
           <section key={window} className="space-y-3">
-            {/* Short underlined sub-heading, like a game quest panel's "GOAL" label. */}
+            {/* Short underlined sub-heading, like a game quest panel's "GOAL"
+                label - a section label, which is the rank of heading GILT
+                prints in gold `font-regal` everywhere else (spec 2026-09-04
+                §3/§4: `gold` on `hall-deep` is 7.7:1). Its rule goes gold with
+                it, so the underline belongs to the letters above it. */}
             <div className="flex items-baseline justify-center gap-2">
-              <h2 className="border-b border-cream/40 pb-1.5 font-display text-sm font-bold uppercase tracking-[0.18em] text-cream sm:text-base sm:tracking-[0.25em]">
+              <h2 className="border-b border-gold/40 pb-1.5 font-regal text-sm font-bold uppercase tracking-[0.18em] text-gold sm:text-base sm:tracking-[0.25em]">
                 {windowLabel[window] ?? window}
               </h2>
               <span className="font-mono text-xs text-cream-muted">

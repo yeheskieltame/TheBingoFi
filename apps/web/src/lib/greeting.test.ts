@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { greetingKeyFor } from "./greeting.ts";
+import { greetingKeyFor, stackedGreeting } from "./greeting.ts";
 
 /** Every hour of a day, so no bucket can silently swallow a neighbour's range. */
 function keysFor(hours: readonly number[]): readonly string[] {
@@ -41,5 +41,50 @@ describe("greetingKeyFor", () => {
     assert.equal(greetingKeyFor(12), "afternoon");
     assert.equal(greetingKeyFor(17), "afternoon");
     assert.equal(greetingKeyFor(18), "evening");
+  });
+});
+
+/**
+ * The stacked arrangement is driven by the dictionary templates themselves,
+ * so the cases below use the REAL strings from i18n/en.ts and i18n/ko.ts
+ * (copied, not imported: this module is pure and must stay testable without
+ * pulling a dictionary in). If a template ever changes shape, these fail.
+ */
+describe("stackedGreeting", () => {
+  it("puts a name-last sentence (en) above the name, with nothing glued", () => {
+    assert.deepEqual(stackedGreeting("Good afternoon, {name}"), {
+      lead: "Good afternoon,",
+      glue: "",
+      leadBelow: false,
+    });
+  });
+
+  it("keeps the ko honorific welded to the name and drops the rest below", () => {
+    assert.deepEqual(stackedGreeting("{name}님, 좋은 오후예요"), {
+      lead: "좋은 오후예요",
+      glue: "님,",
+      leadBelow: true,
+    });
+    assert.deepEqual(stackedGreeting("{name}님, 좋은 아침이에요"), {
+      lead: "좋은 아침이에요",
+      glue: "님,",
+      leadBelow: true,
+    });
+  });
+
+  it("yields the bare name for the pre-mount template, so nothing is invented before the clock is read", () => {
+    assert.deepEqual(stackedGreeting("{name}"), { lead: "", glue: "", leadBelow: true });
+  });
+
+  it("falls back to the first space when a name-first template has no comma", () => {
+    assert.deepEqual(stackedGreeting("{name}님 좋은 오후예요"), {
+      lead: "좋은 오후예요",
+      glue: "님",
+      leadBelow: true,
+    });
+  });
+
+  it("glues a whole fragment rather than tearing a word when there is no boundary at all", () => {
+    assert.deepEqual(stackedGreeting("{name}님"), { lead: "", glue: "님", leadBelow: true });
   });
 });

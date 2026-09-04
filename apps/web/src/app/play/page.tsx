@@ -9,6 +9,9 @@ import { LuLock } from "react-icons/lu";
 
 import Dialog from "@/components/Dialog";
 import NicknameField from "@/components/NicknameField";
+import GiltButton from "@/components/ornament/GiltButton";
+import GiltFrame from "@/components/ornament/GiltFrame";
+import Sparkle from "@/components/ornament/Sparkle";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n";
@@ -55,7 +58,7 @@ const OPEN_CARDS = [
  * the old blue glow.
  */
 const CARD_CLASS =
-  "group relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-all duration-300 hover:-translate-y-1.5 hover:bg-card-raised";
+  "group relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit transition-all duration-300 hover:-translate-y-1.5 hover:bg-card-raised";
 
 const CARD_ART_CLASS = "object-cover object-center transition-transform duration-500 group-hover:scale-105";
 
@@ -63,8 +66,13 @@ const CARD_ART_CLASS = "object-cover object-center transition-transform duration
 const CARD_SCRIM_CLASS =
   "absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-hall-deep via-hall-deep/30 to-transparent";
 
-const PRIMARY_BUTTON_CLASS =
-  "w-full rounded-full bg-arctic py-3 font-display text-lg font-bold uppercase tracking-wide text-cream shadow-lg shadow-black/30 transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30";
+/**
+ * Each dialog's primary action (spec 2026-09-04 §4: "primary actions ->
+ * GiltButton"). The plaque owns the shape, the gilt edge, the finials, the
+ * `font-regal` caps and the disabled treatment, so all this adds is the full
+ * width the dialog's footer button has always had.
+ */
+const PRIMARY_BUTTON_CLASS = "w-full";
 
 const COUNT_BUTTON_CLASS = "size-11 rounded-full font-display text-base font-bold transition-all";
 
@@ -222,8 +230,16 @@ function PlayHub() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-6 py-4">
       <header className="flex flex-col items-center gap-2 text-center">
-        <h1 className="font-display text-2xl font-bold leading-tight tracking-tight text-cream sm:text-3xl">
+        {/* The hub keeps its own centred header rather than `shell/PageHeader`
+            (it has no micro-label and no action slot). NOTE the rule:
+            PageHeader renders page titles in CREAM (anti-mustard) - this
+            centred ceremonial hero header is the one deliberate gilt-text
+            exception, flanked by Sparkles. Don't cite it as precedent for
+            gilding other page titles. */}
+        <h1 className="flex items-center gap-2.5 font-regal text-2xl font-bold uppercase leading-tight tracking-[0.08em] text-gilt sm:text-3xl">
+          <Sparkle className="size-3.5 shrink-0 sm:size-4" />
           {hub.title}
+          <Sparkle className="size-3.5 shrink-0 sm:size-4" />
         </h1>
         <p className="text-xs text-cream-muted">{hub.subtitle}</p>
       </header>
@@ -232,7 +248,8 @@ function PlayHub() {
           asked for once here instead of four times. Each dialog repeats the
           field (same stored value) so a player who skipped it can still fill
           it in without closing the dialog. */}
-      <div className="mx-auto w-full max-w-sm">
+      <div className="relative mx-auto w-full max-w-sm rounded-2xl bg-card p-4 card-lit">
+        <GiltFrame className="rounded-2xl" />
         <NicknameField id="nickname-hub" value={mounted ? nickname : ""} onChange={handleNicknameChange} />
       </div>
 
@@ -257,6 +274,10 @@ function PlayHub() {
               className={CARD_ART_CLASS}
             />
             <span aria-hidden className={CARD_SCRIM_CLASS} />
+            {/* GILT (spec 2026-09-04 §4): a pure overlay on a card that is
+                already `relative` - the button's own box, hit area and
+                handler are untouched. */}
+            <GiltFrame className="rounded-3xl" />
           </button>
         ))}
 
@@ -272,7 +293,7 @@ function PlayHub() {
          */}
         <div
           aria-disabled="true"
-          className="relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]"
+          className="relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit"
           aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
         >
           <Image
@@ -283,11 +304,21 @@ function PlayHub() {
             className="object-cover object-center opacity-25 grayscale"
           />
           <span aria-hidden className="absolute inset-0 bg-hall-deep/45" />
+          {/* Ornament only: the card stays inert - no handler, no tab stop,
+              no role - and the frame is `pointer-events-none`. */}
+          <GiltFrame className="rounded-3xl" />
           <div className="absolute inset-0 flex flex-col items-center justify-end gap-2 pb-[14%]">
-            <span aria-hidden className="grid size-11 place-items-center rounded-full bg-hall-deep text-cream-muted">
+            {/* The lock is the card's emblem, so it is the one gold thing on
+                a deliberately dimmed card: a gilt-framed disc with a gold
+                glyph (spec 2026-09-04 §4's "Ranked lock badge in gold"). The
+                hairline arrives as a `GiltFrame` OVERLAY rather than a
+                `.gilt-edge` class on the disc itself - that class's mask
+                clips the element's whole subtree, glyph included. */}
+            <span aria-hidden className="relative grid size-11 place-items-center rounded-full bg-hall-deep text-gold">
+              <GiltFrame corners={false} className="rounded-full" />
               <LuLock className="size-5" />
             </span>
-            <span className="font-display text-xl font-bold uppercase tracking-wide text-cream-muted">
+            <span className="font-regal text-xl font-bold uppercase tracking-[0.08em] text-gold/80">
               {hub.rankedTitle}
             </span>
             <span className="px-4 text-center text-xs text-cream-muted">{hub.rankedLocked}</span>
@@ -324,14 +355,14 @@ function PlayHub() {
             </div>
           </fieldset>
 
-          <button
+          <GiltButton
             type="button"
             disabled={!hasNickname}
             onClick={() => handleQuickMatch(quickSize)}
             className={PRIMARY_BUTTON_CLASS}
           >
             {t.playNow}
-          </button>
+          </GiltButton>
         </div>
       </Dialog>
 
@@ -381,14 +412,14 @@ function PlayHub() {
             <p className="text-center text-xs text-cream-muted">★ {t.vsBot.questHint}</p>
           </fieldset>
 
-          <button
+          <GiltButton
             type="button"
             disabled={!hasNickname}
             onClick={() => handleVsBot(botLevel)}
             className={PRIMARY_BUTTON_CLASS}
           >
             {t.playNow}
-          </button>
+          </GiltButton>
         </div>
       </Dialog>
 
@@ -500,9 +531,9 @@ function PlayHub() {
                 </fieldset>
               </div>
 
-              <button type="submit" disabled={!hasNickname} className={PRIMARY_BUTTON_CLASS}>
+              <GiltButton type="submit" disabled={!hasNickname} className={PRIMARY_BUTTON_CLASS}>
                 {t.createRoom.submit}
-              </button>
+              </GiltButton>
             </form>
           )}
 
@@ -523,9 +554,9 @@ function PlayHub() {
                 />
               </div>
 
-              <button type="submit" disabled={!hasNickname || !joinCode.trim()} className={PRIMARY_BUTTON_CLASS}>
+              <GiltButton type="submit" disabled={!hasNickname || !joinCode.trim()} className={PRIMARY_BUTTON_CLASS}>
                 {t.joinRoom}
-              </button>
+              </GiltButton>
             </form>
           )}
 
