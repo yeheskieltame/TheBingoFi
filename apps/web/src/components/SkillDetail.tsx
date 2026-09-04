@@ -4,6 +4,8 @@ import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 import AmountStepper from "@/components/AmountStepper";
+import GiltButton from "@/components/ornament/GiltButton";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -77,6 +79,10 @@ export default function SkillDetail({
           whose illustration has not resolved still reads as a deliberate slot
           rather than a hole (spec 2026-09-04 §1). */}
       <div className="relative mx-auto aspect-[344/568] w-40 overflow-hidden rounded-2xl bg-hall-deep sm:mx-0 sm:w-full">
+        {/* The art keeps the stage; the dialog's one big illustration takes
+            the thin gilt edge only (spec 2026-09-04 §4), as an OVERLAY -
+            `.gilt-edge` on this box would mask the artwork away. */}
+        <GiltFrame corners={false} className="z-10 rounded-2xl" />
         <SkillMedia
           imageUrl={artUrl}
           animationUrl={metadata?.animation_url}
@@ -109,7 +115,9 @@ export default function SkillDetail({
 
         <div className="space-y-1">
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold text-cream">
+            {/* The same gilt numeral the /market hero prints its price in
+                (spec 2026-09-04 §3's display numerals). */}
+            <span className="font-regal text-2xl font-bold text-gilt">
               {currentPrice === undefined ? "—" : formatEther(currentPrice)}
             </span>
             <span className="text-sm text-cream-muted">ETH</span>
@@ -130,12 +138,13 @@ export default function SkillDetail({
             disabled={!canBuy}
             onChange={onAmountChange}
           />
-          <button
-            type="button"
-            onClick={onBuy}
-            disabled={!canBuy || buyDisabled}
-            className="flex-1 rounded-full bg-arctic py-2.5 font-display text-base font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
-          >
+          {/* THE buy action of the whole storefront, so it is the plaque
+              (spec 2026-09-04 §4). Same `onClick`, same `disabled` gate and
+              the same status-driven label - GiltButton renders a real
+              `<button>` and forwards every prop, so the wallet gate, the
+              in-flight lock and the sold-out state all behave as before; only
+              the pill's arctic fill is replaced. */}
+          <GiltButton type="button" onClick={onBuy} disabled={!canBuy || buyDisabled} className="flex-1">
             {soldOut
               ? t.soldOut
               : buyStatus === "submitting"
@@ -143,7 +152,7 @@ export default function SkillDetail({
                 : buyStatus === "confirming"
                   ? t.confirming
                   : t.buy}
-          </button>
+          </GiltButton>
         </div>
 
         {!walletConnected && <p className="text-xs text-gold">{t.connectPrompt}</p>}

@@ -7,6 +7,8 @@ import { formatEther } from "viem";
 import { LuExternalLink } from "react-icons/lu";
 
 import Dialog from "@/components/Dialog";
+import GiltButton from "@/components/ornament/GiltButton";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import SkillDetail from "@/components/SkillDetail";
 import SkillMarketCard, { type BuyStatus } from "@/components/SkillMarketCard";
 import SkillCardSkeleton from "@/components/SkillCardSkeleton";
@@ -160,39 +162,58 @@ export default function MarketPage() {
             className="absolute inset-0 bg-gradient-to-t from-hall-deep via-hall-deep/30 to-transparent"
           />
 
+          {/* GILT (spec 2026-09-04 §4): the storefront's key-art slot is this
+              page's one showcase moment, so it takes the full ornate frame -
+              hairline, aura and the four filigree corners - as a
+              pointer-transparent overlay over the art and its scrims. */}
+          <GiltFrame className="rounded-3xl" />
+
           <p className="absolute left-5 top-5 max-w-xs font-display text-sm font-bold leading-snug text-cream sm:left-8 sm:top-8">
             {t.heroTitle}
           </p>
 
           <div className="relative max-w-lg space-y-2 p-5 sm:p-8">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
+              {/* Gold micro-label, the same rank of heading `home/HomeCard`
+                  and the shell's right-rail modules print in gold. */}
+              <p className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
                 {t.spotlightLabel}
               </p>
               {spotlightTier && <SkillTierBadge tier={spotlightTier} />}
             </div>
-            <h2 className="font-display text-3xl font-bold leading-none tracking-tight text-cream sm:text-5xl">
+            {/* The featured skill's name is the hero's DISPLAY moment (spec
+                2026-09-04 §3): `font-regal` tracked caps in gilt gradient
+                TEXT - `.text-gilt`, whose stops all clear AA, never
+                `--gradient-gilt`, whose dark stop would fail as text. */}
+            <h2 className="font-regal text-3xl font-bold uppercase leading-none tracking-[0.04em] text-gilt sm:text-5xl">
               {spotlightName}
             </h2>
             <p className="text-xs leading-relaxed text-cream-muted">{t.spotlightNote}</p>
             <p className="flex items-baseline gap-1.5 pt-1">
-              <span className="font-display text-2xl font-bold text-cream">
+              {/* The price is the hero's one big numeral, which spec §3 lists
+                  among the display moments that go gilt; the ETH unit beside
+                  it stays a quiet cream-muted label. */}
+              <span className="font-regal text-2xl font-bold text-gilt">
                 {spotlightPrice === undefined ? "—" : formatEther(spotlightPrice)}
               </span>
               <span className="text-sm text-cream-muted">ETH</span>
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-2">
-              <button
+              {/* The hero CTA becomes the ornate plaque (spec §4). Same
+                  `onClick`, same label, same never-disabled behaviour - it
+                  only OPENS the detail dialog, where the real wallet-gated
+                  buy button lives, so a guest must still be able to press it.
+                  The gate that used to be carried by the arctic-vs-muted fill
+                  is now carried by the plaque's weight: gold is frame, never
+                  fill, so an ungated CTA reads at full strength and a gated
+                  one dims. */}
+              <GiltButton
                 type="button"
                 onClick={() => setDetailSkillId(spotlight.skillId)}
-                className={`inline-flex items-center rounded-full px-6 py-2.5 font-display text-sm font-bold transition ${
-                  spotlightBuyable
-                    ? "bg-arctic text-cream hover:bg-arctic-deep"
-                    : "bg-card-raised text-cream-muted hover:text-cream"
-                }`}
+                className={spotlightBuyable ? "" : "opacity-70"}
               >
                 {spotlightSoldOut ? t.soldOut : t.buy}
-              </button>
+              </GiltButton>
               <a
                 href="#catalog"
                 className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 font-display text-sm font-semibold text-cream-muted transition-colors hover:text-cream"

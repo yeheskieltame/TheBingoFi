@@ -1,6 +1,7 @@
 import type { PlazaAttachment } from "@thebingofi/protocol";
 import { LuMessagesSquare } from "react-icons/lu";
 
+import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaPost from "@/components/PlazaPost";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
@@ -42,7 +43,11 @@ export default function PlazaFeed({
 
   if (threads.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-16 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+      <div className="relative flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-16 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+        {/* An empty feed is ONE card, so it can carry the full frame - the
+            populated feed below is a list, and gilds each post with the
+            hairline instead (spec 2026-09-04 §2's pressure valve). */}
+        <GiltFrame className="rounded-3xl" />
         <LuMessagesSquare aria-hidden className="size-10 text-cream-muted/60" />
         <p className="font-display text-base font-bold text-cream">{t.emptyFeedTitle}</p>
         <p className="max-w-xs text-sm text-cream-muted">{t.emptyHistory}</p>

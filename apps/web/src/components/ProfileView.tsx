@@ -6,6 +6,8 @@ import type { Address } from "viem";
 import { LuCopy, LuCheck, LuSend } from "react-icons/lu";
 import { FaXTwitter } from "react-icons/fa6";
 
+import GiltButton from "@/components/ornament/GiltButton";
+import GiltFrame from "@/components/ornament/GiltFrame";
 import ProfileSkillCard from "@/components/ProfileSkillCard";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
@@ -76,22 +78,32 @@ export default function ProfileView({ address }: ProfileViewProps) {
     <main className="mx-auto max-w-3xl space-y-6 py-6">
       {/* Identity card: this is the "business card" that gets shared out, so the
           address, collection count, and share button all sit in one block. */}
-      <section className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
+      <section className="relative rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+        {/* GILT (spec 2026-09-04 §4): this card is the thing that gets shared
+            outward, so it is the one on the page that earns the full frame. */}
+        <GiltFrame className="rounded-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-3 sm:gap-4">
           <div className="space-y-1">
-            <h1 className="font-display text-xl font-bold tracking-tight text-cream sm:text-3xl">{t.heading}</h1>
+            {/* The page title takes the regal face in cream, exactly as
+                `shell/PageHeader` prints every other surface's title - gold
+                stays on the collection numeral beside it. */}
+            <h1 className="font-regal text-xl font-bold uppercase tracking-[0.06em] text-cream sm:text-3xl">
+              {t.heading}
+            </h1>
             <p className="font-mono text-sm text-cream-muted" title={address}>
               {truncateAddress(address)}
             </p>
           </div>
 
           <div className="text-right">
-            <p className="font-display text-3xl font-bold leading-none text-gold">{totalItems.toString()}</p>
-            <p className="text-xs uppercase tracking-wide text-cream-muted">{t.totalItemsLabel}</p>
+            {/* The collection count is the card's display numeral (spec §3):
+                gilt gradient text rather than the flat `text-gold` it was. */}
+            <p className="font-regal text-3xl font-bold leading-none text-gilt">{totalItems.toString()}</p>
+            <p className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{t.totalItemsLabel}</p>
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="relative mt-5 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleCopyLink}
@@ -100,14 +112,15 @@ export default function ProfileView({ address }: ProfileViewProps) {
             {copied ? <LuCheck aria-hidden className="size-4" /> : <LuCopy aria-hidden className="size-4" />}
             {copied ? t.linkCopied : t.copyLink}
           </button>
-          <button
-            type="button"
-            onClick={handleShareX}
-            className="inline-flex items-center gap-2 rounded-full bg-arctic px-4 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep"
-          >
+          {/* Sharing IS this page's purpose (CONCEPT.md §7.4b: "every share is
+              free acquisition"), so the primary share becomes the plaque -
+              same `onClick`, same label and icon. Copy-link and Telegram stay
+              quiet card-raised pills: three plaques in a row would make the
+              row read as three primary actions. */}
+          <GiltButton type="button" onClick={handleShareX}>
             <FaXTwitter aria-hidden className="size-4" />
             {t.shareX}
-          </button>
+          </GiltButton>
           <button
             type="button"
             onClick={handleShareTelegram}

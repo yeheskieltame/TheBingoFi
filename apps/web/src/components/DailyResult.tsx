@@ -3,6 +3,7 @@
 import { LuCheck, LuCopy, LuSend } from "react-icons/lu";
 import { FaXTwitter } from "react-icons/fa6";
 
+import GiltFrame from "@/components/ornament/GiltFrame";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 
@@ -62,9 +63,14 @@ export default function DailyResult({
           CARD in the hall language (spec 2026-09-04 §1) - `bg-card` lifts it off
           the scrimmed art behind it by value alone, so the crop edge needs no
           ring. */}
-      <section className="mx-auto max-w-xs overflow-hidden rounded-3xl bg-card p-5 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
-        <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-gold">{brand}</p>
-        <p className="mt-0.5 font-display text-lg font-bold text-cream">#{number}</p>
+      <section className="relative mx-auto max-w-xs overflow-hidden rounded-3xl bg-card p-5 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+        {/* This card is made to be screenshotted and posted, so it is the one
+            place on /daily that earns the full frame WITH filigree: the gilt
+            edge is what makes a cropped screenshot read as a trophy plate
+            (spec 2026-09-04 §4). */}
+        <GiltFrame className="rounded-3xl" />
+        <p className="font-regal text-xs font-bold uppercase tracking-[0.25em] text-gold">{brand}</p>
+        <p className="mt-0.5 font-regal text-lg font-bold text-gilt">#{number}</p>
 
         <div className="mx-auto mt-4 grid w-fit grid-cols-5 gap-1.5" aria-hidden>
           {markedAtBingo.map((marked, index) => (
@@ -73,13 +79,16 @@ export default function DailyResult({
         </div>
 
         <dl className="mt-4 flex items-end justify-center gap-6">
+          {/* The two big numerals are the card's glory, so they go gilt; their
+              labels stay cream-muted - gilding those too is how a card turns
+              mustard (spec 2026-09-04 Risks). */}
           <div>
             <dt className="text-[0.65rem] uppercase tracking-wide text-cream-muted">{t.score}</dt>
-            <dd className="font-display text-3xl font-bold leading-none text-cream">{score}</dd>
+            <dd className="font-regal text-3xl font-bold leading-none text-gilt">{score}</dd>
           </div>
           <div>
             <dt className="text-[0.65rem] uppercase tracking-wide text-cream-muted">{t.callsToBingo}</dt>
-            <dd className="font-display text-3xl font-bold leading-none text-cream">{callsToBingo}</dd>
+            <dd className="font-regal text-3xl font-bold leading-none text-gilt">{callsToBingo}</dd>
           </div>
         </dl>
       </section>
