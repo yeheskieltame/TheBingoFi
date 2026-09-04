@@ -367,6 +367,12 @@ export interface DailyTodayResponse {
  */
 export type DailyPlayResponse = ChallengeResult;
 
+/** GET /daily/streak — server-side source of truth for account daily streaks (spec 2026-09-04 §1). */
+export interface DailyStreakResponse {
+  readonly playedToday: boolean;
+  readonly streak: number;
+}
+
 /** GET /daily/leaderboard */
 export type DailyLeaderboardResponse = readonly LeaderboardEntry[];
 
