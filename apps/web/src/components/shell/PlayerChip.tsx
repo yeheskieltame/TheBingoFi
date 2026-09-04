@@ -89,8 +89,9 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
 
   // GILT (spec 2026-09-04 §4): the tinted initial disc is unchanged - it just
   // now sits inside the jewelled ring. `GiltRing` insets its child to 78% of
-  // the ring, so the disc is drawn at 36px inside a 46px frame and the chip's
-  // own row height is what it always was.
+  // the ring, so the disc draws at ~36px inside a 46px frame; the avatar box
+  // grew from 36px to 46px, so the expanded chip stands ~10px taller than the
+  // pre-GILT chip - deliberate (the ring needs breathing room).
   const avatar = (
     <GiltRing size={46}>
       <span

@@ -231,9 +231,11 @@ function PlayHub() {
     <main className="mx-auto flex max-w-5xl flex-col gap-6 py-4">
       <header className="flex flex-col items-center gap-2 text-center">
         {/* The hub keeps its own centred header rather than `shell/PageHeader`
-            (it has no micro-label and no action slot), but it takes the same
-            GILT display treatment that header just adopted: `font-regal`
-            tracked caps in gilt gradient text, flanked by a Sparkle. */}
+            (it has no micro-label and no action slot). NOTE the rule:
+            PageHeader renders page titles in CREAM (anti-mustard) - this
+            centred ceremonial hero header is the one deliberate gilt-text
+            exception, flanked by Sparkles. Don't cite it as precedent for
+            gilding other page titles. */}
         <h1 className="flex items-center gap-2.5 font-regal text-2xl font-bold uppercase leading-tight tracking-[0.08em] text-gilt sm:text-3xl">
           <Sparkle className="size-3.5 shrink-0 sm:size-4" />
           {hub.title}

@@ -37,8 +37,8 @@ interface Speck {
 
 /**
  * Fourteen specks, hand-placed so they read as scattered rather than as a
- * grid, and kept away from the 4.5rem left rail and the 18rem right rail at
- * `xl:` (where the launcher's own chrome already carries gold).
+ * grid. They may drift under the rails (the field sits at -z-10 and is
+ * pointer-transparent, so that's harmless glow behind chrome, not clutter).
  */
 const SPECKS: readonly Speck[] = [
   { x: 9, y: 82, size: 3, dx: 14, dy: -120, duration: 19, delay: 0, peak: 0.72 },
