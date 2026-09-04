@@ -107,16 +107,29 @@ function createPostgresQuestStore(pg: Pool): QuestStore {
      * (applyEvent increments a quest's existing count and decides
      * completion from it), so the load-fold-upsert cannot collapse into one
      * additive statement. It runs in a transaction instead: the player's
-     * rows are locked with SELECT ... FOR UPDATE, so a second concurrent
-     * event for the SAME account waits rather than folding a stale count
-     * and overwriting the first one (spec 2026-09-04 §2). One statement
+     * `quest_progress` rows are locked with SELECT ... FOR UPDATE, so a
+     * second concurrent event for the SAME account serializes behind the
+     * first fold instead of both reading the same pre-fold rows and one
+     * overwriting the other's upsert (spec 2026-09-04 §2). One statement
      * takes every one of that player's locks at once, so two concurrent
      * events can never hold half of each other's rows and deadlock.
+     *
+     * SELECT ... FOR UPDATE can only lock rows that already exist, so it is
+     * no help the FIRST time an account ever earns quest progress - there
+     * are zero quest_progress rows to lock yet, so two concurrent "first
+     * fold" events would both start from an empty read and one would still
+     * clobber the other's upsert. Locking the player's `players` row first
+     * (the FK on quest_progress.player_id guarantees it exists for any real
+     * account) closes that gap: it's the one row guaranteed to exist even
+     * before this player has any quest progress, so the second transaction
+     * blocks on THIS lock until the first commits, and then sees the rows
+     * the first just inserted.
      */
     async recordEvent(event, dateISO) {
       const client = await pg.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [event.playerId]);
         const locked = await client.query<QuestProgressRow>(
           `SELECT quest_id, player_id, period_key, count, completed
            FROM quest_progress WHERE player_id = $1 FOR UPDATE`,
