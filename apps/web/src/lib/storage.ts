@@ -133,9 +133,7 @@ export function setStoredLastBoard(board: StoredBoard): void {
  * an invented server figure. Same single-browser caveat as the nickname
  * above; it moves server-side the moment streaks do.
  */
-export function getStoredDailyRecord(): DailyPlayRecord | null {
-  const raw = readKey(DAILY_RECORD_KEY);
-  if (!raw) return null;
+function parseDailyRecord(raw: string): DailyPlayRecord | null {
   try {
     const parsed = JSON.parse(raw) as Partial<DailyPlayRecord>;
     if (typeof parsed.date !== "string" || typeof parsed.streak !== "number") return null;
@@ -145,6 +143,48 @@ export function getStoredDailyRecord(): DailyPlayRecord | null {
   }
 }
 
+/**
+ * hooks/useDailyChallenge.ts feeds `getStoredDailyRecord` directly to
+ * `useSyncExternalStore` as the snapshot getter, which compares consecutive
+ * snapshots with `Object.is`. `JSON.parse` alone would build a fresh object
+ * every call, so every render would look like a change and the store would
+ * loop forever re-rendering `/` and `/daily` for any browser that already
+ * has a record. This is the pure caching step behind that: same `raw` string
+ * back-to-back returns the SAME object identity; a different `raw` (i.e. a
+ * write through `setStoredDailyRecord`) computes and caches a new one.
+ *
+ * Factored out of `getStoredDailyRecord` so it can be unit-tested without a
+ * real `window.localStorage` - this workspace's tests run under
+ * `node --test`, where `window` is undefined and `readKey`/`writeKey` above
+ * are no-ops, so the localStorage-backed functions can't be exercised
+ * end-to-end there.
+ */
+let dailyRecordCache: { raw: string; parsed: DailyPlayRecord } | null = null;
+
+export function cachedDailyRecordFromRaw(
+  raw: string | null,
+  parse: (raw: string) => DailyPlayRecord | null = parseDailyRecord,
+): DailyPlayRecord | null {
+  if (raw === null) {
+    dailyRecordCache = null;
+    return null;
+  }
+  if (dailyRecordCache !== null && dailyRecordCache.raw === raw) return dailyRecordCache.parsed;
+  const parsed = parse(raw);
+  dailyRecordCache = parsed !== null ? { raw, parsed } : null;
+  return parsed;
+}
+
+export function getStoredDailyRecord(): DailyPlayRecord | null {
+  return cachedDailyRecordFromRaw(readKey(DAILY_RECORD_KEY));
+}
+
 export function setStoredDailyRecord(record: DailyPlayRecord): void {
-  writeKey(DAILY_RECORD_KEY, JSON.stringify(record));
+  const raw = JSON.stringify(record);
+  writeKey(DAILY_RECORD_KEY, raw);
+  // Prime the cache with the value just written, rather than merely
+  // invalidating it - the next getStoredDailyRecord() (e.g. the re-render
+  // useDailyChallenge.ts's `play` triggers via setResult) returns this exact
+  // object without a redundant JSON.parse round-trip.
+  dailyRecordCache = { raw, parsed: record };
 }

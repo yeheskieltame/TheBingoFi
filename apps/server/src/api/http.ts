@@ -1,6 +1,6 @@
 /**
  * Manual HTTP JSON API: no framework, a router simple enough not to need
- * one (8 endpoints). Mounted on the same node:http server as Socket.IO
+ * one (10 endpoints). Mounted on the same node:http server as Socket.IO
  * (see index.ts: `createServer(createHttpHandler())` then socket.io
  * attaches to that same httpServer).
  *
@@ -19,13 +19,14 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { SkillDef } from "../chain/reader.ts";
-import { challengeNumber, playChallenge } from "@thebingofi/engine/daily";
+import { challengeNumber, playChallenge, streakFromDates } from "@thebingofi/engine/daily";
 import { CELL_SWAP, DOUBLE_CALL, EngineError, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { levelForXp } from "@thebingofi/engine/progression";
-import { getLeaderboard, submitScore } from "./dailyLeaderboard.ts";
+import { getLeaderboard, getPlayedDates, submitScore } from "./dailyLeaderboard.ts";
 import type {
   DailyPlayResponse,
+  DailyStreakResponse,
   DailyTodayResponse,
   ErrorCode,
   ProgressionView,
@@ -40,7 +41,7 @@ const MAX_BODY_BYTES = 10 * 1024;
 const MAX_NICKNAME_LENGTH = 24;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Both :playerId routes key stores by the uuid accountId (players.id) - reject garbage before it can 500 the Postgres path (uuid column comparison). */
+/** Every :playerId route keys stores by the uuid accountId (players.id) - reject garbage before it can 500 the Postgres path (uuid column comparison). */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function requirePlayerId(pathname: string, prefix: string): string {
@@ -412,6 +413,21 @@ async function handleRequest(
     if (method === "GET" && pathname === "/daily/leaderboard") {
       const date = parseDateParam(url.searchParams.get("date"));
       ok(res, await getLeaderboard(date));
+      return;
+    }
+
+    if (method === "GET" && pathname.startsWith("/daily/streak/")) {
+      // `:playerId` = the stable accountId, same convention as
+      // /quests/progress/ and /progression/ below. An account that never
+      // played is NOT a 404 - "no played dates" and "a brand-new player"
+      // are the same thing, and both mean a zero streak.
+      const playerId = requirePlayerId(pathname, "/daily/streak/");
+      // `date` resolves exactly like /daily/today's and
+      // /daily/leaderboard's: the caller's day (UTC) unless overridden, so
+      // "today" means one thing across every daily endpoint.
+      const date = parseDateParam(url.searchParams.get("date"));
+      const dates = await getPlayedDates(playerId);
+      ok(res, streakFromDates(dates, date) satisfies DailyStreakResponse);
       return;
     }
 

@@ -227,6 +227,53 @@ test("GET /daily/leaderboard for a date with no plays returns an empty array", a
   if (body.ok) assert.deepEqual(body.data, []);
 });
 
+// -- GET /daily/streak/:playerId -------------------------------------------
+
+/**
+ * These use the route's optional `?date=` override (the same parseDateParam
+ * `/daily/today` and `/daily/leaderboard` take) so the assertions do not
+ * depend on the wall clock. Each test owns its own account uuid + date
+ * window, because the leaderboard store is module-level and shared.
+ */
+
+test("GET /daily/streak/:playerId returns a zero streak for an account that never played", async () => {
+  const { status, body } = await get("/daily/streak/550e8400-e29b-41d4-a716-4466554400a0");
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  if (body.ok) assert.deepEqual(body.data, { playedToday: false, streak: 0 });
+});
+
+test("GET /daily/streak/:playerId counts the consecutive days recorded for that accountId", async () => {
+  const accountId = "550e8400-e29b-41d4-a716-4466554400a1";
+  await post("/daily/play", { nickname: "Streaky", board: identityBoard(), date: "2026-08-10", accountId });
+  await post("/daily/play", { nickname: "Streaky", board: identityBoard(), date: "2026-08-11", accountId });
+  const { status, body } = await get(`/daily/streak/${accountId}?date=2026-08-11`);
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  if (body.ok) assert.deepEqual(body.data, { playedToday: true, streak: 2 });
+});
+
+test("GET /daily/streak/:playerId rejects a non-UUID playerId with 400 INVALID_PAYLOAD", async () => {
+  const { status, body } = await get("/daily/streak/not-a-uuid");
+  assert.equal(status, 400);
+  assert.equal(body.ok, false);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "INVALID_PAYLOAD");
+});
+
+test("a guest POST /daily/play (no accountId) contributes no dates to any account's streak", async () => {
+  const accountId = "550e8400-e29b-41d4-a716-4466554400a2";
+  await post("/daily/play", { nickname: "Owner", board: identityBoard(), date: "2026-08-20", accountId });
+  // Same nickname, no accountId: an anonymous submission belongs to nobody.
+  await post("/daily/play", { nickname: "Owner", board: identityBoard(), date: "2026-08-21" });
+  const { status, body } = await get(`/daily/streak/${accountId}?date=2026-08-21`);
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  // Yesterday's own play keeps the streak alive at 1; today stays unplayed,
+  // because the guest submission was NOT attributed to this account.
+  if (body.ok) assert.deepEqual(body.data, { playedToday: false, streak: 1 });
+});
+
 // -- GET /quests + /quests/progress/:playerId --------------------------
 
 test("GET /quests returns the example quest catalog", async () => {

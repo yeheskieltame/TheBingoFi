@@ -9,8 +9,9 @@ Two API surfaces:
 
 1. **Realtime (Socket.IO)** — rooms/matchmaking, draft phase, live match,
    plus the global social Plaza chat (not per room).
-2. **HTTP JSON** — daily challenge (read/play/leaderboard), quests, and
-   skill NFT metadata, without needing a persistent socket connection.
+2. **HTTP JSON** — daily challenge (read/play/leaderboard/streak), quests,
+   progression, and skill NFT metadata, without needing a persistent socket
+   connection.
 
 Both run on the same port (`PORT`, default `3001`), see
 `apps/server/src/index.ts`.
@@ -853,6 +854,39 @@ curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
 { "ok": true, "data": [ { "nickname": "Alice", "score": 800, "callsToBingo": 18 } ] }
 ```
 
+### `GET /daily/streak/:playerId`
+
+That account's Daily Challenge streak — `{ playedToday, streak }` — derived
+server-side from the days it actually submitted a score, so it survives a
+cleared browser and follows the player across devices. `:playerId` is the
+`accountId` from `identity:hello`, the same convention as
+`/quests/progress/:playerId` and `/progression/:playerId`.
+
+`streak` counts consecutive UTC days ending today, or ending yesterday when
+today has not been played yet (a grace day — yesterday's play keeps a streak
+alive; a full missed day resets it to 0). The rule lives in
+`packages/engine/src/daily/streak.ts`, so client and server can never
+disagree about what a streak is.
+
+`date` (optional, `YYYY-MM-DD`) overrides which day counts as "today",
+resolving exactly like `/daily/today`'s and `/daily/leaderboard`'s.
+
+An account that never played is **not** a 404 — it gets
+`{ "playedToday": false, "streak": 0 }`, since "no rows" and "a brand-new
+player" are the same thing here.
+
+Only submissions that carried an `accountId` count (see `POST /daily/play`):
+a guest play belongs to no identity on the server, so it contributes nothing
+here — guests keep their own per-browser streak client-side.
+
+```bash
+curl "http://localhost:3001/daily/streak/<accountId>"
+```
+
+```json
+{ "ok": true, "data": { "playedToday": true, "streak": 3 } }
+```
+
 ### `GET /quests`
 
 The catalog of active quests (`QuestDef[]`, see `packages/engine/src/quest/quest.ts`). `title` (and the optional `description`, not filled in yet in `exampleQuests`) is a `LocalizedText` (`{ en, ko }`, `@thebingofi/i18n`) — the client picks the language with `pickText(title, locale)`, it is not a single string.
@@ -1212,7 +1246,9 @@ Important notes per table:
   Postgres mode — unlike the in-memory mode, which still dedupes per
   nickname exactly as before, see the comment in `dailyLeaderboard.ts`).
   Send the `accountId` from `identity:hello` when you want your best score
-  to really be tracked across days.
+  to really be tracked across days. It is also what `GET
+  /daily/streak/:playerId` reads (`SELECT DISTINCT date ... WHERE player_id
+  = $1`), so an accountId-less play cannot build a server-side streak either.
 - `plaza_messages.player_id` is nullable, with NO FK — the Plaza never
   forces an identity to be created just for chatting (full guest play,
   CLAUDE.md); `player_id` is only filled in when that socket HAPPENS to

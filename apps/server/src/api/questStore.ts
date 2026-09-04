@@ -23,7 +23,10 @@
  *    like the in-memory path (load this player's progress, fold the event
  *    in memory, upsert the result) rather than reimplementing the
  *    increment/completion logic in SQL - one source of truth for what
- *    "quest progress" even means.
+ *    "quest progress" even means. Because that fold reads the current rows,
+ *    recordEvent runs it inside a transaction with SELECT ... FOR UPDATE -
+ *    see the method's own comment. `getProgress` is a plain read and stays
+ *    on the pool.
  *
  * // ponytail: in-memory backend resets on restart - same caveat as
  * realtime/rooms.ts. Only the Postgres backend actually persists.
@@ -99,21 +102,66 @@ function createPostgresQuestStore(pg: Pool): QuestStore {
   return {
     getProgress: loadProgress,
 
+    /**
+     * Unlike progressionStore's, this fold genuinely READS the current rows
+     * (applyEvent increments a quest's existing count and decides
+     * completion from it), so the load-fold-upsert cannot collapse into one
+     * additive statement. It runs in a transaction instead: the player's
+     * `quest_progress` rows are locked with SELECT ... FOR UPDATE, so a
+     * second concurrent event for the SAME account serializes behind the
+     * first fold instead of both reading the same pre-fold rows and one
+     * overwriting the other's upsert (spec 2026-09-04 §2). One statement
+     * takes every one of that player's locks at once, so two concurrent
+     * events can never hold half of each other's rows and deadlock.
+     *
+     * SELECT ... FOR UPDATE can only lock rows that already exist, so it is
+     * no help the FIRST time an account ever earns quest progress - there
+     * are zero quest_progress rows to lock yet, so two concurrent "first
+     * fold" events would both start from an empty read and one would still
+     * clobber the other's upsert. Locking the player's `players` row first
+     * (the FK on quest_progress.player_id guarantees it exists for any real
+     * account) closes that gap: it's the one row guaranteed to exist even
+     * before this player has any quest progress, so the second transaction
+     * blocks on THIS lock until the first commits, and then sees the rows
+     * the first just inserted.
+     */
     async recordEvent(event, dateISO) {
-      const progress = await loadProgress(event.playerId);
-      const result = applyEvent(exampleQuests, progress, event, { dateISO });
-
-      for (const entry of result.progress) {
-        await pg.query(
-          `INSERT INTO quest_progress (player_id, quest_id, period_key, count, completed)
-           VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (player_id, quest_id, period_key)
-           DO UPDATE SET count = EXCLUDED.count, completed = EXCLUDED.completed`,
-          [entry.playerId, entry.questId, entry.periodKey, entry.count, entry.completed],
+      const client = await pg.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [event.playerId]);
+        const locked = await client.query<QuestProgressRow>(
+          `SELECT quest_id, player_id, period_key, count, completed
+           FROM quest_progress WHERE player_id = $1 FOR UPDATE`,
+          [event.playerId],
         );
-      }
+        const result = applyEvent(exampleQuests, locked.rows.map(rowToProgress), event, { dateISO });
 
-      return result;
+        for (const entry of result.progress) {
+          await client.query(
+            `INSERT INTO quest_progress (player_id, quest_id, period_key, count, completed)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (player_id, quest_id, period_key)
+             DO UPDATE SET count = EXCLUDED.count, completed = EXCLUDED.completed`,
+            [entry.playerId, entry.questId, entry.periodKey, entry.count, entry.completed],
+          );
+        }
+
+        await client.query("COMMIT");
+        return result;
+      } catch (err) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackErr) {
+          // A broken connection fails the ROLLBACK too. Log it, but rethrow
+          // the ORIGINAL error below - that is the one explaining the
+          // failure; letting this one escape would hide it.
+          console.error("[questStore] ROLLBACK failed:", rollbackErr);
+        }
+        throw err;
+      } finally {
+        client.release();
+      }
     },
   };
 }
