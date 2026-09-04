@@ -42,10 +42,21 @@ export interface GiltCornerProps {
  * The volute is a logarithmic spiral (r = a·e^(bθ), ~0.99 of a turn, sampled
  * into seven cubics) rather than a stack of guessed arcs - that is what makes
  * it read as drawn ornament instead of clip-art, and what keeps it legible
- * when it renders at 16px. Stroke weights (1.55 arm / 1.3 volute / 0.98 eye
- * radius, in a 24-unit box) were picked by rendering candidates at 16/18/20/24
- * px against `card`: lighter arms turned the frame into a plain rounded
- * rectangle, heavier ones closed the volute's eye into a blob.
+ * when it renders at 16px.
+ *
+ * MIDNIGHT put the stroke weights up (arm 1.55 -> 2.05, volute 1.3 -> 1.6,
+ * eye radius 0.98 -> 1.12, in a 24-unit box). The original set was picked
+ * against the old MEDIUM-navy card, where a light stroke still had a mid-tone
+ * to sit on; on the near-black card it read as a scratch.
+ *
+ * The three did NOT scale together, and that is the point. The ARM is a
+ * straight run and takes the full +32%. The VOLUTE and its eye cannot: they
+ * are drawn inside a ~6-unit curl that renders at ~20px, so the ink has
+ * nowhere to go, and at +32% the eye and the spiral's inner turn merged into
+ * a single gold blob - the curl stopped reading as a spiral at all. +23% for
+ * the volute and +14% for the eye is what keeps the eye OPEN at 16-20px,
+ * which is the whole reason this ornament is a drawn spiral and not clip-art.
+ * Verify any future change by rendering at 16px, not by looking at the SVG.
  *
  * The arms are painted with a FADING gradient - transparent at both tips,
  * lit at the elbow. A solid stroke made the four corners read as an
@@ -69,18 +80,18 @@ export function GiltCorner({ className, metalId, armId }: GiltCornerProps) {
       <path
         d="M23 1.9H6.2C3.83 1.9 1.9 3.83 1.9 6.2V23"
         stroke={`url(#${arm})`}
-        strokeWidth="1.55"
+        strokeWidth="2.05"
         strokeLinecap="round"
       />
       {/* 2 - the volute: unwinds out of the elbow and curls inward. */}
       <path
         d="M9.28 9.22C9.35 9.07 9.5 8.93 9.73 8.88C9.96 8.83 10.27 8.87 10.54 9.08C10.81 9.3 11.04 9.68 11.05 10.19C11.07 10.69 10.84 11.31 10.28 11.79C9.72 12.27 8.81 12.59 7.75 12.4C6.68 12.21 5.47 11.47 4.71 10.09C3.94 8.71 3.65 6.66 4.51 4.51"
         stroke={`url(#${metal})`}
-        strokeWidth="1.3"
+        strokeWidth="1.6"
         strokeLinecap="round"
       />
       {/* 3 - the dot terminal at the heart of the curl. */}
-      <circle cx="9.7" cy="9.6" r="0.98" fill={`url(#${metal})`} />
+      <circle cx="9.7" cy="9.6" r="1.12" fill={`url(#${metal})`} />
     </svg>
   );
 }
@@ -90,26 +101,29 @@ export function GiltCorner({ className, metalId, armId }: GiltCornerProps) {
  *
  * - `metal` is `--gradient-gilt` expressed as an SVG gradient (the CSS custom
  *   property cannot be used as an SVG paint server, so the stops are repeated
- *   here; keep the two in step).
+ *   here; keep the two in step - MIDNIGHT moved all five).
  * - `arm` is the same metal with its ends faded out, for strokes that must
- *   dissolve rather than stop.
+ *   dissolve rather than stop. Its two shoulders sit at 0.95 rather than the
+ *   0.85 they started at: on the near-black canvas the faded flanks of a
+ *   filigree arm were disappearing entirely, leaving four detached highlights
+ *   instead of four brackets.
  */
 export function GiltGradients({ metalId, armId }: { readonly metalId: string; readonly armId: string }) {
   return (
     <>
       <linearGradient id={metalId} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#7A5B28" />
-        <stop offset="35%" stopColor="#C9A86A" />
-        <stop offset="52%" stopColor="#F0E2C4" />
-        <stop offset="70%" stopColor="#C9A86A" />
-        <stop offset="100%" stopColor="#7A5B28" />
+        <stop offset="0%" stopColor="#6E5418" />
+        <stop offset="26%" stopColor="#C6A054" />
+        <stop offset="50%" stopColor="#EFD9A0" />
+        <stop offset="74%" stopColor="#C6A054" />
+        <stop offset="100%" stopColor="#6E5418" />
       </linearGradient>
       <linearGradient id={armId} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#C9A86A" stopOpacity="0" />
-        <stop offset="22%" stopColor="#C9A86A" stopOpacity="0.85" />
-        <stop offset="50%" stopColor="#F0E2C4" />
-        <stop offset="78%" stopColor="#C9A86A" stopOpacity="0.85" />
-        <stop offset="100%" stopColor="#C9A86A" stopOpacity="0" />
+        <stop offset="0%" stopColor="#C6A054" stopOpacity="0" />
+        <stop offset="22%" stopColor="#C6A054" stopOpacity="0.95" />
+        <stop offset="50%" stopColor="#EFD9A0" />
+        <stop offset="78%" stopColor="#C6A054" stopOpacity="0.95" />
+        <stop offset="100%" stopColor="#C6A054" stopOpacity="0" />
       </linearGradient>
     </>
   );
@@ -169,7 +183,7 @@ export default function GiltFrame({ children, corners = true, inset = false, cla
        * including the ones that are not cards (the active rail pill, a chip),
        * which `.card-lit` does not touch.
        */}
-      <span className="absolute inset-px rounded-[inherit] shadow-[inset_0_1px_0_rgb(240_226_196/0.2)]" />
+      <span className="absolute inset-px rounded-[inherit] shadow-[inset_0_1px_0_rgb(239_217_160/0.24)]" />
 
       {corners &&
         CORNER_PLACEMENT.map((placement) => (

@@ -327,7 +327,15 @@
  */
 
 /*
- * The 1px gilt hairline on a rounded box.
+ * The gilt border on a rounded box.
+ *
+ * MIDNIGHT: 1.5px, not the 1px it started at. At 1px on a near-black canvas
+ * the gradient reads as a PINSTRIPE - a drawn line, the cheapest thing an
+ * ornate frame can look like. Half a pixel more is the whole difference
+ * between a line and an edge with a thickness, and 1.5 rather than 2 because
+ * the frame traces cards as small as a rail module: a 2px ring on a 180px
+ * card is a bezel, not a filigree. The one 2px frame in the kit is the
+ * `.gilt-plaque` below, which is a showcase surface and can carry it.
  *
  * `border-image` is out: it ignores `border-radius`, so a gradient border
  * drawn that way squares off every card. The usual fix is the double
@@ -336,7 +344,7 @@
  * does not own, and a transparent padding-box layer occludes nothing, so the
  * gradient would flood the whole card. Same two boxes, used as MASK layers
  * instead: the border-box mask covers everything, the padding-box mask is
- * subtracted from it, and what survives is exactly the 1px ring - radius and
+ * subtracted from it, and what survives is exactly the border ring - radius and
  * transparency both intact.
  *
  * CONSEQUENCE, and the reason `GiltFrame` always draws this on a dedicated
@@ -345,7 +353,7 @@
  * it. To gild an existing tile, overlay `<GiltFrame corners={false} />`.
  */
 .gilt-edge {
-  border: 1px solid transparent;
+  border: 1.5px solid transparent;
   background: var(--gradient-gilt) border-box;
   -webkit-mask:
     linear-gradient(#000 0 0) padding-box,
@@ -364,24 +372,45 @@
  * gold: gold is frame and glory, arctic is action, and nothing gold ever
  * fills an interactive surface.
  *
- * LUMEN (spec 2026-09-04 §5): the plaque now sits in its own pool of light.
- * The resting `box-shadow` stack is, in order: the lit top bevel (an inset
+ * LUMEN (spec 2026-09-04 §5): the plaque sits in its own pool of light. The
+ * resting `box-shadow` stack is, in order: the lit top bevel (an inset
  * highlight along the top edge, so the plaque reads as a piece of metal lying
- * under a lamp rather than as a flat pill), the gold aura around it, and the
- * elevation shadow beneath. Hover only WIDENS the aura - it never changes the
- * fill, so the arctic/gold division survives the light layer intact.
+ * under a lamp rather than as a flat pill), the arctic inner glow, the gold
+ * aura around it, and the elevation shadow beneath. Hover only WIDENS the
+ * light - it never changes the fill, so the arctic/gold division survives the
+ * light layer intact.
+ *
+ * MIDNIGHT: this is THE showcase surface of the launcher, so it takes the two
+ * things the retune is about further than anything else does.
+ *
+ * - 2px of gilt edge, against `.gilt-edge`'s 1.5px. The plaque is the one
+ *   frame that is always at least a button wide and never traces a small
+ *   card, so it can carry a true bezel; at 1px it was a pinstripe around a
+ *   pill and read as a bordered chip rather than as cast metal.
+ * - A DARKER interior than the card it sits on (`--gradient-plaque` is
+ *   `card-raised -> card`, theme.css). Reference behaviour: the primary
+ *   action is a dark plaque with a bright frame, not a light pill - the eye
+ *   goes to the metal and the lettering, and the well behind them recedes.
+ * - `inset 0 0 18px` arctic - a cool glow bleeding INWARD from the frame, so
+ *   the darkened well is lit from its own rim. This is the one place arctic
+ *   touches a gilt ornament and it stays legal: it is LIGHT inside an action
+ *   surface, not a gold fill.
+ *
+ * The label is `gold-bright` on that well - 11.5:1 at the plaque's lit top,
+ * 12.9:1 at its base, so darkening the interior only helped it.
  *
  * The shadow lives here, not in a Tailwind class on the component, because a
  * `shadow-*` utility would win the cascade and erase the whole stack.
  */
 .gilt-plaque {
-  border: 1px solid transparent;
+  border: 2px solid transparent;
   background:
-    linear-gradient(180deg, #22395a, #172c46) padding-box,
+    var(--gradient-plaque) padding-box,
     var(--gradient-gilt) border-box;
   box-shadow:
-    inset 0 1px 0 rgb(240 226 196 / 0.2),
-    0 0 16px -4px rgb(201 168 106 / 0.4),
+    inset 0 1px 0 rgb(239 217 160 / 0.22),
+    inset 0 0 18px -6px rgb(47 111 174 / 0.55),
+    0 0 18px -4px rgb(198 160 84 / 0.45),
     0 8px 18px -10px rgb(0 0 0 / 0.7);
   transition:
     box-shadow 0.25s ease,
@@ -396,8 +425,9 @@
  */
 .gilt-plaque:hover:not(:disabled) {
   box-shadow:
-    inset 0 1px 0 rgb(240 226 196 / 0.3),
-    0 0 26px -2px rgb(201 168 106 / 0.55),
+    inset 0 1px 0 rgb(239 217 160 / 0.32),
+    inset 0 0 22px -5px rgb(47 111 174 / 0.7),
+    0 0 30px -2px rgb(198 160 84 / 0.6),
     0 10px 22px -10px rgb(0 0 0 / 0.75);
 }
 
@@ -433,15 +463,15 @@
  */
 .card-lit {
   box-shadow:
-    inset 0 1px 0 rgb(240 226 196 / 0.13),
-    inset 0 -1px 0 rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(239 217 160 / 0.16),
+    inset 0 -1px 0 rgb(0 0 0 / 0.45),
     var(--shadow-lift);
   background-image: linear-gradient(
     180deg,
-    rgb(240 226 196 / 0.05) 0%,
-    rgb(240 226 196 / 0.014) 18%,
+    rgb(239 217 160 / 0.055) 0%,
+    rgb(239 217 160 / 0.015) 18%,
     transparent 52%,
-    rgb(3 7 13 / 0.17) 100%
+    rgb(2 5 10 / 0.22) 100%
   );
 }
 
@@ -468,17 +498,19 @@
  * moments only.
  *
  * CONTRAST: this deliberately does NOT reuse `--gradient-gilt`. That gradient
- * bottoms out at `gold-deep` (#7A5B28), which is 2.8:1 on `hall` - fine for a
- * 1px border, a fail for text. Every stop here is `gold` or lighter, so the
- * darkest pixel of a gilt headline is 7.7:1 on `hall` and clears WCAG
- * AA-normal on its own, with no text-shadow lift needed.
+ * bottoms out at `gold-deep` (#6E5418), which is 2.7:1 on `hall` - fine for a
+ * gilt border, a fail for text. Every stop here is `gold` or lighter, so the
+ * darkest pixel of a gilt headline is `gold` itself: 7.7:1 on `hall`
+ * (#081120) and 7.3:1 on `card` (#0D1727), clearing WCAG AA-normal on its own
+ * with no text-shadow lift needed. MIDNIGHT deepened the gold and dropped the
+ * ground further still, so both numbers rose.
   * NOTE: the bloom variant's / any `filter` on these classes creates a new
  * containing block - an absolutely-positioned child of a .text-gilt element
  * would position against IT, not its normal ancestor. All current call sites
  * are text-only; keep it that way or hoist the positioned child.
  */
 .text-gilt {
-  background-image: linear-gradient(135deg, #c9a86a 0%, #f0e2c4 45%, #e3d0a6 62%, #c9a86a 100%);
+  background-image: linear-gradient(135deg, #c6a054 0%, #efd9a0 45%, #dbc48a 62%, #c6a054 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -498,7 +530,7 @@
    * size because most gilt text on the launcher is small - a 14px numeral
    * with a strong bloom reads as blurred, not as lit.
    */
-  filter: drop-shadow(0 0 6px rgb(201 168 106 / 0.22));
+  filter: drop-shadow(0 0 6px rgb(198 160 84 / 0.24));
 }
 
 /*
@@ -514,7 +546,7 @@
  * whether the element is a display moment.
  */
 .text-gilt-bloom {
-  filter: drop-shadow(0 0 10px rgb(201 168 106 / 0.34)) drop-shadow(0 0 26px rgb(201 168 106 / 0.18));
+  filter: drop-shadow(0 0 10px rgb(198 160 84 / 0.38)) drop-shadow(0 0 26px rgb(198 160 84 / 0.2));
 }
 
 /*

@@ -81,7 +81,7 @@ export default function GameShell({ children }: { readonly children: React.React
   // empty frame.
   const brandContent = (
     <GiltRing size={40}>
-      <Logo className="size-6 drop-shadow-[0_0_7px_rgb(201_168_106/0.55)]" />
+      <Logo className="size-6 drop-shadow-[0_0_7px_rgb(198_160_84/0.6)]" />
     </GiltRing>
   );
 
@@ -152,7 +152,7 @@ export default function GameShell({ children }: { readonly children: React.React
          */}
         <div
           aria-hidden
-          className="mx-auto mb-3 hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(201_168_106/0.35),transparent)] lg:block"
+          className="mx-auto mb-3 hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(198_160_84/0.4),transparent)] lg:block"
         />
 
         <ul className="grid grid-cols-5 px-1 py-1 lg:flex lg:flex-col lg:gap-1 lg:px-0 lg:py-0">
@@ -183,9 +183,11 @@ export default function GameShell({ children }: { readonly children: React.React
                 >
                   <span
                     aria-hidden
-                    // GILT (spec 2026-09-04 §4). Idle icons are gold at 60%
-                    // (3.7:1 on hall-deep, clearing WCAG 1.4.11's 3:1 for a
-                    // non-text control) and go full gold on hover.
+                    // GILT (spec 2026-09-04 §4). Idle icons are gold at 70%
+                    // (4.4:1 on hall-deep, clearing WCAG 1.4.11's 3:1 for a
+                    // non-text control) and go full gold on hover (8.0:1).
+                    // Both numbers ROSE under the MIDNIGHT retune: `hall-deep`
+                    // dropped further than `gold` did.
                     //
                     // JUDGMENT CALL - the ACTIVE state stays an ARCTIC FILL,
                     // not the reference's lit-gold plaque. Navigation is
@@ -198,7 +200,7 @@ export default function GameShell({ children }: { readonly children: React.React
                     // gold stays where it belongs - on the frame.
                     className={`relative grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
                       active
-                        ? "bg-arctic text-cream shadow-[0_0_22px_-4px_rgb(201_168_106/0.45)]"
+                        ? "bg-arctic text-cream shadow-[0_0_22px_-4px_rgb(198_160_84/0.5)]"
                         : "text-gold/70 group-hover:bg-card group-hover:text-gold"
                     }`}
                   >
@@ -240,7 +242,7 @@ export default function GameShell({ children }: { readonly children: React.React
             only way to switch on a phone. */}
         <div
           aria-hidden
-          className="mx-auto mb-4 mt-auto hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(201_168_106/0.35),transparent)] lg:block"
+          className="mx-auto mb-4 mt-auto hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(198_160_84/0.4),transparent)] lg:block"
         />
         <div className="hidden justify-center pb-4 lg:flex">
           <button

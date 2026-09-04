@@ -86,16 +86,29 @@ export default function EmberField() {
        *    bottom of a long page from going dead under the gold.
        * 4. A faint COOL WASH, upper left, so the top-left corner is not the
        *    one dark quadrant.
-       * 5. The VIGNETTE, one step deeper than GILT's (0.55 -> 0.68 at the
-       *    corners): with four sources lighting the middle, the edges have to
-       *    fall further away or the whole canvas lifts into grey.
+       * 5. The VIGNETTE. MIDNIGHT: 0.82 at the corners over a near-black
+       *    `rgb(2 4 9)`, from LUMEN's 0.68, and it starts falling at 26%
+       *    rather than 32% - so the darkness reaches further in and the page
+       *    edges sample DARKER than the `hall` token itself.
+       *
+       * MIDNIGHT rebalanced every alpha above, roughly halving them
+       * (0.23/0.17/0.11/0.10 -> 0.13/0.09/0.06/0.055). THE REASON, and the
+       * trap to avoid if these are ever retuned: an additive patch over a
+       * near-black ground lifts the canvas much further in RELATIVE terms
+       * than the same patch over a medium navy did. Left at their LUMEN
+       * values the four patches alone put the sampled canvas back above the
+       * acceptance gate's 0.012 luminance ceiling - the tokens would have
+       * been near-black and the rendered page would not. The patches keep
+       * their SHAPE and their job (four directions of light, gold opposite
+       * the left rail, cold against warm); they simply no longer set the
+       * page's overall lightness.
        */}
-      <div className="absolute inset-0 bg-[radial-gradient(80rem_56rem_at_88%_-6%,rgb(201_168_106/0.23),transparent_64%),radial-gradient(72rem_54rem_at_96%_92%,rgb(46_130_150/0.17),transparent_62%),radial-gradient(90rem_60rem_at_12%_108%,rgb(201_168_106/0.11),transparent_60%),radial-gradient(64rem_46rem_at_4%_6%,rgb(47_111_174/0.1),transparent_62%),radial-gradient(125%_125%_at_50%_46%,transparent_32%,rgb(4_8_15/0.68)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(80rem_56rem_at_88%_-6%,rgb(198_160_84/0.13),transparent_64%),radial-gradient(72rem_54rem_at_96%_92%,rgb(46_130_150/0.09),transparent_62%),radial-gradient(90rem_60rem_at_12%_108%,rgb(198_160_84/0.06),transparent_60%),radial-gradient(64rem_46rem_at_4%_6%,rgb(47_111_174/0.055),transparent_62%),radial-gradient(120%_120%_at_50%_44%,transparent_26%,rgb(2_4_9/0.82)_100%)]" />
 
       {SPECKS.map((speck) => (
         <span
           key={`${speck.x}-${speck.y}`}
-          className="animate-ember absolute rounded-full bg-gold-bright shadow-[0_0_8px_2px_rgb(201_168_106/0.6)]"
+          className="animate-ember absolute rounded-full bg-gold-bright shadow-[0_0_8px_2px_rgb(198_160_84/0.6)]"
           style={
             {
               left: `${speck.x}%`,

@@ -14,8 +14,9 @@ import { GiltGradients } from "@/components/ornament/GiltFrame";
  * name still comes from the caller's own children. The ornament is markup
  * around that element's label, never a replacement for it.
  *
- * Gold stays FRAME here, not fill: the plaque body is the launcher's own
- * `card-raised`, the gold is the edge, the finials and the lettering.
+ * Gold stays FRAME here, not fill: the plaque body is the launcher's own dark
+ * card metal (`--gradient-plaque`), the gold is the edge, the finials and the
+ * lettering.
  */
 
 type GiltButtonProps<T extends React.ElementType> = {
@@ -29,11 +30,15 @@ type GiltButtonProps<T extends React.ElementType> = {
  * One end-cap: a chevron pointing outward with a small lozenge at its tip.
  * Mirrored for the right-hand end by the button (`-scale-x-100`), so the pair
  * is drawn from a single 12x18 path set.
+ *
+ * MIDNIGHT: 2 units of stroke, up from 1.5, matching the thickening the rest
+ * of the kit took - the finials frame the launcher's showcase action and were
+ * the lightest metal on it.
  */
 function ChevronFinial({ metalId, className }: { readonly metalId: string; readonly className?: string }) {
   return (
     <svg viewBox="0 0 12 18" fill="none" aria-hidden focusable="false" className={`gilt-bloom ${className ?? ""}`}>
-      <path d="M10.4 3.1 5.2 9l5.2 5.9" stroke={`url(#${metalId})`} strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M10.4 3.1 5.2 9l5.2 5.9" stroke={`url(#${metalId})`} strokeWidth="2" strokeLinecap="round" />
       <path d="M2.9 6.6 5.3 9l-2.4 2.4L0.5 9z" fill={`url(#${metalId})`} />
     </svg>
   );

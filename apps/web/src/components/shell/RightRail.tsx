@@ -60,7 +60,7 @@ function RailModule({
       <GiltFrame className="rounded-2xl" />
       {/* Gold micro-label: the rail's two module titles are the shell's own
           section headings, which is exactly the "frame and glory" half of the
-          gold rule (#C9A86A on `card` is 6.6:1). */}
+          gold rule (#C6A054 on `card` is 7.3:1). */}
       <h2 className="mb-2 font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{label}</h2>
       {children}
       <Link

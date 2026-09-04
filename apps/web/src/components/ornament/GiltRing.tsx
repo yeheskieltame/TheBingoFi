@@ -51,10 +51,12 @@ export default function GiltRing({ size, children, className }: GiltRingProps) {
         <defs>
           <GiltGradients metalId={metalId} armId={armId} />
         </defs>
-        {/* 1 - the band. */}
-        <circle cx="50" cy="50" r="45" stroke={`url(#${metalId})`} strokeWidth="3" />
+        {/* 1 - the band. MIDNIGHT: 4 units, up from 3 - the same ~32% the rest
+            of the kit thickened by, so a ring and a corner filigree still read
+            as the same metal at the same distance. */}
+        <circle cx="50" cy="50" r="45" stroke={`url(#${metalId})`} strokeWidth="4" />
         {/* 2 - an inner hairline, the bevel that makes the band read as metal rather than as a border. */}
-        <circle cx="50" cy="50" r="40.5" stroke={`url(#${metalId})`} strokeWidth="1" opacity="0.55" />
+        <circle cx="50" cy="50" r="40" stroke={`url(#${metalId})`} strokeWidth="1.3" opacity="0.6" />
         {/* 3 - four compass finials straddling the band. */}
         {COMPASS_ROTATIONS.map((deg) => (
           <path
