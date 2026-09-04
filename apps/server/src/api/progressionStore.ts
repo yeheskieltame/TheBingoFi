@@ -3,9 +3,12 @@
  * W/L counters. The exact mirror of ./questStore.ts - same `playerId`
  * meaning (the STABLE accountId from ../identity/identity.ts, never
  * realtime/rooms.ts's ephemeral per-room seat id), same two-backend
- * selection (db/pool.ts's `pool` presence), same load-fold-upsert shape on
- * the Postgres path so the fold logic lives in exactly one place -
- * engine progression's pure `applyProgression`, never reimplemented in SQL.
+ * selection (db/pool.ts's `pool` presence). The fold logic lives in exactly
+ * one place - engine progression's pure `applyProgression`, never
+ * reimplemented in SQL. Unlike questStore, this store's Postgres path needs
+ * no read (nor a transaction): a progression event's contribution does not
+ * depend on the current state, so the event is folded against
+ * EMPTY_PROGRESSION into a delta and added in ONE atomic upsert.
  *
  * Written from ../realtime/server.ts's emitQuestEvent (the single call site
  * that already folds a match event into quest progress) and read by
@@ -67,16 +70,25 @@ function createPostgresProgressionStore(pg: Pool): ProgressionStore {
     get: load,
 
     async recordEvent(event, completedRewards) {
-      const next = applyProgression(await load(event.playerId), event, completedRewards);
-      await pg.query(
+      // applyProgression against EMPTY is exactly the event's delta - the
+      // fold is state-independent additions - so one atomic upsert replaces
+      // the old read-then-write, whose window between SELECT and INSERT lost
+      // concurrent updates for the same account (spec 2026-09-04 §2). The
+      // fold still lives only in the engine: SQL adds, it never decides.
+      const delta = applyProgression(EMPTY_PROGRESSION, event, completedRewards);
+      const result = await pg.query<ProgressionRow>(
         `INSERT INTO progression (player_id, xp, season_points, wins, matches_played)
          VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (player_id)
-         DO UPDATE SET xp = EXCLUDED.xp, season_points = EXCLUDED.season_points,
-                       wins = EXCLUDED.wins, matches_played = EXCLUDED.matches_played`,
-        [event.playerId, next.xp, next.seasonPoints, next.wins, next.matchesPlayed],
+         DO UPDATE SET xp = progression.xp + EXCLUDED.xp,
+                       season_points = progression.season_points + EXCLUDED.season_points,
+                       wins = progression.wins + EXCLUDED.wins,
+                       matches_played = progression.matches_played + EXCLUDED.matches_played
+         RETURNING xp, season_points, wins, matches_played`,
+        [event.playerId, delta.xp, delta.seasonPoints, delta.wins, delta.matchesPlayed],
       );
-      return next;
+      const row = result.rows[0]!;
+      return { xp: row.xp, seasonPoints: row.season_points, wins: row.wins, matchesPlayed: row.matches_played };
     },
   };
 }
