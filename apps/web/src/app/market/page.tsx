@@ -148,7 +148,7 @@ export default function MarketPage() {
             />
           </div>
           {/* Both scrims are `hall-deep` now: the art sits INSIDE the card and
-              the copy reads over a warm well, never over the raw illustration
+              the copy reads over a hall-deep well, never over the raw illustration
               (spec 2026-09-04 §1). */}
           <div
             aria-hidden
