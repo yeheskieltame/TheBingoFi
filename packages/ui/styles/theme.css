@@ -36,25 +36,28 @@
   --color-glacier-ink: #0d2942;
 
   /*
-   * HALL - the warm bingo-hall launcher palette (spec 2026-09-04 §1). It sits
+   * HALL - the launcher's night-frost world (spec 2026-09-04 §1). It sits
    * ALONGSIDE the night/frost tokens above, which are NOT retired: hall paints
    * the launcher surfaces (home, play, market, quests, clubhouse, daily,
    * profile, both rails), night/frost stays the live match's own world
-   * (/play/match keeps its Phase 8 board, juice and background art).
+   * (/play/match keeps its Phase 8 board, juice and background art). The
+   * canvas is deliberately more saturated than the match's near-black
+   * `night` so the launcher reads as its own place, not a copy.
    *
    * Elevation in this language comes from VALUE CONTRAST, never from hairline
    * borders: the card surface is lighter than the canvas it sits on, and hover
-   * lifts it one more step.
+   * lifts it one more step. `arctic` is the action accent, chosen to clear
+   * WCAG AA-normal under `cream`; `gold` is the highlight accent.
    */
-  --color-hall: #46161f;
-  --color-hall-deep: #380f17;
-  --color-card: #5c1f28;
-  --color-card-raised: #6e2630;
-  --color-ember: #e5484d;
-  --color-ember-deep: #b93a3f;
-  --color-butter: #f6d879;
-  --color-cream: #fbefea;
-  --color-cream-muted: #d9a7a5;
+  --color-hall: #0d1b2e;
+  --color-hall-deep: #081221;
+  --color-card: #16283f;
+  --color-card-raised: #1e3450;
+  --color-arctic: #2f6fae;
+  --color-arctic-deep: #235581;
+  --color-gold: #f6c453;
+  --color-cream: #f1f7fd;
+  --color-cream-muted: #9fb6ce;
 
   --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);

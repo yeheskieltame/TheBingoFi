@@ -125,7 +125,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
                 </span>
                 {/* 2px XP bar: xpIntoLevel / xpForNextLevel, where xpForNextLevel is the level's SIZE (see lib/playerChip.ts). */}
                 <span aria-hidden className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-hall-deep">
-                  <span className="block h-full rounded-full bg-ember" style={{ width: `${display.xpPercent}%` }} />
+                  <span className="block h-full rounded-full bg-arctic" style={{ width: `${display.xpPercent}%` }} />
                 </span>
               </>
             )}
@@ -170,7 +170,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
               type="button"
               onClick={wallet.switchToGiwaSepolia}
               disabled={wallet.isSwitchingNetwork}
-              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-butter transition-colors hover:bg-card-raised disabled:opacity-60"
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-gold transition-colors hover:bg-card-raised disabled:opacity-60"
             >
               <LuTriangleAlert aria-hidden className="size-4" />
               {wallet.isSwitchingNetwork ? t.switching : t.switchNetwork}

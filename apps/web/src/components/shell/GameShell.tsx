@@ -135,10 +135,11 @@ export default function GameShell({ children }: { readonly children: React.React
                   // label stops rendering as text, so this is all there is.
                   aria-label={t.shell[item.key]}
                   title={t.shell[item.key]}
-                  // Only the ICON wears the ember pill. On phone the 10px label
+                  // Only the ICON wears the arctic pill. On phone the 10px label
                   // sits OUTSIDE it on the hall-deep bar (cream-on-hall-deep clears
-                  // AA). Cream-on-ember is 3.47:1, which passes for the icon (a
-                  // graphical object, non-text) but not for WCAG AA-normal text.
+                  // AA). Cream-on-arctic is 4.86:1, which clears WCAG AA-normal
+                  // outright now - the label just stays off the pill for layout
+                  // consistency with the lg: breakpoint below.
                   // From lg: the label is gone and the pill is all icon, exactly as before.
                   className={`group flex flex-col items-center gap-0.5 py-1.5 transition-colors lg:py-0 ${
                     active ? "text-cream" : "text-cream-muted hover:text-cream"
@@ -147,7 +148,7 @@ export default function GameShell({ children }: { readonly children: React.React
                   <span
                     aria-hidden
                     className={`grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
-                      active ? "bg-ember text-cream" : "group-hover:bg-card"
+                      active ? "bg-arctic text-cream" : "group-hover:bg-card"
                     }`}
                   >
                     <Icon aria-hidden className="size-5 shrink-0" />

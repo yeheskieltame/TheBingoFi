@@ -145,7 +145,7 @@ export default function PlazaPost({
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="mt-2 text-xs font-semibold text-butter transition-colors hover:text-cream"
+              className="mt-2 text-xs font-semibold text-gold transition-colors hover:text-cream"
             >
               {t.viewMoreRepliesPrefix}
               {hiddenCount}

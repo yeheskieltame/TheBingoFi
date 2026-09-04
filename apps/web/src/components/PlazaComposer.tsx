@@ -160,8 +160,8 @@ export default function PlazaComposer({
           }}
           // A WELL, not a bordered box (spec 2026-09-04 §1): `bg-hall-deep`
           // sits below whatever surface the composer is on, and focus is a
-          // butter ring rather than a brightened hairline.
-          className="max-h-40 w-full resize-none overflow-hidden rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-butter/60"
+          // gold ring rather than a brightened hairline.
+          className="max-h-40 w-full resize-none overflow-hidden rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
         />
 
         {(skillPicker || boardOption) && (
@@ -201,10 +201,11 @@ export default function PlazaComposer({
                 }
                 className={`rounded-full px-3 py-1 font-display transition-colors ${
                   attachment?.kind === "board"
-                    ? // Butter, not ember: this is a CHIP, and its label is under
-                      // the 14px-bold threshold where cream-on-ember (3.47:1)
-                      // would still read as AA-large text.
-                      "bg-butter text-hall-deep"
+                    ? // Gold, not arctic: gold flags the attached/selected state,
+                      // arctic stays reserved for actions (spec 2026-09-04 §1).
+                      // Cream-on-arctic now clears AA-normal (4.86:1) too, so this
+                      // is a role distinction, not a contrast one.
+                      "bg-gold text-hall-deep"
                     : "bg-hall-deep text-cream-muted hover:text-cream"
                 }`}
               >
@@ -221,8 +222,8 @@ export default function PlazaComposer({
               onClick={() => setAttachment(undefined)}
               aria-label={removeAttachmentLabel}
               // Removing an attachment IS the destructive action here, which is
-              // exactly what ember is reserved for (spec 2026-09-04 §2).
-              className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-full bg-hall-deep/90 text-cream transition-colors hover:bg-ember"
+              // exactly what arctic is reserved for (spec 2026-09-04 §2).
+              className="absolute right-1.5 top-1.5 z-10 grid size-6 place-items-center rounded-full bg-hall-deep/90 text-cream transition-colors hover:bg-arctic"
             >
               <LuX aria-hidden className="size-3.5" />
             </button>
@@ -241,9 +242,9 @@ export default function PlazaComposer({
         )}
 
         <div className="flex items-center justify-end gap-3">
-          {/* Running out of characters is a nudge, not an alarm: butter, the
-              same warm warning tone NicknameField's hint uses. */}
-          <span className={`text-[11px] tabular-nums ${remaining < 20 ? "text-butter" : "text-cream-muted"}`}>
+          {/* Running out of characters is a nudge, not an alarm: gold, the
+              same nudge tone NicknameField's hint uses. */}
+          <span className={`text-[11px] tabular-nums ${remaining < 20 ? "text-gold" : "text-cream-muted"}`}>
             {remaining}
           </span>
           {onCancel && (
@@ -258,7 +259,7 @@ export default function PlazaComposer({
           <button
             type="submit"
             disabled={sending || !trimmed || remaining < 0}
-            className="rounded-full bg-ember px-5 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2"
+            className="rounded-full bg-arctic px-5 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30 sm:px-6 sm:py-2"
           >
             {submitLabel}
           </button>

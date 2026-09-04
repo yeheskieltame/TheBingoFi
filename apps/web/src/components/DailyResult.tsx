@@ -63,12 +63,12 @@ export default function DailyResult({
           the scrimmed art behind it by value alone, so the crop edge needs no
           ring. */}
       <section className="mx-auto max-w-xs overflow-hidden rounded-3xl bg-card p-5 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
-        <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-butter">{brand}</p>
+        <p className="font-display text-xs font-bold uppercase tracking-[0.25em] text-gold">{brand}</p>
         <p className="mt-0.5 font-display text-lg font-bold text-cream">#{number}</p>
 
         <div className="mx-auto mt-4 grid w-fit grid-cols-5 gap-1.5" aria-hidden>
           {markedAtBingo.map((marked, index) => (
-            <span key={index} className={`size-8 rounded-md ${marked ? "bg-butter" : "bg-hall-deep"}`} />
+            <span key={index} className={`size-8 rounded-md ${marked ? "bg-gold" : "bg-hall-deep"}`} />
           ))}
         </div>
 
@@ -90,7 +90,7 @@ export default function DailyResult({
         <button
           type="button"
           onClick={handleShareX}
-          className="inline-flex items-center gap-2 rounded-full bg-ember px-5 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep"
+          className="inline-flex items-center gap-2 rounded-full bg-arctic px-5 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep"
         >
           <FaXTwitter aria-hidden className="size-4" />
           {t.shareX}
@@ -98,7 +98,7 @@ export default function DailyResult({
         <button
           type="button"
           onClick={handleShareTelegram}
-          className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
+          className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-arctic-deep"
         >
           <LuSend aria-hidden className="size-4" />
           {t.shareTelegram}
@@ -106,7 +106,7 @@ export default function DailyResult({
         <button
           type="button"
           onClick={onCopy}
-          className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
+          className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-arctic-deep"
         >
           {copied ? <LuCheck aria-hidden className="size-4" /> : <LuCopy aria-hidden className="size-4" />}
           {copied ? strings[locale].common.copied : t.copyText}

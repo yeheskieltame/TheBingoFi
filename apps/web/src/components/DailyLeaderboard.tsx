@@ -32,7 +32,7 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
                 key={entry.nickname}
                 // The podium is ranked by VALUE, not by rings (spec
                 // 2026-09-04 §1): the leader sits one surface step up on
-                // `bg-card-raised` with a butter score, the other two on the
+                // `bg-card-raised` with a gold score, the other two on the
                 // hall-deep well underneath it.
                 className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${
                   index === 0 ? "bg-card-raised" : "bg-hall-deep"
@@ -44,7 +44,7 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
                 <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">{entry.nickname}</span>
                 <span className="text-right">
                   <span
-                    className={`block font-display text-lg font-bold leading-none ${index === 0 ? "text-butter" : "text-cream"}`}
+                    className={`block font-display text-lg font-bold leading-none ${index === 0 ? "text-gold" : "text-cream"}`}
                   >
                     {entry.score}
                   </span>

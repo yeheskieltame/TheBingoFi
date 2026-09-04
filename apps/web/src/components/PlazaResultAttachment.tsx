@@ -31,7 +31,7 @@ export default function PlazaResultAttachment({ won, lines, calls, opponent }: P
     >
       <div className="flex items-center justify-between gap-2">
         <span
-          className={`font-display text-sm font-bold uppercase tracking-wide ${won ? "text-butter" : "text-cream-muted"}`}
+          className={`font-display text-sm font-bold uppercase tracking-wide ${won ? "text-gold" : "text-cream-muted"}`}
         >
           {won ? t.resultWon : t.resultLost}
         </span>

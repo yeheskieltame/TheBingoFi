@@ -41,7 +41,7 @@ export default function PlazaBoardAttachment({ numbers, marked }: PlazaBoardAtta
             <span
               key={index}
               className={`flex aspect-square items-center justify-center rounded-md font-display text-[10px] font-bold sm:text-xs ${
-                isMarked ? "bg-butter text-hall-deep" : "bg-card-raised text-cream-muted"
+                isMarked ? "bg-gold text-hall-deep" : "bg-card-raised text-cream-muted"
               }`}
             >
               {number}

@@ -68,9 +68,9 @@ export function PlayHeroCard({ className = "" }: { readonly className?: string }
         </p>
         {/* The CTA is a pill rather than a line of copy: this card is the one
             thing the dashboard exists to point at, so it carries the primary
-            ember action shape. The whole card is the link - the pill is a
+            arctic action shape. The whole card is the link - the pill is a
             <span>, never a nested interactive element. */}
-        <span className="mt-3 inline-flex rounded-full bg-ember px-5 py-2 font-display text-sm font-bold text-cream sm:text-base">
+        <span className="mt-3 inline-flex rounded-full bg-arctic px-5 py-2 font-display text-sm font-bold text-cream sm:text-base">
           {t.playCta}
         </span>
       </div>
@@ -105,13 +105,13 @@ export function DailyCard({ today, error, record, className }: DailyCardProps) {
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`rounded-full px-2.5 py-0.5 font-display text-xs font-bold ${
-                status?.playedToday ? "bg-butter text-hall-deep" : "bg-card-raised text-cream-muted"
+                status?.playedToday ? "bg-gold text-hall-deep" : "bg-card-raised text-cream-muted"
               }`}
             >
               {status?.playedToday ? t.home.dailyDone : t.home.dailyTodo}
             </span>
             {status !== null && status.streak > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs text-butter">
+              <span className="inline-flex items-center gap-1 text-xs text-gold">
                 <LuFlame aria-hidden className="size-3.5" />
                 {t.home.dailyStreak.replace("{n}", String(status.streak))}
               </span>
@@ -157,7 +157,7 @@ export function QuestSnapshotCard({ quests, progress, error, className }: QuestS
                 </span>
               </div>
               <div aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-hall-deep">
-                <div className="h-full rounded-full bg-ember" style={{ width: `${entry.percent}%` }} />
+                <div className="h-full rounded-full bg-arctic" style={{ width: `${entry.percent}%` }} />
               </div>
             </li>
           ))}

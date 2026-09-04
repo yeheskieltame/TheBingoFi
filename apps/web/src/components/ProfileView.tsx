@@ -86,7 +86,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
           </div>
 
           <div className="text-right">
-            <p className="font-display text-3xl font-bold leading-none text-butter">{totalItems.toString()}</p>
+            <p className="font-display text-3xl font-bold leading-none text-gold">{totalItems.toString()}</p>
             <p className="text-xs uppercase tracking-wide text-cream-muted">{t.totalItemsLabel}</p>
           </div>
         </div>
@@ -95,7 +95,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
           <button
             type="button"
             onClick={handleCopyLink}
-            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
+            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-arctic-deep"
           >
             {copied ? <LuCheck aria-hidden className="size-4" /> : <LuCopy aria-hidden className="size-4" />}
             {copied ? t.linkCopied : t.copyLink}
@@ -103,7 +103,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
           <button
             type="button"
             onClick={handleShareX}
-            className="inline-flex items-center gap-2 rounded-full bg-ember px-4 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep"
+            className="inline-flex items-center gap-2 rounded-full bg-arctic px-4 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep"
           >
             <FaXTwitter aria-hidden className="size-4" />
             {t.shareX}
@@ -111,7 +111,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
           <button
             type="button"
             onClick={handleShareTelegram}
-            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep"
+            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-arctic-deep"
           >
             <LuSend aria-hidden className="size-4" />
             {t.shareTelegram}

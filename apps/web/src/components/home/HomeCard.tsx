@@ -52,8 +52,8 @@ export default function HomeCard({ href, label, className = "", children }: Home
  * A card's compact failure line, and THE error treatment for every module
  * outside the live match (spec 2026-09-04 §2): a calm muted note in a
  * `bg-hall-deep` well on the card's own surface - never a red-bordered box.
- * Red (`ember`) is reserved for actions and for genuinely destructive or
- * blocking moments; a module that could not load is neither.
+ * Ice-blue (`arctic`) is reserved for actions and for genuinely destructive
+ * or blocking moments; a module that could not load is neither.
  *
  * Localized from the server's stable `code` where there is one
  * (i18n/errors.ts), falling back to `home.cardError` rather than an English

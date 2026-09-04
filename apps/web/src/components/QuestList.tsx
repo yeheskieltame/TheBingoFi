@@ -86,10 +86,10 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                       aria-hidden
                       className={`grid size-6 shrink-0 place-items-center rounded border text-sm font-bold ${
                         completed
-                          ? // Butter, not green: `butter` is this language's
+                          ? // Gold, not green: `gold` is this language's
                             // "achieved" highlight (spec 2026-09-04 §1) and the
-                            // only accent besides ember on the warm palette.
-                            "border-butter/70 bg-butter/15 text-butter"
+                            // only accent besides arctic on the night-frost palette.
+                            "border-gold/70 bg-gold/15 text-gold"
                           : "border-cream/25 text-transparent"
                       }`}
                     >

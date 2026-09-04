@@ -39,7 +39,7 @@ export default function PlazaSkillAttachment({ skillId, name, imageUrl, tier }: 
           {tier && <SkillTierBadge tier={tier} />}
         </div>
         <span className="block text-[0.7rem] text-cream-muted">
-          #{skillId} · <span className="text-butter group-hover:text-cream">{t.viewInMarket} →</span>
+          #{skillId} · <span className="text-gold group-hover:text-cream">{t.viewInMarket} →</span>
         </span>
       </div>
     </Link>

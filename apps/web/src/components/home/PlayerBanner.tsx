@@ -46,9 +46,9 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
     <section className="rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
       <div className="flex flex-wrap items-center gap-4 sm:gap-6">
         {/* Level ring: the same xpIntoLevel/xpForNextLevel fraction the shell
-            chip's bar uses (lib/playerChip.ts), drawn as a circle. Butter for
-            the ring, ember for the bar below it - spec 2026-09-04 §1 names
-            butter as the level ring's accent and ember as the progress fill,
+            chip's bar uses (lib/playerChip.ts), drawn as a circle. Gold for
+            the ring, arctic for the bar below it - spec 2026-09-04 §1 names
+            gold as the level ring's accent and arctic as the progress fill,
             which also keeps the bar identical to the shell chip's. */}
         <svg viewBox="0 0 72 72" aria-hidden className="size-16 shrink-0 -rotate-90 sm:size-20">
           <circle
@@ -66,7 +66,7 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
             r={RING_RADIUS}
             fill="none"
             stroke="currentColor"
-            className="text-butter transition-[stroke-dashoffset] duration-700"
+            className="text-gold transition-[stroke-dashoffset] duration-700"
             strokeWidth="6"
             strokeLinecap="round"
             strokeDasharray={RING_CIRCUMFERENCE}
@@ -84,7 +84,7 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
                 {t.shell.level.replace("{level}", String(progression.level))}
               </p>
               <div aria-hidden className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-hall-deep">
-                <div className="h-full rounded-full bg-ember" style={{ width: `${percent}%` }} />
+                <div className="h-full rounded-full bg-arctic" style={{ width: `${percent}%` }} />
               </div>
               <p className="font-mono text-xs text-cream-muted">
                 {progression.xpIntoLevel}/{progression.xpForNextLevel} XP

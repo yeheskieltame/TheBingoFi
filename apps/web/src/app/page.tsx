@@ -100,7 +100,7 @@ export default function Home() {
    * mismatch, and no time-of-day word guessed on the server.
    */
   const displayName = (mounted ? nickname.trim() : "") || t.shell.guest;
-  // Split rather than `.replace()`: the name is printed in `butter` while the
+  // Split rather than `.replace()`: the name is printed in `gold` while the
   // rest of the line stays `cream` (spec 2026-09-04 §1), so the two halves of
   // the sentence have to be separate nodes. Before mount the template is just
   // "{name}", which yields the bare name exactly as before. Both locales place
@@ -121,7 +121,7 @@ export default function Home() {
       <header className="space-y-1">
         <h1 className="font-display text-3xl font-bold tracking-tight text-cream sm:text-4xl">
           {greetingBefore}
-          <span className="text-butter">{displayName}</span>
+          <span className="text-gold">{displayName}</span>
           {greetingAfter}
         </h1>
         <p className="text-sm text-cream-muted">{t.home.greetingSub}</p>

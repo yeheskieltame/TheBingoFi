@@ -45,7 +45,7 @@ export default function QuestsPage() {
             <div className="mx-auto flex w-fit items-stretch border border-cream/30">
               <span
                 aria-hidden
-                className="grid w-10 place-items-center border-r border-cream/30 font-display text-lg font-bold text-butter sm:w-12 sm:text-xl"
+                className="grid w-10 place-items-center border-r border-cream/30 font-display text-lg font-bold text-gold sm:w-12 sm:text-xl"
               >
                 !
               </span>
@@ -78,7 +78,7 @@ export default function QuestsPage() {
           <footer className="mt-6 space-y-3 border-t border-cream/15 pt-4 text-center">
             <p className="text-xs leading-relaxed text-cream-muted">
               {t.warning.split(".")[0]}.
-              <span className="text-butter"> {t.warning.split(".").slice(1).join(".").trim()}</span>
+              <span className="text-gold"> {t.warning.split(".").slice(1).join(".").trim()}</span>
             </p>
             {!accountId && <p className="text-xs text-cream-muted">{t.noPlayerYet}</p>}
           </footer>

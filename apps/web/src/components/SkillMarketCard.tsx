@@ -135,7 +135,7 @@ export default function SkillMarketCard({
         <button
           type="button"
           onClick={onViewDetails}
-          className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-butter"
+          className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
         >
           <span className="sr-only">
             {t.viewDetails}: {displayName}
@@ -149,10 +149,10 @@ export default function SkillMarketCard({
             {/* flex-wrap: the price pill and its discount/premium badge don't
                 fit on one line on phone-sized cards. */}
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              {/* The price is the card's headline fact, so it wears the ember
-                  pill (spec 2026-09-04 §1's primary fill); butter marks a
+              {/* The price is the card's headline fact, so it wears the arctic
+                  pill (spec 2026-09-04 §1's primary fill); gold marks a
                   discount, the calmer muted tone a premium. */}
-              <span className="inline-flex items-baseline gap-1.5 rounded-full bg-ember px-2.5 py-1">
+              <span className="inline-flex items-baseline gap-1.5 rounded-full bg-arctic px-2.5 py-1">
                 <span className="font-display text-sm font-bold leading-none text-cream sm:text-base">
                   {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
                 </span>
@@ -162,7 +162,7 @@ export default function SkillMarketCard({
                 )}
               </span>
               {priceBadge === "discount" && (
-                <span className="font-display text-[0.7rem] font-bold text-butter">▼ {pricePct}%</span>
+                <span className="font-display text-[0.7rem] font-bold text-gold">▼ {pricePct}%</span>
               )}
               {priceBadge === "premium" && (
                 <span className="font-display text-[0.7rem] font-bold text-cream-muted">▲ {pricePct}%</span>
@@ -172,13 +172,13 @@ export default function SkillMarketCard({
             <div className="space-y-1">
               <div className="flex items-baseline justify-between gap-2 text-[0.7rem]">
                 <span className="text-cream-muted">{t.stock}</span>
-                <span className={soldOut ? "text-butter" : "text-cream-muted"}>
+                <span className={soldOut ? "text-gold" : "text-cream-muted"}>
                   {soldOut ? t.soldOut : `${remaining.toString()}/${sale.maxSupply.toString()}`}
                 </span>
               </div>
               <div className="h-1 w-full overflow-hidden rounded-full bg-hall-deep" aria-hidden="true">
                 <div
-                  className={`h-full ${soldOut ? "bg-cream-muted/50" : "bg-ember"}`}
+                  className={`h-full ${soldOut ? "bg-cream-muted/50" : "bg-arctic"}`}
                   style={{ width: `${Math.min(100, Math.max(0, stockPct))}%` }}
                 />
               </div>
@@ -205,7 +205,7 @@ export default function SkillMarketCard({
             type="button"
             onClick={onBuy}
             disabled={!canBuy || buyDisabled}
-            className="min-w-20 flex-1 truncate rounded-full bg-ember px-2 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30"
+            className="min-w-20 flex-1 truncate rounded-full bg-arctic px-2 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
           >
             {soldOut
               ? t.soldOut
@@ -226,7 +226,7 @@ export default function SkillMarketCard({
           </p>
         )}
         {buyStatus === "error" && buyError && (
-          <p role="alert" className="text-[0.7rem] text-butter">
+          <p role="alert" className="text-[0.7rem] text-gold">
             {t.buyError}: {buyError}
           </p>
         )}

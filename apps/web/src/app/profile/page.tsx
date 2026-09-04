@@ -152,7 +152,7 @@ export default function MyProfilePage() {
                   </span>
                 </div>
                 <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-hall-deep">
-                  <div className="h-full rounded-full bg-ember" style={{ width: `${display.xpPercent}%` }} />
+                  <div className="h-full rounded-full bg-arctic" style={{ width: `${display.xpPercent}%` }} />
                 </div>
               </div>
 
@@ -291,7 +291,7 @@ export default function MyProfilePage() {
               // A missing extension is a disabled button with an explanation,
               // never a blocker - nothing on this page needs a wallet.
               title={wallet.hasConnector ? undefined : t.shell.notInstalled}
-              className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-2 font-display text-sm font-semibold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-50"
             >
               <LuWallet aria-hidden className="size-4" />
               {wallet.isConnecting ? t.shell.connecting : t.shell.connect}

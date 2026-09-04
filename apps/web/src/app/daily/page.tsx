@@ -60,7 +60,7 @@ export default function DailyPage() {
           <button
             type="button"
             onClick={() => setLeaderboardOpen(true)}
-            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-1.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-ember-deep"
+            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-1.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep"
           >
             <LuTrophy aria-hidden className="size-4" />
             {t.leaderboard.title}
@@ -133,12 +133,12 @@ export default function DailyPage() {
                     value={nickname}
                     onChange={(event) => setNickname(event.target.value)}
                     placeholder={t.nicknameLabel}
-                    className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-butter/60"
+                    className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                   />
                   <button
                     type="submit"
                     disabled={daily.pending || !draft.validation.valid || !nickname.trim()}
-                    className="rounded-full bg-ember px-8 py-2 font-display text-base font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-full bg-arctic px-8 py-2 font-display text-base font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {daily.pending ? strings[locale].common.loading : t.play}
                   </button>

@@ -36,7 +36,7 @@ export default function ProfileSkillCard({ entry, balance, tier }: ProfileSkillC
       />
 
       {balance > 1n && (
-        <span className="absolute right-2 top-2 rounded-full bg-butter px-2 py-0.5 font-display text-xs font-bold text-hall-deep">
+        <span className="absolute right-2 top-2 rounded-full bg-gold px-2 py-0.5 font-display text-xs font-bold text-hall-deep">
           ×{balance.toString()}
         </span>
       )}

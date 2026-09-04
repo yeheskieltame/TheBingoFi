@@ -64,14 +64,14 @@ const CARD_SCRIM_CLASS =
   "absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-hall-deep via-hall-deep/30 to-transparent";
 
 const PRIMARY_BUTTON_CLASS =
-  "w-full rounded-full bg-ember py-3 font-display text-lg font-bold uppercase tracking-wide text-cream shadow-lg shadow-black/30 transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30";
+  "w-full rounded-full bg-arctic py-3 font-display text-lg font-bold uppercase tracking-wide text-cream shadow-lg shadow-black/30 transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30";
 
 const COUNT_BUTTON_CLASS = "size-11 rounded-full font-display text-base font-bold transition-all";
 
 /** Segmented/stepper buttons share one resting look: a `hall-deep` well that raises on hover. */
 const CHOICE_IDLE_CLASS = "bg-hall-deep text-cream-muted hover:bg-card-raised hover:text-cream";
-/** ...and one selected look: the ember pill. */
-const CHOICE_ACTIVE_CLASS = "bg-ember text-cream shadow-lg shadow-black/30";
+/** ...and one selected look: the arctic pill. */
+const CHOICE_ACTIVE_CLASS = "bg-arctic text-cream shadow-lg shadow-black/30";
 
 /** Mount-state never changes after hydrate, so there is nothing that needs subscribing (same trick as components/Dialog.tsx). */
 const subscribeNoop = () => () => {};
@@ -370,7 +370,7 @@ function PlayHub() {
                 >
                   {level}
                   {[1, 3, 5, 7, 10].includes(level) && (
-                    <span aria-hidden className="absolute right-1 top-0.5 text-[0.6rem] text-butter">
+                    <span aria-hidden className="absolute right-1 top-0.5 text-[0.6rem] text-gold">
                       ★
                     </span>
                   )}
@@ -416,7 +416,7 @@ function PlayHub() {
                 aria-pressed={friendsTab === tab.id}
                 onClick={() => setFriendsTab(tab.id)}
                 className={`flex-1 rounded-full px-2 py-1.5 font-display text-xs font-semibold transition-colors ${
-                  friendsTab === tab.id ? "bg-ember text-cream" : "text-cream-muted hover:text-cream"
+                  friendsTab === tab.id ? "bg-arctic text-cream" : "text-cream-muted hover:text-cream"
                 }`}
               >
                 {tab.label}
@@ -456,7 +456,7 @@ function PlayHub() {
                       name="createMode"
                       checked={createMode === "casual"}
                       onChange={() => setCreateMode("casual")}
-                      className="accent-ember"
+                      className="accent-arctic"
                     />
                     {t.createRoom.modeCasual}
                   </label>
@@ -466,11 +466,11 @@ function PlayHub() {
                       name="createMode"
                       checked={createMode === "standard"}
                       onChange={() => setCreateMode("standard")}
-                      className="accent-ember"
+                      className="accent-arctic"
                     />
                     {t.createRoom.modeStandard}
                   </label>
-                  {createMode === "standard" && <p className="text-xs text-butter">{t.createRoom.modeStandardHint}</p>}
+                  {createMode === "standard" && <p className="text-xs text-gold">{t.createRoom.modeStandardHint}</p>}
                 </fieldset>
 
                 <fieldset className="space-y-1">
@@ -483,7 +483,7 @@ function PlayHub() {
                       name="createVisibility"
                       checked={!createPublic}
                       onChange={() => setCreatePublic(false)}
-                      className="accent-ember"
+                      className="accent-arctic"
                     />
                     {t.createRoom.visibilityPrivate}
                   </label>
@@ -493,7 +493,7 @@ function PlayHub() {
                       name="createVisibility"
                       checked={createPublic}
                       onChange={() => setCreatePublic(true)}
-                      className="accent-ember"
+                      className="accent-arctic"
                     />
                     {t.createRoom.visibilityPublic}
                   </label>
@@ -518,8 +518,8 @@ function PlayHub() {
                   value={joinCode}
                   onChange={(event) => setJoinCode(event.target.value)}
                   placeholder="ABC123"
-                  /* A WELL like NicknameField's input: hall-deep ground, butter focus ring, no hairline (spec 2026-09-04 §1). */
-                  className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-mono text-sm uppercase tracking-widest text-cream placeholder:tracking-normal placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-butter/60"
+                  /* A WELL like NicknameField's input: hall-deep ground, gold focus ring, no hairline (spec 2026-09-04 §1). */
+                  className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-mono text-sm uppercase tracking-widest text-cream placeholder:tracking-normal placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                 />
               </div>
 
@@ -536,7 +536,7 @@ function PlayHub() {
                   type="button"
                   onClick={handleRefreshRooms}
                   disabled={roomsLoading}
-                  className="rounded-full bg-card-raised px-4 py-1 font-display text-xs font-semibold text-cream transition-colors hover:bg-ember-deep disabled:opacity-40"
+                  className="rounded-full bg-card-raised px-4 py-1 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep disabled:opacity-40"
                 >
                   {t.roomBrowser.refresh}
                 </button>
@@ -570,7 +570,7 @@ function PlayHub() {
                         type="button"
                         disabled={!hasNickname}
                         onClick={() => handleJoinRoom(r.code)}
-                        className="shrink-0 rounded-full bg-ember px-4 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30"
+                        className="shrink-0 rounded-full bg-arctic px-4 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         {t.roomBrowser.join}
                       </button>

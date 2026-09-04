@@ -134,7 +134,7 @@ export default function SkillDetail({
             type="button"
             onClick={onBuy}
             disabled={!canBuy || buyDisabled}
-            className="flex-1 rounded-full bg-ember py-2.5 font-display text-base font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30"
+            className="flex-1 rounded-full bg-arctic py-2.5 font-display text-base font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
           >
             {soldOut
               ? t.soldOut
@@ -146,7 +146,7 @@ export default function SkillDetail({
           </button>
         </div>
 
-        {!walletConnected && <p className="text-xs text-butter">{t.connectPrompt}</p>}
+        {!walletConnected && <p className="text-xs text-gold">{t.connectPrompt}</p>}
         <p className="text-[0.7rem] text-cream-muted">{t.refundNote}</p>
 
         {buyStatus === "success" && txHash && (
@@ -158,7 +158,7 @@ export default function SkillDetail({
           </p>
         )}
         {buyStatus === "error" && buyError && (
-          <p role="alert" className="text-xs text-butter">
+          <p role="alert" className="text-xs text-gold">
             {t.buyError}: {buyError}
           </p>
         )}

@@ -42,11 +42,11 @@ export default function NicknameField({ id, value, onChange, hint }: NicknameFie
         placeholder={t.nicknamePlaceholder}
         autoComplete="nickname"
         // A WELL, not a bordered box: the inset reads from `bg-hall-deep`
-        // being darker than the card around it, and focus is a butter ring
+        // being darker than the card around it, and focus is a gold ring
         // rather than a brightened hairline (spec 2026-09-04 §1).
-        className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-butter/60"
+        className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
       />
-      {empty && <p className="text-xs text-butter">{hint ?? t.nicknameRequiredHint}</p>}
+      {empty && <p className="text-xs text-gold">{hint ?? t.nicknameRequiredHint}</p>}
     </div>
   );
 }

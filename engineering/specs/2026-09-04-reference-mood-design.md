@@ -8,9 +8,20 @@ panels over a busy background photo read as muddy wireframe, the right rail
 as a detached dark slab, and error modules as alarming red boxes. Their
 reference (shown three times — the maroon game-launcher dashboard) gets its
 modern feel from the opposite surface language, and the user chose **full
-reference mood** via AskUserQuestion: warm burgundy flat canvas, solid
-elevated cards, art inside cards, no background photo on the shell. Scope:
-**every surface in one PR**. Layout does not change in this phase.
+reference mood** via AskUserQuestion: solid elevated cards, art inside
+cards, no background photo on the shell, pills over hairline borders — the
+reference's LAYOUT and CARD LANGUAGE, not its literal color. Scope: **every
+surface in one PR**. Layout does not change in this phase.
+
+**Palette correction (2026-09-04, same day):** the first pass copied the
+reference's warm burgundy canvas literally. The user judged the result
+"boring, doesn't connect to the game" — a warm maroon has no tie to the game
+itself — and chose **night-frost + gold** instead: a rich deep-night-blue
+canvas grounded in the match's own snowy-night world (`--color-night`), with
+ice-blue actions and gold highlights. The card LANGUAGE below (solid,
+borderless, shadow-elevated, pills, calm states) is unchanged; only the
+token VALUES and the `ember`/`butter` accent names (now `arctic`/`gold`)
+were retuned.
 
 ## Non-negotiables carried over
 
@@ -20,26 +31,30 @@ No new dependencies; no DOM test harness. **The live match keeps its
 night/frost world untouched** — `/play/match` is immersive and its board,
 juice, and the night background art remain exactly as shipped in Phase 8.
 
-## 1. Token system — "HALL" (warm bingo-hall launcher)
+## 1. Token system — "HALL" (the launcher's night-frost world)
 
 Defined in `packages/ui/styles/theme.css` ALONGSIDE the night/frost tokens
-(which stay — the match still uses them). Exact values (tuned from the
-reference's palette):
+(which stay — the match still uses them). Exact values (retuned
+2026-09-04 — see the palette correction above):
 
-- `--color-hall: #46161F` — the flat canvas (page background).
-- `--color-hall-deep: #380F17` — wells/insets (input backgrounds, scrims).
-- `--color-card: #5C1F28` — the resting card surface (LIGHTER than canvas:
+- `--color-hall: #0D1B2E` — the flat canvas (page background); a rich
+  night-blue, deliberately more saturated than the match's near-black
+  `--color-night` so the launcher reads as its own place.
+- `--color-hall-deep: #081221` — wells/insets (input backgrounds, scrims).
+- `--color-card: #16283F` — the resting card surface (LIGHTER than canvas:
   elevation comes from value contrast, never from hairline borders).
-- `--color-card-raised: #6E2630` — hover/active card surface, chip fills.
-- `--color-ember: #E5484D` — the saturated accent (primary buttons, active
-  nav pill, progress fills, badges).
-- `--color-ember-deep: #B93A3F` — pressed/derived accent.
-- `--color-butter: #F6D879` — the warm secondary accent (highlights, the
-  "Popular"-style chips, level ring).
-- `--color-cream: #FBEFEA` — primary text.
-- `--color-cream-muted: #D9A7A5` — secondary text/micro-labels.
+- `--color-card-raised: #1E3450` — hover/active card surface, chip fills.
+- `--color-arctic: #2F6FAE` — the ice-blue action accent (primary buttons,
+  active nav pill, progress fills, badges); chosen so `cream`-on-`arctic`
+  clears WCAG AA-normal (4.86:1).
+- `--color-arctic-deep: #235581` — pressed/derived accent.
+- `--color-gold: #F6C453` — the gold highlight accent (highlights, the
+  "Popular"-style chips, level ring); `gold`-on-`hall` is 10.66:1.
+- `--color-cream: #F1F7FD` — primary text (frost white).
+- `--color-cream-muted: #9FB6CE` — secondary text/micro-labels.
 
-Rules of the language (bind every restyled surface):
+Rules of the language (bind every restyled surface — unchanged by the
+palette correction, only the token names/values above moved):
 
 - Cards are SOLID `bg-card`, `rounded-2xl`/`rounded-3xl`, **no
   border/ring** in the resting state (a soft shadow is allowed:
@@ -49,9 +64,9 @@ Rules of the language (bind every restyled surface):
   no photography). The background `<Image>` in `app/layout.tsx` renders
   ONLY on the immersive match route — everywhere else the body paints
   `bg-hall`.
-- Buttons are pills: primary `bg-ember text-cream`, secondary
+- Buttons are pills: primary `bg-arctic text-cream`, secondary
   `bg-card-raised text-cream`, tertiary text-only `text-cream-muted`.
-- Active nav = `bg-ember` pill with `text-cream` icon; idle icons
+- Active nav = `bg-arctic` pill with `text-cream` icon; idle icons
   `text-cream-muted`.
 - Art lives INSIDE cards (mode art, skill art, avatar tints) — full-card
   art keeps a bottom `from-hall-deep` gradient scrim for text.
@@ -63,9 +78,9 @@ Rules of the language (bind every restyled surface):
 The red-bordered error boxes are replaced app-wide (Home cards, rail
 modules, page-level errors): an error renders as a muted inline state on
 the card surface — `text-cream-muted` message + a small retry-less note —
-using `bg-hall-deep` wells, never red borders. Red (`ember`) is reserved
-for actions and genuinely destructive/blocking moments (in-match errors
-keep their existing treatment). The states' logic (`homeCardState`,
+using `bg-hall-deep` wells, never alarm-colored borders. Ice-blue
+(`arctic`) is reserved for actions and genuinely destructive/blocking
+moments (in-match errors keep their existing treatment). The states' logic (`homeCardState`,
 per-module isolation) is untouched — this is presentation only.
 
 ## 3. Sweep scope
@@ -73,7 +88,7 @@ per-module isolation) is untouched — this is presentation only.
 Everything OUTSIDE the live match adopts the language: GameShell (both
 rails, tab bar), RightRail modules, Home (greeting, banner, cards), Play
 hub (mode cards + dialogs), Market (hero + cards + skeletons), Quests (the
-HUD window is re-skinned to the warm palette but keeps its bespoke
+HUD window is re-skinned to the HALL palette but keeps its bespoke
 bracket-frame identity), Clubhouse (feed, composer, posts), Daily, both
 Profile pages, `PageHeader`, `Dialog`, `NicknameField`, skeleton
 components, and the shells of shared presentational pieces

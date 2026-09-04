@@ -186,7 +186,7 @@ export default function MarketPage() {
                 onClick={() => setDetailSkillId(spotlight.skillId)}
                 className={`inline-flex items-center rounded-full px-6 py-2.5 font-display text-sm font-bold transition ${
                   spotlightBuyable
-                    ? "bg-ember text-cream hover:bg-ember-deep"
+                    ? "bg-arctic text-cream hover:bg-arctic-deep"
                     : "bg-card-raised text-cream-muted hover:text-cream"
                 }`}
               >
@@ -238,9 +238,9 @@ export default function MarketPage() {
 
       <div className="space-y-3">
         {!wallet.isConnected && (
-          /* A nudge, not an alarm: a butter line in a hall-deep well, the same
+          /* A nudge, not an alarm: a gold line in a hall-deep well, the same
              treatment NicknameField's "you still owe a nickname" hint uses. */
-          <p className="rounded-2xl bg-hall-deep px-4 py-2.5 text-center text-xs text-butter">{t.connectPrompt}</p>
+          <p className="rounded-2xl bg-hall-deep px-4 py-2.5 text-center text-xs text-gold">{t.connectPrompt}</p>
         )}
 
         {/* Card-shaped skeleton: grid height doesn't jump once the on-chain

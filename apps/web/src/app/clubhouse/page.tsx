@@ -107,7 +107,7 @@ export default function PlazaPage() {
           <button
             type="button"
             onClick={plaza.clearError}
-            className="shrink-0 rounded-full bg-card-raised px-3 py-0.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-ember-deep"
+            className="shrink-0 rounded-full bg-card-raised px-3 py-0.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep"
           >
             {strings[locale].common.dismiss}
           </button>
@@ -131,12 +131,12 @@ export default function PlazaPage() {
               value={nicknameDraft}
               onChange={(event) => setNicknameDraft(event.target.value)}
               placeholder={t.nicknameLabel}
-              className="flex-1 rounded-full bg-hall-deep px-4 py-2 text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-butter/60"
+              className="flex-1 rounded-full bg-hall-deep px-4 py-2 text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
             />
             <button
               type="submit"
               disabled={!nicknameDraft.trim()}
-              className="rounded-full bg-ember px-6 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-ember-deep disabled:cursor-not-allowed disabled:opacity-30"
+              className="rounded-full bg-arctic px-6 py-2 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
             >
               {t.nicknameSave}
             </button>
