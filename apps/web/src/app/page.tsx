@@ -21,7 +21,7 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { greetingKeyFor } from "@/lib/greeting";
-import { getStoredDailyRecord, getStoredNickname, setStoredNickname } from "@/lib/storage";
+import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /**
  * Home: the launcher's dashboard. It picks no game mode any more - that is
@@ -75,10 +75,9 @@ export default function Home() {
   // a guest there is no catalog, so no request is made at all.
   const metadata = useSkillMetadata(catalogSkillIds);
 
-  // Lazy initializer (not an effect): the stored nickname and daily record
-  // only exist in the browser, so they are read once at first render...
+  // Lazy initializer (not an effect): the stored nickname only exists in
+  // the browser, so it is read once at first render...
   const [nickname, setNickname] = useState(() => getStoredNickname());
-  const dailyRecord = useMemo(() => getStoredDailyRecord(), []);
   // ...but this page renders both the greeting and (for a guest) a
   // NicknameField in the PAGE BODY, so the first client render has to match
   // server HTML produced without localStorage. useSyncExternalStore, not
@@ -138,12 +137,7 @@ export default function Home() {
           PLAY card holding the dominant 7 columns. */}
       <div className="grid gap-4 lg:grid-cols-12">
         <PlayHeroCard className="lg:col-span-7" />
-        <DailyCard
-          today={daily.today}
-          error={daily.error}
-          record={mounted ? dailyRecord : null}
-          className="lg:col-span-5"
-        />
+        <DailyCard today={daily.today} error={daily.error} status={daily.streak} className="lg:col-span-5" />
         <QuestSnapshotCard
           quests={quests.quests}
           progress={quests.progress}

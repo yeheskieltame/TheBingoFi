@@ -21,6 +21,7 @@ import type {
   ApiEnvelope,
   DailyLeaderboardResponse,
   DailyPlayResponse,
+  DailyStreakResponse,
   DailyTodayResponse,
   LeaderboardEntry,
   PlazaRecentItem,
@@ -32,6 +33,7 @@ import type {
 export type ApiResult<T> = ApiEnvelope<T>;
 export type {
   DailyPlayResponse,
+  DailyStreakResponse,
   DailyTodayResponse,
   LeaderboardEntry,
   PlazaRecentItem,
@@ -101,6 +103,22 @@ export function postDailyPlay(payload: DailyPlayPayload): Promise<ApiResult<Dail
 export function getDailyLeaderboard(date?: string): Promise<ApiResult<DailyLeaderboardResponse>> {
   const qs = date ? `?date=${encodeURIComponent(date)}` : "";
   return request<DailyLeaderboardResponse>(`/daily/leaderboard${qs}`);
+}
+
+// -- GET /daily/streak/:playerId -----------------------------------------
+
+/**
+ * This account's server-side daily streak (server/API.md's "GET
+ * /daily/streak/:playerId" - Phase 13 §1). `playerId` here is the stable
+ * accountId, same naming quirk as /quests/progress/:playerId and
+ * /progression/:playerId below. An account that never played comes back as
+ * a genuine `{ playedToday: false, streak: 0 }`, never a 404 - see
+ * lib/dailyStreakSource.ts's `resolveStreak` for why that zero still beats
+ * a local guess.
+ */
+export function getDailyStreak(playerId: string, date?: string): Promise<ApiResult<DailyStreakResponse>> {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
+  return request<DailyStreakResponse>(`/daily/streak/${encodeURIComponent(playerId)}${qs}`);
 }
 
 // -- GET /quests -----------------------------------------------------

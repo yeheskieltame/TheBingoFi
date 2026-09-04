@@ -129,7 +129,9 @@ Existing (contracts unchanged, see `apps/server/API.md`):
 - `lib/api.ts` — fetch wrapper for the HTTP JSON API (daily/quests/progression),
   plus `getPlazaRecent(limit?)` — `GET /plaza/recent`, the read-only newest-first
   projection of top-level Clubhouse posts the right rail peeks at (the live feed
-  stays on the socket, `hooks/usePlaza.ts`).
+  stays on the socket, `hooks/usePlaza.ts`), and `getDailyStreak(playerId, date?)`
+  — `GET /daily/streak/:playerId` (Phase 13 §1), this account's server-side
+  daily streak.
 - `lib/storage.ts` — localStorage nickname/playerId, the identity handshake
   pair, the last finished board, and the Daily Challenge streak record.
 - `lib/roomPhase.ts` — derives the UI phase from `LobbyView`+`match:ended`.
@@ -169,12 +171,20 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   `homeCardState(data, error)` (`ready` as soon as a card HAS its data —
   which is what keeps one failed fetch from blanking a sibling — otherwise
   `error` or `loading`), and the Daily streak pair `advanceDailyStreak` /
-  `dailyStreakStatus`. The streak is deliberately BROWSER-LOCAL
+  `dailyStreakStatus`. The LOCAL record this pair reads/writes
   (`lib/storage.ts`'s `getStoredDailyRecord`/`setStoredDailyRecord`, written
-  by `hooks/useDailyChallenge.ts` when a play is accepted): the server keeps
-  daily scores but not streaks yet (CONCEPT.md §7.1), and the date it counts
-  is always the server's own `GET /daily/today` date, never a client clock —
-  it moves server-side the moment streaks do. Pure, unit-tested.
+  by `hooks/useDailyChallenge.ts` when a play is accepted) is now only the
+  GUEST fallback (Phase 13 §1) — the date it counts is always the server's
+  own `GET /daily/today` date, never a client clock. Pure, unit-tested.
+- `lib/dailyStreakSource.ts` — `resolveStreak(server, local)` (Phase 13 §1):
+  the pure merge rule between the server's per-account streak (`GET
+  /daily/streak/:playerId`, fetched by `hooks/useDailyChallenge.ts` whenever
+  a stored accountId exists) and the local record above. PREFERS the server
+  value whenever one was fetched — a real server zero (an account that has
+  genuinely never played) beats a local guess, since the server is
+  authoritative (CLAUDE.md). A guest (no accountId, so the fetch never runs)
+  or an in-flight/failed fetch falls back to the local record exactly as
+  before this phase. Pure, unit-tested (failing-first).
 - `lib/profileStats.ts` — what the own-account `/profile` derives:
   `questSummary(progress)` → `{ completed, total } | null`, counted off the
   server's own `completed` flag (never recomputed from `count` against a
@@ -299,8 +309,17 @@ Existing (logic unchanged, only new actions added — see below):
   wire `code` and the English diagnostic). Deliberately NOT `usePlaza`: the
   right rail's three-line peek sits on every page and must not open a socket
   or hold the whole feed. An empty Clubhouse is `[]`, not an error.
-- `hooks/useDailyChallenge.ts`, `hooks/useQuests.ts`,
-  `hooks/useStoredAccountId.ts` — unchanged.
+- `hooks/useDailyChallenge.ts` — now also fetches the server streak (`GET
+  /daily/streak/:playerId`, Phase 13 §1) on mount whenever a stored
+  accountId exists, the same opportunistic-accountId pattern `play` already
+  used, and exposes the resolved figure as `streak`
+  (`lib/dailyStreakSource.ts`'s `resolveStreak`, merged against the local
+  record from `lib/homeDashboard.ts`'s `dailyStreakStatus`) — `null` until
+  `today` has loaded, same as every other today-derived value on this hook.
+  The local record read is a `useSyncExternalStore` (not a plain `useState`)
+  so it never disagrees with the server-rendered markup during hydration —
+  same trick as `useStoredAccountId.ts` below.
+- `hooks/useQuests.ts`, `hooks/useStoredAccountId.ts` — unchanged.
 
 ## Running it
 
@@ -506,7 +525,7 @@ apps/server/API.md).
 | `ProgressionProvider`   | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `Providers`                                                                                                                                                                 |
 | `home/PlayerBanner`     | `progression, error, nickname, onNicknameChange` — Home's identity banner, the numbers only (the greeting moved up into `app/page.tsx`'s own display row): level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` (carrying Home's own `home.nicknameHint`) while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number                                                                                                                                                                                                                                       | `/`                                                                                                                                                                         |
 | `home/HomeCard`         | `href, label, className?, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (solid `bg-card`, no rest border, 10px tracked uppercase micro-label linking to the full surface). `CardError` is THE error treatment outside the match: a muted `cream-muted` note in a `hall-deep` well, never a red box                                                                                                                                                                                                                                                                                                                                                                                                                                        | `home/DashboardCards`; `/profile` reuses `CardError`/`CardSkeleton` alone (they carry no Home-specific copy — the fallback line is `home.cardError`, "Could not load this") |
-| `home/DashboardCards`   | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, record, className?`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, metadata, error, className?` — real per-skill art from `hooks/useSkillMetadata.ts`, the marketplace webp as the fallback), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState`                                                                                                                                                                 | `/`                                                                                                                                                                         |
+| `home/DashboardCards`   | `PlayHeroCard` (`className?`), `DailyCard` (`today, error, status, className?` — `status` is `hooks/useDailyChallenge.ts`'s resolved streak, `lib/dailyStreakSource.ts`'s `ResolvedDailyStreak \| null`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, metadata, error, className?` — real per-skill art from `hooks/useSkillMetadata.ts`, the marketplace webp as the fallback), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState`                                                                                                                                                                 | `/`                                                                                                                                                                         |
 | `Lobby`                 | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?`                                                                                                                                                                                                                                                                                                                                                                                                                                              | `/play/match` (lobby phase)                                                                                                                                                 |
 | `PlayerList`            | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `Lobby`, `/play/match` (draft phase)                                                                                                                                        |
 | `LoadoutPicker`         | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `Lobby` (the `loadoutPicker` slot, standard mode)                                                                                                                           |

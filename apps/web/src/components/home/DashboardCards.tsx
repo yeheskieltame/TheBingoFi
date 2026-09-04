@@ -10,11 +10,12 @@ import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 import HomeCard, { CardError, CardSkeleton } from "@/components/home/HomeCard";
 import SkillMedia from "@/components/SkillMedia";
+import type { ResolvedDailyStreak } from "@/lib/dailyStreakSource";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
 import { strings } from "@/i18n";
 import type { UiError } from "@/i18n/errors";
 import type { DailyLeaderboardEntry, DailyToday, QuestDef, QuestProgress } from "@/lib/api";
-import { dailyStreakStatus, homeCardState, questSnapshot, type DailyPlayRecord } from "@/lib/homeDashboard";
+import { homeCardState, questSnapshot } from "@/lib/homeDashboard";
 
 /**
  * The five cards of the Home dashboard, all dumb: app/page.tsx owns every
@@ -82,17 +83,16 @@ export interface DailyCardProps {
   /** GET /daily/today, or null while it is in flight. */
   readonly today: DailyToday | null;
   readonly error: UiError | null;
-  /** This browser's streak record (lib/storage.ts), or null if it never played one. */
-  readonly record: DailyPlayRecord | null;
+  /** The resolved streak (hooks/useDailyChallenge.ts's `streak` - server-preferred, local fallback), or null while it is still resolving. */
+  readonly status: ResolvedDailyStreak | null;
   readonly className?: string;
 }
 
 /** Today's challenge number and whether this browser has already played it. */
-export function DailyCard({ today, error, record, className }: DailyCardProps) {
+export function DailyCard({ today, error, status, className }: DailyCardProps) {
   const locale = useLocale();
   const t = strings[locale];
   const state = homeCardState(today, error);
-  const status = today ? dailyStreakStatus(record, today.date) : null;
 
   return (
     <HomeCard href="/daily" label={t.home.daily} className={className}>
