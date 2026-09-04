@@ -52,7 +52,7 @@
    * `--gradient-gilt` for the same reason and with the same duty: keep the
    * literals in step with the `--color-card*` tokens below.
    */
-  --gradient-plaque: linear-gradient(180deg, #14213a, #0d1727);
+  --gradient-plaque: linear-gradient(180deg, #151820, #0d0f14);
 
   /*
    * LUMEN (spec 2026-09-04 §5) - the LIGHT layer over GILT. GILT gave the
@@ -134,10 +134,10 @@
    * `cream`; `gold` is the highlight accent. Neither moved - both gained
    * contrast for free when the ground dropped.
    */
-  --color-hall: #081120;
-  --color-hall-deep: #050b14;
-  --color-card: #0d1727;
-  --color-card-raised: #14213a;
+  --color-hall: #08090c;
+  --color-hall-deep: #040507;
+  --color-card: #0d0f14;
+  --color-card-raised: #151820;
   --color-arctic: #2f6fae;
   --color-arctic-deep: #235581;
 
@@ -167,8 +167,8 @@
   /* Lit metal: the gradient highlight and any sheen sitting on top of it. */
   --color-gold-bright: #efd9a0;
 
-  --color-cream: #f1f7fd;
-  --color-cream-muted: #9fb6ce;
+  --color-cream: #f2f2ef;
+  --color-cream-muted: #a7acb4;
 
   --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);

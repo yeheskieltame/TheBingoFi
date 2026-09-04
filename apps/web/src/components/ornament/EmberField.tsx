@@ -103,7 +103,7 @@ export default function EmberField() {
        * the left rail, cold against warm); they simply no longer set the
        * page's overall lightness.
        */}
-      <div className="absolute inset-0 bg-[radial-gradient(80rem_56rem_at_88%_-6%,rgb(198_160_84/0.13),transparent_64%),radial-gradient(72rem_54rem_at_96%_92%,rgb(46_130_150/0.09),transparent_62%),radial-gradient(90rem_60rem_at_12%_108%,rgb(198_160_84/0.06),transparent_60%),radial-gradient(64rem_46rem_at_4%_6%,rgb(47_111_174/0.055),transparent_62%),radial-gradient(120%_120%_at_50%_44%,transparent_26%,rgb(2_4_9/0.82)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(80rem_56rem_at_88%_-6%,rgb(198_160_84/0.11),transparent_64%),radial-gradient(72rem_54rem_at_96%_92%,rgb(46_130_150/0.05),transparent_62%),radial-gradient(90rem_60rem_at_12%_108%,rgb(198_160_84/0.05),transparent_60%),radial-gradient(64rem_46rem_at_4%_6%,rgb(47_111_174/0.03),transparent_62%),radial-gradient(120%_120%_at_50%_44%,transparent_26%,rgb(2_3_4/0.85)_100%)]" />
 
       {SPECKS.map((speck) => (
         <span
