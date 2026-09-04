@@ -320,3 +320,110 @@
     display: none;
   }
 }
+
+/*
+ * GILT ornament (spec 2026-09-04 §2). Three primitives the vector kit in
+ * components/ornament/ leans on, plus the one ambient keyframe.
+ */
+
+/*
+ * The 1px gilt hairline on a rounded box.
+ *
+ * `border-image` is out: it ignores `border-radius`, so a gradient border
+ * drawn that way squares off every card. The usual fix is the double
+ * BACKGROUND (an opaque `padding-box` layer over the gradient's `border-box`
+ * layer) - but `GiltFrame` is a TRANSPARENT overlay dropped into cards it
+ * does not own, and a transparent padding-box layer occludes nothing, so the
+ * gradient would flood the whole card. Same two boxes, used as MASK layers
+ * instead: the border-box mask covers everything, the padding-box mask is
+ * subtracted from it, and what survives is exactly the 1px ring - radius and
+ * transparency both intact.
+ */
+.gilt-edge {
+  border: 1px solid transparent;
+  background: var(--gradient-gilt) border-box;
+  -webkit-mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0) border-box;
+  mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0) border-box;
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/*
+ * The ornate plaque (GiltButton): the SAME gradient edge, but here the box is
+ * opaque, so the textbook padding-box/border-box double BACKGROUND applies
+ * directly - no mask needed. The fill is the launcher's own card metal, never
+ * gold: gold is frame and glory, arctic is action, and nothing gold ever
+ * fills an interactive surface.
+ */
+.gilt-plaque {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #22395a, #172c46) padding-box,
+    var(--gradient-gilt) border-box;
+}
+
+/*
+ * Gilt display text (background-clipped gradient), for the launcher's DISPLAY
+ * moments only.
+ *
+ * CONTRAST: this deliberately does NOT reuse `--gradient-gilt`. That gradient
+ * bottoms out at `gold-deep` (#7A5B28), which is 2.8:1 on `hall` - fine for a
+ * 1px border, a fail for text. Every stop here is `gold` or lighter, so the
+ * darkest pixel of a gilt headline is 7.7:1 on `hall` and clears WCAG
+ * AA-normal on its own, with no text-shadow lift needed.
+ */
+.text-gilt {
+  background-image: linear-gradient(135deg, #c9a86a 0%, #f0e2c4 45%, #e3d0a6 62%, #c9a86a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/*
+ * Ember dust (components/ornament/EmberField.tsx): ONE keyframe shared by all
+ * fourteen specks, animating `transform` and `opacity` only so the layer
+ * composites on the GPU and never repaints the page under it. Everything that
+ * differs per speck - travel, duration, delay, peak opacity - arrives as an
+ * inline custom property.
+ *
+ * `backwards` fill matters: without it a speck would sit at full opacity
+ * during its (up to 15s) delay and then pop, which is the opposite of dust.
+ */
+@keyframes ember-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--ember-peak);
+  }
+  70% {
+    opacity: var(--ember-peak);
+  }
+  100% {
+    transform: translate3d(var(--ember-x), var(--ember-y), 0) scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-ember {
+  /* The resting state, and what `prefers-reduced-motion` leaves on screen. */
+  opacity: var(--ember-peak);
+  animation: ember-drift var(--ember-duration) linear var(--ember-delay) infinite backwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /*
+   * Frozen, not removed: a still gold speck field is the resting state of
+   * this decoration, and the vignette behind it never moved in the first place.
+   */
+  .animate-ember {
+    animation: none;
+    will-change: auto;
+  }
+}

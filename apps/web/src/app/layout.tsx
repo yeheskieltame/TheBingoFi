@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Baloo_2, Geist_Mono, Nunito } from "next/font/google";
+import { Baloo_2, Cinzel, Geist_Mono, Nunito } from "next/font/google";
 import "./globals.css";
 
 import GameShell from "@/components/shell/GameShell";
@@ -16,6 +16,20 @@ const baloo = Baloo_2({
 const nunito = Nunito({
   variable: "--font-nunito",
   subsets: ["latin"],
+});
+
+/**
+ * Regal display (spec 2026-09-04 §3, utility `font-regal`): the gold ornament
+ * layer's serif, used for DISPLAY MOMENTS ONLY - greeting/hero lines,
+ * PageHeader titles, GiltButton labels, celebrated numerals. 400 for the
+ * tracked caps, 700 for the heavier hero lines; latin only, because Cinzel
+ * ships no Hangul - Korean falls through to the platform serif named in the
+ * `--font-regal` stack (packages/ui/styles/theme.css).
+ */
+const cinzel = Cinzel({
+  variable: "--font-cinzel",
+  subsets: ["latin"],
+  weight: ["400", "700"],
 });
 
 /** Mono is kept for what genuinely must be monospace: room codes, wallet addresses. */
@@ -35,7 +49,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} ${cinzel.variable} h-full antialiased`}
+    >
       {/* The launcher canvas is FLAT (spec 2026-09-04 §1): night-blue hall, no
           photography. The background art moved into GameShell's immersive
           branch, so it now paints on the live match and nowhere else. */}

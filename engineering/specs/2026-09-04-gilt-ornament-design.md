@@ -2,7 +2,7 @@
 
 Date: 2026-09-04 · Branch: `phase-15/gilt-ornament` · Follows: phase 12 (HALL palette) / phase 14
 
-The user compared the current launcher ("masih polos" — plain) against their
+The user compared the current launcher (their word: "still plain") against their
 reference: the SAME layout dressed in premium gold ornament — filigree card
 corners, gold gradient hairline frames, serif gold display caps, an
 ornate-framed primary button, a jeweled avatar ring, ember-dust atmosphere.

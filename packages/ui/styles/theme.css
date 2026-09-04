@@ -14,6 +14,20 @@
 :root {
   --background: #070c14;
   --foreground: #f1f6fb;
+
+  /*
+   * GILT (spec 2026-09-04 §1) - the two reusable ornament properties. They are
+   * NOT colors, so they live here rather than in `@theme inline`: nothing
+   * should be able to write `bg-gradient-gilt` and get a Tailwind color out of
+   * them. Both are consumed by apps/web/src/components/ornament/*.
+   *
+   * `--gradient-gilt` is THE metal: a five-stop sweep from shadowed to lit and
+   * back, so a 1px border or a background-clipped headline reads as a bevelled
+   * edge catching light rather than as a flat yellow line.
+   */
+  --gradient-gilt: linear-gradient(135deg, #7a5b28 0%, #c9a86a 35%, #f0e2c4 52%, #c9a86a 70%, #7a5b28 100%);
+  /* The soft aura an ornate surface carries - a glow, never a hairline border. */
+  --shadow-gilt: 0 0 18px -6px rgb(201 168 106 / 0.35);
 }
 
 @theme inline {
@@ -55,13 +69,40 @@
   --color-card-raised: #1e3450;
   --color-arctic: #2f6fae;
   --color-arctic-deep: #235581;
-  --color-gold: #f6c453;
+
+  /*
+   * GILT gold family (spec 2026-09-04 §1). THE RULE that keeps the launcher
+   * from turning mustard: GOLD IS FRAME AND GLORY - outlines, corner filigree,
+   * display titles, emblems, numerals worth celebrating. ARCTIC IS ACTION -
+   * fills, bars, links, live states. Gold never fills an interactive surface
+   * and never sets body text.
+   *
+   * `gold` was retuned in place (it used to be the chip yellow #F6C453) so
+   * every existing `text-gold`/`bg-gold` inherits the regal metal: warmer,
+   * less saturated, League-style. `#C9A86A` on `hall` (#0D1B2E) is ~7.4:1, so
+   * it still clears WCAG AA-normal wherever it carries text.
+   */
+  --color-gold: #c9a86a;
+  /* Shadowed metal: the gilt gradient's dark stop, pressed/inset states. */
+  --color-gold-deep: #7a5b28;
+  /* Lit metal: the gradient highlight and any sheen sitting on top of it. */
+  --color-gold-bright: #f0e2c4;
+
   --color-cream: #f1f7fd;
   --color-cream-muted: #9fb6ce;
 
   --font-sans: var(--font-nunito);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-baloo);
+  /*
+   * Regal display (spec 2026-09-04 §3): Cinzel, for DISPLAY MOMENTS ONLY -
+   * greeting/hero lines, PageHeader titles, GiltButton labels, celebrated
+   * numerals. Body and labels stay `font-sans`/`font-display`. Cinzel carries
+   * no Hangul, so the fallback stack below is what actually renders Korean -
+   * it lands on the platform's own serif (Apple SD Gothic / Malgun / Noto)
+   * rather than on a Latin-only face with no glyphs.
+   */
+  --font-regal: var(--font-cinzel), "Apple SD Gothic Neo", "Noto Serif KR", "Malgun Gothic", ui-serif, Georgia, serif;
 }
 
 /*
