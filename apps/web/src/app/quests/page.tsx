@@ -52,7 +52,7 @@ export default function QuestsPage() {
           proto-ornament it always was and re-draws exactly its STROKES with
           the gilt gradient - double frame, square corner brackets and the "!"
           plate all stay, so the window still reads as a HUD and not as a card. */}
-      <section className="relative rounded-lg bg-hall-deep p-1.5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+      <section className="relative rounded-lg bg-hall-deep p-1.5 card-lit">
         {/* The outer frame line: a gilt hairline as an OVERLAY, because this
             box has content and `.gilt-edge` masks its own subtree away. */}
         <GiltFrame corners={false} className="rounded-lg" />

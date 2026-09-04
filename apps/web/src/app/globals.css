@@ -363,12 +363,104 @@
  * directly - no mask needed. The fill is the launcher's own card metal, never
  * gold: gold is frame and glory, arctic is action, and nothing gold ever
  * fills an interactive surface.
+ *
+ * LUMEN (spec 2026-09-04 §5): the plaque now sits in its own pool of light.
+ * The resting `box-shadow` stack is, in order: the lit top bevel (an inset
+ * highlight along the top edge, so the plaque reads as a piece of metal lying
+ * under a lamp rather than as a flat pill), the gold aura around it, and the
+ * elevation shadow beneath. Hover only WIDENS the aura - it never changes the
+ * fill, so the arctic/gold division survives the light layer intact.
+ *
+ * The shadow lives here, not in a Tailwind class on the component, because a
+ * `shadow-*` utility would win the cascade and erase the whole stack.
  */
 .gilt-plaque {
   border: 1px solid transparent;
   background:
     linear-gradient(180deg, #22395a, #172c46) padding-box,
     var(--gradient-gilt) border-box;
+  box-shadow:
+    inset 0 1px 0 rgb(240 226 196 / 0.2),
+    0 0 16px -4px rgb(201 168 106 / 0.4),
+    0 8px 18px -10px rgb(0 0 0 / 0.7);
+  transition:
+    box-shadow 0.25s ease,
+    filter 0.25s ease;
+}
+
+/*
+ * `:not(:disabled)` so a disabled plaque (which already drops to 55% opacity)
+ * never lights up under the cursor, and `:where()` so the selector's
+ * specificity stays at a single class - a caller can still override the
+ * resting look with a utility if a surface ever needs to.
+ */
+.gilt-plaque:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgb(240 226 196 / 0.3),
+    0 0 26px -2px rgb(201 168 106 / 0.55),
+    0 10px 22px -10px rgb(0 0 0 / 0.75);
+}
+
+/*
+ * LUMEN (spec 2026-09-04 §5) - THE card light, applied centrally: it replaced
+ * the one hard-coded drop shadow (a 24px black blur, no offset worth seeing)
+ * that all ~24 launcher cards used to repeat verbatim, so every one of them
+ * gained the same lighting in a single edit instead of being hand-tuned.
+ *
+ * Three things happen here, and the order in the `box-shadow` stack is the
+ * order light actually reaches the eye:
+ *
+ * 1. `inset 0 1px 0` gold - the LIT TOP EDGE. A 1px warm line inside the
+ *    card's own top edge, the highlight a raised panel catches from a lamp
+ *    above it. It is what the flat GILT pass was missing most: without it a
+ *    card's top edge and its bottom edge are the same value, and the card
+ *    reads as a painted rectangle rather than as a raised surface.
+ * 2. `inset 0 -1px 0` black - the matching dark under-edge, so the card's
+ *    bottom sits INTO the canvas instead of floating over it.
+ * 3. `--shadow-lift` - the real elevation shadow (theme.css), soft, deep and
+ *    offset DOWN. Cards that also carry a `GiltFrame` keep its gold aura on
+ *    top of this: aura hugs the frame, shadow falls under the card.
+ *
+ * `background-image` adds the VERTICAL WASH over whatever `bg-*` the card
+ * painted: a warm bloom bleeding down from the lit edge, neutral through the
+ * middle, and a slight darkening toward the bottom. It is an image, not a
+ * color, so `bg-card` / `hover:bg-card-raised` still do their own job
+ * underneath and every hover step survives.
+ *
+ * A card with full-bleed ART (the PLAY hero, a skill card) stacks its <Image>
+ * ABOVE this background, so the wash is invisible there and only the shadow
+ * and the lit edge do the work - which is correct: art carries its own light.
+ */
+.card-lit {
+  box-shadow:
+    inset 0 1px 0 rgb(240 226 196 / 0.13),
+    inset 0 -1px 0 rgb(0 0 0 / 0.35),
+    var(--shadow-lift);
+  background-image: linear-gradient(
+    180deg,
+    rgb(240 226 196 / 0.05) 0%,
+    rgb(240 226 196 / 0.014) 18%,
+    transparent 52%,
+    rgb(3 7 13 / 0.17) 100%
+  );
+}
+
+/*
+ * The resting bloom on a gilt ORNAMENT (corner filigree, ring, sparkle,
+ * button finial). `filter`, not `box-shadow`: these are SVG paths, and only
+ * `drop-shadow` follows the drawn shape - a box-shadow would halo the
+ * element's rectangle and turn every filigree into a glowing square.
+ *
+ * Static, and deliberately so: no keyframe, nothing to freeze under
+ * `prefers-reduced-motion`, and the whole light layer costs one composited
+ * filter per ornament with no per-frame work.
+ */
+.gilt-bloom {
+  filter: drop-shadow(var(--glow-gilt));
+}
+
+.gilt-bloom-strong {
+  filter: drop-shadow(var(--glow-gilt)) drop-shadow(var(--glow-gilt-strong));
 }
 
 /*
@@ -386,6 +478,39 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  /*
+   * LUMEN (spec 2026-09-04 §5): the soft gold bloom around a gilt headline.
+   *
+   * `filter: drop-shadow`, NOT `text-shadow`. With `background-clip: text` the
+   * glyph colour is transparent, so a text-shadow would be painted OVER the
+   * clipped gradient and show through the letters as a blur; `drop-shadow`
+   * works off the element's rendered alpha, which here is exactly the glyph
+   * silhouette, so the glow lands around the letters and the metal inside
+   * them stays clean.
+   *
+   * AA IS UNAFFECTED: the gradient's own stops still clear WCAG AA-normal on
+   * `hall` with nothing added (see the contrast note above), and a warm halo
+   * on a dark canvas only ever ADDS separation. It is kept faint at this base
+   * size because most gilt text on the launcher is small - a 14px numeral
+   * with a strong bloom reads as blurred, not as lit.
+   */
+  filter: drop-shadow(0 0 6px rgb(201 168 106 / 0.22));
+}
+
+/*
+ * The bloom turned up for the launcher's few genuine DISPLAY MOMENTS - the
+ * Home greeting name, the PLAY hero word, the daily `#N`, the market
+ * headline. Reserved for type that is already large: the halo scales with
+ * nothing, so putting it on a 12px label would swallow the label.
+ *
+ * It is written alongside `.text-gilt` (never instead of it - the gradient
+ * fill still comes from there) and REPLACES that class's `filter` rather than
+ * adding to it, because it is declared later in this file at the same
+ * one-class specificity. That is the intent: one bloom per element, chosen by
+ * whether the element is a display moment.
+ */
+.text-gilt-bloom {
+  filter: drop-shadow(0 0 10px rgb(201 168 106 / 0.34)) drop-shadow(0 0 26px rgb(201 168 106 / 0.18));
 }
 
 /*

@@ -28,6 +28,34 @@
   --gradient-gilt: linear-gradient(135deg, #7a5b28 0%, #c9a86a 35%, #f0e2c4 52%, #c9a86a 70%, #7a5b28 100%);
   /* The soft aura an ornate surface carries - a glow, never a hairline border. */
   --shadow-gilt: 0 0 18px -6px rgb(201 168 106 / 0.35);
+
+  /*
+   * LUMEN (spec 2026-09-04 §5) - the LIGHT layer over GILT. GILT gave the
+   * launcher its metal; these four properties give that metal a lamp to
+   * catch. They are effects, not colors, so they live beside the two GILT
+   * ornament properties above rather than in `@theme inline`.
+   *
+   * THE RESTRAINT RULE the whole layer is tuned to: lamplight on metal, not
+   * neon. Every alpha below sits at or under 0.45 and every blur is wide and
+   * soft, so an ornament reads as LIT rather than as an emitter - a filigree
+   * corner should look like it is catching light from off-screen, and a
+   * glowing outline would look like a sign.
+   *
+   * `--glow-gilt` is the resting bloom every gilt ornament carries (corner
+   * filigree, ring, sparkle, finials); `--glow-gilt-strong` is the same
+   * bloom under attention (a hovered plaque, an active rail item).
+   */
+  --glow-gilt: 0 0 6px rgb(201 168 106 / 0.4);
+  --glow-gilt-strong: 0 0 11px rgb(240 226 196 / 0.45);
+
+  /*
+   * The elevation a card casts. GILT's `--shadow-gilt` is an AURA - a
+   * borderless halo that says "ornate"; this is the card's actual SHADOW,
+   * offset down and deep, which is what says "above the canvas". Cards carry
+   * both (`.card-lit`, apps/web globals.css): the aura hugs the frame, the
+   * shadow falls under it.
+   */
+  --shadow-lift: 0 22px 44px -20px rgb(0 0 0 / 0.72), 0 6px 14px -8px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {

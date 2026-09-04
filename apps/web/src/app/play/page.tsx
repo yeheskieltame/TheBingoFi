@@ -58,7 +58,7 @@ const OPEN_CARDS = [
  * the old blue glow.
  */
 const CARD_CLASS =
-  "group relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-all duration-300 hover:-translate-y-1.5 hover:bg-card-raised";
+  "group relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit transition-all duration-300 hover:-translate-y-1.5 hover:bg-card-raised";
 
 const CARD_ART_CLASS = "object-cover object-center transition-transform duration-500 group-hover:scale-105";
 
@@ -248,7 +248,7 @@ function PlayHub() {
           asked for once here instead of four times. Each dialog repeats the
           field (same stored value) so a player who skipped it can still fill
           it in without closing the dialog. */}
-      <div className="relative mx-auto w-full max-w-sm rounded-2xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+      <div className="relative mx-auto w-full max-w-sm rounded-2xl bg-card p-4 card-lit">
         <GiltFrame className="rounded-2xl" />
         <NicknameField id="nickname-hub" value={mounted ? nickname : ""} onChange={handleNicknameChange} />
       </div>
@@ -293,7 +293,7 @@ function PlayHub() {
          */}
         <div
           aria-disabled="true"
-          className="relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]"
+          className="relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit"
           aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
         >
           <Image

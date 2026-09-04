@@ -116,7 +116,7 @@ export default function MyProfilePage() {
           rather than behind a "settings" detour - the nickname is the one
           thing a player actually owns before a wallet. The PageHeader above
           already NAMES them, so the card deliberately does not repeat it. */}
-      <section className="relative rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+      <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
         <GiltFrame className="rounded-3xl" />
         <div className="relative flex flex-wrap items-center gap-4 sm:gap-6">
           {/* GILT (spec 2026-09-04 §4): the tinted initial disc sits inside the
@@ -155,7 +155,7 @@ export default function MyProfilePage() {
             the same xpIntoLevel/xpForNextLevel fraction the shell chip's bar
             and Home's ring fill from (lib/playerChip.ts's xpPercent) - one
             rule, three shapes. */}
-        <section className="relative rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+        <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
           <GiltFrame className="rounded-3xl" />
           <h2 className={CARD_LABEL_CLASS}>{t.myProfile.statsTitle}</h2>
 
@@ -210,7 +210,7 @@ export default function MyProfilePage() {
 
         {/* Quests: a count, not a claim - what the fraction actually counts is
             spelled out under it, and the full list stays on /quests. */}
-        <section className="relative flex flex-col rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+        <section className="relative flex flex-col rounded-3xl bg-card p-4 card-lit sm:p-6">
           <GiltFrame className="rounded-3xl" />
           <h2 className={CARD_LABEL_CLASS}>{t.home.quests}</h2>
 
@@ -248,7 +248,7 @@ export default function MyProfilePage() {
           that page for sharing - the accountId above is never part of a URL.
           Unlinked, it is a nudge and nothing more: guest play is complete
           without a wallet (CLAUDE.md). */}
-      <section className="relative rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+      <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
         {/* Hairline only: this card holds the collection GRID, and each tile
             already carries its own gilt edge - filigree corners around a wall
             of framed tiles is the overdose the spec's Risks name. */}

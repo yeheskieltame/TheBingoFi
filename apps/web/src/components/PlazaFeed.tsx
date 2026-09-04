@@ -43,7 +43,7 @@ export default function PlazaFeed({
 
   if (threads.length === 0) {
     return (
-      <div className="relative flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-16 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+      <div className="relative flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-16 text-center card-lit">
         {/* An empty feed is ONE card, so it can carry the full frame - the
             populated feed below is a list, and gilds each post with the
             hairline instead (spec 2026-09-04 §2's pressure valve). */}

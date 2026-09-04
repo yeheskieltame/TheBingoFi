@@ -133,11 +133,7 @@ export default function PlazaComposer({
   return (
     <form
       onSubmit={handleSubmit}
-      className={
-        compact
-          ? "flex gap-2.5"
-          : "relative flex gap-3 rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-5"
-      }
+      className={compact ? "flex gap-2.5" : "relative flex gap-3 rounded-3xl bg-card p-4 card-lit sm:p-5"}
     >
       {/* GILT (spec 2026-09-04 §4): the top-of-feed composer is /clubhouse's
           primary card, so it takes the full ornate frame. The INLINE reply

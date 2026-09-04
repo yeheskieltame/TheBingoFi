@@ -67,7 +67,7 @@ export default function PlazaPost({
   }
 
   return (
-    <li className="relative rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-5">
+    <li className="relative rounded-3xl bg-card p-4 card-lit sm:p-5">
       {/* A feed is dense by nature: every post gets the gilt hairline so the
           column reads as one gilded system, and NO post gets filigree corners
           (spec 2026-09-04 §2's pressure valve) - four flourishes per post,

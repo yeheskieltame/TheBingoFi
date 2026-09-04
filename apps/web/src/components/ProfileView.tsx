@@ -78,7 +78,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
     <main className="mx-auto max-w-3xl space-y-6 py-6">
       {/* Identity card: this is the "business card" that gets shared out, so the
           address, collection count, and share button all sit in one block. */}
-      <section className="relative rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+      <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
         {/* GILT (spec 2026-09-04 §4): this card is the thing that gets shared
             outward, so it is the one on the page that earns the full frame. */}
         <GiltFrame className="rounded-3xl" />

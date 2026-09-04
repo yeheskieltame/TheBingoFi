@@ -57,7 +57,7 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
   return (
     // GILT (spec 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative`
     // is the only thing that changes about this card's own box.
-    <section className="relative rounded-3xl bg-card p-4 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] sm:p-6">
+    <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
       <GiltFrame className="rounded-3xl" />
       <div className="flex flex-wrap items-center gap-4 sm:gap-6">
         {/* Level ring: the same xpIntoLevel/xpForNextLevel fraction the shell

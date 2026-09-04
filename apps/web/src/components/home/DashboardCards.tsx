@@ -51,7 +51,7 @@ export function PlayHeroCard({ className = "" }: { readonly className?: string }
   return (
     <Link
       href="/play"
-      className={`group relative flex min-h-52 items-end overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-all hover:-translate-y-0.5 hover:bg-card-raised sm:min-h-64 ${className}`}
+      className={`group relative flex min-h-52 items-end overflow-hidden rounded-3xl bg-card card-lit transition-all hover:-translate-y-0.5 hover:bg-card-raised sm:min-h-64 ${className}`}
     >
       <Image
         src={PLAY_ART}
@@ -73,8 +73,11 @@ export function PlayHeroCard({ className = "" }: { readonly className?: string }
       <div className="relative p-5 sm:p-6">
         {/* The hero word is THE display moment of the page: `font-regal`
             tracked caps in gilt gradient text (`.text-gilt`, whose stops all
-            clear AA - never `--gradient-gilt` as text). */}
-        <p className="font-regal text-4xl font-bold uppercase leading-none tracking-[0.06em] text-gilt sm:text-6xl">
+            clear AA - never `--gradient-gilt` as text). LUMEN (spec
+            2026-09-04 §5) makes it GRANDER: one size step up at both
+            breakpoints, and the strong bloom, so it holds its own against
+            the art it is lying on instead of sitting flat in the corner. */}
+        <p className="font-regal text-5xl font-bold uppercase leading-none tracking-[0.06em] text-gilt text-gilt-bloom sm:text-7xl">
           PLAY
         </p>
         {/* The CTA is a plaque rather than a line of copy: this card is the
@@ -112,9 +115,10 @@ export function DailyCard({ today, error, status, className }: DailyCardProps) {
       {state === "ready" && today && (
         <div className="space-y-2">
           {/* The day's number is the card's one display numeral (spec
-              2026-09-04 §3), so it takes the regal face and the gilt
-              gradient; the date under it stays mono cream-muted. */}
-          <p className="font-regal text-3xl font-bold leading-none text-gilt">#{today.number}</p>
+              2026-09-04 §3), so it takes the regal face, the gilt gradient
+              and - since LUMEN (§5) - a size step and the strong bloom; the
+              date under it stays mono cream-muted. */}
+          <p className="font-regal text-4xl font-bold leading-none text-gilt text-gilt-bloom">#{today.number}</p>
           <p className="font-mono text-xs text-cream-muted">{today.date}</p>
           <div className="flex flex-wrap items-center gap-2">
             <span

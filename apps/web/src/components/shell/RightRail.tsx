@@ -56,7 +56,7 @@ function RailModule({
     // shadow and no rest border (spec 2026-09-04 §1) - now GILDED (spec
     // 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative` is the only
     // thing that changes about this card's own box.
-    <section className="relative rounded-2xl bg-card p-3 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+    <section className="relative rounded-2xl bg-card p-3 card-lit">
       <GiltFrame className="rounded-2xl" />
       {/* Gold micro-label: the rail's two module titles are the shell's own
           section headings, which is exactly the "frame and glory" half of the

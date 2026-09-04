@@ -61,11 +61,36 @@ export default function EmberField() {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       {/*
-       * The vignette: a warm gold bloom low and left, and a deep well at the
-       * edges. It is what turns the flat `hall` canvas into a room without
-       * adding a photograph.
+       * THE AURORA (LUMEN, spec 2026-09-04 §5). The GILT pass lit this canvas
+       * with two patches and a vignette, and it still read flat: the light
+       * all came from below-left, so the top half of every page had no
+       * source. Four soft patches now, layered front-to-back, plus a deeper
+       * well at the edges - nebula depth, never a pattern.
+       *
+       * They are PLAIN GRADIENTS on this one existing layer: no extra DOM, no
+       * keyframes, nothing for `prefers-reduced-motion` to have an opinion
+       * about (only the fourteen specks below ever move, and reduced motion
+       * freezes those in globals.css). Every radius is measured in `rem`, so
+       * the patches stay the same physical size at any viewport and never
+       * turn into visible circles on a phone.
+       *
+       * 1. The GOLD BLOOM, upper right - the room's main lamp, and the light
+       *    every lit card edge and every ornament bloom is now consistent
+       *    with. It is the strongest patch and the reason it sits opposite
+       *    the left rail: nothing bright ends up behind chrome.
+       * 2. An ARCTIC/TEAL MIST, lower right - the cool counterweight. Cold
+       *    against the gold is what makes the canvas read as depth rather
+       *    than as a yellow tint; teal rather than the action `arctic` so it
+       *    never looks like an interactive surface bleeding through.
+       * 3. The original WARM PATCH, low and left, softened - it keeps the
+       *    bottom of a long page from going dead under the gold.
+       * 4. A faint COOL WASH, upper left, so the top-left corner is not the
+       *    one dark quadrant.
+       * 5. The VIGNETTE, one step deeper than GILT's (0.55 -> 0.68 at the
+       *    corners): with four sources lighting the middle, the edges have to
+       *    fall further away or the whole canvas lifts into grey.
        */}
-      <div className="absolute inset-0 bg-[radial-gradient(90rem_60rem_at_15%_110%,rgb(201_168_106/0.14),transparent_60%),radial-gradient(70rem_50rem_at_85%_-10%,rgb(47_111_174/0.14),transparent_62%),radial-gradient(120%_120%_at_50%_50%,transparent_35%,rgb(6_10_18/0.55)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(80rem_56rem_at_88%_-6%,rgb(201_168_106/0.23),transparent_64%),radial-gradient(72rem_54rem_at_96%_92%,rgb(46_130_150/0.17),transparent_62%),radial-gradient(90rem_60rem_at_12%_108%,rgb(201_168_106/0.11),transparent_60%),radial-gradient(64rem_46rem_at_4%_6%,rgb(47_111_174/0.1),transparent_62%),radial-gradient(125%_125%_at_50%_46%,transparent_32%,rgb(4_8_15/0.68)_100%)]" />
 
       {SPECKS.map((speck) => (
         <span

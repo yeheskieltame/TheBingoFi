@@ -7,6 +7,11 @@ import { GiltGradients } from "@/components/ornament/GiltFrame";
  * beside a display name or a section title. Purely decorative: it carries no
  * text and is `aria-hidden`, so a screen reader hears the title alone.
  *
+ * LUMEN (spec 2026-09-04 §5): the glint carries the kit's resting bloom
+ * (`gilt-bloom`, globals.css) - a drop-shadow that follows the star's own
+ * concave silhouette, which is the difference between a lit ornament and a
+ * glowing square.
+ *
  * The star is one path with concave flanks (each arm is a pair of cubics
  * pulled toward the centre): a straight-sided diamond reads as a bullet, the
  * concave version reads as a glint.
@@ -17,7 +22,7 @@ export default function Sparkle({ className }: { readonly className?: string }) 
   const armId = `${id}-arm`;
 
   return (
-    <svg viewBox="0 0 24 24" aria-hidden focusable="false" className={`inline-block ${className ?? ""}`}>
+    <svg viewBox="0 0 24 24" aria-hidden focusable="false" className={`gilt-bloom inline-block ${className ?? ""}`}>
       <defs>
         <GiltGradients metalId={metalId} armId={armId} />
       </defs>

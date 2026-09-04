@@ -113,8 +113,8 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
         aria-label={t.accountMenu}
         className={
           compact
-            ? "relative grid place-items-center rounded-full bg-card p-1 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-colors hover:bg-card-raised"
-            : "relative flex w-full items-center gap-2.5 rounded-2xl bg-card p-2 text-left shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-colors hover:bg-card-raised"
+            ? "relative grid place-items-center rounded-full bg-card p-1 card-lit transition-colors hover:bg-card-raised"
+            : "relative flex w-full items-center gap-2.5 rounded-2xl bg-card p-2 text-left card-lit transition-colors hover:bg-card-raised"
         }
       >
         {/* The compact chip is already a ring around a ring - it takes the

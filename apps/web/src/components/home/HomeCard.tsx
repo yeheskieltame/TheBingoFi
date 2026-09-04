@@ -45,9 +45,7 @@ export default function HomeCard({ href, label, className = "", corners = true, 
   return (
     // GILT (spec 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative`
     // is the only thing that changes about this card's own box.
-    <section
-      className={`relative overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] ${className}`}
-    >
+    <section className={`relative overflow-hidden rounded-3xl bg-card card-lit ${className}`}>
       <GiltFrame corners={corners} className="rounded-3xl" />
       <Link
         href={href}

@@ -29,8 +29,7 @@ import { contractAddresses, explorerAddressUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
 /** Shared by the hero and its loading state so the two never differ in height. */
-const HERO_SHELL =
-  "relative overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] min-h-80 sm:min-h-[22rem]";
+const HERO_SHELL = "relative overflow-hidden rounded-3xl bg-card card-lit min-h-80 sm:min-h-[22rem]";
 
 /**
  * Primary-sale storefront (contracts/README.md's "Purchase flow (user)"):
@@ -184,8 +183,10 @@ export default function MarketPage() {
             {/* The featured skill's name is the hero's DISPLAY moment (spec
                 2026-09-04 §3): `font-regal` tracked caps in gilt gradient
                 TEXT - `.text-gilt`, whose stops all clear AA, never
-                `--gradient-gilt`, whose dark stop would fail as text. */}
-            <h2 className="font-regal text-3xl font-bold uppercase leading-none tracking-[0.04em] text-gilt sm:text-5xl">
+                `--gradient-gilt`, whose dark stop would fail as text. It is
+                one of the four display moments LUMEN (spec 2026-09-04 §5)
+                gives the strong bloom to. */}
+            <h2 className="font-regal text-3xl font-bold uppercase leading-none tracking-[0.04em] text-gilt text-gilt-bloom sm:text-5xl">
               {spotlightName}
             </h2>
             <p className="text-xs leading-relaxed text-cream-muted">{t.spotlightNote}</p>

@@ -63,7 +63,7 @@ export default function DailyResult({
           CARD in the hall language (spec 2026-09-04 §1) - `bg-card` lifts it off
           the scrimmed art behind it by value alone, so the crop edge needs no
           ring. */}
-      <section className="relative mx-auto max-w-xs overflow-hidden rounded-3xl bg-card p-5 text-center shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+      <section className="relative mx-auto max-w-xs overflow-hidden rounded-3xl bg-card p-5 text-center card-lit">
         {/* This card is made to be screenshotted and posted, so it is the one
             place on /daily that earns the full frame WITH filigree: the gilt
             edge is what makes a cropped screenshot read as a trophy plate

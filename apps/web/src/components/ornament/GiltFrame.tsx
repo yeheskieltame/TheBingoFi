@@ -154,9 +154,34 @@ export default function GiltFrame({ children, corners = true, inset = false, cla
       <span className="gilt-edge absolute inset-0 rounded-[inherit]" />
       <span className="absolute inset-0 rounded-[inherit] shadow-[var(--shadow-gilt)]" />
 
+      {/*
+       * LUMEN (spec 2026-09-04 §5) - the LIT INNER EDGE: a 1px warm line
+       * sitting just INSIDE the gilt hairline, so a framed box reads as a
+       * bevel catching the canvas's gold light rather than as an outline
+       * drawn on a flat panel.
+       *
+       * `inset-px` (not `inset-0`) is the whole point: the hairline above
+       * already owns the outermost pixel row, and a highlight painted at
+       * inset-0 would land underneath it and never be seen. One pixel in, the
+       * two read as a single lit edge - metal, then the light on it.
+       *
+       * This is the frame's own light and lands on EVERY framed box,
+       * including the ones that are not cards (the active rail pill, a chip),
+       * which `.card-lit` does not touch.
+       */}
+      <span className="absolute inset-px rounded-[inherit] shadow-[inset_0_1px_0_rgb(240_226_196/0.2)]" />
+
       {corners &&
         CORNER_PLACEMENT.map((placement) => (
-          <GiltCorner key={placement} metalId={metalId} armId={armId} className={`absolute size-5 ${placement}`} />
+          <GiltCorner
+            key={placement}
+            metalId={metalId}
+            armId={armId}
+            // `gilt-bloom` (globals.css): the filigree glows faintly, as a
+            // metal ornament under a lamp does. A drop-shadow filter, so the
+            // halo follows the drawn path and not the svg's box.
+            className={`gilt-bloom absolute size-5 ${placement}`}
+          />
         ))}
 
       {children}

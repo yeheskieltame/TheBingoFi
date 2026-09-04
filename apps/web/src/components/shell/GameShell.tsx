@@ -74,9 +74,14 @@ export default function GameShell({ children }: { readonly children: React.React
   // GILT (spec 2026-09-04 §4): the logo slot is an EMBLEM - the mark sits
   // inside the same jewelled ring the player avatars wear, which is what
   // turns a 28px icon at the top of a dark rail into the crest of the house.
+  //
+  // LUMEN (spec 2026-09-04 §5): the emblem is the brightest thing on the
+  // rail. The ring already blooms (GiltRing), so the MARK inside it gets its
+  // own small halo - otherwise a lit ring around a flat icon reads as an
+  // empty frame.
   const brandContent = (
     <GiltRing size={40}>
-      <Logo className="size-6" />
+      <Logo className="size-6 drop-shadow-[0_0_7px_rgb(201_168_106/0.55)]" />
     </GiltRing>
   );
 
@@ -137,6 +142,19 @@ export default function GameShell({ children }: { readonly children: React.React
           )}
         </div>
 
+        {/*
+         * LUMEN (spec 2026-09-04 §5) - a faint gilt separator. The rail has
+         * never had a hairline border (elevation here is value contrast, spec
+         * §1) and this is not one: it is a 36px rule that fades to nothing at
+         * both ends, so it groups the rail into crest / navigation / settings
+         * without drawing a box around anything. `lg:` only - the bottom tab
+         * bar is a single row and has nothing to separate.
+         */}
+        <div
+          aria-hidden
+          className="mx-auto mb-3 hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(201_168_106/0.35),transparent)] lg:block"
+        />
+
         <ul className="grid grid-cols-5 px-1 py-1 lg:flex lg:flex-col lg:gap-1 lg:px-0 lg:py-0">
           {SHELL_NAV_ITEMS.map((item) => {
             const active = isNavActive(pathname, item.href);
@@ -179,10 +197,34 @@ export default function GameShell({ children }: { readonly children: React.React
                     // the gold aura, so it is unmistakably the lit one while
                     // gold stays where it belongs - on the frame.
                     className={`relative grid h-8 w-12 place-items-center rounded-xl transition-colors lg:size-11 ${
-                      active ? "bg-arctic text-cream" : "text-gold/60 group-hover:bg-card group-hover:text-gold"
+                      active
+                        ? "bg-arctic text-cream shadow-[0_0_22px_-4px_rgb(201_168_106/0.45)]"
+                        : "text-gold/70 group-hover:bg-card group-hover:text-gold"
                     }`}
                   >
                     {active && <GiltFrame corners={false} className="rounded-xl" />}
+                    {/*
+                     * LUMEN (spec 2026-09-04 §5) - the rail's SIDE INDICATOR:
+                     * a short glowing gold bar in the rail's gutter, beside
+                     * the lit pill. It is the launcher's clearest "you are
+                     * here" mark and the one place gold is allowed to sit
+                     * next to an arctic fill, because it is FRAME, not fill -
+                     * the pill's own surface stays arctic and its icon stays
+                     * cream (spec §2's gold/arctic division, unchanged).
+                     *
+                     * `lg:` only, and `-left-2` puts it in the 14px of rail
+                     * that the 44px pill leaves over inside the 72px column,
+                     * so it never overflows the rail. Below `lg:` the same nav
+                     * is a bottom tab bar where a left-hand bar would read as
+                     * pointing at the neighbouring tab - there, the aura on
+                     * the pill and the cream label carry the state instead.
+                     */}
+                    {active && (
+                      <span
+                        aria-hidden
+                        className="absolute -left-2 top-1/2 hidden h-6 w-[3px] -translate-y-1/2 rounded-full bg-[image:var(--gradient-gilt)] shadow-[var(--glow-gilt-strong)] lg:block"
+                      />
+                    )}
                     <Icon aria-hidden className="size-5 shrink-0" />
                   </span>
                   <span className="truncate font-display text-[0.65rem] font-bold lg:hidden">{t.shell[item.key]}</span>
@@ -192,10 +234,15 @@ export default function GameShell({ children }: { readonly children: React.React
           })}
         </ul>
 
-        {/* mt-auto pins the language toggle to the rail's bottom edge. The
-            PlayerChip menu KEEPS its own copy of this toggle: the rail is
-            hidden below lg, so it is the only way to switch on a phone. */}
-        <div className="mt-auto hidden justify-center pb-4 lg:flex">
+        {/* mt-auto pins the language toggle (and the separator that now opens
+            its group) to the rail's bottom edge. The PlayerChip menu KEEPS its
+            own copy of this toggle: the rail is hidden below lg, so it is the
+            only way to switch on a phone. */}
+        <div
+          aria-hidden
+          className="mx-auto mb-4 mt-auto hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(201_168_106/0.35),transparent)] lg:block"
+        />
+        <div className="hidden justify-center pb-4 lg:flex">
           <button
             type="button"
             onClick={toggleLocale}
@@ -205,7 +252,7 @@ export default function GameShell({ children }: { readonly children: React.React
             // still find the switch (same wording as PlayerChip's item).
             aria-label={t.shell.language}
             title={t.shell.langSwitch}
-            className="grid size-11 place-items-center rounded-xl text-gold/60 transition-colors hover:bg-card hover:text-gold"
+            className="grid size-11 place-items-center rounded-xl text-gold/70 transition-colors hover:bg-card hover:text-gold"
           >
             <LuLanguages aria-hidden className="size-5" />
           </button>

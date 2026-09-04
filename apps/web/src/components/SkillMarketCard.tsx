@@ -94,7 +94,7 @@ export default function SkillMarketCard({
        stacked EVERYTHING on top of the art as an overlay, which forced the
        text over the illustration and left the buy row fighting the artwork
        for contrast. */
-    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition hover:-translate-y-1 hover:bg-card-raised">
+    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-card card-lit transition hover:-translate-y-1 hover:bg-card-raised">
       {/* GILT (spec 2026-09-04 §4): a storefront card is ART FIRST, so it gets
           the thin gilt edge and no filigree - the corners would compete with
           the illustration they frame. `z-10` puts the hairline over the art

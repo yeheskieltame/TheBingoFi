@@ -77,7 +77,7 @@ export default function DailyPage() {
           - art lives INSIDE cards in this language (spec 2026-09-04 §1). The scrim
           is required either way: the lower half of the art is bright snow, and
           cream text wouldn't be readable over it. */}
-        <section className="relative overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]">
+        <section className="relative overflow-hidden rounded-3xl bg-card card-lit">
           <Image
             src="/images/background/potrait-bg.webp"
             alt=""

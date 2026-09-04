@@ -42,7 +42,11 @@ export default function GiltRing({ size, children, className }: GiltRingProps) {
         fill="none"
         aria-hidden
         focusable="false"
-        className="pointer-events-none absolute inset-0 size-full drop-shadow-[var(--shadow-gilt)]"
+        // LUMEN (spec 2026-09-04 §5): `gilt-bloom-strong`, not the flat
+        // `--shadow-gilt` aura it used to carry. A ring is the launcher's
+        // most jewelled ornament (avatars, the logo emblem, the level
+        // medallion) and the one place a second, wider halo is earned.
+        className="gilt-bloom-strong pointer-events-none absolute inset-0 size-full"
       >
         <defs>
           <GiltGradients metalId={metalId} armId={armId} />

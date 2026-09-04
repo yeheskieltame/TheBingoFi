@@ -120,10 +120,7 @@ export default function PlazaPage() {
           this page's doc + web/README.md: a first-time visitor without a
           nickname still sees every post/reply, just can't post/reply yet. */}
       {!nickname ? (
-        <form
-          onSubmit={handleSaveNickname}
-          className="relative space-y-3 rounded-3xl bg-card p-5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)]"
-        >
+        <form onSubmit={handleSaveNickname} className="relative space-y-3 rounded-3xl bg-card p-5 card-lit">
           {/* While the gate is up it IS the page's primary card, so it wears
               the same frame the composer it replaces does. */}
           <GiltFrame className="rounded-3xl" />

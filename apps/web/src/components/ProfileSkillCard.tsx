@@ -25,7 +25,7 @@ export default function ProfileSkillCard({ entry, balance, tier }: ProfileSkillC
   const name = effectNames[entry.effectType] ?? entry.effectType;
 
   return (
-    <li className="group relative flex aspect-[3/4] flex-col justify-end overflow-hidden rounded-2xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] transition-all hover:-translate-y-1 hover:bg-card-raised">
+    <li className="group relative flex aspect-[3/4] flex-col justify-end overflow-hidden rounded-2xl bg-card card-lit transition-all hover:-translate-y-1 hover:bg-card-raised">
       {/* A collection tile is ART, so it takes the thin gilt edge and no
           filigree (spec 2026-09-04 §4) - as an OVERLAY, because `.gilt-edge`
           on the tile itself would mask the artwork away. `z-10` lifts the

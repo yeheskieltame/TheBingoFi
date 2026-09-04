@@ -32,7 +32,7 @@ type GiltButtonProps<T extends React.ElementType> = {
  */
 function ChevronFinial({ metalId, className }: { readonly metalId: string; readonly className?: string }) {
   return (
-    <svg viewBox="0 0 12 18" fill="none" aria-hidden focusable="false" className={className}>
+    <svg viewBox="0 0 12 18" fill="none" aria-hidden focusable="false" className={`gilt-bloom ${className ?? ""}`}>
       <path d="M10.4 3.1 5.2 9l5.2 5.9" stroke={`url(#${metalId})`} strokeWidth="1.5" strokeLinecap="round" />
       <path d="M2.9 6.6 5.3 9l-2.4 2.4L0.5 9z" fill={`url(#${metalId})`} />
     </svg>
@@ -53,7 +53,12 @@ export default function GiltButton<T extends React.ElementType = "button">({
   return (
     <Component
       {...rest}
-      className={`gilt-plaque group relative inline-flex items-center justify-center gap-3 rounded-full px-5 py-2.5 font-regal text-sm font-bold uppercase tracking-[0.18em] text-gold-bright shadow-[var(--shadow-gilt)] transition-[filter,box-shadow] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:brightness-100 ${className ?? ""}`}
+      // LUMEN (spec 2026-09-04 §5): the resting gold glow and its hover step
+      // now live on `.gilt-plaque` itself (globals.css), which is why the
+      // `shadow-[var(--shadow-gilt)]` utility that used to sit here is gone -
+      // a Tailwind `shadow-*` class wins the cascade and would have erased
+      // the plaque's whole lit-bevel + aura + elevation stack.
+      className={`gilt-plaque group relative inline-flex items-center justify-center gap-3 rounded-full px-5 py-2.5 font-regal text-sm font-bold uppercase tracking-[0.18em] text-gold-bright transition-[filter,box-shadow] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:brightness-100 ${className ?? ""}`}
     >
       <svg width="0" height="0" aria-hidden focusable="false" className="absolute">
         <defs>
