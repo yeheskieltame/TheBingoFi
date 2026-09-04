@@ -17,6 +17,7 @@ import {
   createDefaultSkillMetadataReader,
   resolveChainAddresses,
 } from "./chain/defaultVerifier.ts";
+import { decodeEffectType } from "./chain/effectType.ts";
 import { getCatalog, type SkillDef } from "./chain/reader.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
@@ -25,17 +26,46 @@ import { createPlazaStore } from "./plaza/plaza.ts";
 import { createRealtimeServer } from "./realtime/server.ts";
 
 /**
- * Builds the production `resolveLoadout` (see realtime/server.ts's
- * RealtimeServerOptions): given verified skillIds (already checked by
- * loadout:set's verifyLoadout), fetches each skill's effectType + charges
- * from the on-chain registry and returns fresh SkillInstance[] for
- * createMatch (CLAUDE.md step 1). Returns undefined when the registry isn't
- * configured (same "chain not configured" situation as
- * createDefaultLoadoutVerifier) - rooms.ts's submitBoard treats that as
- * "start with no skills" rather than failing match start outright. The
- * catalog is fetched once and cached module-level (skills are added
- * rarely - SkillFactory.createSkill is a one-off data call, see CLAUDE.md)
- * instead of refetched per match.
+ * Pure builder for the production `resolveLoadout` (see realtime/server.ts's
+ * RealtimeServerOptions): given a catalog fetcher and verified skillIds
+ * (already checked by loadout:set's verifyLoadout), returns fresh
+ * SkillInstance[] for createMatch (CLAUDE.md step 1).
+ *
+ * `catalog`'s SkillDef.effectType is the RAW on-chain bytes32 hex, exactly
+ * as chain/reader.ts's getCatalog returns it (see
+ * chain.integration.test.ts's own assertion that getCatalog does NOT
+ * decode) - decodeEffectType() is applied here so the resolved
+ * SkillInstance.effectType matches the engine's WILD_DAUB/NULLIFY/... string
+ * constants (packages/engine/src/engine/skills.ts's `===` comparisons).
+ * Exported (rather than inlined into createDefaultLoadoutResolver below) so
+ * tests can feed a fake `catalog()` that returns raw bytes32 effectTypes -
+ * exactly like a real chain read - without needing a real RPC endpoint or
+ * mocking the engine's resolveLoadout seam the way realtime.test.ts does.
+ * This decode step going missing here (while present in api/http.ts's
+ * GET /metadata/:id.json) was a real production bug: see the phase-14
+ * playtest report.
+ */
+export function buildLoadoutResolver(
+  catalog: () => Promise<SkillDef[]>,
+): (skillIds: readonly number[]) => Promise<SkillInstance[]> {
+  return async (skillIds) => {
+    const defs = await catalog();
+    const byId = new Map(defs.map((def) => [def.skillId, def] as const));
+    return skillIds.map((id) => {
+      const def = byId.get(id);
+      return { effectType: def ? decodeEffectType(def.effectType) : "", chargesLeft: def?.charges ?? 0 };
+    });
+  };
+}
+
+/**
+ * Wires the production catalog fetcher (real chain client, module-level
+ * cached since skills are added rarely - SkillFactory.createSkill is a
+ * one-off data call, see CLAUDE.md) into buildLoadoutResolver above.
+ * Returns undefined when the registry isn't configured (same "chain not
+ * configured" situation as createDefaultLoadoutVerifier) - rooms.ts's
+ * submitBoard treats that as "start with no skills" rather than failing
+ * match start outright.
  */
 function createDefaultLoadoutResolver(
   env: NodeJS.ProcessEnv = process.env,
@@ -48,14 +78,7 @@ function createDefaultLoadoutResolver(
   let catalogPromise: Promise<SkillDef[]> | undefined;
   const catalog = (): Promise<SkillDef[]> => (catalogPromise ??= getCatalog(client, registryAddress));
 
-  return async (skillIds) => {
-    const defs = await catalog();
-    const byId = new Map(defs.map((def) => [def.skillId, def] as const));
-    return skillIds.map((id) => {
-      const def = byId.get(id);
-      return { effectType: def?.effectType ?? "", chargesLeft: def?.charges ?? 0 };
-    });
-  };
+  return buildLoadoutResolver(catalog);
 }
 
 // Boot only when run directly (node src/index.ts), not when imported as a library.

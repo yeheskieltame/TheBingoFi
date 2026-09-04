@@ -237,6 +237,15 @@ export const exampleQuests: readonly QuestDef[] = [
     filter: { anyLineIndexIn: [10, 11] },
   },
   {
+    id: "daily_skill_1",
+    title: { en: "Use a skill", ko: "스킬 1회 사용" },
+    description: { en: "Use any skill once in a match.", ko: "매치에서 스킬을 1회 사용하세요." },
+    eventType: "skill_used",
+    target: 1,
+    window: "daily",
+    reward: { xp: 40, seasonPoints: 8 },
+  },
+  {
     id: "weekly_win_10_matches",
     title: { en: "Win 10 matches", ko: "매치 10회 승리" },
     eventType: "match_won",

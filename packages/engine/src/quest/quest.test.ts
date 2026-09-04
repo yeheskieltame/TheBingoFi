@@ -148,11 +148,11 @@ test("applyEvent ignores events whose eventType does not match any quest def", (
   assert.deepEqual(result.completed, []);
 });
 
-test("exampleQuests contains the 5 quests described in CONCEPT.md §7.2 plus the 5 bot-ladder quests from §2b", () => {
-  assert.equal(exampleQuests.length, 10);
+test("exampleQuests contains the 5 quests described in CONCEPT.md §7.2 plus the 5 bot-ladder quests from §2b plus the daily skill_used quest", () => {
+  assert.equal(exampleQuests.length, 11);
 
   const byId = new Map(exampleQuests.map((q) => [q.id, q]));
-  assert.equal(byId.size, 10, "every quest id is unique");
+  assert.equal(byId.size, 11, "every quest id is unique");
 
   const dailyPlay = [...exampleQuests].find((q) => q.eventType === "match_played" && q.window === "daily");
   assert.ok(dailyPlay);
@@ -165,6 +165,10 @@ test("exampleQuests contains the 5 quests described in CONCEPT.md §7.2 plus the
   const dailyDiagonal = [...exampleQuests].find((q) => q.eventType === "line_completed" && q.window === "daily");
   assert.ok(dailyDiagonal);
   assert.deepEqual(dailyDiagonal!.filter?.anyLineIndexIn, [10, 11]);
+
+  const dailySkillUsed = [...exampleQuests].find((q) => q.eventType === "skill_used" && q.window === "daily");
+  assert.ok(dailySkillUsed, "expected a daily skill_used quest");
+  assert.equal(dailySkillUsed!.target, 1);
 
   const weeklyWin = [...exampleQuests].find((q) => q.eventType === "match_won" && q.window === "weekly");
   assert.ok(weeklyWin);

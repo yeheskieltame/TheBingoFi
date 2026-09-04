@@ -19,6 +19,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { SkillDef } from "../chain/reader.ts";
+import { decodeEffectType } from "../chain/effectType.ts";
 import { challengeNumber, playChallenge, streakFromDates } from "@thebingofi/engine/daily";
 import { CELL_SWAP, DOUBLE_CALL, EngineError, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
@@ -93,16 +94,6 @@ const EFFECT_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [CELL_SWAP]: "Swaps the numbers in two cells on your own board.",
   [NULLIFY]: "Cancels an opponent's skill before it takes effect.",
 };
-
-/**
- * On-chain effectType is bytes32, so viem returns it as 0x-padded hex
- * ("0x57494c445f44415542000...") - decode to the plain "WILD_DAUB" form.
- * Already-decoded strings (unit-test mocks) pass through unchanged.
- */
-function decodeEffectType(effectType: string): string {
-  if (!effectType.startsWith("0x")) return effectType;
-  return Buffer.from(effectType.slice(2), "hex").toString("utf8").replace(/\0+$/, "");
-}
 
 /** "WILD_DAUB" -> "Wild Daub" - generic, so any future effectType still gets a sensible name without a lookup table. */
 function humanizeEffectType(effectType: string): string {
