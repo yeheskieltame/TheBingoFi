@@ -36,7 +36,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} h-full antialiased`}>
-      {/* The launcher canvas is FLAT (spec 2026-09-04 §1): warm hall, no
+      {/* The launcher canvas is FLAT (spec 2026-09-04 §1): night-blue hall, no
           photography. The background art moved into GameShell's immersive
           branch, so it now paints on the live match and nowhere else. */}
       <body className="flex min-h-full flex-col overflow-x-clip bg-hall font-sans text-cream">
