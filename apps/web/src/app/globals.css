@@ -338,6 +338,11 @@
  * instead: the border-box mask covers everything, the padding-box mask is
  * subtracted from it, and what survives is exactly the 1px ring - radius and
  * transparency both intact.
+ *
+ * CONSEQUENCE, and the reason `GiltFrame` always draws this on a dedicated
+ * EMPTY span: a mask clips the element's whole subtree, so putting this class
+ * on a box that has content would leave the ring and erase everything inside
+ * it. To gild an existing tile, overlay `<GiltFrame corners={false} />`.
  */
 .gilt-edge {
   border: 1px solid transparent;

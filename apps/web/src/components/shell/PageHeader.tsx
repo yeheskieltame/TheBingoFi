@@ -13,8 +13,9 @@ export interface PageHeaderProps {
 
 /**
  * The one header pattern every content surface shares (wave 2 spec §2):
- * a 10px tracked uppercase micro-label over a `font-display` title, plus an
- * optional right-side action - the same vocabulary Home's `home/HomeCard`
+ * a 10px tracked uppercase micro-label over a `font-regal` display title
+ * (GILT, spec 2026-09-04 §3), plus an optional right-side action - the same
+ * vocabulary Home's `home/HomeCard`
  * and `home/PlayerBanner` already print their micro-labels in, so /market,
  * /clubhouse, /daily and /profile read as one product rather than four
  * separately designed pages.
@@ -35,7 +36,14 @@ export default function PageHeader({ label, title, action, children }: PageHeade
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
           <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">{label}</p>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-cream sm:text-3xl">{title}</h1>
+          {/* GILT (spec 2026-09-04 §3): a page title is a DISPLAY moment, so
+              the shared header is where the regal face lands - every surface
+              that uses this header inherits it at once. Cream, not gold:
+              gold is reserved for the micro-label rank of heading and for
+              the emblems, or the launcher turns mustard. Cinzel has no
+              Hangul, so `font-regal`'s fallback stack (theme.css) carries a
+              ko title in the same serif register. */}
+          <h1 className="font-regal text-2xl font-bold uppercase tracking-[0.06em] text-cream sm:text-3xl">{title}</h1>
         </div>
         {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>

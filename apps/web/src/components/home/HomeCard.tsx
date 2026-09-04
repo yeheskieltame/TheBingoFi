@@ -5,6 +5,7 @@ import { LuChevronRight } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
 
+import GiltFrame from "@/components/ornament/GiltFrame";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import type { UiError } from "@/i18n/errors";
@@ -30,17 +31,34 @@ export interface HomeCardProps {
   readonly label: string;
   /** Grid placement from the page (e.g. "lg:col-span-5"); the card never picks its own column. */
   readonly className?: string;
+  /**
+   * Corner filigrees on the card's `GiltFrame`. `false` is the spec's
+   * pressure valve (2026-09-04 §2): a list-dense card - the quest snapshot,
+   * the leaderboard peek - keeps the gilt hairline and drops the four
+   * corners, so rows of text never read as caged.
+   */
+  readonly corners?: boolean;
   readonly children: React.ReactNode;
 }
 
-export default function HomeCard({ href, label, className = "", children }: HomeCardProps) {
+export default function HomeCard({ href, label, className = "", corners = true, children }: HomeCardProps) {
   return (
-    <section className={`overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] ${className}`}>
+    // GILT (spec 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative`
+    // is the only thing that changes about this card's own box.
+    <section
+      className={`relative overflow-hidden rounded-3xl bg-card shadow-[0_8px_24px_-12px_rgb(0_0_0/0.5)] ${className}`}
+    >
+      <GiltFrame corners={corners} className="rounded-3xl" />
       <Link
         href={href}
         className="flex items-center justify-between gap-2 px-4 pb-2 pt-4 text-cream-muted transition-colors hover:text-cream"
       >
-        <h2 className="font-display text-[10px] font-bold uppercase tracking-[0.2em]">{label}</h2>
+        {/* Gold micro-label: a card's title is a section heading, which is
+            exactly the "frame and glory" half of the gold rule (`gold` on
+            `card` is 6.6:1), and the same treatment the shell's right-rail
+            modules already took. The label now holds its colour on hover -
+            the chevron beside it is what still lights up. */}
+        <h2 className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{label}</h2>
         <LuChevronRight aria-hidden className="size-4 shrink-0" />
       </Link>
       <div className="px-4 pb-4">{children}</div>

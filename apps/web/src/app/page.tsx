@@ -12,6 +12,7 @@ import {
   QuestSnapshotCard,
 } from "@/components/home/DashboardCards";
 import PlayerBanner from "@/components/home/PlayerBanner";
+import Sparkle from "@/components/ornament/Sparkle";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useProgression } from "@/hooks/useProgression";
 import { useQuests } from "@/hooks/useQuests";
@@ -99,8 +100,8 @@ export default function Home() {
    * mismatch, and no time-of-day word guessed on the server.
    */
   const displayName = (mounted ? nickname.trim() : "") || t.shell.guest;
-  // Split rather than `.replace()`: the name is printed in `gold` while the
-  // rest of the line stays `cream` (spec 2026-09-04 §1), so the two halves of
+  // Split rather than `.replace()`: the name is printed as gilt display caps
+  // while the rest of the line stays `cream` Nunito, so the two halves of
   // the sentence have to be separate nodes. Before mount the template is just
   // "{name}", which yields the bare name exactly as before. Both locales place
   // `{name}` once, at opposite ends of the line, so the order is preserved by
@@ -118,10 +119,19 @@ export default function Home() {
   return (
     <main className="space-y-4 py-2 sm:py-4">
       <header className="space-y-1">
+        {/* GILT (spec 2026-09-04 §3/§4): the SENTENCE stays Nunito, only the
+            NAME becomes the display moment - `font-regal` tracked caps in
+            gilt gradient text. The gradient comes from `.text-gilt`, never
+            from `--gradient-gilt` directly: that gradient's dark stop is
+            2.8:1 on `hall` and fails AA as text (globals.css). The Sparkle
+            closes the LINE rather than trailing the name, because ko places
+            `{name}` first and glues an honorific to it ("{name}님, ...") -
+            a glint between the two would split a word. */}
         <h1 className="font-display text-3xl font-bold tracking-tight text-cream sm:text-4xl">
           {greetingBefore}
-          <span className="text-gold">{displayName}</span>
+          <span className="font-regal uppercase tracking-[0.06em] text-gilt">{displayName}</span>
           {greetingAfter}
+          <Sparkle className="ml-2 inline-block size-4 align-baseline sm:size-5" />
         </h1>
         <p className="text-sm text-cream-muted">{t.home.greetingSub}</p>
       </header>
