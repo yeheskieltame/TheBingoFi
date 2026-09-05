@@ -39,6 +39,25 @@ function assertEntryShape(entry: CodexEntry, label: string) {
   assert.ok(entry.strengths.length >= 3, `${label}: strengths has fewer than 3 items (${entry.strengths.length})`);
 }
 
+/**
+ * leafPaths/leafAt below only ever walk EN-side paths, so a ko array
+ * shortened to fewer steps than en's would never be visited and the
+ * per-path diff below would pass silently. This pins the array lengths
+ * themselves as an explicit, independent check.
+ */
+function assertArrayLengthsMatch(enEntry: CodexEntry, koEntry: CodexEntry, label: string) {
+  assert.equal(
+    koEntry.howTo.length,
+    enEntry.howTo.length,
+    `${label}.howTo: ko has ${koEntry.howTo.length} steps, en has ${enEntry.howTo.length}`,
+  );
+  assert.equal(
+    koEntry.strengths.length,
+    enEntry.strengths.length,
+    `${label}.strengths: ko has ${koEntry.strengths.length} items, en has ${enEntry.strengths.length}`,
+  );
+}
+
 /** Every dotted path under a codex entry whose leaf is a string, in declaration order (mirrors dictionary.test.ts's leafPaths). */
 function leafPaths(value: unknown, path = ""): string[] {
   if (typeof value === "string") return [path];
@@ -73,6 +92,9 @@ test("every codex entry's en and ko copy differ, string by string", () => {
   for (const skillId of SKILL_IDS) {
     const enEntry = en.market.codex.entries[skillId];
     const koEntry = ko.market.codex.entries[skillId];
+    assert.ok(enEntry, `en codex is missing an entry for ${skillId}`);
+    assert.ok(koEntry, `ko codex is missing an entry for ${skillId}`);
+    assertArrayLengthsMatch(enEntry, koEntry, `market.codex.entries.${skillId}`);
     for (const path of leafPaths(enEntry)) {
       assert.notEqual(
         leafAt(koEntry, path),
@@ -84,6 +106,7 @@ test("every codex entry's en and ko copy differ, string by string", () => {
 });
 
 test("the fallback entry's en and ko copy differ, string by string", () => {
+  assertArrayLengthsMatch(en.market.codex.fallback, ko.market.codex.fallback, "market.codex.fallback");
   for (const path of leafPaths(en.market.codex.fallback)) {
     assert.notEqual(
       leafAt(ko.market.codex.fallback, path),

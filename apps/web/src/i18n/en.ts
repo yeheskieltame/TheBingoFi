@@ -10,6 +10,32 @@ import { brandVocabulary, modesVocabulary, skillEffectNames } from "@thebingofi/
  * @thebingofi/i18n's vocabulary rather than retyped, so a wording change lands
  * in one place. Anything screen-specific lives here.
  */
+
+/**
+ * The Skill Codex's per-skill entry shape (CLAUDE.md's Skill NFT detail
+ * page). Cast once below on the whole `codex` object, rather than per array,
+ * because `en`'s enclosing `as const` would otherwise narrow `howTo`/
+ * `strengths` to fixed-length readonly tuples - but `AppDictionary`
+ * (`Translated<typeof en>`, see ./index.ts) widens every array leaf to a
+ * plain mutable `string[]`, which `ko`'s copy (typed `AppDictionary` itself)
+ * naturally satisfies. This local type gives `en`'s codex data that same
+ * widened shape directly, without touching the string content.
+ */
+type CodexEntry = { story: string; howTo: string[]; strengths: string[]; counter: string };
+type CodexDictionary = {
+  openPage: string;
+  backToMarket: string;
+  storyTitle: string;
+  howToTitle: string;
+  strengthsTitle: string;
+  counterTitle: string;
+  modesNote: string;
+  notFoundTitle: string;
+  notFoundBody: string;
+  fallback: CodexEntry;
+  entries: Readonly<Record<string, CodexEntry>>;
+};
+
 export const en = {
   common: {
     loading: "Loading...",
@@ -391,12 +417,12 @@ export const en = {
           "Add it to your loadout before a Standard or Ranked match.",
           "Play it on your turn and follow its prompt.",
           "Watch the Nullify window if one opens.",
-        ] as string[],
+        ],
         strengths: [
           "Every skill in the codex bends one rule of the hall.",
           "Limited charges make timing the real skill.",
           "Owning it is permanent - using it well is the game.",
-        ] as string[],
+        ],
         counter: "Check the match log - every skill teaches its own counterplay.",
       },
       entries: {
@@ -408,12 +434,12 @@ export const en = {
             "On your turn, play the card and pick any unmarked cell on your own board.",
             "Survive the Nullify window: any opponent holding Nullify may cancel the daub (your charge stays spent either way).",
             "The cell is marked instantly - no number needs to be called, and the mark counts toward lines just like a called one.",
-          ] as string[],
+          ],
           strengths: [
             "Closes a 4-of-5 line on demand - the cleanest finisher in the game.",
             "Ignores the call history completely: a dead cell becomes a live one.",
             "Its mere presence makes opponents hoard Nullify and warp their loadouts.",
-          ] as string[],
+          ],
           counter: "Nullify cancels it. Time it for when every opposing Nullify charge is already spent.",
         },
         DOUBLE_CALL: {
@@ -424,12 +450,12 @@ export const en = {
             "Play it on your turn, before calling.",
             "If no one Nullifies it, you call two numbers this turn instead of one.",
             "Both calls are real calls: they mark every board in the room, yours and theirs.",
-          ] as string[],
+          ],
           strengths: [
             "Doubles your tempo for a turn - two steps toward your lines at once.",
             "Fills two different lines' missing numbers in a single turn.",
             "Turns a losing race into a photo finish.",
-          ] as string[],
+          ],
           counter:
             "Nullify cancels it - and both calls also mark your opponents' boards, so pick numbers that help you more than them.",
         },
@@ -441,12 +467,12 @@ export const en = {
             "Play it on your turn, before calling.",
             "If no one Nullifies it, your next call this turn marks ONLY your own board.",
             "The number never enters the shared call list - opponents get nothing from your turn.",
-          ] as string[],
+          ],
           strengths: [
             "Pure selfish value: you advance, opponents gain nothing.",
             "Safely takes a number that would have completed lines for the whole room.",
             "Invisible progress - opponents can't read your board from the call list.",
-          ] as string[],
+          ],
           counter: "Nullify cancels it, and the ghosted number stays available for anyone to call normally later.",
         },
         CELL_SWAP: {
@@ -457,12 +483,12 @@ export const en = {
             "Play it on your turn and pick two of your own cells.",
             "They swap instantly - there is no Nullify window; it cannot be cancelled.",
             "Marks follow the numbers: an already-called number is still marked in its new cell.",
-          ] as string[],
+          ],
           strengths: [
             "The only active skill Nullify cannot touch - it always resolves.",
             "Moves an already-marked number into the line where it works hardest.",
             "Can complete a line - and win - the instant it resolves.",
-          ] as string[],
+          ],
           counter: "None. The codex lists its counter as '-'. The only defense is winning first.",
         },
         NULLIFY: {
@@ -473,17 +499,17 @@ export const en = {
             "You never play it on your own turn - it waits.",
             "When an opponent uses Wild Daub, Double Call, or Ghost Call, a window opens for you.",
             "Cancel to spend your charge and erase their skill (their charge stays spent too) - or pass and keep yours.",
-          ] as string[],
+          ],
           strengths: [
             "Hard-counters three of the four active skills.",
             "Passing costs nothing: the threat alone changes how opponents play.",
             "Trades one-for-one, but always on your terms and your timing.",
-          ] as string[],
+          ],
           counter:
             "Cell Swap resolves too fast for it, and a spent Nullify protects no one - spend it on the play that matters.",
         },
       },
-    },
+    } as CodexDictionary,
   },
   clubhouse: {
     /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
