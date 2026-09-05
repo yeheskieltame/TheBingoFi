@@ -31,6 +31,14 @@ import { serverError } from "../errors.ts";
 export interface IdentityHelloResult {
   readonly playerId: string;
   readonly token: string;
+  /**
+   * The wallet linked to this account (lowercase, see linkWallet), or null
+   * when it is a guest account. Phase 17 (wallet-bound sessions): the
+   * client cannot tell a guest session from a wallet-bound one without it,
+   * and a wallet-bound session may only be presented while that wallet is
+   * connected - see server/API.md's "Wallet login (sessions)" section.
+   */
+  readonly wallet: string | null;
 }
 
 export interface IdentityStore {
@@ -53,6 +61,27 @@ export interface IdentityStore {
    * the SAME player is a no-op success (idempotent).
    */
   linkWallet(playerId: string, wallet: string): Promise<void>;
+  /**
+   * Signs in to the account linked to `wallet` (already-lowercased, see
+   * realtime/server.ts's `wallet:login`) - the recovery path for a device
+   * that has no token at all, proven by a wallet signature rather than by
+   * possession of a token. ROTATES the account's token: a fresh 32-byte one
+   * is generated and its hash REPLACES the stored one, so every token
+   * issued to this account earlier is dead (one live bearer token per
+   * account - deliberate, it makes every login a revocation). Throws
+   * WALLET_NO_ACCOUNT when no account is linked to `wallet` - unlike
+   * hello(), this never silently creates one, since the caller asked for a
+   * SPECIFIC existing account.
+   */
+  loginByWallet(wallet: string): Promise<IdentityHelloResult>;
+  /**
+   * Whether ANY account is linked to `wallet` (already-lowercased). A pure
+   * probe with no side effects - it exists so a client can decide whether
+   * to offer `wallet:login` at all before prompting for a signature (see
+   * api/http.ts's GET /wallet/:address). Deliberately boolean: it never
+   * reveals WHICH account.
+   */
+  isWalletLinked(wallet: string): Promise<boolean>;
 }
 
 function hashToken(token: string): string {
@@ -67,7 +96,8 @@ function generateToken(): string {
 
 interface PlayerRecord {
   readonly id: string;
-  readonly tokenHash: string;
+  /** Mutable: loginByWallet rotates it (and re-keys `byTokenHash` with it). */
+  tokenHash: string;
   wallet?: string;
   lastSeenAt: number;
 }
@@ -83,7 +113,7 @@ function createInMemoryIdentityStore(): IdentityStore {
         const existing = byTokenHash.get(hashToken(token));
         if (existing) {
           existing.lastSeenAt = Date.now();
-          return { playerId: existing.id, token };
+          return { playerId: existing.id, token, wallet: existing.wallet ?? null };
         }
       }
 
@@ -91,7 +121,8 @@ function createInMemoryIdentityStore(): IdentityStore {
       const record: PlayerRecord = { id: randomUUID(), tokenHash: hashToken(newToken), lastSeenAt: Date.now() };
       byTokenHash.set(record.tokenHash, record);
       byId.set(record.id, record);
-      return { playerId: record.id, token: newToken };
+      // A brand-new account is always a guest: nothing can be linked to it yet.
+      return { playerId: record.id, token: newToken, wallet: null };
     },
 
     async linkWallet(playerId, wallet) {
@@ -106,6 +137,27 @@ function createInMemoryIdentityStore(): IdentityStore {
       if (record.wallet && record.wallet !== wallet) playerIdByWallet.delete(record.wallet);
       record.wallet = wallet;
       playerIdByWallet.set(wallet, playerId);
+    },
+
+    async loginByWallet(wallet) {
+      const playerId = playerIdByWallet.get(wallet);
+      const record = playerId === undefined ? undefined : byId.get(playerId);
+      if (!record) throw serverError("WALLET_NO_ACCOUNT", `No account is linked to ${wallet}`);
+
+      // Rotation: the record is re-keyed under the NEW hash and the old key
+      // dropped, so the previous token stops resolving entirely (a hello()
+      // with it mints a brand-new guest account instead of resuming this
+      // one) - the in-memory equivalent of overwriting players.token_hash.
+      const newToken = generateToken();
+      byTokenHash.delete(record.tokenHash);
+      record.tokenHash = hashToken(newToken);
+      byTokenHash.set(record.tokenHash, record);
+      record.lastSeenAt = Date.now();
+      return { playerId: record.id, token: newToken, wallet };
+    },
+
+    async isWalletLinked(wallet) {
+      return playerIdByWallet.has(wallet);
     },
   };
 }
@@ -122,17 +174,19 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
   return {
     async hello(token) {
       if (token) {
-        const found = await pg.query<{ id: string }>(
-          `UPDATE players SET last_seen_at = now() WHERE token_hash = $1 RETURNING id`,
+        const found = await pg.query<{ id: string; wallet: string | null }>(
+          `UPDATE players SET last_seen_at = now() WHERE token_hash = $1 RETURNING id, wallet`,
           [hashToken(token)],
         );
-        if (found.rows.length > 0) return { playerId: found.rows[0]!.id, token };
+        if (found.rows.length > 0) return { playerId: found.rows[0]!.id, token, wallet: found.rows[0]!.wallet };
       }
 
       const newToken = generateToken();
       const id = randomUUID();
       await pg.query(`INSERT INTO players (id, token_hash) VALUES ($1, $2)`, [id, hashToken(newToken)]);
-      return { playerId: id, token: newToken };
+      // `wallet` is left NULL by the INSERT above - a brand-new account is
+      // always a guest.
+      return { playerId: id, token: newToken, wallet: null };
     },
 
     async linkWallet(playerId, wallet) {
@@ -144,6 +198,25 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
           throw serverError("WALLET_ALREADY_LINKED", "Wallet is already linked to another account");
         throw err;
       }
+    },
+
+    async loginByWallet(wallet) {
+      const newToken = generateToken();
+      // One statement does the whole rotation: `players.wallet` is UNIQUE
+      // (db/schema.sql), so this matches at most one row, and overwriting
+      // token_hash in the same UPDATE means there is never a window where
+      // the account has two live tokens.
+      const rotated = await pg.query<{ id: string }>(
+        `UPDATE players SET token_hash = $2, last_seen_at = now() WHERE wallet = $1 RETURNING id`,
+        [wallet, hashToken(newToken)],
+      );
+      if (rotated.rows.length === 0) throw serverError("WALLET_NO_ACCOUNT", `No account is linked to ${wallet}`);
+      return { playerId: rotated.rows[0]!.id, token: newToken, wallet };
+    },
+
+    async isWalletLinked(wallet) {
+      const found = await pg.query(`SELECT 1 FROM players WHERE wallet = $1`, [wallet]);
+      return found.rows.length > 0;
     },
   };
 }

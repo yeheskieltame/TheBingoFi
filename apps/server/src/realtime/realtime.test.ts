@@ -150,6 +150,16 @@ async function linkWallet(socket: ClientSocket, account: PrivateKeyAccount): Pro
   return emit(socket, "wallet:link", { address: account.address, signature });
 }
 
+/** The same nonce -> sign flow as linkWallet, ending in wallet:login instead. Returns the wallet:login ack. */
+async function loginWithWallet(socket: ClientSocket, account: PrivateKeyAccount): Promise<AckResponse> {
+  const nonceRes = await emit(socket, "wallet:nonce", {});
+  assert.equal(nonceRes.ok, true, `wallet:nonce should succeed: ${JSON.stringify(nonceRes)}`);
+  if (!nonceRes.ok) throw new Error("unreachable");
+  const message = nonceRes.message as string;
+  const signature = await account.signMessage({ message });
+  return emit(socket, "wallet:login", { address: account.address, signature });
+}
+
 interface TwoPlayerMatch {
   readonly host: ClientSocket;
   readonly guest: ClientSocket;
@@ -1032,6 +1042,163 @@ test("wallet:link after already joining a room updates and broadcasts room:state
   const hostPlayerId = created.playerId as string;
   const hostEntry = roomState.players.find((p) => p.playerId === hostPlayerId);
   assert.equal(hostEntry?.wallet, account.address.toLowerCase());
+});
+
+// -- wallet login / sessions (Phase 17) -----------------------------------
+//
+// Same real-signature flow as the wallet:link tests above (viem accounts,
+// no chain), but the other direction: proving ownership of a wallet to
+// RECOVER the account already linked to it - the path a new device or a
+// cleared localStorage has to take, since it has no token to present. See
+// server/API.md's "Wallet login (sessions)" section.
+
+test("identity:hello acks wallet: null for a guest account, and the linked address once wallet:link ran", async () => {
+  const socket = await connectClient();
+  const account = privateKeyToAccount(generatePrivateKey());
+
+  const hello = await emit(socket, "identity:hello", {});
+  assert.equal(hello.ok, true);
+  if (!hello.ok) throw new Error("unreachable");
+  assert.equal(hello.wallet, null, "a fresh account is a guest");
+  const token = hello.token as string;
+
+  const linkRes = await linkWallet(socket, account);
+  assert.equal(linkRes.ok, true, `expected link to succeed: ${JSON.stringify(linkRes)}`);
+
+  const rehello = await emit(socket, "identity:hello", { token });
+  assert.equal(rehello.ok, true);
+  if (!rehello.ok) throw new Error("unreachable");
+  assert.equal(rehello.playerId, hello.playerId, "the account itself is unchanged");
+  assert.equal(rehello.token, token, "identity:hello still never rotates a valid token");
+  assert.equal(rehello.wallet, account.address.toLowerCase());
+});
+
+test("wallet:login from a brand-new socket recovers the linked account with a ROTATED token, killing the old one", async () => {
+  const first = await connectClient();
+  const account = privateKeyToAccount(generatePrivateKey());
+
+  const hello = await emit(first, "identity:hello", {});
+  assert.equal(hello.ok, true);
+  if (!hello.ok) throw new Error("unreachable");
+  const accountId = hello.playerId as string;
+  const oldToken = hello.token as string;
+  assert.equal((await linkWallet(first, account)).ok, true);
+  first.disconnect();
+
+  // A different device: no token at all, only the wallet.
+  const fresh = await connectClient();
+  const login = await loginWithWallet(fresh, account);
+  assert.equal(login.ok, true, `expected login to succeed: ${JSON.stringify(login)}`);
+  if (!login.ok) throw new Error("unreachable");
+  assert.equal(login.playerId, accountId, "signing in must resolve the SAME account the wallet is linked to");
+  assert.equal(login.wallet, account.address.toLowerCase());
+  const newToken = login.token as string;
+  assert.notEqual(newToken, oldToken, "the token must be rotated on every wallet:login");
+
+  // Rotation on the wire: the pre-login token is dead (it mints a fresh
+  // guest account instead of resuming the wallet-bound one), the new one
+  // resumes it, wallet and all.
+  const other = await connectClient();
+  const withOldToken = await emit(other, "identity:hello", { token: oldToken });
+  assert.equal(withOldToken.ok, true);
+  if (!withOldToken.ok) throw new Error("unreachable");
+  assert.notEqual(withOldToken.playerId, accountId, "the pre-login token must no longer resume the account");
+  assert.equal(withOldToken.wallet, null);
+
+  const withNewToken = await emit(await connectClient(), "identity:hello", { token: newToken });
+  assert.equal(withNewToken.ok, true);
+  if (!withNewToken.ok) throw new Error("unreachable");
+  assert.equal(withNewToken.playerId, accountId);
+  assert.equal(withNewToken.wallet, account.address.toLowerCase());
+});
+
+test("wallet:login carries the recovered account's wallet into the next room (no second wallet:link needed)", async () => {
+  const owner = await connectClient();
+  const account = privateKeyToAccount(generatePrivateKey());
+  assert.equal((await linkWallet(owner, account)).ok, true);
+  owner.disconnect();
+
+  const fresh = await connectClient();
+  assert.equal((await loginWithWallet(fresh, account)).ok, true);
+
+  const created = await emit(fresh, "room:create", { nickname: "Alice" });
+  assert.equal(created.ok, true);
+  if (!created.ok) throw new Error("unreachable");
+  const view = created.view as { players: { wallet?: string }[] };
+  assert.equal(view.players[0]!.wallet, account.address.toLowerCase());
+});
+
+test("wallet:login rejects a signature from a different key than the claimed address", async () => {
+  const owner = await connectClient();
+  const account = privateKeyToAccount(generatePrivateKey());
+  assert.equal((await linkWallet(owner, account)).ok, true);
+
+  const socket = await connectClient();
+  const impostor = privateKeyToAccount(generatePrivateKey());
+  const nonceRes = await emit(socket, "wallet:nonce", {});
+  assert.equal(nonceRes.ok, true);
+  if (!nonceRes.ok) throw new Error("unreachable");
+  const signature = await impostor.signMessage({ message: nonceRes.message as string });
+
+  const loginRes = await emit(socket, "wallet:login", { address: account.address, signature });
+  assert.equal(loginRes.ok, false, "a signature by another key must never unlock someone else's account");
+  if (loginRes.ok) throw new Error("unreachable");
+  assert.equal(loginRes.code, "WALLET_SIGNATURE_INVALID");
+  assert.match(loginRes.error, /signature/i);
+});
+
+test("wallet:login on an address no account is linked to fails with WALLET_NO_ACCOUNT and creates nothing", async () => {
+  const socket = await connectClient();
+  const account = privateKeyToAccount(generatePrivateKey());
+
+  const loginRes = await loginWithWallet(socket, account);
+  assert.equal(loginRes.ok, false);
+  if (loginRes.ok) throw new Error("unreachable");
+  assert.equal(loginRes.code, "WALLET_NO_ACCOUNT");
+
+  // "No account" must stay true afterwards: a failed login is not a
+  // back-door registration - linking that same wallet from a guest account
+  // still succeeds (it would answer WALLET_ALREADY_LINKED otherwise).
+  assert.equal((await linkWallet(socket, account)).ok, true);
+});
+
+test("wallet:login is refused while the socket is in a room, and the unconsumed nonce still works after room:leave", async () => {
+  const owner = await connectClient();
+  const account = privateKeyToAccount(generatePrivateKey());
+  assert.equal((await linkWallet(owner, account)).ok, true);
+  owner.disconnect();
+
+  const socket = await connectClient();
+  assert.equal((await emit(socket, "room:create", { nickname: "Guest" })).ok, true);
+
+  const nonceRes = await emit(socket, "wallet:nonce", {});
+  assert.equal(nonceRes.ok, true);
+  if (!nonceRes.ok) throw new Error("unreachable");
+  const signature = await account.signMessage({ message: nonceRes.message as string });
+
+  const inRoom = await emit(socket, "wallet:login", { address: account.address, signature });
+  assert.equal(inRoom.ok, false, "switching accounts mid-room would misattribute quest/progression events");
+  if (inRoom.ok) throw new Error("unreachable");
+  assert.equal(inRoom.code, "WALLET_LOGIN_IN_ROOM");
+
+  // The nonce is consumed on success only, so the very same signature works
+  // once the socket is out of the room.
+  assert.equal((await emit(socket, "room:leave", {})).ok, true);
+  const afterLeave = await emit(socket, "wallet:login", { address: account.address, signature });
+  assert.equal(afterLeave.ok, true, `expected login to succeed after leaving: ${JSON.stringify(afterLeave)}`);
+  if (!afterLeave.ok) throw new Error("unreachable");
+  assert.equal(afterLeave.wallet, account.address.toLowerCase());
+});
+
+test("wallet:login without a prior wallet:nonce is rejected", async () => {
+  const socket = await connectClient();
+  const account = privateKeyToAccount(generatePrivateKey());
+  const signature = await account.signMessage({ message: "TheBingoFi wallet link\nnonce: made-up" });
+
+  const loginRes = await emit(socket, "wallet:login", { address: account.address, signature });
+  assert.equal(loginRes.ok, false);
+  if (loginRes.ok) throw new Error("unreachable");
+  assert.equal(loginRes.code, "WALLET_NONCE_MISSING");
 });
 
 // -- mode + loadout ---------------------------------------------------------

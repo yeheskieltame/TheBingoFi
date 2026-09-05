@@ -45,6 +45,9 @@ export type ErrorCode =
   | "WALLET_NONCE_EXPIRED"
   | "WALLET_SIGNATURE_INVALID"
   | "WALLET_ALREADY_LINKED"
+  // -- wallet login (sessions) ----------------------------------------
+  | "WALLET_NO_ACCOUNT"
+  | "WALLET_LOGIN_IN_ROOM"
   // -- loadout (on-chain verification outcomes) -----------------------
   | "LOADOUT_INVALID"
   | "LOADOUT_NOT_OWNED"
@@ -120,6 +123,9 @@ export const ALL_ERROR_CODES = [
   "WALLET_NONCE_EXPIRED",
   "WALLET_SIGNATURE_INVALID",
   "WALLET_ALREADY_LINKED",
+  // -- wallet login (sessions) ----------------------------------------
+  "WALLET_NO_ACCOUNT",
+  "WALLET_LOGIN_IN_ROOM",
   // -- loadout (on-chain verification outcomes) -----------------------
   "LOADOUT_INVALID",
   "LOADOUT_NOT_OWNED",

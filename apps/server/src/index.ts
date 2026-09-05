@@ -21,6 +21,7 @@ import { decodeEffectType } from "./chain/effectType.ts";
 import { getCatalog, type SkillDef } from "./chain/reader.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
+import { createIdentityStore } from "./identity/identity.ts";
 import type { SkillInstance } from "@thebingofi/engine";
 import { createPlazaStore } from "./plaza/plaza.ts";
 import { createRealtimeServer } from "./realtime/server.ts";
@@ -95,6 +96,12 @@ if (import.meta.main) {
   // See plaza/plaza.ts and api/http.ts for the per-instance rate-limit
   // isolation vs shared backend semantics.
   const plazaStore = createPlazaStore();
+  // Likewise one shared identity store for both layers: the realtime side
+  // writes the wallet link (wallet:link) and reads it back (wallet:login,
+  // identity:hello), the HTTP side probes it (GET /wallet/:address). With
+  // the in-memory backend (no DATABASE_URL) two separate stores would never
+  // see each other's accounts at all - see identity/identity.ts.
+  const identityStore = createIdentityStore();
   // DI wiring: the HTTP layer never builds a viem client itself (see
   // api/http.ts's HttpHandlerOptions) - this resolves the real
   // GET /metadata/:id.json skill reader (env vars, falling back to the
@@ -102,7 +109,7 @@ if (import.meta.main) {
   // below does. undefined here (chain not configured) means the metadata
   // route responds 503 rather than the server failing to boot.
   const resolveSkill = createDefaultSkillMetadataReader();
-  const httpServer = createServer(createHttpHandler({ resolveSkill, plazaStore }));
+  const httpServer = createServer(createHttpHandler({ resolveSkill, plazaStore, identityStore }));
   // DI wiring: the realtime layer never builds a viem client itself (see
   // realtime/server.ts's LoadoutVerifier/resolveLoadout / RealtimeServerOptions)
   // - this is the one spot that resolves the real ones (env vars, falling
@@ -116,7 +123,7 @@ if (import.meta.main) {
     );
   }
   const resolveLoadout = createDefaultLoadoutResolver();
-  createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout, plazaStore });
+  createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout, plazaStore, identity: identityStore });
   httpServer.listen(PORT, () => {
     console.log(`TheBingoFi realtime server ready on :${PORT}`);
   });

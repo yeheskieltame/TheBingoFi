@@ -10,8 +10,8 @@ Two API surfaces:
 1. **Realtime (Socket.IO)** — rooms/matchmaking, draft phase, live match,
    plus the global social Plaza chat (not per room).
 2. **HTTP JSON** — daily challenge (read/play/leaderboard/streak), quests,
-   progression, and skill NFT metadata, without needing a persistent socket
-   connection.
+   progression, the linked-wallet probe, and skill NFT metadata, without
+   needing a persistent socket connection.
 
 Both run on the same port (`PORT`, default `3001`), see
 `apps/server/src/index.ts`.
@@ -88,7 +88,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 
 | Event | Payload | Success ack | Notes |
 |---|---|---|---|
-| `identity:hello` | `{ token?: string }` | `{ playerId, token }` | Stable identity handshake — see "Identity (stable account)" below. May be called at any time, before or after joining a room; optional (the server automatically falls back to an anonymous identity if it is never called). |
+| `identity:hello` | `{ token?: string }` | `{ playerId, token, wallet }` | Stable identity handshake — see "Identity (stable account)" below. May be called at any time, before or after joining a room; optional (the server automatically falls back to an anonymous identity if it is never called). |
 | `room:create` | `{ nickname: string, mode?: "casual" \| "standard", maxPlayers?: number, isPublic?: boolean }` | `{ code, playerId, view: LobbyView }` | Create a new room; the caller becomes host. `mode` defaults to `"casual"`. `"standard"` is rejected when the chain is not configured on the server (see §4 "Chain Reader" and "Room mode & Loadout" below). `maxPlayers` (2-5, default 5) and `isPublic` (default `false` → private, code-only) — see "Quick Match & Room Browser" below. |
 | `room:join` | `{ code: string, nickname: string }` | `{ code, playerId, view: LobbyView }` | Fails when the room does not exist, is already `playing`/`finished`, or is full (that room's `maxPlayers`, default 5). |
 | `room:leave` | `{}` | `{}` | When a match is currently `playing`, the match is aborted automatically (see `match:ended`). A VS Bot room (see `room:createBot`) is DELETED outright the moment the player leaves, in any phase. |
@@ -100,6 +100,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `match:call` | `{ number: number }` | `{ view: MatchView }` | Only valid when it is the caller's turn (`match.currentTurnPlayerId`) and the number 1-25 has not been called yet. In a VS Bot room the bot's turn is played automatically by the server (see "VS Bot" below) — the client never sends `match:call` for the bot. |
 | `wallet:nonce` | `{}` | `{ nonce: string, message: string }` | Request a fresh nonce to sign (see "Wallet link" below). May be called before or after joining a room. |
 | `wallet:link` | `{ address: string, signature: string }` | `{ address: string }` | Verify the signature against the last nonce this socket requested, then link the wallet (see "Wallet link" below). |
+| `wallet:login` | `{ address: string, signature: string }` | `{ playerId, token, wallet }` | Sign IN to the account already linked to `address` — same nonce/signature flow as `wallet:link`, but it RECOVERS an account instead of attaching one, and the `token` it acks is a freshly rotated one. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket is in a room (see "Wallet login (sessions)" below). |
 | `loadout:set` | `{ skillIds: number[] }` | `{ view: LobbyView }` | Set the loadout (0-2 unique skill ids) — only in a `mode: "standard"` room, phase `lobby`/`draft`, requires `wallet:link` first (see "Room mode & Loadout" below). |
 | `skill:use` | `{ effectType: string, args?: { cellIndex?: number, a?: number, b?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn. See "Skill in-match" below. |
 | `skill:respond` | `{ nullify: boolean }` | `{ view: MatchView }` | Answer a Nullify window (`true` = cancel the opponent's skill, `false` = let it through). See "Skill in-match" below. |
@@ -201,21 +202,31 @@ the client stores its `token`.
 ```ts
 socket.emit("identity:hello", { token: savedToken }, (res) => {
   if (!res.ok) return;
-  const { playerId: accountId, token } = res;
+  const { playerId: accountId, token, wallet } = res;
   localStorage.setItem("thebingofi_token", token); // save it for the next session
+  // `wallet` is the account's linked address (lowercase) or null — see
+  // "Wallet login (sessions)" below for what a client owes a non-null one.
 });
 ```
 
 - **First time** (no stored `token`) → send `identity:hello({})`. The
   server creates a new account (`id = randomUUID()`), creates a random
   `token` (32 bytes, hex), stores **only its hash** (`sha256`), and replies
-  `{ playerId, token }` — `playerId` here is the stable `accountId`,
-  `token` is the raw credential (the only moment the client ever sees it in
-  full — the server never stores/returns its plaintext again after this).
+  `{ playerId, token, wallet: null }` — `playerId` here is the stable
+  `accountId`, `token` is the raw credential (the only moment the client
+  ever sees it in full — the server never stores/returns its plaintext
+  again after this).
 - **Subsequent visits** → store the `token` (e.g. in `localStorage`) and
   send `identity:hello({ token })` on connect. When its hash matches a
   stored one, the server replies with the SAME `playerId` + the SAME
-  `token` (it is never rotated) and updates `last_seen_at`.
+  `token` (it is never rotated here — `wallet:login` is the one path that
+  rotates) and updates `last_seen_at`.
+- **`wallet`** (added in Phase 17, wallet-bound sessions) is the address
+  linked to that account, lowercase, or `null` for a guest account. It is
+  purely ADDITIVE: `playerId`/`token` are unchanged and a client that
+  ignores the field behaves exactly as before. A client that does read it
+  owes the rule in "Wallet login (sessions)" below — a wallet-bound
+  session may only be PRESENTED while that wallet is connected.
 - **An unknown/foreign token** (lost, wrong, or simply never issued in the
   first place) → NOT an error; the server just creates a new identity as on
   a first visit.
@@ -437,6 +448,79 @@ socket.emit("wallet:nonce", {}, async (res) => {
   socket.emit("wallet:link", { address: account.address, signature }, (linkRes) => {
     if (!linkRes.ok) return console.error(linkRes.error);
     console.log("linked:", linkRes.address);
+  });
+});
+```
+
+### Wallet login (sessions)
+
+**The gap it closes**: `wallet:link` makes the wallet an *attribute* of an
+account. It is not a way IN. A player whose token was lost (new device,
+new browser, cleared storage) could never reach their linked account again
+— a fresh account trying to link that same wallet is answered
+`WALLET_ALREADY_LINKED`, forever. `wallet:login` makes the wallet a real
+**credential**: a signature is enough to get the account back.
+
+Same nonce flow, same message, same verification as `wallet:link` above —
+the two differ only in what happens AFTER the signature checks out:
+
+| | `wallet:link` | `wallet:login` |
+|---|---|---|
+| Direction | attaches an address to the account this socket already has | takes over the account that address is already linked to |
+| Needs an existing link | no (it creates one) | **yes** — `WALLET_NO_ACCOUNT` otherwise |
+| Token | untouched | **rotated** (a new one is acked) |
+| Allowed in a room | yes | no — `WALLET_LOGIN_IN_ROOM` |
+
+1. **`wallet:nonce`** — exactly as above (the message text is unchanged;
+   there is deliberately no separate "login" message format).
+2. The client **signs `message`** with the wallet.
+3. **`wallet:login { address, signature }`** — the server verifies the
+   signature against the last nonce this socket requested, then:
+   - looks up the account whose `players.wallet` is that address
+     (lowercased). None → `WALLET_NO_ACCOUNT` (nothing is created; the
+     client stays a guest, and may offer `wallet:link` instead),
+   - **rotates the account token**: a fresh 32-byte token is generated and
+     its hash REPLACES `players.token_hash`,
+   - attaches the account to this socket exactly like `identity:hello`
+     does (the socket's previous, guest account is dropped),
+   - acks `{ playerId, token, wallet }` — `playerId` is the stable
+     accountId, `token` is the ROTATED credential, `wallet` the lowercase
+     address.
+
+**One live bearer token per account (deliberate)**: rotation kills whatever
+token that account had before, on every login. A second device does not
+share the first one's token — it re-enters with its own `wallet:login`
+signature, which in turn kills the first device's token. That is the
+intended revocation model, not a bug: a leaked token stops working the next
+time the real owner signs in.
+
+**Why it is refused in a room** (`WALLET_LOGIN_IN_ROOM`): quest,
+progression and daily-streak events are attributed to the socket's
+account. Swapping that mid-room would credit one account's match to
+another. Leave the room first — the nonce is consumed on success only, so
+the very same signature still works right after `room:leave`.
+
+**The client-side session rule (presentation, not server-enforced)**: the
+server cannot see whether a wallet is "connected" — that is a browser-side
+concept. So the server keeps accepting a valid bearer token for a
+wallet-bound account exactly as before, and the CLIENT owes the rule: an
+account whose `identity:hello`/`wallet:login` ack reported a non-null
+`wallet` may only be presented (nickname, level, XP, streak, quests) while
+that wallet is actually connected. Disconnect the wallet → the UI falls
+back to the guest state instantly; reconnect the same address → the stored
+session is eligible again with no new signature. See
+`apps/web/src/lib/session.ts` for the implementation of that rule.
+
+```ts
+// FE-side sketch (viem) — recovering an account on a fresh device
+const { linked } = await fetch(`${API}/wallet/${address}`).then((r) => r.json()).then((e) => e.data);
+if (!linked) return; // nothing to sign in to - stay a guest, offer wallet:link instead
+socket.emit("wallet:nonce", {}, async (res) => {
+  if (!res.ok) return;
+  const signature = await walletClient.signMessage({ account, message: res.message });
+  socket.emit("wallet:login", { address: account.address, signature }, (loginRes) => {
+    if (!loginRes.ok) return console.error(loginRes.code, loginRes.error);
+    saveSession(loginRes.wallet, { accountId: loginRes.playerId, token: loginRes.token });
   });
 });
 ```
@@ -989,6 +1073,25 @@ curl "http://localhost:3001/plaza/recent?limit=5"
 }
 ```
 
+### `GET /wallet/:address`
+
+Whether ANY account is linked to that address — the probe a client uses to
+decide whether to offer `wallet:login` (and prompt for a signature) at all.
+Deliberately boolean-only: an accountId here would let anyone enumerate
+accounts from public addresses. `:address` must be a 0x-prefixed 20-byte
+hex address (any case; it is lowercased before the lookup) — anything else
+is a `400 INVALID_PAYLOAD`. Never cached (`Cache-Control: no-store`): the
+answer flips the moment a wallet is linked, and a stale `false` would deny
+someone their own account.
+
+```bash
+curl "http://localhost:3001/wallet/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
+```
+
+```json
+{ "ok": true, "data": { "linked": true } }
+```
+
 ### `GET /metadata/:id.json`
 
 Standard ERC-1155 metadata for one skill/skin — used directly as the
@@ -1351,6 +1454,13 @@ wire with exactly the code the engine threw.
 | `WALLET_NONCE_EXPIRED` | Nonce older than ~5 minutes — request a new one. |
 | `WALLET_SIGNATURE_INVALID` | Signature doesn't verify against the address for the issued nonce (malformed signatures land here too). |
 | `WALLET_ALREADY_LINKED` | That address already belongs to a different account ("one wallet = one account"). |
+
+### Wallet login (sessions)
+
+| Code | Meaning |
+| --- | --- |
+| `WALLET_NO_ACCOUNT` | `wallet:login` for an address no account is linked to — nothing is created; link it instead. |
+| `WALLET_LOGIN_IN_ROOM` | `wallet:login` while the socket is in a room — leave first, or quest/progression events would be misattributed. |
 
 ### Loadout
 

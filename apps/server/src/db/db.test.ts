@@ -76,6 +76,42 @@ test("db.test.ts setup", { skip }, async (t) => {
     },
   );
 
+  await t.test(
+    "identity: hello() reports the linked wallet, loginByWallet rotates the stored token_hash, isWalletLinked probes it",
+    async () => {
+      const identity = createIdentityStore(pool);
+      const wallet = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+      const original = await identity.hello();
+      assert.equal(original.wallet, null, "a brand-new row is a guest");
+
+      assert.equal(await identity.isWalletLinked(wallet), false);
+      await assert.rejects(() => identity.loginByWallet(wallet), /No account is linked/i);
+
+      await identity.linkWallet(original.playerId, wallet);
+      assert.equal(await identity.isWalletLinked(wallet), true);
+      assert.equal((await identity.hello(original.token)).wallet, wallet);
+
+      const login = await identity.loginByWallet(wallet);
+      assert.equal(login.playerId, original.playerId);
+      assert.equal(login.wallet, wallet);
+      assert.notEqual(login.token, original.token);
+
+      // Rotation, straight off the real row: the stored hash is the NEW
+      // token's (never a plaintext), and the old token no longer resumes
+      // the account at all.
+      const row = await pool!.query<{ token_hash: string }>(`SELECT token_hash FROM players WHERE id = $1`, [
+        original.playerId,
+      ]);
+      assert.notEqual(row.rows[0]!.token_hash, login.token, "only the HASH is stored, never the plaintext token");
+      assert.notEqual(
+        (await identity.hello(original.token)).playerId,
+        original.playerId,
+        "the pre-rotation token must be dead",
+      );
+      assert.equal((await identity.hello(login.token)).playerId, original.playerId);
+    },
+  );
+
   // -- quest store -----------------------------------------------------------
 
   await t.test(
