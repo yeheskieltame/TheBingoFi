@@ -312,20 +312,7 @@ export default function MarketPage() {
                 currentPrice={prices.prices.get(entry.skillId)}
                 priceLoading={prices.loading && !prices.prices.has(entry.skillId)}
                 metadata={metadata.metadata.get(entry.skillId)}
-                ownedBalance={ownership.balances.get(entry.skillId) ?? 0n}
-                amount={amountFor(entry.skillId)}
-                onAmountChange={(amount) => setAmounts((prev) => ({ ...prev, [entry.skillId]: amount }))}
-                walletConnected={wallet.isConnected}
-                buyDisabled={anyBuyInFlight}
-                buyStatus={statusFor(entry.skillId)}
-                buyError={buyingSkillId === entry.skillId ? buy.error : null}
-                txHash={buyingSkillId === entry.skillId ? buy.hash : undefined}
-                onBuy={() => {
-                  // priceOf() is the ONLY correct quote source (contracts/README.md's Dynamic Pricing) - never sale.basePrice.
-                  const price = prices.prices.get(entry.skillId);
-                  if (price !== undefined) handleBuy(entry.skillId, price);
-                }}
-                onViewDetails={() => setDetailSkillId(entry.skillId)}
+                onBuy={() => setDetailSkillId(entry.skillId)}
               />
             ))}
           </ul>

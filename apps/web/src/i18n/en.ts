@@ -23,7 +23,6 @@ import { brandVocabulary, modesVocabulary, skillEffectNames } from "@thebingofi/
  */
 type CodexEntry = { story: string; howTo: string[]; strengths: string[]; counter: string };
 type CodexDictionary = {
-  openPage: string;
   backToMarket: string;
   storyTitle: string;
   howToTitle: string;
@@ -402,7 +401,6 @@ export const en = {
     tierRare: "Rare",
     tierSuperRare: "Super Rare",
     codex: {
-      openPage: "Open codex page",
       backToMarket: "Back to marketplace",
       storyTitle: "Story",
       howToTitle: "How to use",

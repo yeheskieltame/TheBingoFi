@@ -313,7 +313,6 @@ export const ko: AppDictionary = {
     tierRare: "레어",
     tierSuperRare: "슈퍼 레어",
     codex: {
-      openPage: "코덱스 페이지 열기",
       backToMarket: "마켓플레이스로 돌아가기",
       storyTitle: "스토리",
       howToTitle: "사용 방법",
