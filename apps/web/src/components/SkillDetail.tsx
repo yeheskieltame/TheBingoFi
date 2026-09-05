@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { LuChevronRight } from "react-icons/lu";
+
 import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
@@ -112,6 +115,18 @@ export default function SkillDetail({
             </div>
           ))}
         </dl>
+
+        {/* The dialog is a summary; the full codex page (story, how to use
+            it, strengths, counterplay) is one link away - spec 2026-09-05 §1.
+            Additive only: nothing about the dialog's existing behaviour
+            changes. */}
+        <Link
+          href={`/market/${entry.skillId}`}
+          className="inline-flex items-center gap-1.5 font-display text-xs font-semibold text-cream-muted transition-colors hover:text-cream"
+        >
+          {t.codex.openPage}
+          <LuChevronRight aria-hidden className="size-4 shrink-0" />
+        </Link>
 
         <div className="space-y-1">
           <div className="flex items-baseline gap-2">

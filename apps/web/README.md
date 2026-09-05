@@ -80,6 +80,14 @@ not a "dumb component" violation, it is simply not fetch/socket state.
   collection) through `SkillTierBadge`.
   Not an on-chain concept, purely a visual "premium feel" hook — the UI team
   is free to re-skin its classes.
+- `lib/skillIdParam.ts` — `parseSkillIdParam(raw)`: the `/market/[skillId]`
+  route segment → a positive skill id, or `null` (which the page turns into
+  `notFound()`). Digits are matched FIRST (`/^[0-9]{1,9}$/`) and only then
+  converted, so `"1e3"`, `"1.5"`, `"0x2"`, `" 3"` and a 16-digit string can
+  never round into a number the URL did not say; `"0"` is rejected because
+  on-chain ids start at 1, and a leading zero (`"007"`) is accepted as the
+  same id. Lives in `lib/` so the rule is testable without React or a Next
+  request (`lib/skillIdParam.test.ts`).
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
   en/ko store backed by localStorage with a small pub-sub (not React Context),
   so the `useLocale` hook re-renders every consumer the moment the language
@@ -458,7 +466,25 @@ lines, calls, opponent?}` built from the `MatchView`/`MatchEndedPayload`
   beside it and becomes a gold-framed `hall-deep` well with a gilt numeral
   (two arctic fills in one commerce block diluted the action — gold frames,
   arctic acts); the dialog's Buy is a `GiltButton` with the same handler,
-  disabled gate and status labels.
+  disabled gate and status labels. Every catalog card and the detail dialog
+  also carry ONE link out to that skill's codex page below.
+- `/market/[skillId]` — a single skill's **codex page** (spec
+  `engineering/specs/2026-09-05-skill-codex-design.md`): its own URL per
+  on-chain skill id, deep-linkable and shareable. `app/market/[skillId]/page.tsx`
+  is a Server Component purely so `generateMetadata` can run (Next 16: `params`
+  is a Promise, awaited) — it parses the segment with `lib/skillIdParam.ts`
+  and `notFound()`s anything that is not a positive integer (`/market/abc` →
+  404), then renders `SkillCodexView`. No `generateStaticParams`: ids grow
+  with every drop, so the route stays dynamic and a new skill gets a working
+  page the moment it is registered. Top to bottom: a large portrait media
+  stage (`SkillMedia`, so an `animation_url` intro video plays here the day
+  the server starts returning one), the identity + stat strip, the codex
+  story, ordered how-to steps + the modes note, strengths + the honest
+  counterplay line, and the live sale — the same `priceOf` quote, wallet /
+  sold-out / inactive gates, `AmountStepper`, `GiltButton` and refund note the
+  detail dialog uses, for one id. An id the live catalog does not carry is not
+  an error: it renders the calm `market.codex.notFound*` treatment with a way
+  back.
 - `/clubhouse` — the global X/Twitter-style social feed (CONCEPT.md §7.4b);
   the surface was named Plaza until wave 2, and `/plaza` still resolves to it
   through a permanent, query-preserving redirect in `next.config.ts` (the
@@ -604,7 +630,8 @@ apps/server/API.md).
 | `DailyResult`           | `number, score, callsToBingo, shareCard, markedAtBingo, copied, onCopy` — GILT: the share card carries a full `GiltFrame` (it is made to be screenshotted) with gilt `#N`/score/calls numerals; the three share buttons keep their existing pills                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `/daily`                                                                                                                                                                    |
 | `DailyLeaderboard`      | `entries (DailyLeaderboardEntry[])` — GILT: the LEADER's podium row only takes a hairline `GiltFrame` and a gilt score; ranks 2–3 and the table are untouched                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `/daily`                                                                                                                                                                    |
 | `QuestList`             | `quests, progress` — GILT: the per-window sub-heading is gold `font-regal` with a gold rule; rows, brackets and the gold "done" checkbox are unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `/quests`                                                                                                                                                                   |
-| `SkillMarketCard`       | `entry, sale, currentPrice, priceLoading, metadata, ownedBalance, amount, onAmountChange, walletConnected, buyDisabled, buyStatus, buyError, txHash, onBuy, onViewDetails` — art-first: a 3:4 art block carrying the tier chip and name (the whole block is the `onViewDetails` trigger, as an overlay button — `SkillMedia`'s initials fallback is a `<div>`, invalid inside a `<button>`), then the commerce block: price pill + discount/premium badge, stock, `AmountStepper` + Buy, tx/error line. GILT: a hairline `GiltFrame` over the whole card (`z-10`, so the edge sits above the art) and a gold-framed price pill with a gilt numeral — the arctic fill belongs to the Buy button                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `/market`                                                                                                                                                                   |
+| `SkillMarketCard`       | `entry, sale, currentPrice, priceLoading, metadata, ownedBalance, amount, onAmountChange, walletConnected, buyDisabled, buyStatus, buyError, txHash, onBuy, onViewDetails` — art-first: a 3:4 art block carrying the tier chip and name (the whole block is the `onViewDetails` trigger, as an overlay button — `SkillMedia`'s initials fallback is a `<div>`, invalid inside a `<button>`), then the commerce block: price pill + discount/premium badge, stock, `AmountStepper` + Buy, tx/error line. GILT: a hairline `GiltFrame` over the whole card (`z-10`, so the edge sits above the art) and a gold-framed price pill with a gilt numeral — the arctic fill belongs to the Buy button. One additive `Link` to `/market/<skillId>` (`market.codex.openPage`) closes the commerce block — it sits there rather than beside the in-art "view details" line because that whole art block is the overlay button's hit area                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `/market`                                                                                                                                                                   |
+| `SkillCodexView`        | `skillId` — the whole `/market/[skillId]` page body (client): the media stage + identity/stats, the codex story, how-to steps, strengths + counterplay, and the live sale. NOT dumb by the rule below — like `/market`'s page it owns the market hooks (`useSkillCatalog`/`useSkillOwnership`/`useMarketplaceSales`/`useSkillPrices`/`useSkillMetadata`/`useBuySkill`/`useWallet`) for its one id, because the route's own page component is a Server Component and cannot. Copy comes from `market.codex` (`entries[effectType] ?? fallback`); the buy wiring is `SkillDetail`'s, unchanged                                                             | `/market/[skillId]`                                                                                                                                                         |
 | `SkillMedia`            | `imageUrl?, animationUrl?, label`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `SkillMarketCard`, `home/DashboardCards` — the art slot with an initials fallback (`onError`)                                                                               |
 | `NicknameField`         | `id, value, onChange, hint?` — the nickname input plus its "fill this in first" line while the value is empty; `hint` overrides the default mode-picking wording (Home passes `home.nicknameHint`, since Home picks no mode)                                                                                                                                                                                                                                                                                                                                                                                                                             | `/play` (hub + every mode dialog), `home/PlayerBanner`, `/profile` (the own-account page, where it is the permanent inline editor rather than a one-off prompt)             |
 | `SkillTierBadge`        | `tier`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `SkillMarketCard`, `PlazaSkillAttachment`, `ProfileSkillCard`                                                                                                               |
@@ -628,6 +655,9 @@ orchestrates the hooks). `shell/PlayerChip` reads
 progression belong to no single page/hook; its display rules still live in
 `lib/playerChip.ts` so they stay testable. `useProgression` is a context read
 (`ProgressionProvider`), so the chips and Home's banner share one request.
+`SkillCodexView` is the other exception: `/market/[skillId]`'s page component
+must stay a Server Component (`generateMetadata` only runs in one), so the
+view below it plays the orchestrating-page role and owns the hooks.
 
 ## Match juice (phase 8)
 
@@ -719,7 +749,7 @@ playable.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 247 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 260 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 
