@@ -13,7 +13,7 @@ import type {
 import type { SkillArgs } from "@thebingofi/engine";
 
 import type { UiError } from "@/i18n/errors";
-import { ensureIdentity } from "@/lib/identity";
+import { adoptLinkedWallet, ensureIdentity } from "@/lib/identity";
 import { deriveRoomPhase, type RoomUiPhase } from "@/lib/roomPhase";
 import { getSocket } from "@/lib/socket";
 import { setStoredPlayerId } from "@/lib/storage";
@@ -382,6 +382,11 @@ export function useRoom() {
               dispatch({ type: "error", message: linkRes.error, code: linkRes.code });
               return;
             }
+            // Phase 17 (user ruling 2026-09-05): the account is wallet-bound
+            // from THIS moment, so its presentation becomes wallet-gated now
+            // - the guest slot moves under the linked address immediately
+            // rather than waiting for the next connection's hello migration.
+            adoptLinkedWallet(linkRes.address);
             dispatch({ type: "pending", value: false });
           });
         })

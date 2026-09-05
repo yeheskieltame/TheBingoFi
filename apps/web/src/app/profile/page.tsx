@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { LuChevronRight, LuUser, LuWallet } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
@@ -11,6 +11,7 @@ import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
 import ProfileSkillCard from "@/components/ProfileSkillCard";
+import { useSession } from "@/components/SessionProvider";
 import { CardError, CardSkeleton } from "@/components/home/HomeCard";
 import PageHeader from "@/components/shell/PageHeader";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
@@ -24,7 +25,6 @@ import { truncateAddress } from "@/lib/chain";
 import { playerChipDisplay } from "@/lib/playerChip";
 import { questSummary } from "@/lib/profileStats";
 import { tierForMaxSupply } from "@/lib/skillTier";
-import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /**
  * The player's OWN account page - "who am I here": nickname (editable in
@@ -45,9 +45,6 @@ import { getStoredNickname, setStoredNickname } from "@/lib/storage";
  * server has said nothing about renders a dash. No zero is printed unless the
  * server (or the genuinely-zero guest state, see lib/progression.ts) said so.
  */
-
-/** Mount-state never changes after hydrate, so there is nothing to subscribe to (same trick as app/page.tsx). */
-const subscribeNoop = () => () => {};
 
 /**
  * The identity disc's jewelled frame. `GiltRing` sizes in px and insets its
@@ -75,21 +72,13 @@ export default function MyProfilePage() {
   // maxSupply -> rarity tier, the same source /market and the public profile use.
   const sales = useMarketplaceSales(catalogSkillIds);
 
-  // Lazy initializer (not an effect): the stored nickname only exists in the
-  // browser, so it is read once at first render...
-  const [nickname, setNickname] = useState(() => getStoredNickname());
-  // ...but it is rendered in the PAGE BODY (title + input), so the first
-  // client render has to match server HTML produced without localStorage.
-  // useSyncExternalStore, not setState-in-effect: the server snapshot is
-  // false, the client snapshot true, and the real value swaps in right after
-  // hydration (same pattern as app/page.tsx).
-  const mounted = useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  );
-
-  const shownNickname = mounted ? nickname : "";
+  // Session-scoped identity (Phase 17): the nickname is the ACTIVE
+  // account's (components/SessionProvider.tsx) - a wallet-bound account's
+  // name renders only while its wallet is connected. The session snapshot
+  // is hydration-safe by construction (its server snapshot is the
+  // fresh-guest constant), so no mount gate is needed here any more.
+  const session = useSession();
+  const shownNickname = session.nickname;
   // The same derivation the shell chip prints (name, avatar initial, and the
   // tint seeded on the accountId so the disc survives a rename) - one tested
   // rule, two surfaces, rather than a second copy of it here.
@@ -99,10 +88,8 @@ export default function MyProfilePage() {
   const owned = (catalog.catalog ?? []).filter((entry) => (ownership.balances.get(entry.skillId) ?? 0n) > 0n);
   const chainError = catalog.error ?? ownership.error;
 
-  function handleNicknameChange(value: string) {
-    setNickname(value);
-    setStoredNickname(value);
-  }
+  // Writes into the active account's scope - see lib/storage.ts's setNicknameFor.
+  const handleNicknameChange = session.setNickname;
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 py-2 sm:py-4">

@@ -7,6 +7,7 @@ import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaFeed from "@/components/PlazaFeed";
 import PageHeader from "@/components/shell/PageHeader";
+import { useSession } from "@/components/SessionProvider";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { usePlaza } from "@/hooks/usePlaza";
@@ -17,7 +18,7 @@ import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
-import { getStoredLastBoard, getStoredNickname, setStoredNickname } from "@/lib/storage";
+import { getStoredLastBoard } from "@/lib/storage";
 
 /**
  * Global social feed (CONCEPT.md §7.4b "Clubhouse (née Plaza)") - guest play
@@ -35,8 +36,13 @@ export default function PlazaPage() {
   const wallet = useWallet();
   const plaza = usePlaza();
 
-  const [nickname, setNickname] = useState(() => getStoredNickname());
-  const [nicknameDraft, setNicknameDraft] = useState(() => getStoredNickname());
+  // Session-scoped identity (Phase 17): posts/replies carry the ACTIVE
+  // account's nickname (components/SessionProvider.tsx). The draft below is
+  // only the inline "pick one first" gate's uncommitted text - the gate only
+  // renders while the session nickname is empty, so it starts empty too.
+  const session = useSession();
+  const nickname = session.nickname;
+  const [nicknameDraft, setNicknameDraft] = useState("");
   // Last-played board, if any (lib/storage.ts, saved by /play/match once a match
   // finishes - see lib/matchShare.ts) - powers the composer's "Attach
   // board" option below. Same lazy-useState-from-localStorage pattern as
@@ -86,8 +92,7 @@ export default function PlazaPage() {
     event.preventDefault();
     const trimmed = nicknameDraft.trim();
     if (!trimmed) return;
-    setStoredNickname(trimmed);
-    setNickname(trimmed);
+    session.setNickname(trimmed);
   }
 
   return (

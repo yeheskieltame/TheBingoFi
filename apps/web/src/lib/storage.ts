@@ -20,6 +20,14 @@
  *    `identityToken` is a CREDENTIAL that proves ownership of that account
  *    on the next connection - treat it like a password: never render it in
  *    the UI, never send it anywhere other than this project's own server.
+ *  - walletSessions (Phase 17, spec §4.1): the same credential pair, one per
+ *    LINKED WALLET address - `{ [lowercaseAddress]: { token, accountId } }`.
+ *    The identityToken/accountId pair above is now the GUEST slot only; a
+ *    wallet-bound account's pair lives here and is eligible for presentation
+ *    ONLY while that wallet is connected (lib/session.ts's `selectSession`).
+ *  - nickname:<accountId>: the account-scoped nickname. The bare `nickname`
+ *    key stays as the guest flow's storage and the fallback for a guest-slot
+ *    account that has never written the scoped key - see `getNicknameFor`.
  */
 
 import type { DailyPlayRecord } from "./homeDashboard.ts";
@@ -30,6 +38,7 @@ const IDENTITY_TOKEN_KEY = "thebingofi:identityToken";
 const ACCOUNT_ID_KEY = "thebingofi:accountId";
 const LAST_BOARD_KEY = "thebingofi:lastBoard";
 const DAILY_RECORD_KEY = "thebingofi:dailyRecord";
+const WALLET_SESSIONS_KEY = "thebingofi:walletSessions";
 
 function readKey(key: string): string | null {
   if (typeof window === "undefined") return null;
@@ -47,6 +56,15 @@ function writeKey(key: string, value: string): void {
   } catch {
     // Storage unavailable (private mode, quota, ...) - guest play still
     // works for the current tab session, it just won't persist.
+  }
+}
+
+function removeKey(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Same caveat as writeKey above.
   }
 }
 
@@ -89,6 +107,134 @@ export function getStoredAccountId(): string | null {
 
 export function setStoredAccountId(accountId: string): void {
   writeKey(ACCOUNT_ID_KEY, accountId);
+}
+
+/**
+ * Clears the GUEST identity slot (identityToken + accountId) - used by the
+ * spec §4.1 hello migration when the slot's token turns out to belong to a
+ * wallet-bound account and has moved into `walletSessions` (lib/identity.ts).
+ */
+export function clearGuestIdentity(): void {
+  removeKey(IDENTITY_TOKEN_KEY);
+  removeKey(ACCOUNT_ID_KEY);
+}
+
+/** One wallet-bound credential pair - same shape as lib/session.ts's SessionSlot (kept structurally identical on purpose). */
+export interface StoredSessionSlot {
+  readonly token: string;
+  readonly accountId: string;
+}
+
+const NO_WALLET_SESSIONS: Readonly<Record<string, StoredSessionSlot>> = Object.freeze({});
+
+function parseWalletSessions(raw: string): Readonly<Record<string, StoredSessionSlot>> {
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return NO_WALLET_SESSIONS;
+    const entries: Record<string, StoredSessionSlot> = {};
+    for (const [address, slot] of Object.entries(value as Record<string, unknown>)) {
+      if (typeof slot !== "object" || slot === null) continue;
+      const { token, accountId } = slot as Partial<StoredSessionSlot>;
+      if (typeof token !== "string" || typeof accountId !== "string") continue;
+      entries[address.toLowerCase()] = { token, accountId };
+    }
+    return entries;
+  } catch {
+    return NO_WALLET_SESSIONS;
+  }
+}
+
+/**
+ * Identity-caching step for the wallet-session map, factored out exactly like
+ * `cachedDailyRecordFromRaw` below and for the same two reasons: (1) the map
+ * feeds lib/sessionStore.ts's `useSyncExternalStore` snapshot, which compares
+ * consecutive snapshots with `Object.is` - a fresh object per read would
+ * re-render forever (the twice-shipped bug class this repo documents); (2)
+ * `node --test` has no `window`, so the pure step is what storage.test.ts can
+ * exercise. Same `raw` back-to-back returns the SAME object identity.
+ */
+let walletSessionsCache: { raw: string; parsed: Readonly<Record<string, StoredSessionSlot>> } | null = null;
+
+export function cachedWalletSessionsFromRaw(raw: string | null): Readonly<Record<string, StoredSessionSlot>> {
+  if (raw === null) {
+    walletSessionsCache = null;
+    return NO_WALLET_SESSIONS;
+  }
+  if (walletSessionsCache !== null && walletSessionsCache.raw === raw) return walletSessionsCache.parsed;
+  const parsed = parseWalletSessions(raw);
+  walletSessionsCache = { raw, parsed };
+  return parsed;
+}
+
+/**
+ * The wallet-bound session map (spec §4.1): `{ [lowercaseAddress]: { token,
+ * accountId } }`. Defensive parse - a malformed or partially-written value
+ * degrades to an empty map, never a throw. Every entry's `token` is a
+ * CREDENTIAL, same rules as `identityToken` above.
+ */
+export function getWalletSessions(): Readonly<Record<string, StoredSessionSlot>> {
+  return cachedWalletSessionsFromRaw(readKey(WALLET_SESSIONS_KEY));
+}
+
+export function setWalletSession(address: string, slot: StoredSessionSlot): void {
+  const next = { ...getWalletSessions(), [address.toLowerCase()]: slot };
+  const raw = JSON.stringify(next);
+  writeKey(WALLET_SESSIONS_KEY, raw);
+  // Prime, not just invalidate - same reasoning as setStoredDailyRecord below.
+  walletSessionsCache = { raw, parsed: next };
+}
+
+export function removeWalletSession(address: string): void {
+  const current = getWalletSessions();
+  const lower = address.toLowerCase();
+  if (!(lower in current)) return;
+  const next: Record<string, StoredSessionSlot> = { ...current };
+  delete next[lower];
+  const raw = JSON.stringify(next);
+  writeKey(WALLET_SESSIONS_KEY, raw);
+  walletSessionsCache = { raw, parsed: next };
+}
+
+const scopedNicknameKey = (accountId: string) => `${NICKNAME_KEY}:${accountId}`;
+
+/**
+ * The ACCOUNT-scoped nickname (spec §4.1): reads `thebingofi:nickname:
+ * <accountId>`, falling back to the legacy global key ONLY when `accountId`
+ * is null (a guest who has never handshaken - today's flow) or when the
+ * scoped key is unset AND the account is the guest slot's (a pre-phase guest
+ * whose name still lives under the legacy key). A wallet-bound account whose
+ * scoped key is unset gets "" - never another account's name.
+ */
+export function getNicknameFor(accountId: string | null): string {
+  if (accountId === null) return getStoredNickname();
+  const scoped = readKey(scopedNicknameKey(accountId));
+  if (scoped !== null) return scoped;
+  return accountId === getStoredAccountId() ? getStoredNickname() : "";
+}
+
+/** Writes the scoped key when an accountId is known, else the legacy global key (the brand-new-guest flow). */
+export function setNicknameFor(accountId: string | null, value: string): void {
+  if (accountId === null) {
+    setStoredNickname(value);
+    return;
+  }
+  writeKey(scopedNicknameKey(accountId), value);
+}
+
+/**
+ * Moves the legacy global nickname to `accountId`'s scoped key (spec §4.1's
+ * migration, decided by lib/session.ts's `routeHelloAck`): the guest-slot
+ * account just turned out wallet-bound, so its name must vanish from the
+ * guest namespace along with the rest of the account - a later pure guest
+ * starts clean. The scoped key wins if it was already written.
+ */
+export function migrateLegacyNicknameTo(accountId: string): void {
+  const legacy = readKey(NICKNAME_KEY);
+  if (legacy === null) return;
+  if (readKey(scopedNicknameKey(accountId)) === null && legacy.trim().length > 0) {
+    writeKey(scopedNicknameKey(accountId), legacy);
+  }
+  removeKey(NICKNAME_KEY);
 }
 
 /**

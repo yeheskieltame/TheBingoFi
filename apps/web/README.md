@@ -146,9 +146,19 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   projection of top-level Clubhouse posts the right rail peeks at (the live feed
   stays on the socket, `hooks/usePlaza.ts`), and `getDailyStreak(playerId, date?)`
   — `GET /daily/streak/:playerId` (Phase 13 §1), this account's server-side
-  daily streak.
+  daily streak, and `getWalletLinked(address)` — `GET /wallet/:address`
+  (Phase 17), the boolean linked-account probe the sign-in flow checks before
+  ever prompting for a signature.
 - `lib/storage.ts` — localStorage nickname/playerId, the identity handshake
-  pair, the last finished board, and the Daily Challenge streak record.
+  pair (Phase 17: now the GUEST slot only), the wallet-session map
+  (`thebingofi:walletSessions` — `{ [lowercaseAddress]: { token, accountId } }`,
+  defensively parsed through a cached identity, `cachedWalletSessionsFromRaw`,
+  so it can feed a `useSyncExternalStore` snapshot), the account-scoped
+  nickname (`getNicknameFor`/`setNicknameFor` on `thebingofi:nickname:
+  <accountId>`, the legacy global key as the guest flow's storage and
+  fallback, `migrateLegacyNicknameTo` moving it when an account turns out
+  wallet-bound), the last finished board, and the Daily Challenge streak
+  record.
 - `lib/roomPhase.ts` — derives the UI phase from `LobbyView`+`match:ended`.
 - `lib/playHub.ts` — `legacyMatchQuery(params)`: the `/play` hub's
   forwarding rule for links shared while the live room still lived at
@@ -206,6 +216,30 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   target — the quest evaluator owns that rule). `null` in, `null` out, so a
   guest and an in-flight fetch both render a dash; an EMPTY array is the
   opposite case and returns a genuine `{ 0, 0 }`. Pure, unit-tested.
+
+- `lib/session.ts` — the pure Phase 17 session rules, unit-tested
+  (`lib/session.test.ts`): `selectSession(wallet, stored)` — a wallet-bound
+  session is eligible ONLY while its wallet is connected (disconnected means
+  the guest slot or nothing; lookups lowercased), a guest with a wallet
+  connected but no stored session for it stays on the guest slot — and
+  `routeHelloAck(ack, source, hasGuestSlot)` — where an `identity:hello`
+  ack's credential belongs: a guest-slot token that acks a wallet MIGRATES
+  (store under `walletSessions[wallet]`, clear the guest slot, move the
+  legacy nickname); a wallet-slot token that acks `wallet: null` is STALE
+  (rotated away by a `wallet:login` elsewhere — the server silently mints a
+  fresh guest), so the dead entry is removed and the minted guest is
+  discarded rather than presented as the wallet account (kept as the guest
+  slot only when no real one exists).
+- `lib/sessionStore.ts` — the module-level store binding those rules to the
+  world: wagmi connection state pushed in by `SessionProvider`
+  (`setSessionWalletState`), localStorage re-read on
+  `notifySessionStorageChanged()` (there is no same-tab storage event), all
+  exposed as a CACHED `useSyncExternalStore` snapshot
+  (`getSessionSnapshot`/`subscribeSession`/`getServerSessionSnapshot` — a
+  stable reference between changes, replaced only when a recompute actually
+  differs) plus `getSessionNickname()` for plain callers (`/play/match`'s
+  join-on-mount default, which for a guest resolves through the same legacy
+  fallback as before this phase).
 
 ### Detail on each new hook in `hooks/`
 
@@ -324,17 +358,25 @@ Existing (logic unchanged, only new actions added — see below):
   wire `code` and the English diagnostic). Deliberately NOT `usePlaza`: the
   right rail's three-line peek sits on every page and must not open a socket
   or hold the whole feed. An empty Clubhouse is `[]`, not an error.
-- `hooks/useDailyChallenge.ts` — now also fetches the server streak (`GET
-  /daily/streak/:playerId`, Phase 13 §1) on mount whenever a stored
-  accountId exists, the same opportunistic-accountId pattern `play` already
-  used, and exposes the resolved figure as `streak`
-  (`lib/dailyStreakSource.ts`'s `resolveStreak`, merged against the local
-  record from `lib/homeDashboard.ts`'s `dailyStreakStatus`) — `null` until
-  `today` has loaded, same as every other today-derived value on this hook.
-  The local record read is a `useSyncExternalStore` (not a plain `useState`)
-  so it never disagrees with the server-rendered markup during hydration —
-  same trick as `useStoredAccountId.ts` below.
-- `hooks/useQuests.ts`, `hooks/useStoredAccountId.ts` — unchanged.
+- `hooks/useDailyChallenge.ts` — keyed on the ACTIVE session's accountId
+  (`useSession`, Phase 17) for both the server-streak fetch (`GET
+  /daily/streak/:playerId`, Phase 13 §1) and the accountId `play` submits;
+  the fetched streak is tagged with the account it belongs to and used only
+  while that account is still active, so a wallet disconnect never leaves the
+  wallet account's streak on a guest's Daily card. Exposes the resolved
+  figure as `streak` (`lib/dailyStreakSource.ts`'s `resolveStreak`, merged
+  against the local record from `lib/homeDashboard.ts`'s
+  `dailyStreakStatus`) — `null` until `today` has loaded, same as every
+  other today-derived value on this hook. The local record read is a
+  `useSyncExternalStore` (not a plain `useState`) so it never disagrees with
+  the server-rendered markup during hydration.
+- `hooks/useQuests.ts` — accountId from the session (`useSession`); the
+  progress rows are tagged with the account they were fetched for and handed
+  out only while that account is still the active one (the Phase 17
+  ownership rule), so an account switch never shows another account's
+  progress.
+- `hooks/useStoredAccountId.ts` — DELETED in Phase 17: every identity read
+  flows through `components/SessionProvider.tsx` + `lib/sessionStore.ts` now.
 
 ## Running it
 
@@ -587,7 +629,9 @@ carries the identity (avatar, nickname or `shell.guest`, `Lv n` + XP bar from
 `GET /progression`) and the menu the header used to hold: "My Profile" →
 `/profile` (always shown — the own-account page needs no wallet; it used to
 link `/profile/<wallet>` and was hidden from guests entirely),
-Connect/Disconnect + the truncated address, the wrong-network switch, and the
+Connect/Disconnect + the truncated address, the wrong-network switch, a
+"Sign in with wallet" entry while the connected wallet has a linked account
+but no live session here (Phase 17's manual `wallet:login` retry), and the
 en/ko language toggle.
 The nickname of a player who has already run `wallet:link` also becomes a link
 to their profile in the `/play/match` lobby (`PlayerList`/`Lobby`) — `/clubhouse`
@@ -599,7 +643,7 @@ apps/server/API.md).
 | Component               | Props                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Used in                                                                                                                                                                     |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `shell/GameShell`       | `children` — the app's only chrome owner: the 4.5rem icon rail (`lg:`) / bottom tab bar (mobile) / `shell/RightRail` (`xl:`) / content container (`max-w-7xl`, inset by both rails); renders `children` plus the match's night background art, and nothing else, inside a live match (`lib/shellNav.ts`'s `isImmersive`). Outside the match it also mounts `ornament/EmberField` once (GILT ambient dust - launcher only). The rail/tab bar is `hall-deep` chrome with gold-tinted idle icons (`text-gold/70` since LUMEN), a gold-emblem logo slot (`GiltRing`, the mark itself blooming), two faint fade-to-nothing gilt separators (`lg:` only, grouping crest / navigation / settings), and an arctic pill on the ACTIVE ICON only, now wearing a hairline `GiltFrame`, a gold aura and — from `lg:` — a glowing gilt side-indicator bar in the rail's gutter (below `lg:` the bar would point at a neighbouring tab, so the aura and the cream label carry the state instead) — on phone the tab's 10px label sits outside that pill, on the bar, for layout consistency with the `lg:` icon-only rail (cream-on-arctic is 4.86:1, clearing WCAG AA-normal on its own)                                                                                                                                                                                                                                                                                                                                                                                    | every page (`app/layout.tsx`)                                                                                                                                               |
-| `shell/PlayerChip`      | `compact?` (avatar disc only, for the floating corner button below `xl:`) — reads wagmi/locale/progression directly; both presentations sit at the top of their container, so both menus open downward. GILT: the tinted initial disc sits in a `GiltRing`, and the chip itself carries a `GiltFrame` (hairline-only when `compact`, so the two rings do not fight)                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `shell/RightRail` (top card, full) + `shell/GameShell` (floating button, compact)                                                                                           |
+| `shell/PlayerChip`      | `compact?` (avatar disc only, for the floating corner button below `xl:`) — reads wagmi/locale/progression/session directly (nickname + the "Sign in with wallet" menu entry come from `useSession`, so a wallet-bound account's name vanishes the moment its wallet disconnects); both presentations sit at the top of their container, so both menus open downward. GILT: the tinted initial disc sits in a `GiltRing`, and the chip itself carries a `GiltFrame` (hairline-only when `compact`, so the two rings do not fight)                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `shell/RightRail` (top card, full) + `shell/GameShell` (floating button, compact)                                                                                           |
 | `shell/RightRail`       | _(no props)_ — the `xl:`-only right rail: `PlayerChip`, the daily leaderboard's top 5 (`getDailyLeaderboard()` on mount) and the Clubhouse's 3 newest posts (`hooks/usePlazaRecent.ts`), each module footer-linked to its full surface. GILT: every module card is a `GiltFrame` with a gold `font-regal` micro-label. Every module owns its OWN fetch and error and renders `home/HomeCard`'s `CardSkeleton`/`CardError` from `lib/homeDashboard.ts`'s `homeCardState`, so one failed request never blanks a sibling                                                                                                                                                                                                                   | `shell/GameShell`                                                                                                                                                           |
 | `shell/PageHeader`      | `label, title, action?, children?` — the one header pattern for content surfaces: 10px tracked uppercase micro-label over a **`font-regal` gilt-display `h1`** (tracked caps, cream — gold stays on the micro-label rank; GILT spec 2026-09-04 §3, so every surface using this header inherits the regal title), an optional right-side action on the title's baseline, and an optional supporting line under it. Presentational only (no hooks): the page passes strings already localized. `/quests` deliberately keeps its bespoke (phase-12 HALL-palette) "system window" instead                                                                                                                                                                                                                                                            | `/market`, `/clubhouse`, `/daily`, `/profile`                                                                                                                               |
 | `ornament/GiltFrame`    | `children?, corners = true, inset = false, className?` — THE ornate card treatment, and the kit's contract: an absolutely-positioned, `pointer-events-none` OVERLAY (gilt hairline + `--shadow-gilt` aura + a LUMEN lit inner edge one pixel inside that hairline + four blooming `GiltCorner` filigrees), so it drops into any card that is already `relative` without changing that card's layout by a pixel. `corners={false}` is the hairline-only pressure valve for list-dense cards; `inset` floats it one step inside the edge. Also exports `GiltCorner` (the hand-drawn corner: L-bracket + log-spiral volute + dot terminal) and `GiltGradients` (the shared `<defs>` pair, so a frame defines its paint servers ONCE)                                                                                                                                                                                                                                    | `shell/RightRail`, `shell/PlayerChip`, `shell/GameShell` (the active nav pill), `home/PlayerBanner`, `home/HomeCard`, `home/DashboardCards`, `/play` (mode cards, the Ranked lock badge, the nickname panel), `/market` (hero) + `SkillMarketCard`/`SkillDetail` (hairline), `/quests` (the HUD's outer line + `!` plate), `PlazaComposer`/`PlazaFeed`/`PlazaPost`, `/daily` + `DailyResult`/`DailyLeaderboard`, `/profile` + `ProfileView`/`ProfileSkillCard`                                                                                              |
@@ -607,8 +651,9 @@ apps/server/API.md).
 | `ornament/GiltRing`     | `size, children?, className?` — the jewelled avatar frame (gradient band, inner bevel hairline, four compass finials). `children` are centred in a box 78% of `size`, and the SVG is `aria-hidden`/`pointer-events-none`, so an interactive avatar keeps its own hit area and name                                                                                                                                                                                                                                                                                                                                                                                                | `shell/PlayerChip` (avatar), `shell/GameShell` (logo emblem), `home/PlayerBanner` (the level medallion), `/profile` (the identity disc, 80px)                                                                                                                |
 | `ornament/Sparkle`      | `className?` — the decorative four-point star beside a display name or section title (`aria-hidden`, no text)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `app/page.tsx` (the greeting line), `/play` (the hub title)                                                                                                                                                  |
 | `ornament/EmberField`   | _(no props)_ — the launcher's ambient layer: the LUMEN aurora (four soft radial patches — a gold bloom upper-right, a teal mist lower-right, a warm patch low-left, a cool wash upper-left — over a deep edge vignette; plain static gradients, no keyframes) plus 14 gold specks on ONE shared keyframe (`ember-drift`, `globals.css`), transform/opacity only, staggered delays, fixed positions (not `Math.random()`, or hydration would mismatch). `fixed`/`pointer-events-none`/`-z-10`; frozen, not removed, under `prefers-reduced-motion`                                                                                                                                                                                                                                                                                                                                | `shell/GameShell` (non-immersive branch only — a live match gets none)                                                                                                       |
-| `Providers`             | `children`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `ProgressionProvider`)                                                                                              |
-| `ProgressionProvider`   | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `Providers`                                                                                                                                                                 |
+| `Providers`             | `children`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `app/layout.tsx` (WagmiProvider + QueryClientProvider + `SessionProvider` + `ProgressionProvider`, in that order — Session needs wagmi, Progression needs Session)                                                                                              |
+| `SessionProvider`       | `children` — Phase 17's single source of "who am I right now": derives the active session from wagmi × localStorage (`lib/sessionStore.ts` + `lib/session.ts` — a wallet-bound session is presented ONLY while its wallet is connected), exposes `useSession()` (`accountId, kind, nickname, setNickname, canSignInWithWallet, signInWithWallet`), runs the probe-then-`wallet:login` sign-in flow (`GET /wallet/:address` first, so an unlinked wallet is never prompted; ONE automatic attempt per address per page-load, a rejected signature stays guest silently) and re-handshakes the shared socket when the active account changes                                                                                                                                                                                                                                                                                                                                                                             | `Providers`                                                                                                                                                                 |
+| `ProgressionProvider`   | `children` — the single owner of `GET /progression`: fetches only while a consumer has subscribed (`useProgression(enabled)`), once per account per page view, and shares it through context. Its accountId is the SESSION's (`useSession`), and the fetched view is tagged with the account it was made for and handed out only while that account is still active — a wallet disconnect never shows the previous account's numbers for even one frame                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `Providers`                                                                                                                                                                 |
 | `home/PlayerBanner`     | `progression, error, nickname, onNicknameChange` — Home's identity banner, the numbers only (the greeting moved up into `app/page.tsx`'s own display row): level ring (`lib/playerChip.ts`'s `xpPercent`), XP bar, season points, `W n · P n`, plus a `NicknameField` (carrying Home's own `home.nicknameHint`) while the nickname is empty. No progression yet → an empty ring and dashes, never a guessed number. GILT: the card wears a `GiltFrame`, the level ring became a jewelled medallion inside a `GiltRing` (one fixed 80px diameter, since the ring sizes in px), and the SEASON POINTS / RECORD micro-labels are gold `font-regal`                                                                                                                                                                                                                                       | `/`                                                                                                                                                                         |
 | `home/HomeCard`         | `href, label, className?, corners = true, children` + `CardError` (`error`) and `CardSkeleton` (`rows?`) — the shared card frame (solid `bg-card`, a `GiltFrame` overlay, a gold `font-regal` 10px tracked micro-label linking to the full surface; `corners={false}` is the hairline-only variant the list-dense quest/leaderboard cards take). `CardError` is THE error treatment outside the match: a muted `cream-muted` note in a `hall-deep` well, never a red box                                                                                                                                                                                                                                                                                                                                                                                                                                        | `home/DashboardCards`; `/profile` reuses `CardError`/`CardSkeleton` alone (they carry no Home-specific copy — the fallback line is `home.cardError`, "Could not load this") |
 | `home/DashboardCards`   | GILT: `PlayHeroCard` = `GiltFrame` + gilt `PLAY` display word + a `GiltButton as="span"` CTA (the whole card is the `Link`, so the plaque must never be a nested interactive element); `DailyCard`'s `#N` is a gilt numeral; the quest/leaderboard cards pass `corners={false}`; owned-skill tiles get a hairline `GiltFrame` over the art. `PlayHeroCard` (`className?`), `DailyCard` (`today, error, status, className?` — `status` is `hooks/useDailyChallenge.ts`'s resolved streak, `lib/dailyStreakSource.ts`'s `ResolvedDailyStreak \| null`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, metadata, error, className?` — real per-skill art from `hooks/useSkillMetadata.ts`, the marketplace webp as the fallback), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState`                                                                                                                                                                 | `/`                                                                                                                                                                         |
@@ -651,8 +696,8 @@ Every component above (except `shell/*`/`Providers`, which are genuinely
 cross-cutting) stays "dumb": no direct fetch/socket, it only takes props and
 renders markup + calls the callbacks passed down from `app/*/page.tsx` (which
 orchestrates the hooks). `shell/PlayerChip` reads
-`useWallet`/`useLocale`/`useProgression` directly because wallet, locale and
-progression belong to no single page/hook; its display rules still live in
+`useWallet`/`useLocale`/`useProgression`/`useSession` directly because
+wallet, locale, progression and the session belong to no single page/hook; its display rules still live in
 `lib/playerChip.ts` so they stay testable. `useProgression` is a context read
 (`ProgressionProvider`), so the chips and Home's banner share one request.
 `SkillCodexView` is the other exception: `/market/[skillId]`'s page component
@@ -749,7 +794,7 @@ playable.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 260 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 281 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 

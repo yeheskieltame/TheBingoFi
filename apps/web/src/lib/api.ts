@@ -28,6 +28,7 @@ import type {
   ProgressionView,
   QuestDef,
   QuestProgress,
+  WalletLinkedResponse,
 } from "@thebingofi/protocol";
 
 export type ApiResult<T> = ApiEnvelope<T>;
@@ -142,6 +143,19 @@ export function getQuestProgress(playerId: string): Promise<ApiResult<readonly Q
  */
 export function getProgression(playerId: string): Promise<ApiResult<ProgressionView>> {
   return request<ProgressionView>(`/progression/${encodeURIComponent(playerId)}`);
+}
+
+// -- GET /wallet/:address ----------------------------------------------
+
+/**
+ * Whether ANY account is linked to `address` (server/API.md "GET
+ * /wallet/:address") - deliberately boolean-only, so the client can decide
+ * whether to offer/attempt `wallet:login` WITHOUT prompting for a signature
+ * first (components/SessionProvider.tsx's sign-in flow), and without the
+ * server leaking anything about the account behind the address.
+ */
+export function getWalletLinked(address: string): Promise<ApiResult<WalletLinkedResponse>> {
+  return request<WalletLinkedResponse>(`/wallet/${encodeURIComponent(address)}`);
 }
 
 // -- GET /plaza/recent -------------------------------------------------

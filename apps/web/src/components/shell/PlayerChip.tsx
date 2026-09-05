@@ -2,20 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { LuChevronDown, LuLanguages, LuLogOut, LuTriangleAlert, LuUser, LuWallet } from "react-icons/lu";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LuChevronDown, LuLanguages, LuLogIn, LuLogOut, LuTriangleAlert, LuUser, LuWallet } from "react-icons/lu";
 
 import { setLocale } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
 
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
+import { useSession } from "@/components/SessionProvider";
 import { useProgression } from "@/hooks/useProgression";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { truncateAddress } from "@/lib/chain";
 import { playerChipDisplay } from "@/lib/playerChip";
-import { getStoredNickname } from "@/lib/storage";
 
 /**
  * The account chip the shell pins: who you are (avatar, nickname, level, XP
@@ -36,11 +36,6 @@ import { getStoredNickname } from "@/lib/storage";
  * there is simply no level line - nothing is guessed.
  */
 
-/** localStorage has no same-tab change event; the nickname is read once, like hooks/useStoredAccountId.ts does for the accountId. */
-const subscribeNoop = () => () => {};
-/** Server render has no localStorage - an empty nickname there, reconciled to the stored one before paint (no hydration mismatch). */
-const noNickname = () => "";
-
 interface PlayerChipProps {
   /** Mobile presentation: avatar disc only, menu opens downward from the top-right corner. */
   readonly compact?: boolean;
@@ -53,7 +48,12 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
   const pathname = usePathname();
   // The compact chip prints no level, so it opts out of the fetch (see the hook's `enabled` note).
   const { progression, accountId } = useProgression(!compact);
-  const nickname = useSyncExternalStore(subscribeNoop, getStoredNickname, noNickname);
+  // Session-scoped identity (Phase 17, components/SessionProvider.tsx): the
+  // nickname belongs to the ACTIVE account, so a wallet-bound account's name
+  // renders only while its wallet is connected - disconnect and the chip is
+  // a guest again instantly (the user ruling 2026-09-05).
+  const session = useSession();
+  const nickname = session.nickname;
 
   const display = playerChipDisplay(progression, accountId, nickname);
 
@@ -186,6 +186,26 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
             >
               <LuTriangleAlert aria-hidden className="size-4" />
               {wallet.isSwitchingNetwork ? t.switching : t.switchNetwork}
+            </button>
+          )}
+
+          {/* Connected wallet with a linked account but no live session here
+              (spec 2026-09-05 §4.3): the automatic sign-in already ran once
+              this page-load, so this entry is the MANUAL retry - e.g. after a
+              rejected signature. Renders only while the probe says an account
+              exists, so an unlinked wallet is never prompted. */}
+          {session.canSignInWithWallet && (
+            <button
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                session.signInWithWallet();
+              }}
+              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-cream-muted transition-colors hover:bg-card-raised hover:text-cream"
+            >
+              <LuLogIn aria-hidden className="size-4" />
+              {t.signInWithWallet}
             </button>
           )}
 

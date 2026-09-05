@@ -13,16 +13,17 @@ import {
   type DailyToday,
 } from "@/lib/api";
 import type { UiError } from "@/i18n/errors";
+import { useSession } from "@/components/SessionProvider";
 import { advanceDailyStreak, dailyStreakStatus } from "@/lib/homeDashboard";
 import { resolveStreak, type ResolvedDailyStreak } from "@/lib/dailyStreakSource";
-import { getStoredAccountId, getStoredDailyRecord, setStoredDailyRecord } from "@/lib/storage";
+import { getStoredDailyRecord, setStoredDailyRecord } from "@/lib/storage";
 
-/** localStorage has no same-tab change event; this browser's own writes (below, in `play`) trigger a re-render some other way (`setResult`), so a no-op subscribe is enough - same trick as hooks/useStoredAccountId.ts. */
+/** localStorage has no same-tab change event; this browser's own writes (below, in `play`) trigger a re-render some other way (`setResult`), so a no-op subscribe is enough. */
 function subscribeNoop(): () => void {
   return () => {};
 }
 
-/** The SSR / first-hydration-pass snapshot: always null, so this never disagrees with the server-rendered markup - see hooks/useStoredAccountId.ts's `getServerSnapshot` for the same reasoning. */
+/** The SSR / first-hydration-pass snapshot: always null, so this never disagrees with the server-rendered markup. */
 function getServerDailyRecordSnapshot(): null {
   return null;
 }
@@ -34,24 +35,26 @@ function getServerDailyRecordSnapshot(): null {
  * only; the page composes this with hooks/useDraftBoard.ts + dumb
  * components.
  *
- * `play` sends the stored accountId (lib/storage.ts), if one exists, so the
- * leaderboard score dedupes per account rather than per nickname (server/
- * API.md's "POST /daily/play" section). This reads localStorage directly
- * rather than going through lib/identity.ts's `ensureIdentity` - /daily
- * doesn't necessarily ever open a socket, and it shouldn't have to just to
- * play the daily challenge; an accountId is used opportunistically if one
- * was already established elsewhere (e.g. a prior /play or /clubhouse visit).
+ * The accountId is the ACTIVE session's (components/SessionProvider.tsx -
+ * Phase 17): the guest slot's, or the connected wallet's. `play` sends it,
+ * if one exists, so the leaderboard score dedupes per account rather than
+ * per nickname (server/API.md's "POST /daily/play" section) - and guest play
+ * still works fully without one (CLAUDE.md).
  *
- * `streak` (Phase 13 §1) is that same accountId used a second way: on mount,
- * if one is stored, this also fetches the server's per-account streak (GET
+ * `streak` (Phase 13 §1) is that same accountId used a second way: whenever
+ * one is active, this fetches the server's per-account streak (GET
  * /daily/streak/:playerId) and PREFERS it over this browser's local record
  * once it lands - lib/dailyStreakSource.ts's `resolveStreak` is the pure
  * merge rule, a real server zero included (an account is not a guest, so
- * its zero is genuine, not a local guess). A guest (no accountId, so the
- * fetch is skipped) or a failed/in-flight fetch falls back to the local
- * record exactly as before this phase - the local record itself keeps
- * advancing on every accepted play either way, since it is the guest
- * fallback and harms nothing (spec §1).
+ * its zero is genuine, not a local guess). The fetched streak is tagged with
+ * its account and used ONLY while that account is still active, so a wallet
+ * disconnect never leaves the wallet account's streak on a guest's Daily
+ * card (the user ruling 2026-09-05). A guest (no accountId, so the fetch is
+ * skipped) or a failed/in-flight fetch falls back to the local record
+ * exactly as before - the local record itself keeps advancing on every
+ * accepted play either way, since it is the guest fallback and harms nothing
+ * (Phase 13 spec §1); it stays deliberately browser-global, not
+ * account-scoped (see lib/storage.ts's DailyPlayRecord note).
  */
 export function useDailyChallenge() {
   const [today, setToday] = useState<DailyToday | null>(null);
@@ -61,14 +64,19 @@ export function useDailyChallenge() {
   // render time via i18n/errors.ts's `errorMessage` (see hooks/useRoom.ts).
   const [error, setError] = useState<UiError | null>(null);
   const [pending, setPending] = useState(false);
+  const { accountId } = useSession();
   // This browser's local streak record, read straight from lib/storage.ts on
   // every render via useSyncExternalStore (not a plain useState, which would
   // read the real value during hydration and disagree with the null the
   // server rendered) - so `play` below only has to WRITE it, this hook
-  // always sees the fresh value on its next render (same pattern as
-  // hooks/useStoredAccountId.ts).
+  // always sees the fresh value on its next render.
   const localRecord = useSyncExternalStore(subscribeNoop, getStoredDailyRecord, getServerDailyRecordSnapshot);
-  const [serverStreak, setServerStreak] = useState<DailyStreakResponse | null>(null);
+  // Tagged with the account it was fetched for - see the ownership rule in
+  // the doc comment above.
+  const [serverStreak, setServerStreak] = useState<{
+    readonly accountId: string;
+    readonly data: DailyStreakResponse;
+  } | null>(null);
 
   const loadLeaderboard = useCallback(async () => {
     const res = await getDailyLeaderboard();
@@ -90,26 +98,32 @@ export function useDailyChallenge() {
       if (res.ok) setLeaderboard(res.data);
       else setError({ message: res.error, code: res.code });
     })();
-    // Opportunistic, same as `play` below: no accountId yet is a normal
-    // guest state, not an error, so the fetch is simply skipped and
-    // `serverStreak` stays null - resolveStreak() then falls back to the
-    // local record. A failed fetch is treated the same way (this is a
-    // supplementary read, not one of the page's primary error surfaces).
-    const accountId = getStoredAccountId();
-    if (accountId) {
-      (async () => {
-        const res = await getDailyStreak(accountId);
-        if (res.ok) setServerStreak(res.data);
-      })();
-    }
   }, []);
+
+  // Opportunistic, same as `play` below: no accountId is a normal guest
+  // state, not an error, so the fetch is simply skipped and `serverStreak`
+  // stays untagged for it - resolveStreak() then falls back to the local
+  // record. A failed fetch is treated the same way (this is a supplementary
+  // read, not one of the page's primary error surfaces). Keyed on the
+  // ACTIVE accountId, so a session switch (wallet connect/disconnect)
+  // fetches the right account's streak.
+  useEffect(() => {
+    if (!accountId) return;
+    let cancelled = false;
+    (async () => {
+      const res = await getDailyStreak(accountId);
+      if (!cancelled && res.ok) setServerStreak({ accountId, data: res.data });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
 
   const play = useCallback(
     async (nickname: string, board: readonly number[]) => {
       setPending(true);
       setError(null);
-      const accountId = getStoredAccountId() ?? undefined;
-      const res = await postDailyPlay({ nickname, board, accountId });
+      const res = await postDailyPlay({ nickname, board, accountId: accountId ?? undefined });
       setPending(false);
       if (!res.ok) {
         setError({ message: res.error, code: res.code });
@@ -124,14 +138,16 @@ export function useDailyChallenge() {
       if (today) setStoredDailyRecord(advanceDailyStreak(getStoredDailyRecord(), today.date));
       await loadLeaderboard();
     },
-    [loadLeaderboard, today],
+    [loadLeaderboard, today, accountId],
   );
 
   // The resolved figure the Daily card actually renders: null until `today`
   // (the streak's date anchor) has loaded, exactly like every other
-  // today-derived value on this hook.
+  // today-derived value on this hook. The server streak counts only while
+  // it belongs to the account that is STILL active.
+  const activeServerStreak = serverStreak !== null && serverStreak.accountId === accountId ? serverStreak.data : null;
   const streak: ResolvedDailyStreak | null = today
-    ? resolveStreak(serverStreak, dailyStreakStatus(localRecord, today.date))
+    ? resolveStreak(activeServerStreak, dailyStreakStatus(localRecord, today.date))
     : null;
 
   return { today, result, leaderboard, error, pending, play, streak };

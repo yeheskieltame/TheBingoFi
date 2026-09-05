@@ -18,7 +18,7 @@ function orderedNumbers(): number[] {
   return Array.from({ length: BOARD_SIZE }, (_, i) => MIN_NUMBER + i);
 }
 
-/** Mount-state never changes after hydrate, so there is nothing to subscribe to (same trick as useStoredAccountId.ts / app/page.tsx's `mounted`). */
+/** Mount-state never changes after hydrate, so there is nothing to subscribe to (same trick as app/page.tsx's `mounted`). */
 const subscribeNoop = () => () => {};
 
 /**
@@ -41,7 +41,7 @@ const subscribeNoop = () => () => {};
  *
  * Fix: seed state with the ORDERED board (pure, identical both renders),
  * then shuffle once, gated on the `hydrated` flag - the same
- * `useSyncExternalStore` idiom as useStoredAccountId.ts and app/page.tsx's
+ * `useSyncExternalStore` idiom as app/page.tsx's
  * `mounted` (server snapshot `false`, client snapshot `true`, so the first
  * client pass still matches SSR and hydrates clean). The shuffle itself
  * deliberately does NOT live in a `useEffect` - `react-hooks/set-state-in-effect`

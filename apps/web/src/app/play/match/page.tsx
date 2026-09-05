@@ -26,7 +26,8 @@ import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import { boardAttachmentFrom } from "@/lib/matchShare";
-import { getStoredNickname, setStoredLastBoard } from "@/lib/storage";
+import { getSessionNickname } from "@/lib/sessionStore";
+import { setStoredLastBoard } from "@/lib/storage";
 
 const MAX_LOADOUT_SIZE = 2;
 
@@ -116,7 +117,7 @@ function PlayScreen() {
     if (attemptedJoin.current) return;
     attemptedJoin.current = true;
 
-    const nickname = getStoredNickname();
+    const nickname = getSessionNickname();
     if (!nickname) {
       router.replace("/");
       return;
@@ -169,7 +170,7 @@ function PlayScreen() {
    * after a VS Bot match starts another bot match instead of a plain room.
    */
   function handlePlayAgain() {
-    const nickname = getStoredNickname();
+    const nickname = getSessionNickname();
     if (!nickname) {
       router.push("/");
       return;
@@ -203,7 +204,7 @@ function PlayScreen() {
   function handleShareToPlaza() {
     const view = room.state.match;
     const playerId = room.state.playerId;
-    const nickname = getStoredNickname();
+    const nickname = getSessionNickname();
     if (!view || !playerId || !nickname) return;
 
     const me = view.players.find((player) => player.playerId === playerId);

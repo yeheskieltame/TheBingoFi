@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { useLocale } from "@thebingofi/i18n/react";
 
@@ -13,6 +13,7 @@ import {
 } from "@/components/home/DashboardCards";
 import PlayerBanner from "@/components/home/PlayerBanner";
 import Sparkle from "@/components/ornament/Sparkle";
+import { useSession } from "@/components/SessionProvider";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useProgression } from "@/hooks/useProgression";
 import { useQuests } from "@/hooks/useQuests";
@@ -22,7 +23,6 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { greetingKeyFor, stackedGreeting } from "@/lib/greeting";
-import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /**
  * Home: the launcher's dashboard. It picks no game mode any more - that is
@@ -76,15 +76,18 @@ export default function Home() {
   // a guest there is no catalog, so no request is made at all.
   const metadata = useSkillMetadata(catalogSkillIds);
 
-  // Lazy initializer (not an effect): the stored nickname only exists in
-  // the browser, so it is read once at first render...
-  const [nickname, setNickname] = useState(() => getStoredNickname());
-  // ...but this page renders both the greeting and (for a guest) a
-  // NicknameField in the PAGE BODY, so the first client render has to match
-  // server HTML produced without localStorage. useSyncExternalStore, not
-  // setState-in-effect: the server snapshot is false, the client snapshot
-  // true, and the real values swap in right after hydration (same pattern as
-  // app/play/page.tsx).
+  // Session-scoped identity (Phase 17): nickname and its setter come from
+  // components/SessionProvider.tsx, so the greeting/banner show the ACTIVE
+  // account's name - a wallet-bound account's name only while its wallet is
+  // connected. The session snapshot is already hydration-safe (its server
+  // snapshot is the fresh-guest constant), so no extra gating is needed for
+  // the name itself...
+  const session = useSession();
+  const nickname = session.nickname;
+  // ...but the greeting's time-of-day is a LOCAL clock reading, so it still
+  // waits for mount. useSyncExternalStore, not setState-in-effect: the
+  // server snapshot is false, the client snapshot true, and the real values
+  // swap in right after hydration (same pattern as app/play/page.tsx).
   const mounted = useSyncExternalStore(
     subscribeNoop,
     () => true,
@@ -99,7 +102,7 @@ export default function Home() {
    * `mounted` snapshot as everything else on this page: no hydration
    * mismatch, and no time-of-day word guessed on the server.
    */
-  const displayName = (mounted ? nickname.trim() : "") || t.shell.guest;
+  const displayName = nickname.trim() || t.shell.guest;
   // Split rather than `.replace()`: the name is printed as gilt display caps
   // while the rest of the line stays `cream` Nunito, so the two halves of
   // the sentence have to be separate nodes. Before mount the template is just
@@ -109,11 +112,6 @@ export default function Home() {
   // into the two-line arrangement, including ko's glued honorific.
   const greetingTemplate = mounted ? t.home[GREETING_KEYS[greetingKeyFor(new Date().getHours())]] : "{name}";
   const greeting = stackedGreeting(greetingTemplate);
-
-  function handleNicknameChange(value: string) {
-    setNickname(value);
-    setStoredNickname(value);
-  }
 
   const chainError = catalog.error ?? ownership.error;
 
@@ -166,8 +164,8 @@ export default function Home() {
       <PlayerBanner
         progression={progression}
         error={progressionError}
-        nickname={mounted ? nickname : ""}
-        onNicknameChange={handleNicknameChange}
+        nickname={nickname}
+        onNicknameChange={session.setNickname}
       />
 
       {/* Mobile stacks in reading order; from lg: a 12-column grid with the

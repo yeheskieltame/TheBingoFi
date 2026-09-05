@@ -12,11 +12,11 @@ import NicknameField from "@/components/NicknameField";
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import Sparkle from "@/components/ornament/Sparkle";
+import { useSession } from "@/components/SessionProvider";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n";
 import { legacyMatchQuery } from "@/lib/playHub";
-import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 /** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "pick the player count (2–5)". */
 const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i);
@@ -105,18 +105,15 @@ function PlayHub() {
   const router = useRouter();
   const { listRooms } = useRoom();
 
-  // Lazy initializer (not an effect): the stored nickname only exists in the
-  // browser, so it is read once at first render rather than written into state
-  // from an effect.
-  const [nickname, setNickname] = useState(() => getStoredNickname());
-  // ...but this page renders its nickname field in the PAGE BODY (the old
-  // landing page only ever rendered one inside a portaled Dialog, which never
-  // server-renders), so the first client render has to match server HTML that
-  // was produced with no localStorage at all - otherwise NicknameField's
-  // "enter a nickname first" hint is present on one side and absent on the
-  // other, which is a hydration mismatch. useSyncExternalStore, not
-  // setState-in-effect: the server snapshot is always false, the client
-  // snapshot always true, and the real value swaps in right after hydration.
+  // Session-scoped identity (Phase 17): the ACTIVE account's nickname
+  // (components/SessionProvider.tsx) - hydration-safe by construction, since
+  // the session's server snapshot is the fresh-guest constant, so the page
+  // body's NicknameField renders empty on both sides of hydration and the
+  // real value swaps in right after.
+  const session = useSession();
+  const nickname = session.nickname;
+  // Mount-state still gates the rest of what only exists client-side (same
+  // trick as app/page.tsx's `mounted`).
   const mounted = useSyncExternalStore(
     subscribeNoop,
     () => true,
@@ -173,13 +170,11 @@ function PlayHub() {
     fetchRooms().finally(() => setRoomsLoading(false));
   }
 
-  function handleNicknameChange(value: string) {
-    setNickname(value);
-    setStoredNickname(value);
-  }
+  // Writes into the active account's scope - see lib/storage.ts's setNicknameFor.
+  const handleNicknameChange = session.setNickname;
 
   function goToMatch(query: string) {
-    setStoredNickname(trimmedNickname);
+    session.setNickname(trimmedNickname);
     router.push(`/play/match${query}`);
   }
 
