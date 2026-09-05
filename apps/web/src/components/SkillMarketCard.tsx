@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LuChevronRight } from "react-icons/lu";
 
 import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
@@ -240,9 +241,10 @@ export default function SkillMarketCard({
             untouched. */}
         <Link
           href={`/market/${entry.skillId}`}
-          className="text-[0.7rem] font-semibold text-cream-muted transition-colors hover:text-cream"
+          className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold text-cream-muted transition-colors hover:text-cream"
         >
-          {t.codex.openPage} →
+          {t.codex.openPage}
+          <LuChevronRight aria-hidden className="size-4 shrink-0" />
         </Link>
 
         {buyStatus === "success" && txHash && (

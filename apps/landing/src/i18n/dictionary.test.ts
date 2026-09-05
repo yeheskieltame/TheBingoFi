@@ -17,12 +17,14 @@ function leaves(value: unknown, path: string[] = [], out: Array<[string, string]
 }
 
 /**
- * `assertKeyParity` only walks strings and plain objects - it rejects an array
- * outright as an "unsupported value", and this dictionary has one
- * (`howToPlay.steps`). Re-keying arrays by index turns them into plain objects
- * so the shared check runs over the whole tree at full strength: a missing
- * step, an extra step, or a leaf that is a string on one side and an object on
- * the other still fails.
+ * `assertKeyParity` walks strings, plain objects, and same-length string
+ * arrays (treated as a single leaf, checked only for matching length). This
+ * dictionary's one array, `howToPlay.steps`, holds objects (`{title, body}`)
+ * rather than strings, so it still isn't a leaf the shared check can handle
+ * directly. Re-keying arrays by index turns them into plain objects so the
+ * shared check runs over the whole tree at full strength: a missing step, an
+ * extra step, or a leaf that is a string on one side and an object on the
+ * other still fails.
  */
 function indexArrays(value: unknown): unknown {
   if (Array.isArray(value)) return Object.fromEntries(value.map((item, index) => [String(index), indexArrays(item)]));

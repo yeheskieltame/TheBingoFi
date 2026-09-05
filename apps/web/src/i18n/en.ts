@@ -425,6 +425,13 @@ export const en = {
         ],
         counter: "Check the match log - every skill teaches its own counterplay.",
       },
+      /**
+       * These entries are keyed by effectType, but some lore hardcodes facts
+       * about one CURRENT listing - e.g. Nullify's "Only ten copies exist"
+       * and the "(1 charge)" step texts - while supply and charges are set
+       * per skillId. Re-audit this copy if a skill is re-listed or a second
+       * sale of the same effectType drops with different numbers.
+       */
       entries: {
         WILD_DAUB: {
           story:

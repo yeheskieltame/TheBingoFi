@@ -14,9 +14,11 @@ Clubhouse — needs a page that sells the identity of the item (CONCEPT.md §3
 
 - `apps/web/src/app/market/[skillId]/page.tsx` — server component. Awaits
   `params` (Next 16), parses `skillId` (positive integer; anything else →
-  `notFound()`), exports `generateMetadata` with the skill's display name
-  (from the codex dictionary via effectType when the id is a known starter
-  id, else "Skill #N"). Renders the client view.
+  `notFound()`), exports `generateMetadata` with the title `"Skill #N —
+  Codex"` (always the numeric id, never a display name: a server component
+  can't read the client-side catalog that maps id → effectType → codex
+  name, and duplicating an id→name map here would fork chain truth).
+  Renders the client view.
 - `apps/web/src/components/SkillCodexView.tsx` — client component, owns all
   data plumbing via the EXISTING market hooks for `[skillId]` only:
   `useSkillCatalog` (filter to the id), `useSkillOwnership`,
