@@ -23,6 +23,31 @@ test("assertKeyParity accepts identical shapes and reports both missing and extr
   assert.throws(() => assertKeyParity({ a: "1" }, { a: { nested: "x" } }), /type mismatch.*a/s);
 });
 
+test("assertKeyParity accepts a matching string-array leaf (e.g. a codex entry's howTo/strengths)", () => {
+  assert.doesNotThrow(() => assertKeyParity({ steps: ["a", "b", "c"] }, { steps: ["x", "y", "z"] }));
+});
+
+test("assertKeyParity rejects a string-array leaf of a different length", () => {
+  assert.throws(
+    () => assertKeyParity({ steps: ["a", "b", "c"] }, { steps: ["x", "y"] }),
+    /array length mismatch.*steps/s,
+  );
+});
+
+test("assertKeyParity rejects a string-array leaf carrying a non-string element", () => {
+  assert.throws(
+    () => assertKeyParity({ steps: ["a", "b", "c"] }, { steps: ["x", "y", 3] }),
+    /type mismatch.*steps.*expected an array of strings/s,
+  );
+});
+
+test("assertKeyParity rejects a string-array leaf matched against a non-array value", () => {
+  assert.throws(
+    () => assertKeyParity({ steps: ["a", "b", "c"] }, { steps: "not an array" }),
+    /type mismatch.*steps.*expected an array of strings/s,
+  );
+});
+
 test("pickText returns the string for the requested locale", () => {
   const text = { en: "Play Now", ko: "지금 플레이" };
   assert.equal(pickText(text, "en"), "Play Now");

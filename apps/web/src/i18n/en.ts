@@ -10,6 +10,32 @@ import { brandVocabulary, modesVocabulary, skillEffectNames } from "@thebingofi/
  * @thebingofi/i18n's vocabulary rather than retyped, so a wording change lands
  * in one place. Anything screen-specific lives here.
  */
+
+/**
+ * The Skill Codex's per-skill entry shape (CLAUDE.md's Skill NFT detail
+ * page). Cast once below on the whole `codex` object, rather than per array,
+ * because `en`'s enclosing `as const` would otherwise narrow `howTo`/
+ * `strengths` to fixed-length readonly tuples - but `AppDictionary`
+ * (`Translated<typeof en>`, see ./index.ts) widens every array leaf to a
+ * plain mutable `string[]`, which `ko`'s copy (typed `AppDictionary` itself)
+ * naturally satisfies. This local type gives `en`'s codex data that same
+ * widened shape directly, without touching the string content.
+ */
+type CodexEntry = { story: string; howTo: string[]; strengths: string[]; counter: string };
+type CodexDictionary = {
+  openPage: string;
+  backToMarket: string;
+  storyTitle: string;
+  howToTitle: string;
+  strengthsTitle: string;
+  counterTitle: string;
+  modesNote: string;
+  notFoundTitle: string;
+  notFoundBody: string;
+  fallback: CodexEntry;
+  entries: Readonly<Record<string, CodexEntry>>;
+};
+
 export const en = {
   common: {
     loading: "Loading...",
@@ -375,6 +401,122 @@ export const en = {
     tierUncommon: "Uncommon",
     tierRare: "Rare",
     tierSuperRare: "Super Rare",
+    codex: {
+      openPage: "Open codex page",
+      backToMarket: "Back to marketplace",
+      storyTitle: "Story",
+      howToTitle: "How to use",
+      strengthsTitle: "Strengths",
+      counterTitle: "Counterplay",
+      modesNote: "Skills work in Standard and Ranked matches. Casual is always skill-free.",
+      notFoundTitle: "No such page in the codex",
+      notFoundBody: "This skill id isn't in the catalog (yet). New drops get their page the moment they're registered.",
+      fallback: {
+        story: "A new page of the codex is still being written. This skill's story arrives with its drop.",
+        howTo: [
+          "Add it to your loadout before a Standard or Ranked match.",
+          "Play it on your turn and follow its prompt.",
+          "Watch the Nullify window if one opens.",
+        ],
+        strengths: [
+          "Every skill in the codex bends one rule of the hall.",
+          "Limited charges make timing the real skill.",
+          "Owning it is permanent - using it well is the game.",
+        ],
+        counter: "Check the match log - every skill teaches its own counterplay.",
+      },
+      /**
+       * These entries are keyed by effectType, but some lore hardcodes facts
+       * about one CURRENT listing - e.g. Nullify's "Only ten copies exist"
+       * and the "(1 charge)" step texts - while supply and charges are set
+       * per skillId. Re-audit this copy if a skill is re-listed or a second
+       * sale of the same effectType drops with different numbers.
+       */
+      entries: {
+        WILD_DAUB: {
+          story:
+            "Every caller in the hall obeys the draw - except a dauber carrying this. The Wild Daub is the oldest trick in TheBingoFi: a thumb pressed onto a cell no number ever named. For years the referees argued; the codex finally allowed it - one press per match, for anyone bold enough to carry it.",
+          howTo: [
+            "Add Wild Daub to your loadout before a Standard or Ranked match (2 skill slots, 1 charge).",
+            "On your turn, play the card and pick any unmarked cell on your own board.",
+            "Survive the Nullify window: any opponent holding Nullify may cancel the daub (your charge stays spent either way).",
+            "The cell is marked instantly - no number needs to be called, and the mark counts toward lines just like a called one.",
+          ],
+          strengths: [
+            "Closes a 4-of-5 line on demand - the cleanest finisher in the game.",
+            "Ignores the call history completely: a dead cell becomes a live one.",
+            "Its mere presence makes opponents hoard Nullify and warp their loadouts.",
+          ],
+          counter: "Nullify cancels it. Time it for when every opposing Nullify charge is already spent.",
+        },
+        DOUBLE_CALL: {
+          story:
+            "Tempo is the hall's hidden currency, and the Double Call spends it all at once: two numbers named in a single breath. The crowd loves the sound. Opponents dread the silence just before it.",
+          howTo: [
+            "Add Double Call to your loadout before a Standard or Ranked match (1 charge).",
+            "Play it on your turn, before calling.",
+            "If no one Nullifies it, you call two numbers this turn instead of one.",
+            "Both calls are real calls: they mark every board in the room, yours and theirs.",
+          ],
+          strengths: [
+            "Doubles your tempo for a turn - two steps toward your lines at once.",
+            "Fills two different lines' missing numbers in a single turn.",
+            "Turns a losing race into a photo finish.",
+          ],
+          counter:
+            "Nullify cancels it - and both calls also mark your opponents' boards, so pick numbers that help you more than them.",
+        },
+        GHOST_CALL: {
+          story:
+            "Some numbers are whispered, not called. A Ghost Call slips past every other board in the room - only yours hears it. The caller's lips move, the hall stays silent, and one mark appears where no one else can follow.",
+          howTo: [
+            "Add Ghost Call to your loadout before a Standard or Ranked match (1 charge).",
+            "Play it on your turn, before calling.",
+            "If no one Nullifies it, your next call this turn marks ONLY your own board.",
+            "The number never enters the shared call list - opponents get nothing from your turn.",
+          ],
+          strengths: [
+            "Pure selfish value: you advance, opponents gain nothing.",
+            "Safely takes a number that would have completed lines for the whole room.",
+            "Invisible progress - opponents can't read your board from the call list.",
+          ],
+          counter: "Nullify cancels it, and the ghosted number stays available for anyone to call normally later.",
+        },
+        CELL_SWAP: {
+          story:
+            "The draft locks your board - unless you kept the architect's pencil. Cell Swap redraws fate mid-match: two of your cells trade places, and a dead corner becomes a live line. It happens too fast for anyone to object. Literally: no skill in the codex can interrupt it.",
+          howTo: [
+            "Add Cell Swap to your loadout before a Standard or Ranked match (1 charge).",
+            "Play it on your turn and pick two of your own cells.",
+            "They swap instantly - there is no Nullify window; it cannot be cancelled.",
+            "Marks follow the numbers: an already-called number is still marked in its new cell.",
+          ],
+          strengths: [
+            "The only active skill Nullify cannot touch - it always resolves.",
+            "Moves an already-marked number into the line where it works hardest.",
+            "Can complete a line - and win - the instant it resolves.",
+          ],
+          counter: "None. The codex lists its counter as '-'. The only defense is winning first.",
+        },
+        NULLIFY: {
+          story:
+            "The loudest play in the hall is a quiet no. Nullify is carried, not cast - a counter held in reserve that erases an opponent's masterpiece the moment it is declared. Only ten copies exist. Most players will never hold one.",
+          howTo: [
+            "Add Nullify to your loadout before a Standard or Ranked match (1 charge).",
+            "You never play it on your own turn - it waits.",
+            "When an opponent uses Wild Daub, Double Call, or Ghost Call, a window opens for you.",
+            "Cancel to spend your charge and erase their skill (their charge stays spent too) - or pass and keep yours.",
+          ],
+          strengths: [
+            "Hard-counters three of the four active skills.",
+            "Passing costs nothing: the threat alone changes how opponents play.",
+            "Trades one-for-one, but always on your terms and your timing.",
+          ],
+          counter:
+            "Cell Swap resolves too fast for it, and a spent Nullify protects no one - spend it on the play that matters.",
+        },
+      },
+    } as CodexDictionary,
   },
   clubhouse: {
     /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */

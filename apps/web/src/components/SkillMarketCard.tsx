@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { LuChevronRight } from "react-icons/lu";
+
 import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
@@ -228,6 +231,21 @@ export default function SkillMarketCard({
                   : `${t.buy} · ${ownedBalance.toString()}`}
           </button>
         </div>
+
+        {/* The one way into the skill's own codex page (spec 2026-09-05 §1).
+            It sits in the commerce block rather than beside the "view
+            details" line inside the art, because that whole art block is
+            covered by the dialog's overlay button - a link placed up there
+            would either be unclickable or have to fight it for the hit area.
+            Purely additive: the card's existing onClick/dialog contract is
+            untouched. */}
+        <Link
+          href={`/market/${entry.skillId}`}
+          className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold text-cream-muted transition-colors hover:text-cream"
+        >
+          {t.codex.openPage}
+          <LuChevronRight aria-hidden className="size-4 shrink-0" />
+        </Link>
 
         {buyStatus === "success" && txHash && (
           <p className="text-[0.7rem] text-cream">
