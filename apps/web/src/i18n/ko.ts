@@ -46,6 +46,7 @@ export const ko: AppDictionary = {
     connect: "지갑 연결",
     connecting: "연결하는 중...",
     disconnect: "연결 해제",
+    signInWithWallet: "지갑으로 로그인",
     notInstalled: "지갑 확장 프로그램이 감지되지 않았습니다 (MetaMask 등을 설치하세요)",
     switchNetwork: "GIWA Sepolia로 전환",
     switching: "네트워크를 전환하는 중...",
@@ -519,6 +520,9 @@ export const ko: AppDictionary = {
     WALLET_NONCE_EXPIRED: "서명 요청이 만료되었습니다. 지갑 연결을 다시 시도하세요.",
     WALLET_SIGNATURE_INVALID: "서명이 지갑 주소와 일치하지 않습니다.",
     WALLET_ALREADY_LINKED: "이미 다른 계정에 연결된 지갑입니다.",
+    // -- wallet login (sessions) --------------------------------------------
+    WALLET_NO_ACCOUNT: "이 지갑에 연결된 계정이 아직 없습니다.",
+    WALLET_LOGIN_IN_ROOM: "지갑으로 로그인하려면 먼저 룸에서 나가세요.",
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "이 지갑에서는 사용할 수 없는 로드아웃입니다.",
     LOADOUT_NOT_OWNED: "보유하지 않은 스킬이 포함되어 있습니다.",

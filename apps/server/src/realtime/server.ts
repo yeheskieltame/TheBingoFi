@@ -46,6 +46,8 @@ import type {
   SkillUsePayload,
   WalletLinkAckData,
   WalletLinkPayload,
+  WalletLoginAckData,
+  WalletLoginPayload,
   WalletNonceAckData,
 } from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
@@ -147,8 +149,8 @@ export interface RealtimeServerOptions {
   /**
    * Stable player identity store (see ../identity/identity.ts) backing
    * `identity:hello` and every place a persisted, cross-match identity is
-   * needed (room:create/join/quick/createBot, wallet:link - see
-   * server/API.md's "Identity" section). Defaults to
+   * needed (room:create/join/quick/createBot, wallet:link, wallet:login -
+   * see server/API.md's "Identity" section). Defaults to
    * `createIdentityStore()` (in-memory, or Postgres if `DATABASE_URL` is
    * set - see ../db/pool.ts) when absent - unlike `verifyLoadout`, this is
    * never "disabled", just picks its backend automatically. Overridable for
@@ -187,12 +189,13 @@ interface SocketData {
   playerId?: string;
   /** Linked wallet address (lowercased) - may be set before joining a room. */
   walletAddress?: string;
-  /** Last-issued, not-yet-consumed nonce for this socket - see wallet:nonce/wallet:link. */
+  /** Last-issued, not-yet-consumed nonce for this socket - see wallet:nonce/wallet:link/wallet:login. */
   walletNonce?: PendingWalletNonce;
   /**
    * Stable account id (../identity/identity.ts) - set on the FIRST
-   * identity:hello call, OR lazily by ensureAccountId the first time some
-   * other handler needs one (room:create/join/quick/createBot, wallet:link)
+   * identity:hello call, REPLACED wholesale by a successful wallet:login,
+   * OR set lazily by ensureAccountId the first time some other handler
+   * needs one (room:create/join/quick/createBot, wallet:link)
    * for a socket that never called identity:hello explicitly ("a guest who
    * never calls identity:hello at all" - see server/API.md's "Identity"
    * section). Unlike roomCode/playerId, this is NOT cleared on
@@ -731,10 +734,26 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       "identity:hello",
       safeHandler<IdentityHelloPayload, IdentityHelloAckData>(async (payload, ack) => {
         const token = typeof payload?.token === "string" ? payload.token : undefined;
-        const { playerId, token: resolvedToken } = await identity.hello(token);
+        const { playerId, token: resolvedToken, wallet } = await identity.hello(token);
+        // Mid-connection re-hellos that switch sessions are a designed flow
+        // now (Phase 17: the client re-handshakes whenever its active
+        // session changes) - when the resolved account changes, drop the
+        // previous account's channel, exactly like wallet:login below:
+        // quest:completed is targeted per account (see accountChannel), and
+        // this socket is no longer that account.
+        const previousAccountId = socket.data.accountId;
+        if (previousAccountId && previousAccountId !== playerId) {
+          socket.leave(accountChannel(previousAccountId));
+        }
         socket.data.accountId = playerId;
         socket.join(accountChannel(playerId));
-        ack({ ok: true, playerId, token: resolvedToken });
+        // `wallet` is additive (Phase 17): the client needs to know whether
+        // the token it just presented belongs to a guest or to a
+        // wallet-bound account, since a wallet-bound one may only be
+        // PRESENTED while that wallet is connected - something only the
+        // client can see. Nothing else about this handler changed; a client
+        // that ignores the field behaves exactly as before.
+        ack({ ok: true, playerId, token: resolvedToken, wallet });
       }),
     );
 
@@ -876,6 +895,82 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
             broadcastLobby(io, room);
           }
         }
+      }),
+    );
+
+    socket.on(
+      "wallet:login",
+      safeHandler<WalletLoginPayload, WalletLoginAckData>(async (payload, ack) => {
+        // Deliberately the same shape as wallet:link above (same nonce,
+        // same message, same verification) - the two differ only in what
+        // they do AFTER the signature checks out: wallet:link attaches the
+        // address to the account this socket already has, wallet:login
+        // takes over the account that address is ALREADY linked to. See
+        // server/API.md's "Wallet login (sessions)" section.
+        const address = validateWalletAddress(payload?.address);
+        const signature = validateSignature(payload?.signature);
+
+        const pending = socket.data.walletNonce;
+        if (!pending) throw serverError("WALLET_NONCE_MISSING", "No nonce requested yet - call wallet:nonce first");
+        if (Date.now() - pending.issuedAt > WALLET_NONCE_TTL_MS) {
+          socket.data.walletNonce = undefined;
+          throw serverError("WALLET_NONCE_EXPIRED", "Nonce expired - call wallet:nonce again");
+        }
+
+        // Same throw-folding as wallet:link: viem's `verifyMessage` answers
+        // `false` for a well-formed signature that recovers to a different
+        // address but THROWS for a malformed one, and both mean exactly
+        // "the signature didn't verify" to a caller - so the throw becomes
+        // `false` here instead of escaping to safeHandler as a bare
+        // INTERNAL carrying a viem-internal message. Still logged, for the
+        // same reason: a viem upgrade that starts throwing on signatures it
+        // used to accept must not look like users mistyping.
+        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch((err: unknown) => {
+          console.error("[realtime] verifyMessage threw:", err);
+          return false;
+        });
+        if (!isValid) {
+          throw serverError("WALLET_SIGNATURE_INVALID", "Signature does not match address for the issued nonce");
+        }
+
+        // Switching accounts mid-room would misattribute everything the
+        // rest of the match records (quests, progression, the daily
+        // streak) to whichever account happened to be attached when the
+        // event fired - so a signed-in-and-seated socket is refused rather
+        // than half-migrated. The nonce is still unconsumed here: leave the
+        // room, then retry the same signature.
+        if (socket.data.roomCode) {
+          throw serverError("WALLET_LOGIN_IN_ROOM", "Leave the room before signing in with a wallet");
+        }
+
+        // Single-use, and only on success - identical to wallet:link, so a
+        // failed attempt can be retried against the same nonce.
+        socket.data.walletNonce = undefined;
+
+        // Throws WALLET_NO_ACCOUNT when nothing is linked to this address
+        // (safeHandler turns it into an ack error): signing in never
+        // CREATES an account, since the caller asked for a specific
+        // existing one - a client that gets it falls back to guest play or
+        // offers wallet:link instead. The token in the ack is a rotated
+        // one; whatever this account had before is now dead.
+        const result = await identity.loginByWallet(address.toLowerCase());
+        // Non-null by construction: loginByWallet only ever resolves for an
+        // address that IS linked. The shared IdentityHelloResult has to
+        // allow null for hello()'s guest accounts.
+        const wallet = result.wallet!;
+
+        // Drop the previous account's channel: quest:completed and anything
+        // else targeted per account (see accountChannel) is delivered
+        // there, and this socket is no longer that account - it must not
+        // keep receiving the abandoned guest's events.
+        const previousAccountId = socket.data.accountId;
+        if (previousAccountId && previousAccountId !== result.playerId) {
+          socket.leave(accountChannel(previousAccountId));
+        }
+        socket.data.accountId = result.playerId;
+        socket.data.walletAddress = wallet;
+        socket.join(accountChannel(result.playerId));
+        ack({ ok: true, playerId: result.playerId, token: result.token, wallet });
       }),
     );
 

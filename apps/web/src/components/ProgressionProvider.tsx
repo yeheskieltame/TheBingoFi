@@ -5,7 +5,7 @@ import { createContext, useCallback, useEffect, useState } from "react";
 
 import type { ProgressionView } from "@thebingofi/protocol";
 
-import { useStoredAccountId } from "@/hooks/useStoredAccountId";
+import { useSession } from "@/components/SessionProvider";
 import type { UiError } from "@/i18n/errors";
 import { getProgression } from "@/lib/api";
 import { progressionFetchKey } from "@/lib/progression";
@@ -21,16 +21,23 @@ import { progressionFetchKey } from "@/lib/progression";
  * progression on a single page. With the fetch inside the hook that was two
  * or three identical GETs per page load; here it is exactly one, shared.
  *
- * Two rules keep that promise honest:
+ * The accountId comes from the SESSION (components/SessionProvider.tsx,
+ * Phase 17) - not raw storage - so a wallet-bound account's numbers exist
+ * here only while its wallet is connected. Three rules keep the promise
+ * honest:
  *  - DEMAND: it fetches only while at least one consumer has subscribed
  *    (hooks/useProgression.ts's `enabled` flag is what subscribes), so a page
  *    that prints no level - the compact chip alone, or a live match, which
  *    renders no chrome at all - still makes no request.
  *  - FRESHNESS: it refetches on a pathname change, so arriving at Home right
  *    after a match shows the XP that match earned. One page view, one GET.
+ *  - OWNERSHIP: the fetched view is tagged with the accountId it belongs to
+ *    and rendered ONLY while that account is still the active one - an
+ *    account switch (wallet disconnect -> guest) never shows the previous
+ *    account's numbers for even one frame (the user ruling 2026-09-05).
  */
 export interface ProgressionContextValue {
-  /** Exactly what the server served, or null while a known account's fetch is in flight. */
+  /** Exactly what the server served FOR THE ACTIVE ACCOUNT, or null while a known account's fetch is in flight. */
   readonly progression: ProgressionView | null;
   readonly accountId: string | null;
   readonly error: UiError | null;
@@ -40,11 +47,17 @@ export interface ProgressionContextValue {
 
 export const ProgressionContext = createContext<ProgressionContextValue | null>(null);
 
+/** A fetch outcome pinned to the account it was made for - see the OWNERSHIP rule above. */
+interface FetchedProgression {
+  readonly accountId: string;
+  readonly view: ProgressionView | null;
+  readonly error: UiError | null;
+}
+
 export default function ProgressionProvider({ children }: { readonly children: React.ReactNode }) {
-  const accountId = useStoredAccountId();
+  const { accountId } = useSession();
   const pathname = usePathname();
-  const [fetched, setFetched] = useState<ProgressionView | null>(null);
-  const [error, setError] = useState<UiError | null>(null);
+  const [fetched, setFetched] = useState<FetchedProgression | null>(null);
   /** How many mounted consumers actually want a level printed right now. */
   const [demand, setDemand] = useState(0);
 
@@ -66,12 +79,16 @@ export default function ProgressionProvider({ children }: { readonly children: R
       const res = await getProgression(accountId);
       if (cancelled) return;
       if (res.ok) {
-        setFetched(res.data);
-        setError(null);
+        setFetched({ accountId, view: res.data, error: null });
       } else {
-        // The last good view stays on screen; the error rides alongside it,
-        // localized at render time by i18n/errors.ts (see hooks/useRoom.ts).
-        setError({ message: res.error, code: res.code });
+        // The last good view stays on screen - but only if it belongs to
+        // this same account; the error rides alongside it, localized at
+        // render time by i18n/errors.ts (see hooks/useRoom.ts).
+        setFetched((prev) => ({
+          accountId,
+          view: prev !== null && prev.accountId === accountId ? prev.view : null,
+          error: { message: res.error, code: res.code },
+        }));
       }
     })();
     return () => {
@@ -79,8 +96,13 @@ export default function ProgressionProvider({ children }: { readonly children: R
     };
   }, [fetchKey, accountId]);
 
+  // OWNERSHIP: never hand out numbers fetched for a different account.
+  const current = fetched !== null && fetched.accountId === accountId ? fetched : null;
+
   return (
-    <ProgressionContext.Provider value={{ progression: fetched, accountId, error, subscribe }}>
+    <ProgressionContext.Provider
+      value={{ progression: current?.view ?? null, accountId, error: current?.error ?? null, subscribe }}
+    >
       {children}
     </ProgressionContext.Provider>
   );

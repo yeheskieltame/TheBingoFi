@@ -79,3 +79,78 @@ test("linkWallet against an unknown playerId throws", async () => {
     },
   );
 });
+
+// -- wallet-bound sessions (Phase 17) -------------------------------------
+//
+// hello() now reports the account's linked wallet, and loginByWallet is the
+// signature-backed way back into an account whose token is gone (a new
+// device, cleared storage). See identity.ts's IdentityStore docs and
+// server/API.md's "Wallet login (sessions)" section.
+
+test("hello() on a fresh account reports wallet: null (a guest)", async () => {
+  const identity = createIdentityStore(undefined);
+  const res = await identity.hello();
+  assert.equal(res.wallet, null);
+});
+
+test("after linkWallet, hello() with the same token reports the linked address", async () => {
+  const identity = createIdentityStore(undefined);
+  const first = await identity.hello();
+  assert.equal(first.wallet, null);
+
+  await identity.linkWallet(first.playerId, "0xabc");
+
+  const resumed = await identity.hello(first.token);
+  assert.equal(resumed.playerId, first.playerId);
+  assert.equal(resumed.wallet, "0xabc");
+});
+
+test("loginByWallet returns the SAME playerId with a NEW token, and the old token no longer resumes that account (rotation)", async () => {
+  const identity = createIdentityStore(undefined);
+  const original = await identity.hello();
+  await identity.linkWallet(original.playerId, "0xabc");
+
+  const login = await identity.loginByWallet("0xabc");
+  assert.equal(login.playerId, original.playerId, "signing in with the wallet must resolve the linked account");
+  assert.equal(login.wallet, "0xabc");
+  assert.notEqual(login.token, original.token, "the token must be rotated, not handed back");
+  assert.equal(login.token.length, 64);
+
+  // The rotation proof: the OLD token is dead - presenting it is exactly
+  // like presenting a token this store never issued, so hello() mints a
+  // brand-new guest account rather than resuming the wallet-bound one.
+  const withOldToken = await identity.hello(original.token);
+  assert.notEqual(withOldToken.playerId, original.playerId);
+  assert.equal(withOldToken.wallet, null);
+
+  // ...and the NEW token resumes it, wallet and all.
+  const withNewToken = await identity.hello(login.token);
+  assert.equal(withNewToken.playerId, original.playerId);
+  assert.equal(withNewToken.token, login.token);
+  assert.equal(withNewToken.wallet, "0xabc");
+});
+
+test("loginByWallet on an address no account is linked to throws WALLET_NO_ACCOUNT (it never creates one)", async () => {
+  const identity = createIdentityStore(undefined);
+  await assert.rejects(
+    () => identity.loginByWallet("0xnobody"),
+    (err: unknown) => {
+      assert.equal((err as { code?: string }).code, "WALLET_NO_ACCOUNT");
+      return true;
+    },
+  );
+});
+
+test("isWalletLinked answers false before linkWallet and true after, without side effects", async () => {
+  const identity = createIdentityStore(undefined);
+  const { playerId } = await identity.hello();
+
+  assert.equal(await identity.isWalletLinked("0xabc"), false);
+  // A probe must not have created anything: asking twice still answers false.
+  assert.equal(await identity.isWalletLinked("0xabc"), false);
+  await assert.rejects(() => identity.loginByWallet("0xabc"));
+
+  await identity.linkWallet(playerId, "0xabc");
+  assert.equal(await identity.isWalletLinked("0xabc"), true);
+  assert.equal(await identity.isWalletLinked("0xdef"), false);
+});

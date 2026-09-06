@@ -121,6 +121,19 @@ export interface WalletLinkPayload {
 }
 
 /**
+ * Same shape and same nonce flow as WalletLinkPayload (`wallet:nonce` ->
+ * sign the returned `message` -> send it back), but the opposite direction:
+ * `wallet:link` ATTACHES a wallet to the account this socket already has,
+ * while `wallet:login` proves ownership of a wallet in order to RECOVER the
+ * account already linked to it - on a new device, or after the local token
+ * was lost. See server/API.md's "Wallet login (sessions)" section.
+ */
+export interface WalletLoginPayload {
+  readonly address: string;
+  readonly signature: string;
+}
+
+/**
  * `skillIds` = 0-2 unique positive integers, the skill token ids the player
  * wants to load out with. Only valid in a "standard" mode room, lobby/draft
  * phase, after `wallet:link`. Verified against on-chain ownership before
@@ -194,11 +207,22 @@ export interface PlazaSendPayload {
  * (e.g. localStorage) and pass it back on the next `identity:hello` to
  * resume the same account - see server/API.md's "Identity" section. The
  * server never rotates a token that's still valid: reusing it always
- * returns the same `playerId` and the same `token` back.
+ * returns the same `playerId` and the same `token` back (`wallet:login` is
+ * the one path that DOES rotate it - see WalletLoginAckData).
  */
 export interface IdentityHelloAckData {
   readonly playerId: string;
   readonly token: string;
+  /**
+   * The wallet linked to this account (lowercase, see `wallet:link`), or
+   * `null` for a guest account. Added in Phase 17 (wallet-bound sessions):
+   * the client needs it to tell a guest session from a wallet-bound one
+   * WITHOUT asking for a signature - a wallet-bound session may only be
+   * presented while that wallet is actually connected, which is a
+   * client-side concept the server can't see (see server/API.md's "Wallet
+   * login (sessions)" section).
+   */
+  readonly wallet: string | null;
 }
 
 /**
@@ -237,6 +261,22 @@ export interface WalletLinkAckData {
   readonly address: string;
 }
 
+/**
+ * Ack for `wallet:login` - the SAME credential pair `identity:hello`
+ * returns, for the account linked to the signed address, except that
+ * `token` here is always a FRESHLY ROTATED one: signing in with a wallet
+ * replaces the account's stored token hash, so any token issued earlier is
+ * dead (one live bearer token per account - see server/API.md's "Wallet
+ * login (sessions)" section). The client must persist this `token` under
+ * `wallet`, exactly like it persists the `identity:hello` one.
+ */
+export interface WalletLoginAckData {
+  readonly playerId: string;
+  readonly token: string;
+  /** The address that was signed, lowercased - the same one now on the account. */
+  readonly wallet: string;
+}
+
 /** Ack for plaza:send - the message as actually stored (server-assigned `id`/`at`). */
 export interface PlazaSendAckData {
   readonly message: PlazaMessage;
@@ -266,6 +306,17 @@ export interface ClientToServerEvents {
   "wallet:nonce": (payload: EmptyAckData, ack: Ack<WalletNonceAckData>) => void;
   /** Verifies the signature against the last-issued nonce for this socket, then links the address. */
   "wallet:link": (payload: WalletLinkPayload, ack: Ack<WalletLinkAckData>) => void;
+  /**
+   * Signs IN to the account already linked to `address` (same `wallet:nonce`
+   * flow and same signature verification as `wallet:link`) and takes over
+   * this socket's identity. Acks a ROTATED token, killing whatever token
+   * that account had before. Fails with `WALLET_NO_ACCOUNT` when no account
+   * is linked to that address (the client stays a guest, and may offer
+   * `wallet:link` instead), and with `WALLET_LOGIN_IN_ROOM` when this socket
+   * is in a room - switching accounts mid-room would misattribute quest and
+   * progression events. See server/API.md's "Wallet login (sessions)".
+   */
+  "wallet:login": (payload: WalletLoginPayload, ack: Ack<WalletLoginAckData>) => void;
   /** Sets (or clears, with []) the caller's loadout - "standard" mode, lobby/draft phase, wallet-linked only. */
   "loadout:set": (payload: LoadoutSetPayload, ack: Ack<LobbyAckData>) => void;
   /** Uses a skill from the caller's own loadout - see server/API.md's "Skill in-match" section. */
@@ -375,6 +426,16 @@ export interface DailyStreakResponse {
 
 /** GET /daily/leaderboard */
 export type DailyLeaderboardResponse = readonly LeaderboardEntry[];
+
+/**
+ * GET /wallet/:address - whether ANY account is linked to that address.
+ * Deliberately boolean-only: it lets a client decide whether to offer
+ * `wallet:login` (and prompt for a signature) at all, without leaking the
+ * accountId, nickname, or anything else about the account behind it.
+ */
+export interface WalletLinkedResponse {
+  readonly linked: boolean;
+}
 
 /** One ERC-1155/OpenSea-style metadata attribute entry - see SkillMetadataResponse. */
 export interface SkillMetadataAttribute {

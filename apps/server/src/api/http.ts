@@ -1,6 +1,6 @@
 /**
  * Manual HTTP JSON API: no framework, a router simple enough not to need
- * one (10 endpoints). Mounted on the same node:http server as Socket.IO
+ * one (11 endpoints). Mounted on the same node:http server as Socket.IO
  * (see index.ts: `createServer(createHttpHandler())` then socket.io
  * attaches to that same httpServer).
  *
@@ -33,9 +33,11 @@ import type {
   ProgressionView,
   PlazaRecentItem,
   SkillMetadataResponse,
+  WalletLinkedResponse,
 } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
+import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
@@ -54,6 +56,23 @@ function requirePlayerId(pathname: string, prefix: string): string {
   }
   if (!UUID_RE.test(playerId)) throw new HttpError(400, "playerId must be a UUID", "INVALID_PAYLOAD");
   return playerId;
+}
+
+/** Same address shape realtime/server.ts's `validateWalletAddress` enforces - a 0x-prefixed 20-byte hex address. */
+const WALLET_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+
+const INVALID_ADDRESS_MESSAGE = "address must be a 0x-prefixed 20-byte hex address";
+
+/** Parses GET /wallet/:address's segment, returning it LOWERCASED - `players.wallet` only ever holds lowercase (see identity/identity.ts). */
+function requireWalletAddress(pathname: string, prefix: string): string {
+  let address: string;
+  try {
+    address = decodeURIComponent(pathname.slice(prefix.length));
+  } catch {
+    throw new HttpError(400, INVALID_ADDRESS_MESSAGE, "INVALID_PAYLOAD");
+  }
+  if (!WALLET_ADDRESS_RE.test(address)) throw new HttpError(400, INVALID_ADDRESS_MESSAGE, "INVALID_PAYLOAD");
+  return address.toLowerCase();
 }
 
 // -- metadata (GET /metadata/:id.json) -----------------------------------
@@ -259,18 +278,20 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
 
 // -- responses ----------------------------------------------------------
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
+function sendJson(res: ServerResponse, status: number, body: unknown, cacheControl?: string): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(payload),
     "Access-Control-Allow-Origin": "*",
+    ...(cacheControl === undefined ? {} : { "Cache-Control": cacheControl }),
   });
   res.end(payload);
 }
 
-function ok(res: ServerResponse, data: unknown): void {
-  sendJson(res, 200, { ok: true, data });
+/** `cacheControl` is only passed by routes whose answer must never be reused from a cache (see GET /wallet/:address). */
+function ok(res: ServerResponse, data: unknown, cacheControl?: string): void {
+  sendJson(res, 200, { ok: true, data }, cacheControl);
 }
 
 /** Writes the `{ ok: false, error, code? }` envelope - `code` is omitted entirely when the failure has none (see HttpError). */
@@ -314,6 +335,16 @@ export interface HttpHandlerOptions {
    * Tests can inject a specific store for isolation or sharing as needed.
    */
   readonly plazaStore?: PlazaStore;
+  /**
+   * Stable identity store (../identity/identity.ts) for GET
+   * /wallet/:address. When injected (production index.ts), it is the SAME
+   * instance the realtime layer uses, so the probe sees a wallet the very
+   * moment `wallet:link` records it - with the in-memory backend two
+   * separate stores would never agree (Postgres shares the database, so
+   * there it only matters in dev). When absent (default), a fresh store is
+   * created; tests inject a stub.
+   */
+  readonly identityStore?: IdentityStore;
 }
 
 // -- router ---------------------------------------------------------
@@ -331,6 +362,7 @@ async function handleRequest(
   resolveSkill: ((skillId: number) => Promise<SkillDef | undefined>) | undefined,
   metadataCache: Map<number, CachedMetadata>,
   plazaStore: PlazaStore,
+  identityStore: IdentityStore,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const url = new URL(req.url ?? "/", "http://internal");
@@ -471,6 +503,21 @@ async function handleRequest(
       return;
     }
 
+    if (method === "GET" && pathname.startsWith("/wallet/")) {
+      // Whether ANY account is linked to this address, and nothing else -
+      // it exists so a client can decide whether to offer `wallet:login`
+      // WITHOUT prompting for a signature first (see server/API.md's
+      // "Wallet login (sessions)"). Boolean-only on purpose: an accountId
+      // here would let anyone enumerate accounts from public addresses.
+      const address = requireWalletAddress(pathname, "/wallet/");
+      const linked = await identityStore.isWalletLinked(address);
+      // no-store: the answer flips the moment that wallet links or a fresh
+      // account claims it, and a stale "false" would silently deny someone
+      // their own account.
+      ok(res, { linked } satisfies WalletLinkedResponse, "no-store");
+      return;
+    }
+
     if (method === "GET" && pathname.startsWith("/metadata/") && pathname.endsWith(".json")) {
       const idPart = pathname.slice("/metadata/".length, -".json".length);
       const skillId = parseMetadataId(idPart);
@@ -527,9 +574,12 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   // NOT share history - production must inject the single shared store
   // (see index.ts), or /plaza/recent would read an empty private buffer.
   const plazaStore = opts.plazaStore ?? createPlazaStore();
+  // Same "inject the shared instance in production" rule as plazaStore
+  // above - see HttpHandlerOptions.identityStore.
+  const identityStore = opts.identityStore ?? createIdentityStore();
 
   return (req, res) => {
-    handleRequest(req, res, resolveSkill, metadataCache, plazaStore).catch((err: unknown) => {
+    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore).catch((err: unknown) => {
       try {
         console.error("[http] unhandled error:", err);
         if (!res.headersSent) {

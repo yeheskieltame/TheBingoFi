@@ -16,6 +16,7 @@ import { BOARD_SIZE, type Board } from "@thebingofi/engine";
 import { playChallenge } from "@thebingofi/engine/daily";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 import { recordProgressionEvent } from "./progressionStore.ts";
+import { createIdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 
 type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
@@ -525,6 +526,78 @@ test("GET /plaza/recent regression: messages added via realtime layer are visibl
     assert.equal(items[0]!.nickname, "RealtimeUser");
     assert.equal(items[0]!.text, "Posted from realtime layer");
   });
+});
+
+// -- GET /wallet/:address --------------------------------------------------
+//
+// The linked-wallet probe (Phase 17): it exists so a client can decide
+// whether to offer `wallet:login` at all WITHOUT prompting for a signature
+// first. Boolean-only on purpose - see api/http.ts and server/API.md's
+// "Wallet login (sessions)" section. These use withHandler so the handler
+// shares one identity store with the test.
+
+const PROBE_ADDRESS = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
+
+test("GET /wallet/:address answers { linked: false } for an address nobody linked", async () => {
+  const identityStore = createIdentityStore(undefined);
+  await withHandler({ identityStore }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/wallet/${PROBE_ADDRESS}`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Envelope;
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    assert.deepEqual(body.data, { linked: false });
+  });
+});
+
+test("GET /wallet/:address answers { linked: true } once an account linked it, and never leaks which account", async () => {
+  const identityStore = createIdentityStore(undefined);
+  const { playerId } = await identityStore.hello();
+  await identityStore.linkWallet(playerId, PROBE_ADDRESS);
+
+  await withHandler({ identityStore }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/wallet/${PROBE_ADDRESS}`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Envelope;
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    assert.deepEqual(body.data, { linked: true }, "the probe answers a bare boolean, no accountId");
+    assert.ok(!JSON.stringify(body).includes(playerId), "the accountId must never reach the response");
+  });
+});
+
+test("GET /wallet/:address is case-insensitive: a checksummed address probes the same lowercase row", async () => {
+  const identityStore = createIdentityStore(undefined);
+  const { playerId } = await identityStore.hello();
+  await identityStore.linkWallet(playerId, PROBE_ADDRESS);
+
+  await withHandler({ identityStore }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/wallet/${PROBE_ADDRESS.toUpperCase().replace("0X", "0x")}`);
+    const body = (await res.json()) as Envelope;
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    assert.deepEqual(body.data, { linked: true });
+  });
+});
+
+test("GET /wallet/:address is never cached (Cache-Control: no-store)", async () => {
+  const identityStore = createIdentityStore(undefined);
+  await withHandler({ identityStore }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/wallet/${PROBE_ADDRESS}`);
+    await res.json();
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  });
+});
+
+test("GET /wallet/:address rejects anything that is not a 0x-prefixed 20-byte address with 400 INVALID_PAYLOAD", async () => {
+  for (const bad of ["not-an-address", "0x1234", `${PROBE_ADDRESS}00`, "%zz"]) {
+    const { status, body } = await get(`/wallet/${bad}`);
+    assert.equal(status, 400, `expected 400 for "${bad}"`);
+    assert.equal(body.ok, false);
+    if (body.ok) return;
+    assert.equal(body.code, "INVALID_PAYLOAD");
+  }
 });
 
 // -- GET /metadata/:id.json ------------------------------------------------

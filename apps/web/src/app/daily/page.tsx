@@ -11,20 +11,24 @@ import DraftBoard from "@/components/DraftBoard";
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import PageHeader from "@/components/shell/PageHeader";
+import { useSession } from "@/components/SessionProvider";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import { buildShareCard } from "@/lib/dailyShare";
-import { getStoredNickname, setStoredNickname } from "@/lib/storage";
 
 export default function DailyPage() {
   const locale = useLocale();
   const t = strings[locale].daily;
   const daily = useDailyChallenge();
   const draft = useDraftBoard();
-  const [nickname, setNickname] = useState(() => getStoredNickname());
+  // Session-scoped identity (Phase 17): the ACTIVE account's nickname,
+  // edited in place through the session so /daily, Home and the chip always
+  // agree (components/SessionProvider.tsx).
+  const session = useSession();
+  const nickname = session.nickname;
   const [copied, setCopied] = useState(false);
   /** Leaderboard is a modal, not a side column: the daily card stays the sole focus at the center of the screen. */
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
@@ -33,7 +37,7 @@ export default function DailyPage() {
     event.preventDefault();
     const trimmed = nickname.trim();
     if (!trimmed || !draft.validation.valid) return;
-    setStoredNickname(trimmed);
+    session.setNickname(trimmed);
     daily.play(trimmed, draft.numbers);
   }
 
@@ -140,7 +144,7 @@ export default function DailyPage() {
                   <input
                     id="daily-nickname"
                     value={nickname}
-                    onChange={(event) => setNickname(event.target.value)}
+                    onChange={(event) => session.setNickname(event.target.value)}
                     placeholder={t.nicknameLabel}
                     className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                   />

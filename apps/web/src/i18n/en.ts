@@ -78,6 +78,8 @@ export const en = {
     connect: "Connect Wallet",
     connecting: "Connecting...",
     disconnect: "Disconnect",
+    /** Chip-menu entry: recover the account linked to the CONNECTED wallet (`wallet:login`) - rendered only while the probe says one exists and the active session is still a guest (components/SessionProvider.tsx). */
+    signInWithWallet: "Sign in with wallet",
     notInstalled: "No wallet extension detected (install MetaMask or similar)",
     switchNetwork: "Switch to GIWA Sepolia",
     switching: "Switching network...",
@@ -650,6 +652,9 @@ export const en = {
     WALLET_NONCE_EXPIRED: "That signing request expired. Try linking your wallet again.",
     WALLET_SIGNATURE_INVALID: "That signature doesn't match your wallet address.",
     WALLET_ALREADY_LINKED: "That wallet is already linked to another account.",
+    // -- wallet login (sessions) --------------------------------------------
+    WALLET_NO_ACCOUNT: "No account is linked to this wallet yet.",
+    WALLET_LOGIN_IN_ROOM: "Leave the room before signing in with a wallet.",
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "That loadout isn't valid for this wallet.",
     LOADOUT_NOT_OWNED: "You don't own one of those skills.",
