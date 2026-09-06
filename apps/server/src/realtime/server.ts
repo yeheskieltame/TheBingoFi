@@ -735,6 +735,16 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<IdentityHelloPayload, IdentityHelloAckData>(async (payload, ack) => {
         const token = typeof payload?.token === "string" ? payload.token : undefined;
         const { playerId, token: resolvedToken, wallet } = await identity.hello(token);
+        // Mid-connection re-hellos that switch sessions are a designed flow
+        // now (Phase 17: the client re-handshakes whenever its active
+        // session changes) - when the resolved account changes, drop the
+        // previous account's channel, exactly like wallet:login below:
+        // quest:completed is targeted per account (see accountChannel), and
+        // this socket is no longer that account.
+        const previousAccountId = socket.data.accountId;
+        if (previousAccountId && previousAccountId !== playerId) {
+          socket.leave(accountChannel(previousAccountId));
+        }
         socket.data.accountId = playerId;
         socket.join(accountChannel(playerId));
         // `wallet` is additive (Phase 17): the client needs to know whether

@@ -5,6 +5,7 @@ import { useAccount, useSignMessage } from "wagmi";
 
 import { getWalletLinked } from "@/lib/api";
 import { ensureIdentity } from "@/lib/identity";
+import { routeLoginAck } from "@/lib/session";
 import {
   getServerSessionSnapshot,
   getSessionSnapshot,
@@ -13,7 +14,14 @@ import {
   subscribeSession,
 } from "@/lib/sessionStore";
 import { getSocket } from "@/lib/socket";
-import { getWalletSessions, setNicknameFor, setWalletSession } from "@/lib/storage";
+import {
+  clearGuestIdentity,
+  getStoredAccountId,
+  getWalletSessions,
+  migrateLegacyNicknameTo,
+  setNicknameFor,
+  setWalletSession,
+} from "@/lib/storage";
 
 /**
  * The single source of "who am I right now" (Phase 17, spec §4) - mounted in
@@ -116,20 +124,40 @@ export default function SessionProvider({ children }: { readonly children: React
       socket.emit("wallet:login", { address: target, signature }, (res) => {
         if (!res.ok) return; // WALLET_NO_ACCOUNT / in-room / bad signature - stay guest.
         // The rotated credential is the wallet's session now (server/API.md:
-        // one live bearer token per account).
-        setWalletSession(res.wallet, { token: res.token, accountId: res.playerId });
+        // one live bearer token per account) - and when the guest slot holds
+        // THE SAME account, this very rotation killed its token, so the twin
+        // is cleared (and the legacy nickname migrated) rather than left to
+        // re-present the wallet-bound account's data after a disconnect.
+        // lib/session.ts's routeLoginAck decides, this applies.
+        const decision = routeLoginAck(
+          { playerId: res.playerId, token: res.token, wallet: res.wallet },
+          getStoredAccountId(),
+        );
+        setWalletSession(decision.address, decision.slot);
+        if (decision.clearGuestSlot) clearGuestIdentity();
+        if (decision.migrateLegacyNickname) migrateLegacyNicknameTo(res.playerId);
         notifySessionStorageChanged();
       });
     },
     [signMessageAsync],
   );
 
+  // Whether the CONNECTED address has a live stored session right now (the
+  // active session IS that wallet). Part of the probe effect's deps: when a
+  // stored session is dropped as stale mid-page (its token rotated on
+  // another device, routeHelloAck removes the entry) this flips false and
+  // re-arms the probe, so the menu re-OFFERS sign-in without a reload. The
+  // `attempted` gate still caps the AUTOMATIC prompt at one per address per
+  // page-load, so a re-probe never auto-prompts a second signature.
+  const hasSessionForConnected =
+    lower !== null && snapshot.active.kind === "wallet" && snapshot.active.address === lower;
+
   // Job 2: probe + one automatic sign-in per address per page-load. A stale
   // probe for a previous address needs no clearing here: it is tagged with
   // the address it answered for, and `canSignInWithWallet` below only
   // honors a tag matching the CURRENTLY connected address.
   useEffect(() => {
-    if (!isConnected || !address) return;
+    if (!isConnected || !address || hasSessionForConnected) return;
     const target = address.toLowerCase();
     if (getWalletSessions()[target]) return; // Session already stored - reconnect restores it with no signature.
     let cancelled = false;
@@ -146,7 +174,7 @@ export default function SessionProvider({ children }: { readonly children: React
     return () => {
       cancelled = true;
     };
-  }, [isConnected, address, signIn]);
+  }, [isConnected, address, hasSessionForConnected, signIn]);
 
   // Job 3: if the shared socket is live while the active account changes
   // (wallet connect/disconnect/switch, a stored session appearing), re-run

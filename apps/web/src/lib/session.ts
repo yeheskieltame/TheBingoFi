@@ -146,3 +146,42 @@ export function routeHelloAck(ack: HelloAck, source: HelloSource, hasGuestSlot: 
     migrateLegacyNickname: false,
   };
 }
+
+/** The `wallet:login` ack fields the routing decision needs (`WalletLoginAckData` - see @thebingofi/protocol). */
+export interface LoginAck {
+  readonly playerId: string;
+  readonly token: string;
+  readonly wallet: string;
+}
+
+/** What components/SessionProvider.tsx must apply to storage after a successful `wallet:login`. */
+export interface LoginDecision {
+  /** Lowercased address the rotated credential is stored under. */
+  readonly address: string;
+  readonly slot: SessionSlot;
+  /**
+   * The guest slot holds THE SAME account that just signed in: this very
+   * login rotated its token dead, and a twin left behind would keep
+   * re-presenting the wallet-bound account's data (fetched by accountId
+   * over HTTP) as a guest after the wallet disconnects - the phase's
+   * reported bug, back on exactly the pre-phase browsers. Clear it.
+   */
+  readonly clearGuestSlot: boolean;
+  /** Move the legacy global nickname to the account's scoped key along with the slot (same rule as the hello migration). */
+  readonly migrateLegacyNickname: boolean;
+}
+
+/**
+ * Routes a successful `wallet:login` ack into storage decisions - the
+ * sign-in twin of `routeHelloAck`. `guestSlotAccountId` is what the guest
+ * slot currently holds (null when empty).
+ */
+export function routeLoginAck(ack: LoginAck, guestSlotAccountId: string | null): LoginDecision {
+  const guestTwin = guestSlotAccountId !== null && guestSlotAccountId === ack.playerId;
+  return {
+    address: ack.wallet.toLowerCase(),
+    slot: { token: ack.token, accountId: ack.playerId },
+    clearGuestSlot: guestTwin,
+    migrateLegacyNickname: guestTwin,
+  };
+}

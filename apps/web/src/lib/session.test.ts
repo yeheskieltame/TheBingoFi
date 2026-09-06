@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { routeHelloAck, selectSession, type SessionSlot, type StoredSessions } from "./session.ts";
+import { routeHelloAck, routeLoginAck, selectSession, type SessionSlot, type StoredSessions } from "./session.ts";
 
 const guestSlot: SessionSlot = { token: "guest-token", accountId: "guest-account" };
 const walletSlotA: SessionSlot = { token: "wallet-token-a", accountId: "wallet-account-a" };
@@ -162,6 +162,31 @@ describe("routeHelloAck", () => {
   it("a fresh handshake that acks a wallet (token-less recovery is impossible, but a raced link is not) stores under the wallet without touching the guest slot", () => {
     const decision = routeHelloAck({ playerId: "acct", token: "tok", wallet: ADDRESS_A }, { kind: "none" }, false);
     assert.deepEqual(decision.store, { target: "wallet", address: ADDRESS_A });
+    assert.equal(decision.clearGuestSlot, false);
+    assert.equal(decision.migrateLegacyNickname, false);
+  });
+});
+
+describe("routeLoginAck", () => {
+  it("stores the rotated credential under the lowercased wallet address", () => {
+    const decision = routeLoginAck(
+      { playerId: "acct", token: "rotated", wallet: "0xAaAaAAAAaAAAAAAAAAaaAAAAAaaAAaaaAAAAAAAa" },
+      null,
+    );
+    assert.equal(decision.address, ADDRESS_A);
+    assert.deepEqual(decision.slot, { token: "rotated", accountId: "acct" });
+    assert.equal(decision.clearGuestSlot, false);
+    assert.equal(decision.migrateLegacyNickname, false);
+  });
+
+  it("clears the guest slot AND migrates the nickname when it holds THE SAME account - this login just rotated its token dead (the guest-twin bug)", () => {
+    const decision = routeLoginAck({ playerId: "acct", token: "rotated", wallet: ADDRESS_A }, "acct");
+    assert.equal(decision.clearGuestSlot, true);
+    assert.equal(decision.migrateLegacyNickname, true);
+  });
+
+  it("leaves a guest slot holding a DIFFERENT account untouched", () => {
+    const decision = routeLoginAck({ playerId: "acct", token: "rotated", wallet: ADDRESS_A }, "other-guest");
     assert.equal(decision.clearGuestSlot, false);
     assert.equal(decision.migrateLegacyNickname, false);
   });

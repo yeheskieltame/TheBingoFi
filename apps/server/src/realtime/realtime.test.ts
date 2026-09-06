@@ -809,6 +809,82 @@ test("identity persists across a full reconnect: a fresh socket presenting the s
   assert.equal(rehello.playerId, playerId);
 });
 
+test("switching accounts mid-connection leaves the old account channel: neither a re-hello nor a wallet:login keeps delivering the abandoned account's quest:completed events", async () => {
+  // Account X is established on spectatorA, which then re-hellos token-less
+  // into a brand-new account - the Phase 17 designed session-change flow.
+  // Without the hello channel leave it would keep receiving X's events.
+  const spectatorA = await connectClient();
+  const first = await emit(spectatorA, "identity:hello", {});
+  assert.equal(first.ok, true);
+  if (!first.ok) throw new Error("unreachable");
+  const abandonedId = first.playerId as string;
+  const abandonedToken = first.token as string;
+
+  const switched = await emit(spectatorA, "identity:hello", {});
+  assert.equal(switched.ok, true);
+  if (!switched.ok) throw new Error("unreachable");
+  assert.notEqual(switched.playerId, abandonedId, "a token-less re-hello mints a different account");
+
+  // spectatorB abandons the SAME account through wallet:login instead - the
+  // login handler's own channel leave (Task 1's parked finding). The wallet
+  // it signs in to was linked by a separate socket, so the login has an
+  // account to recover; note the login rotates THAT account's token, not
+  // X's, so X's token below still resumes X.
+  const walletAccount = privateKeyToAccount(generatePrivateKey());
+  const linker = await connectClient();
+  assert.equal((await linkWallet(linker, walletAccount)).ok, true);
+
+  const spectatorB = await connectClient();
+  const resumedB = await emit(spectatorB, "identity:hello", { token: abandonedToken });
+  assert.equal(resumedB.ok, true);
+  if (!resumedB.ok) throw new Error("unreachable");
+  assert.equal(resumedB.playerId, abandonedId);
+  assert.equal((await loginWithWallet(spectatorB, walletAccount)).ok, true);
+
+  // Account X now lives on `host`, which wins a match - quest:completed for
+  // X is emitted to X's account channel.
+  const host = await connectClient();
+  const resumed = await emit(host, "identity:hello", { token: abandonedToken });
+  assert.equal(resumed.ok, true);
+  if (!resumed.ok) throw new Error("unreachable");
+  assert.equal(resumed.playerId, abandonedId, "hello never rotates a valid token");
+
+  const guest = await connectClient();
+  const created = await emit(host, "room:create", { nickname: "Host" });
+  assert.equal(created.ok, true);
+  if (!created.ok) throw new Error("unreachable");
+  assert.equal((await emit(guest, "room:join", { code: created.code as string, nickname: "Guest" })).ok, true);
+  assert.equal((await emit(host, "draft:start", {})).ok, true);
+  assert.equal((await emit(host, "draft:submit", { numbers: identityBoard() })).ok, true);
+  assert.equal((await emit(guest, "draft:submit", { numbers: shiftedBoard() })).ok, true);
+
+  const hostQuests: QuestCompletedPayload[] = [];
+  const strayA: QuestCompletedPayload[] = [];
+  const strayB: QuestCompletedPayload[] = [];
+  host.on("quest:completed", (payload: QuestCompletedPayload) => hostQuests.push(payload));
+  spectatorA.on("quest:completed", (payload: QuestCompletedPayload) => strayA.push(payload));
+  spectatorB.on("quest:completed", (payload: QuestCompletedPayload) => strayB.push(payload));
+
+  // identityBoard vs shiftedBoard, host calling the odd numbers: host wins
+  // on 21 - the same deterministic scenario as the full-game test above.
+  for (let n = 1; n <= 20; n++) {
+    const caller = n % 2 === 1 ? host : guest;
+    assert.equal((await emit(caller, "match:call", { number: n })).ok, true);
+  }
+  const matchEnded = waitForEvent(host, "match:ended");
+  assert.equal((await emit(host, "match:call", { number: 21 })).ok, true);
+  await matchEnded;
+
+  assert.ok(hostQuests.length > 0, "the account's live socket receives its quest events");
+  // One ack round-trip per spectator connection: any (wrongly) targeted
+  // quest:completed was enqueued before it, so the ack's arrival proves
+  // nothing is still in flight for these sockets.
+  assert.equal((await emit(spectatorA, "room:list", {})).ok, true);
+  assert.equal((await emit(spectatorB, "room:list", {})).ok, true);
+  assert.deepEqual(strayA, [], "a re-hello that switched accounts must leave the abandoned account's channel");
+  assert.deepEqual(strayB, [], "a wallet:login that switched accounts must leave the abandoned account's channel");
+});
+
 test("wallet:link rejects a wallet already linked to a DIFFERENT account (one wallet = one account) - neither socket ever called identity:hello, proving the automatic anonymous fallback also participates in the same uniqueness rule", async () => {
   const a = await connectClient();
   const b = await connectClient();

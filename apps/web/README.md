@@ -229,7 +229,12 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   (rotated away by a `wallet:login` elsewhere — the server silently mints a
   fresh guest), so the dead entry is removed and the minted guest is
   discarded rather than presented as the wallet account (kept as the guest
-  slot only when no real one exists).
+  slot only when no real one exists). Plus `routeLoginAck(ack,
+  guestSlotAccountId)` — the sign-in twin: store the rotated `wallet:login`
+  credential under the wallet, and when the guest slot holds THE SAME
+  account, clear it and migrate the nickname (that login just rotated the
+  guest slot's token dead — a leftover twin would re-present the account's
+  data after a disconnect).
 - `lib/sessionStore.ts` — the module-level store binding those rules to the
   world: wagmi connection state pushed in by `SessionProvider`
   (`setSessionWalletState`), localStorage re-read on
@@ -794,7 +799,7 @@ playable.
 ```bash
 pnpm --filter @thebingofi/web exec tsc --noEmit
 pnpm --filter @thebingofi/web exec eslint .
-pnpm --filter @thebingofi/web test    # 281 unit tests (lib/ + i18n/)
+pnpm --filter @thebingofi/web test    # 284 unit tests (lib/ + i18n/)
 pnpm --filter @thebingofi/web build
 ```
 

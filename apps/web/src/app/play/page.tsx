@@ -4,7 +4,7 @@ import { MAX_PLAYERS, MIN_PLAYERS } from "@thebingofi/engine";
 import type { RoomSummary } from "@thebingofi/protocol";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { LuLock } from "react-icons/lu";
 
 import Dialog from "@/components/Dialog";
@@ -81,9 +81,6 @@ const CHOICE_IDLE_CLASS = "bg-hall-deep text-cream-muted hover:bg-card-raised ho
 /** ...and one selected look: the arctic pill. */
 const CHOICE_ACTIVE_CLASS = "bg-arctic text-cream shadow-lg shadow-black/30";
 
-/** Mount-state never changes after hydrate, so there is nothing that needs subscribing (same trick as components/Dialog.tsx). */
-const subscribeNoop = () => () => {};
-
 /**
  * The Play hub: the one screen that picks HOW to get into a match - Quick
  * Match, VS Bot, With Friends (create a room / join by code / browse open
@@ -112,13 +109,6 @@ function PlayHub() {
   // real value swaps in right after.
   const session = useSession();
   const nickname = session.nickname;
-  // Mount-state still gates the rest of what only exists client-side (same
-  // trick as app/page.tsx's `mounted`).
-  const mounted = useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  );
   const trimmedNickname = nickname.trim();
   const hasNickname = trimmedNickname.length > 0;
 
@@ -245,7 +235,7 @@ function PlayHub() {
           it in without closing the dialog. */}
       <div className="relative mx-auto w-full max-w-sm rounded-2xl bg-card p-4 card-lit">
         <GiltFrame className="rounded-2xl" />
-        <NicknameField id="nickname-hub" value={mounted ? nickname : ""} onChange={handleNicknameChange} />
+        <NicknameField id="nickname-hub" value={nickname} onChange={handleNicknameChange} />
       </div>
 
       <section
