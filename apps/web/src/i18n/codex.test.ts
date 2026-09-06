@@ -19,7 +19,6 @@ const SKILL_IDS = [WILD_DAUB, DOUBLE_CALL, GHOST_CALL, CELL_SWAP, NULLIFY] as co
 
 /** The codex's shared (non-per-skill) copy - everything in `market.codex` besides `fallback`/`entries`. */
 const SHARED_KEYS = [
-  "openPage",
   "backToMarket",
   "storyTitle",
   "howToTitle",

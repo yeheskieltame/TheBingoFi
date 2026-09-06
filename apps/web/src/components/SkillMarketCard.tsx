@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { LuChevronRight } from "react-icons/lu";
 
 import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
-import AmountStepper from "@/components/AmountStepper";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
@@ -12,9 +10,9 @@ import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
 import type { SaleInfo } from "@/hooks/useMarketplaceSales";
 import { strings } from "@/i18n";
-import { explorerTxUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
+/** Buy lifecycle for the detail dialog (SkillDetail) - re-exported here so /market's page.tsx keeps one import site. */
 export type BuyStatus = "idle" | "submitting" | "confirming" | "success" | "error";
 
 export interface SkillMarketCardProps {
@@ -24,25 +22,24 @@ export interface SkillMarketCardProps {
   readonly currentPrice: bigint | undefined;
   readonly priceLoading: boolean;
   readonly metadata: SkillMetadataResponse | undefined;
-  readonly ownedBalance: bigint;
-  readonly amount: number;
-  readonly onAmountChange: (amount: number) => void;
-  readonly walletConnected: boolean;
-  readonly buyDisabled: boolean;
-  readonly buyStatus: BuyStatus;
-  readonly buyError: string | null;
-  readonly txHash: string | undefined;
+  /** Opens the skill detail dialog, where the wallet-gated purchase lives - see /market's page.tsx. */
   readonly onBuy: () => void;
-  /** Opens the skill detail dialog (large art + full stats) - see /market's page.tsx. */
-  readonly onViewDetails: () => void;
 }
 
 /**
  * Dumb: one skill's marketplace listing - catalog metadata (on-chain +
  * GET /metadata/:id.json), dynamic price (`priceOf`) vs. base listing price
- * (discount/premium badge), stock + scarcity tier, and a simple amount
- * picker + buy action. Used by /market's page.tsx, which owns all the
- * on-chain reads/writes + metadata fetch.
+ * (discount/premium badge), and stock + scarcity tier. Used by /market's
+ * page.tsx, which owns all the on-chain reads + metadata fetch.
+ *
+ * Exactly TWO actions on a card (user ruling 2026-09-05, replacing the
+ * original three-affordance layout that was judged confusing):
+ *   - "View details" - the whole art block is a link to the skill's own
+ *     codex page (/market/[skillId]): story, how to use, strengths, live sale.
+ *   - "Buy" - opens the detail dialog, where the real, wallet-gated buy
+ *     button lives (so it stays clickable for guests, like /market's hero CTA).
+ * The card itself never submits a transaction any more - amount picking,
+ * wallet gating and tx feedback all live in the dialog.
  */
 export default function SkillMarketCard({
   entry,
@@ -50,16 +47,7 @@ export default function SkillMarketCard({
   currentPrice,
   priceLoading,
   metadata,
-  ownedBalance,
-  amount,
-  onAmountChange,
-  walletConnected,
-  buyDisabled,
-  buyStatus,
-  buyError,
-  txHash,
   onBuy,
-  onViewDetails,
 }: SkillMarketCardProps) {
   const locale = useLocale();
   const t = strings[locale].market;
@@ -72,9 +60,12 @@ export default function SkillMarketCard({
 
   const remaining = sale ? sale.maxSupply - sale.minted : 0n;
   const soldOut = sale ? remaining <= 0n : false;
-  const canBuy = walletConnected && sale?.active === true && !soldOut && entry.active && currentPrice !== undefined;
   const tier = sale ? tierForMaxSupply(sale.maxSupply) : undefined;
   const stockPct = sale && sale.maxSupply > 0n ? Number((sale.minted * 100n) / sale.maxSupply) : 0;
+  // The Buy button only OPENS the dialog (never submits a tx), so there is no
+  // wallet gate here - like the hero CTA, it stays pressable for guests and
+  // only dims when the sale can't currently sell (mirrors that CTA's rule).
+  const buyable = sale?.active === true && !soldOut && entry.active;
 
   // Dynamic price vs. base listing price (contracts/README.md's Dynamic
   // Pricing: scarcity ramp pushes it up, demand decay pulls it down) - only
@@ -102,7 +93,7 @@ export default function SkillMarketCard({
           the thin gilt edge and no filigree - the corners would compete with
           the illustration they frame. `z-10` puts the hairline over the art
           block; the frame is `pointer-events-none`, so the art's overlay
-          button and the buy row underneath keep their whole hit areas. */}
+          link and the buy row underneath keep their whole hit areas. */}
       <GiltFrame corners={false} className="z-10 rounded-2xl" />
       <div className="relative aspect-[3/4] w-full overflow-hidden">
         <SkillMedia
@@ -129,7 +120,7 @@ export default function SkillMarketCard({
           </div>
           <p className="truncate font-display text-sm font-bold leading-tight text-cream sm:text-base">{displayName}</p>
           {/* Visible details affordance; the accessible one is the overlay
-              button's own label below, so this copy is not announced twice. */}
+              link's own label below, so this copy is not announced twice. */}
           <p
             aria-hidden
             className="text-[0.65rem] font-semibold text-cream-muted transition-colors group-hover:text-cream"
@@ -138,19 +129,18 @@ export default function SkillMarketCard({
           </p>
         </div>
 
-        {/* The whole art block opens the detail dialog. It is an overlay
-            button rather than a <button> wrapped around the art because
-            SkillMedia's initials fallback renders a <div>, which is not valid
-            content for a button. */}
-        <button
-          type="button"
-          onClick={onViewDetails}
+        {/* "View details": the whole art block navigates to the skill's own
+            codex page. An overlay link rather than a <Link> wrapped around
+            the art because SkillMedia's initials fallback renders a <div>
+            layout that shouldn't be re-parented inside an anchor. */}
+        <Link
+          href={`/market/${entry.skillId}`}
           className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
         >
           <span className="sr-only">
             {t.viewDetails}: {displayName}
           </span>
-        </button>
+        </Link>
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-2.5 sm:p-3">
@@ -163,9 +153,8 @@ export default function SkillMarketCard({
                   right below it is the card's ACTION - so under the GILT rule
                   (gold frames, arctic acts) the pill hands its arctic fill
                   over to that button and becomes a gold-framed well with a
-                  gilt numeral instead. Two arctic fills in one commerce block
-                  was the thing diluting the action. Gold still marks a
-                  discount, the calmer muted tone a premium. */}
+                  gilt numeral instead. Gold still marks a discount, the
+                  calmer muted tone a premium. */}
               <span className="relative inline-flex items-baseline gap-1.5 rounded-full bg-hall-deep px-2.5 py-1">
                 <GiltFrame corners={false} className="rounded-full" />
                 <span className="font-regal text-sm font-bold leading-none text-gilt sm:text-base">
@@ -205,61 +194,20 @@ export default function SkillMarketCard({
 
         {/* mt-auto: the buy row sits on the card's bottom edge, so a card
             still waiting for its sale doesn't misalign the grid's action row.
-            flex-wrap: on narrow cards (2 columns on phone) the stepper + buy
-            button don't fit on one line, so the button wraps to a full row. */}
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-          <AmountStepper
-            id={`amount-${entry.skillId}`}
-            label={t.amountLabel}
-            value={amount}
-            max={Number(remaining > 0n ? remaining : 1n)}
-            disabled={!canBuy}
-            onChange={onAmountChange}
-          />
+            "Buy" opens the detail dialog - it stays enabled for guests and
+            for sold-out/inactive sales it dims (the dialog explains why). */}
+        <div className="mt-auto pt-1">
           <button
             type="button"
             onClick={onBuy}
-            disabled={!canBuy || buyDisabled}
-            className="min-w-20 flex-1 truncate rounded-full bg-arctic px-2 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
+            disabled={!sale}
+            className={`w-full truncate rounded-full bg-arctic px-2 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30 ${
+              buyable ? "" : "opacity-70"
+            }`}
           >
-            {soldOut
-              ? t.soldOut
-              : buyStatus === "submitting"
-                ? t.buying
-                : buyStatus === "confirming"
-                  ? t.confirming
-                  : `${t.buy} · ${ownedBalance.toString()}`}
+            {soldOut ? t.soldOut : t.buy}
           </button>
         </div>
-
-        {/* The one way into the skill's own codex page (spec 2026-09-05 §1).
-            It sits in the commerce block rather than beside the "view
-            details" line inside the art, because that whole art block is
-            covered by the dialog's overlay button - a link placed up there
-            would either be unclickable or have to fight it for the hit area.
-            Purely additive: the card's existing onClick/dialog contract is
-            untouched. */}
-        <Link
-          href={`/market/${entry.skillId}`}
-          className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold text-cream-muted transition-colors hover:text-cream"
-        >
-          {t.codex.openPage}
-          <LuChevronRight aria-hidden className="size-4 shrink-0" />
-        </Link>
-
-        {buyStatus === "success" && txHash && (
-          <p className="text-[0.7rem] text-cream">
-            {t.buySuccess} ·{" "}
-            <a href={explorerTxUrl(txHash)} target="_blank" rel="noreferrer" className="underline">
-              {t.viewTx}
-            </a>
-          </p>
-        )}
-        {buyStatus === "error" && buyError && (
-          <p role="alert" className="text-[0.7rem] text-gold">
-            {t.buyError}: {buyError}
-          </p>
-        )}
       </div>
     </li>
   );
