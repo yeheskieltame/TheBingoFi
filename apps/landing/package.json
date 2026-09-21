@@ -18,13 +18,13 @@
     "@thebingofi/chain": "workspace:*",
     "@thebingofi/i18n": "workspace:*",
     "@thebingofi/ui": "workspace:*",
-    "next": "16.2.12",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "viem": "^2.55.10"
+    "next": "16.3.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "viem": "^2.56.8"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1",
+    "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4",
     "@thebingofi/config": "workspace:*",
     "@types/node": "^24.13.3",

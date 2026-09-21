@@ -16,13 +16,13 @@
     "lint": "eslint ."
   },
   "peerDependencies": {
-    "viem": "^2.55.10"
+    "viem": "^2.56.8"
   },
   "devDependencies": {
     "@thebingofi/config": "workspace:*",
     "@types/node": "^24.13.3",
     "eslint": "^9.39.5",
     "typescript": "^5.9.3",
-    "viem": "^2.55.10"
+    "viem": "^2.56.8"
   }
 }

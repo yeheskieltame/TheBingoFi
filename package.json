@@ -21,7 +21,7 @@
   "devDependencies": {
     "@thebingofi/config": "workspace:*",
     "eslint": "^9.39.5",
-    "prettier": "^3.9.6",
-    "turbo": "^2.10.12"
+    "prettier": "^3.9.8",
+    "turbo": "^2.10.13"
   }
 }
