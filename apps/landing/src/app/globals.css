@@ -20,6 +20,36 @@
    * only for the frame before the font file lands.
    */
   --font-sans: var(--font-display, "Helvetica Neue"), "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  /*
+   * The Modes arena's cold air (Modes.tsx): vapour breathing up off the ice,
+   * and a ground fog sliding along its rim. Slow and small on purpose — the
+   * cards are the motion here. `motion-reduce:animate-none` stops both.
+   */
+  --animate-vapor-rise: vapor-rise 12s ease-in-out infinite alternate;
+  --animate-fog-drift: fog-drift 20s ease-in-out infinite alternate;
+
+  @keyframes vapor-rise {
+    from {
+      opacity: 0.2;
+      transform: translateY(1.5%);
+    }
+    to {
+      opacity: 0.45;
+      transform: translateY(-2.5%);
+    }
+  }
+
+  @keyframes fog-drift {
+    from {
+      opacity: 0.55;
+      transform: translateX(-2%);
+    }
+    to {
+      opacity: 0.8;
+      transform: translateX(2%);
+    }
+  }
 }
 
 /*

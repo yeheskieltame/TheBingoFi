@@ -1,4 +1,8 @@
+import Image from "next/image";
 import type { Locale } from "@thebingofi/i18n/locale";
+
+import cornerLeft from "@/assets/bottom-left.webp";
+import cornerRight from "@/assets/bottom-right.webp";
 
 import { EditorialSection } from "@/components/EditorialSection";
 import { getDictionary } from "@/i18n";
@@ -120,36 +124,85 @@ function WonBoard() {
   );
 }
 
+/** One bento tile: a large figure at the top, its caption pinned to the foot. */
+function Tile({ figure, title, body }: { figure: string; title: string; body?: string }) {
+  return (
+    <li className="flex min-h-[200px] flex-col justify-between gap-8 rounded-3xl bg-white p-6 md:p-7">
+      <span className="font-mono text-4xl tracking-tight md:text-5xl">{figure}</span>
+      <div className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium md:text-base">{title}</h3>
+        {body && <p className="text-[13px] font-light leading-[1.6] text-black/65">{body}</p>}
+      </div>
+    </li>
+  );
+}
+
 export interface HowToPlayProps {
   readonly locale: Locale;
 }
 
 /**
- * The three-step draft → call → win loop, beside the board it produces.
+ * The three-step draft → call → win loop as a bento: two tiles either side of
+ * the board they produce, the fourth tile a room-size fact.
  *
  * These three ARE a sequence, so unlike the sections themselves they are
- * numbered — `01 / 02 / 03` in the same tracked micro-type the section
- * eyebrows use.
+ * numbered — `01 / 02 / 03` as each tile's figure.
  */
 export function HowToPlay({ locale }: HowToPlayProps) {
   const t = getDictionary(locale);
 
   return (
-    <EditorialSection id="how-to-play" label={t.nav.howToPlay} title={t.howToPlay.title}>
-      <div className="grid gap-12 lg:grid-cols-[1fr_minmax(280px,420px)]">
-        <ol className="flex flex-col gap-10">
-          {t.howToPlay.steps.map((step, index) => (
-            <li key={step.title} className="flex flex-col gap-3">
-              <span className="microlabel text-[11px] tracking-[0.25em] text-black/60">{`0${index + 1}`}</span>
-              <h3 className="text-lg font-medium md:text-xl">{step.title}</h3>
-              <p className="max-w-md text-sm font-light leading-[1.7] text-black/75 md:text-[15px]">{step.body}</p>
-            </li>
-          ))}
-        </ol>
-        <div className="lg:self-center">
+    <EditorialSection
+      id="how-to-play"
+      title={t.howToPlay.title}
+      centered
+      className="z-20 overflow-hidden !bg-transparent pt-16 md:pt-[68px]"
+    >
+      {/* Winter-night corner art, transparent PNGs that fade into the page's
+          #DADADA: decoration behind the bento, never over it. Hidden below
+          `md`, where the stacked cards would sit on top of it. */}
+      <Image
+        src={cornerLeft}
+        alt=""
+        aria-hidden
+        sizes="26vw"
+        className="pointer-events-none absolute bottom-0 left-0 hidden h-auto w-[26vw] max-w-[420px] select-none md:block"
+      />
+      <Image
+        src={cornerRight}
+        alt=""
+        aria-hidden
+        sizes="26vw"
+        className="pointer-events-none absolute bottom-0 right-0 hidden h-auto w-[26vw] max-w-[420px] select-none md:block"
+      />
+      <p className="relative mx-auto -mt-4 max-w-2xl text-center text-sm font-light leading-[1.7] text-black/65 md:-mt-6 md:text-[15px]">
+        {t.howToPlay.subtitle}
+      </p>
+      {/* Mobile: one column in reading order, board after the steps. From lg,
+          the board is the centre column spanning both rows and the tiles flow
+          down the columns: 01·02 on the left, 03·fact on the right. */}
+      <ol className="relative z-10 mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-2 lg:grid-cols-[1fr_1.35fr_1fr] lg:grid-flow-col lg:grid-rows-2">
+        {t.howToPlay.steps.map((step, index) => (
+          <Tile key={step.title} figure={`0${index + 1}`} title={step.title} body={step.body} />
+        ))}
+        <Tile figure="2–5" title={t.howToPlay.factLabel} />
+        <li
+          aria-hidden
+          className="relative flex items-center justify-center overflow-hidden rounded-3xl bg-white p-8 pb-24 md:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        >
           <WonBoard />
-        </div>
-      </div>
+          <div className="absolute inset-x-6 bottom-6 flex justify-center gap-2 rounded-2xl bg-[#DADADA]/70 p-3 backdrop-blur">
+            {"BINGO".split("").map((letter) => (
+              <span
+                key={letter}
+                className="grid size-9 place-items-center rounded-lg bg-black text-sm font-black text-white"
+              >
+                {letter}
+              </span>
+            ))}
+          </div>
+        </li>
+      </ol>
     </EditorialSection>
   );
 }
