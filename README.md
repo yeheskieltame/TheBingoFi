@@ -4,7 +4,7 @@
 
 Strategic multiplayer bingo, free-to-play, non-gambling. Gameplay is 100% web2 (zero transactions while playing); monetization runs through Skill & Skin NFTs on GIWA (OP Stack L2). Full concept: [CONCEPT.md](CONCEPT.md).
 
-## Architecture: Smart Contract ↔ BE ↔ FE
+## Architecture: Smart Contract ↔ BE ↔ frontend
 
 Principle: **on-chain = ownership & catalog; off-chain = all gameplay.** The server is authoritative, the client is never trusted. The FE touches the chain only to buy/view NFTs; the server only **reads** the chain (it never writes during a match).
 
