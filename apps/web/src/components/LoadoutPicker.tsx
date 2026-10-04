@@ -13,9 +13,14 @@ export interface LoadoutPickerProps {
   readonly savedLoadout: readonly number[] | undefined;
   readonly catalogLoading: boolean;
   readonly catalogError: string | null;
+  /** The first ownership read is still in flight. */
+  readonly ownershipLoading: boolean;
+  readonly ownershipError: string | null;
   readonly saving: boolean;
   readonly onToggle: (skillId: number) => void;
   readonly onSave: () => void;
+  readonly onRetryCatalog: () => void;
+  readonly onRetryOwnership: () => void;
 }
 
 /**
@@ -31,9 +36,13 @@ export default function LoadoutPicker({
   savedLoadout,
   catalogLoading,
   catalogError,
+  ownershipLoading,
+  ownershipError,
   saving,
   onToggle,
   onSave,
+  onRetryCatalog,
+  onRetryOwnership,
 }: LoadoutPickerProps) {
   const locale = useLocale();
   const t = strings[locale].play.lobby;
@@ -43,7 +52,16 @@ export default function LoadoutPicker({
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
 
   if (catalogLoading) return <p className="text-sm text-ice/55">{t.loadoutCatalogLoading}</p>;
-  if (catalogError) return <p className="text-sm text-red-300">{t.loadoutCatalogError}</p>;
+  if (catalogError) {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <p role="alert" className="text-sm text-red-300">
+          {t.loadoutCatalogError}
+        </p>
+        <RetryButton label={t.loadoutRetry} onClick={onRetryCatalog} />
+      </div>
+    );
+  }
 
   const owned = catalog.filter((entry) => ownedSkillIds.has(entry.skillId));
 
@@ -62,7 +80,17 @@ export default function LoadoutPicker({
         </p>
       )}
 
-      {owned.length === 0 ? (
+      {/* "You own nothing" only once ownership has actually been read. */}
+      {owned.length === 0 && ownershipError ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-xs text-red-300">
+            {t.loadoutOwnershipError}
+          </p>
+          <RetryButton label={t.loadoutRetry} onClick={onRetryOwnership} />
+        </div>
+      ) : owned.length === 0 && ownershipLoading ? (
+        <p className="text-xs text-ice/55">{t.loadoutOwnershipLoading}</p>
+      ) : owned.length === 0 ? (
         <p className="text-xs text-ice/55">{t.loadoutNoneOwned}</p>
       ) : (
         <ul className="flex flex-wrap gap-2">
@@ -102,5 +130,17 @@ export default function LoadoutPicker({
         {saving ? t.loadoutSaving : t.loadoutSave}
       </button>
     </div>
+  );
+}
+
+function RetryButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-full border border-white/15 px-3 py-1 font-display text-xs font-bold text-frost transition-colors hover:border-white/30 hover:bg-white/10"
+    >
+      {label}
+    </button>
   );
 }

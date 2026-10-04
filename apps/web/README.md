@@ -88,6 +88,23 @@ not a "dumb component" violation, it is simply not fetch/socket state.
   on-chain ids start at 1, and a leading zero (`"007"`) is accepted as the
   same id. Lives in `lib/` so the rule is testable without React or a Next
   request (`lib/skillIdParam.test.ts`).
+- `lib/skillPurchase.ts` — the buy flow's pure rules. `maxUnitPriceWei(quote,
+  amount, pricing)` is the highest unit price `Marketplace.buy` can charge by
+  the time the tx lands: the demand-decay discount reset to zero (any other
+  purchase resets it, so a 50%-off quote can double) plus the scarcity ramp of
+  a few units minted ahead of us, mirroring `_priceOf`; it falls back to
+  quote + 10% when the `sales`/`pricingParams` reads failed. `buyValueWei` is
+  that times the amount — the `msg.value`; the contract refunds the unused
+  part in the same tx. Contracts v2's `maxUnitPrice` can take the ceiling
+  as-is. `buyGate(...)` decides what the buy slot shows (`soldOut`/
+  `unavailable`/`connect`/`wrongNetwork`/`ready`) for `SkillDetail` and
+  `SkillCodexView`. Tested in `lib/skillPurchase.test.ts`.
+- `lib/buyError.ts` — `buyErrorKind(error)`: walks a wallet/RPC/contract
+  error's `cause` chain and reduces it to a `BuyErrorKind` (`rejected`,
+  `wrongChain`, `insufficientFunds`, `soldOut`/`priceChanged`/`saleClosed`
+  from the Marketplace's custom errors — decoded raw revert data included —,
+  `network`, `unknown`), which the UI renders from `market.buyErrors`.
+  Tested in `lib/buyError.test.ts`.
 - Locale store — moved out of `lib/` into `@thebingofi/i18n`: a reactive
   en/ko store backed by localStorage with a small pub-sub (not React Context),
   so the `useLocale` hook re-renders every consumer the moment the language
@@ -260,7 +277,10 @@ Existing (contracts unchanged, see `apps/server/API.md`):
   (`/play/match`), `/market`, `/clubhouse` and both profile pages.
 - `hooks/useSkillOwnership.ts` — `SkillCollection.balanceOfBatch(owner,
 skillIds)`, a no-op (empty map) when `owner` is undefined or `skillIds` is
-  empty. Used by `/play/match` (loadout picker), `/market` (your balance), `/clubhouse`
+  empty. A react-query read under `SKILL_OWNERSHIP_QUERY_KEY`: readers of the
+  same owner + ids share one request, it refetches on window focus (a
+  purchase made in another tab), and `useBuySkill` invalidates it after a
+  confirmed purchase. `loading` is true only until the first read lands. Used by `/play/match` (loadout picker), `/market` (your balance), `/clubhouse`
   (which skills can be attached), `/profile` + `/profile/[address]` (collection).
 - `hooks/useMarketplaceSales.ts` — `Marketplace.sales(skillId)` per skill
   (Marketplace v2: `basePrice`/`maxSupply`/`minted`/`active`/`lastPurchaseAt`)
@@ -280,10 +300,14 @@ skillIds)`, a no-op (empty map) when `owner` is undefined or `skillIds` is
   error.
 - `hooks/useBuySkill.ts` — wraps `useWriteContract`+
   `useWaitForTransactionReceipt` into a single purchase status
-  (`isSubmitting`/`isConfirming`/`isConfirmed`/`error`/`hash`) for
+  (`isSubmitting`/`isConfirming`/`isConfirmed`/`errorKind`/`hash`) for
   `Marketplace.buy(skillId, amount)`. `buy(skillId, amount, quotedUnitPriceWei)`
-  sends `msg.value = quote * amount * 1.02` (a 2% buffer — the contract
-  auto-refunds the excess, CEI, see contracts/README.md's Dynamic Pricing).
+  re-reads `priceOf`/`sales`/`pricingParams` and sends `lib/skillPurchase.ts`'s
+  `buyValueWei` (the contract refunds the excess in the same tx). The write
+  is pinned to GIWA Sepolia (`chainId`), so a wallet on another chain fails
+  with `wrongChain` instead of sending ETH there. `buy` resets the previous
+  attempt and ignores calls while one is in flight (a ref, set synchronously
+  on click). Failures arrive as `lib/buyError.ts`'s `BuyErrorKind`.
 - `hooks/usePlaza.ts` — state for the global Plaza feed (apps/server/API.md's
   "Plaza chat"): connects/disconnects the socket on mount/unmount of the
   `/clubhouse` page (the same singleton as `useRoom.ts`, see `lib/socket.ts`),
@@ -495,9 +519,10 @@ lines, calls, opponent?}` built from the `MatchView`/`MatchEndedPayload`
 /metadata/:id.json` — name/description, `image`/`animation_url` with an
   initials fallback through `SkillMedia`) + your balance
   (`SkillCollection.balanceOfBatch`) + buying (`Marketplace.buy`, sending
-  quote×amount×1.02, the excess is auto-refunded). Without a wallet: the
+  `buyValueWei`, the excess is refunded in the same tx). Without a wallet: the
   catalog is still visible, the buy button is disabled and prompts you to
-  connect. Sold out → the button is disabled. Storefront layout: one
+  connect. On another chain: the buy button becomes "Switch to GIWA Sepolia".
+  Sold out → the button is disabled. Storefront layout: one
   `rounded-3xl` hero panel filled with the spotlight skill's art (the
   smallest `maxSupply` whose sale has loaded — name, tier, live `priceOf` and
   a CTA that opens that skill's detail dialog; a pulse panel of the same
@@ -664,7 +689,7 @@ apps/server/API.md).
 | `home/DashboardCards`   | GILT: `PlayHeroCard` = `GiltFrame` + gilt `PLAY` display word + a `GiltButton as="span"` CTA (the whole card is the `Link`, so the plaque must never be a nested interactive element); `DailyCard`'s `#N` is a gilt numeral; the quest/leaderboard cards pass `corners={false}`; owned-skill tiles get a hairline `GiltFrame` over the art. `PlayHeroCard` (`className?`), `DailyCard` (`today, error, status, className?` — `status` is `hooks/useDailyChallenge.ts`'s resolved streak, `lib/dailyStreakSource.ts`'s `ResolvedDailyStreak \| null`), `QuestSnapshotCard` (`quests, progress, error, className?`), `OwnedSkillsCard` (`walletConnected, catalog, balances, metadata, error, className?` — real per-skill art from `hooks/useSkillMetadata.ts`, the marketplace webp as the fallback), `LeaderboardPeekCard` (`entries, error, className?`) — all dumb; each renders its own loading/error state from `lib/homeDashboard.ts`'s `homeCardState`                                                                                                                                                                 | `/`                                                                                                                                                                         |
 | `Lobby`                 | `code, players, hostId, mode, maxPlayers, visibility, isQuickMatch, playerId, isHost, canStart, pending, onStartDraft, onLeave, connectedWalletAddress?, walletLinkPending?, onLinkWallet?, loadoutPicker?`                                                                                                                                                                                                                                                                                                                                                                                                                                              | `/play/match` (lobby phase)                                                                                                                                                 |
 | `PlayerList`            | `players, hostId, mode?` (renders a BOT badge for `isBot`; rows slide in/out as seats fill)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `Lobby`, `/play/match` (draft phase)                                                                                                                                        |
-| `LoadoutPicker`         | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, saving, onToggle, onSave`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `Lobby` (the `loadoutPicker` slot, standard mode)                                                                                                                           |
+| `LoadoutPicker`         | `catalog, ownedSkillIds, selected, savedLoadout, catalogLoading, catalogError, ownershipLoading, ownershipError, saving, onToggle, onSave, onRetryCatalog, onRetryOwnership` — "you own no skills" only once ownership was actually read; a failed read shows a retry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `Lobby` (the `loadoutPicker` slot, standard mode)                                                                                                                           |
 | `DraftBoard`            | `numbers, selectedIndex, onSelectCell, onSwapCells, onShuffle, valid, validationError?, skins?` (click 2 cells + drag & drop; `skins` from `useBoardSkins` — a skinned cell uses the skill artwork + a scrim + text-shadow, and stays readable)                                                                                                                                                                                                                                                                                                                                                                                                          | `/play/match` (draft phase), `/daily` (without `skins`)                                                                                                                     |
 | `MatchBoard`            | `view (MatchView), playerId, onCall, pending, skillSelection?, onSelectSkillCell?, onActivateSkill?, skins?, juice?` — your own board is the number picker; BINGO letters via `BingoLetters`; `skins` same as `DraftBoard`; `juice` (`{ events, consume }` from `useJuice`) drives the daub, the call stamp, the line sweep and the played skill card, and is optional — without it the board renders identically, just still; `onActivateSkill` adds the `SkillHand` under the grid (and with it the "may I play a skill now?" rule, which used to live in `SkillPanel`)                                                                                | `/play/match` (playing phase)                                                                                                                                               |
 | `BingoLetters`          | `count, compact?` (1 line = B ... 5 = BINGO)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `MatchBoard`                                                                                                                                                                |

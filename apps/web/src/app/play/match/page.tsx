@@ -385,9 +385,13 @@ function PlayScreen() {
                   savedLoadout={me?.loadout}
                   catalogLoading={catalog.loading}
                   catalogError={catalog.error}
+                  ownershipLoading={ownership.loading}
+                  ownershipError={ownership.error}
                   saving={room.state.pending}
                   onToggle={toggleLoadoutSkill}
                   onSave={handleSaveLoadout}
+                  onRetryCatalog={catalog.reload}
+                  onRetryOwnership={ownership.reload}
                 />
               }
             />

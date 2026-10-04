@@ -12,7 +12,9 @@ import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
 import type { SaleInfo } from "@/hooks/useMarketplaceSales";
 import { strings } from "@/i18n";
+import type { BuyErrorKind } from "@/lib/buyError";
 import { explorerTxUrl } from "@/lib/chain";
+import { buyGate } from "@/lib/skillPurchase";
 import { tierForMaxSupply } from "@/lib/skillTier";
 import type { BuyStatus } from "@/components/SkillMarketCard";
 
@@ -25,9 +27,13 @@ export interface SkillDetailProps {
   readonly amount: number;
   readonly onAmountChange: (amount: number) => void;
   readonly walletConnected: boolean;
+  /** Connected to a chain other than GIWA Sepolia: the Buy button becomes a network switch. */
+  readonly wrongNetwork: boolean;
+  readonly switchingNetwork: boolean;
+  readonly onSwitchNetwork: () => void;
   readonly buyDisabled: boolean;
   readonly buyStatus: BuyStatus;
-  readonly buyError: string | null;
+  readonly buyErrorKind: BuyErrorKind | null;
   readonly txHash: string | undefined;
   readonly onBuy: () => void;
 }
@@ -47,21 +53,32 @@ export default function SkillDetail({
   amount,
   onAmountChange,
   walletConnected,
+  wrongNetwork,
+  switchingNetwork,
+  onSwitchNetwork,
   buyDisabled,
   buyStatus,
-  buyError,
+  buyErrorKind,
   txHash,
   onBuy,
 }: SkillDetailProps) {
   const locale = useLocale();
   const t = strings[locale].market;
+  const shellT = strings[locale].shell;
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const displayName = metadata?.name ?? effectNames[entry.effectType] ?? entry.effectType;
   const artUrl = metadata?.image ?? "/images/card/card-marketplace.webp";
 
   const remaining = sale ? sale.maxSupply - sale.minted : 0n;
   const soldOut = sale ? remaining <= 0n : false;
-  const canBuy = walletConnected && sale?.active === true && !soldOut && entry.active && currentPrice !== undefined;
+  const gate = buyGate({
+    walletConnected,
+    wrongNetwork,
+    saleActive: sale?.active,
+    remaining: sale ? remaining : undefined,
+    entryActive: entry.active,
+    priceKnown: currentPrice !== undefined,
+  });
   const tier = sale ? tierForMaxSupply(sale.maxSupply) : undefined;
 
   const stats: readonly (readonly [string, string])[] = [
@@ -135,7 +152,7 @@ export default function SkillDetail({
             label={t.amountLabel}
             value={amount}
             max={Number(remaining > 0n ? remaining : 1n)}
-            disabled={!canBuy}
+            disabled={gate !== "ready"}
             onChange={onAmountChange}
           />
           {/* THE buy action of the whole storefront, so it is the plaque
@@ -144,18 +161,25 @@ export default function SkillDetail({
               `<button>` and forwards every prop, so the wallet gate, the
               in-flight lock and the sold-out state all behave as before; only
               the pill's arctic fill is replaced. */}
-          <GiltButton type="button" onClick={onBuy} disabled={!canBuy || buyDisabled} className="flex-1">
-            {soldOut
-              ? t.soldOut
-              : buyStatus === "submitting"
-                ? t.buying
-                : buyStatus === "confirming"
-                  ? t.confirming
-                  : t.buy}
-          </GiltButton>
+          {gate === "wrongNetwork" ? (
+            <GiltButton type="button" onClick={onSwitchNetwork} disabled={switchingNetwork} className="flex-1">
+              {switchingNetwork ? shellT.switching : shellT.switchNetwork}
+            </GiltButton>
+          ) : (
+            <GiltButton type="button" onClick={onBuy} disabled={gate !== "ready" || buyDisabled} className="flex-1">
+              {soldOut
+                ? t.soldOut
+                : buyStatus === "submitting"
+                  ? t.buying
+                  : buyStatus === "confirming"
+                    ? t.confirming
+                    : t.buy}
+            </GiltButton>
+          )}
         </div>
 
         {!walletConnected && <p className="text-xs text-gold">{t.connectPrompt}</p>}
+        {gate === "wrongNetwork" && <p className="text-xs text-gold">{t.wrongNetworkPrompt}</p>}
         <p className="text-[0.7rem] text-cream-muted">{t.refundNote}</p>
 
         {buyStatus === "success" && txHash && (
@@ -166,9 +190,9 @@ export default function SkillDetail({
             </a>
           </p>
         )}
-        {buyStatus === "error" && buyError && (
+        {buyStatus === "error" && buyErrorKind && (
           <p role="alert" className="text-xs text-gold">
-            {t.buyError}: {buyError}
+            {t.buyError}: {t.buyErrors[buyErrorKind]}
           </p>
         )}
       </div>
