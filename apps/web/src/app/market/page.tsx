@@ -58,12 +58,12 @@ export default function MarketPage() {
   const [detailSkillId, setDetailSkillId] = useState<number | null>(null);
 
   useEffect(() => {
+    // Ownership refreshes itself: useBuySkill invalidates it on confirmation.
     if (buy.isConfirmed && buyingSkillId !== null) {
-      ownership.reload();
       sales.reload();
       prices.reload();
     }
-    // Only re-run when the tx actually confirms - ownership/sales/prices.reload are stable-enough setters, re-including them would just re-trigger on every catalog refresh.
+    // Only re-run when the tx actually confirms - sales/prices.reload are stable-enough setters, re-including them would just re-trigger on every catalog refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buy.isConfirmed]);
 
@@ -73,22 +73,23 @@ export default function MarketPage() {
 
   function statusFor(skillId: number): BuyStatus {
     if (buyingSkillId !== skillId) return "idle";
-    if (buy.error) return "error";
+    if (buy.errorKind) return "error";
     if (buy.isConfirmed) return "success";
     if (buy.isConfirming) return "confirming";
     if (buy.isSubmitting) return "submitting";
     return "idle";
   }
 
+  const anyBuyInFlight = buy.isSubmitting || buy.isConfirming;
+
   function handleBuy(skillId: number, priceWei: bigint) {
+    if (anyBuyInFlight) return;
     setBuyingSkillId(skillId);
-    buy.reset();
     buy.buy(skillId, amountFor(skillId), priceWei).catch(() => {
-      // Surfaced via buy.error / statusFor above - avoid an unhandled rejection.
+      // Surfaced via buy.errorKind / statusFor above - avoid an unhandled rejection.
     });
   }
 
-  const anyBuyInFlight = buy.isSubmitting || buy.isConfirming;
   const detailEntry = (catalog.catalog ?? []).find((entry) => entry.skillId === detailSkillId);
 
   // Spotlight: the skill with the smallest maxSupply whose sale has already
@@ -109,7 +110,11 @@ export default function MarketPage() {
   // the detail dialog (where the real, wallet-gated buy button lives), so it
   // stays clickable for guests and only its styling reflects the gate.
   const spotlightBuyable =
-    wallet.isConnected && spotlightSale?.active === true && !spotlightSoldOut && spotlight?.active === true;
+    wallet.isConnected &&
+    !wallet.wrongNetwork &&
+    spotlightSale?.active === true &&
+    !spotlightSoldOut &&
+    spotlight?.active === true;
 
   return (
     // The shell's container (max-w-7xl, inset by the icon rail and, from
@@ -265,6 +270,19 @@ export default function MarketPage() {
              treatment NicknameField's "you still owe a nickname" hint uses. */
           <p className="rounded-2xl bg-hall-deep px-4 py-2.5 text-center text-xs text-gold">{t.connectPrompt}</p>
         )}
+        {wallet.wrongNetwork && (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-hall-deep px-4 py-2.5 text-center text-xs text-gold">
+            <span>{t.wrongNetworkPrompt}</span>
+            <button
+              type="button"
+              onClick={wallet.switchToGiwaSepolia}
+              disabled={wallet.isSwitchingNetwork}
+              className="font-display font-semibold text-cream underline underline-offset-2 disabled:opacity-60"
+            >
+              {wallet.isSwitchingNetwork ? strings[locale].shell.switching : strings[locale].shell.switchNetwork}
+            </button>
+          </div>
+        )}
 
         {/* Card-shaped skeleton: grid height doesn't jump once the on-chain
             data lands, and the count approximates the existing catalog. */}
@@ -332,9 +350,12 @@ export default function MarketPage() {
             amount={amountFor(detailEntry.skillId)}
             onAmountChange={(amount) => setAmounts((prev) => ({ ...prev, [detailEntry.skillId]: amount }))}
             walletConnected={wallet.isConnected}
+            wrongNetwork={wallet.wrongNetwork}
+            switchingNetwork={wallet.isSwitchingNetwork}
+            onSwitchNetwork={wallet.switchToGiwaSepolia}
             buyDisabled={anyBuyInFlight}
             buyStatus={statusFor(detailEntry.skillId)}
-            buyError={buyingSkillId === detailEntry.skillId ? buy.error : null}
+            buyErrorKind={buyingSkillId === detailEntry.skillId ? buy.errorKind : null}
             txHash={buyingSkillId === detailEntry.skillId ? buy.hash : undefined}
             onBuy={() => {
               const price = prices.prices.get(detailEntry.skillId);
