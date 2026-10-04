@@ -2,36 +2,32 @@ import type { ReactNode } from "react";
 
 export interface EditorialSectionProps {
   readonly id: string;
-  /** The section's nav label, set as the eyebrow above the display heading. */
-  readonly label: string;
   readonly title: string;
+  /** Centres the heading. */
+  readonly centered?: boolean;
+  /** Extra classes on the `<section>`, e.g. `min-h-screen`. */
+  readonly className?: string;
   readonly children: ReactNode;
 }
 
 /**
- * The shell every content section below the hero is built on: a hairline, an
- * eyebrow, a display `<h2>`, and the section's own body — one editorial
+ * The shell every content section below the hero is built on: a display
+ * `<h2>` and the section's own body. Sections are separated by the
+ * illustrated dividers between them (page.tsx), not by a rule — one editorial
  * grammar on the page's flat `#DADADA` ground.
- *
- * The eyebrow is the section's nav label, never a number: the five sections
- * are a table of contents, not a sequence, and numbering them would promise an
- * order that reading them does not need. (Inside `HowToPlay` the three steps
- * ARE a sequence, and they are numbered.)
  *
  * `scroll-mt-24` keeps the curtain menu's anchors clear of the fixed bar.
  */
-export function EditorialSection({ id, label, title, children }: EditorialSectionProps) {
+export function EditorialSection({ id, title, centered = false, className = "", children }: EditorialSectionProps) {
   return (
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className="relative scroll-mt-24 bg-[#DADADA] px-6 py-20 text-black md:px-12 md:py-28 lg:px-16"
+      className={`relative scroll-mt-24 bg-[#DADADA] px-6 py-20 text-black md:px-12 md:py-28 lg:px-16 ${className}`}
     >
-      <div className="mb-10 h-px w-full bg-black/10" />
-      <p className="microlabel mb-5 text-[11px] uppercase tracking-[0.25em] text-black/60">{label}</p>
       <h2
         id={`${id}-title`}
-        className="display-heading max-w-5xl text-[9vw] font-black uppercase leading-[0.9] tracking-[-0.03em] text-black md:text-[5vw]"
+        className={`display-heading max-w-5xl text-[9vw] font-black uppercase leading-[0.9] tracking-[-0.03em] text-black md:text-[5vw] ${centered ? "mx-auto text-center" : ""}`}
       >
         {title}
       </h2>

@@ -191,13 +191,11 @@ test.describe("locale switcher", () => {
 });
 
 test.describe("deep links into the app", () => {
-  test("every mode card's Play now link targets the app root", async ({ page }) => {
+  test("the modes carousel's Play now link targets the app root", async ({ page }) => {
     await page.goto("/en");
     const modeLinks = page.locator("#modes a[href]");
-    await expect(modeLinks).toHaveCount(4);
-    for (const href of await modeLinks.evaluateAll((links) => links.map((l) => l.getAttribute("href")))) {
-      expect(href).toBe(APP_URL);
-    }
+    await expect(modeLinks).toHaveCount(1);
+    await expect(modeLinks).toHaveAttribute("href", APP_URL);
   });
 
   test("the five community tiles deep link to their app surfaces", async ({ page }) => {

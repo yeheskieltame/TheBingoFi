@@ -76,6 +76,9 @@ export const ko: LandingDictionary = {
   },
   howToPlay: {
     title: "게임 규칙",
+    subtitle:
+      "세 단계, 하나의 보드, 운에 맡기지 않습니다. 모든 숫자는 플레이어가 직접 부르기 때문에 매 호출이 곧 전략입니다.",
+    factLabel: "방당 플레이어 수",
     steps: [
       {
         title: "보드 드래프트하기",
@@ -136,10 +139,17 @@ export const ko: LandingDictionary = {
     contractName: "컨트랙트",
     contractAddress: "주소",
     viewOnExplorer: "익스플로러에서 보기",
+    previous: "이전 컨트랙트",
+    next: "다음 컨트랙트",
+    roles: {
+      SkillRegistry: "스킬 카탈로그",
+      SkillFactory: "새 스킬 등록",
+      SkillCollection: "ERC-1155 소유권",
+      Marketplace: "1차 판매 · 로열티 5%",
+    },
     mainnetNote: "GIWA 메인넷은 아직 열리지 않았습니다. 모든 기능은 GIWA Sepolia 테스트넷에서 동작합니다.",
   },
   closing: {
-    label: "우리의 신념",
     statement: {
       lead: "저희는 운을 팔지 않습니다.",
       middle: "실력으로 넘어설 가치가 있는 보드를—",
@@ -147,9 +157,7 @@ export const ko: LandingDictionary = {
     },
     subtext:
       "모든 매치는 드래프트로 시작해 기록으로 끝납니다. 판돈도, 상금도, 지급도 없습니다. 오직 실력이 라인으로 옮겨질 뿐입니다. 온체인에서 소유한 것은 여러분의 것이고, 매치에서 얻는 것은 XP와 시즌 포인트, 코스메틱입니다.",
-    networkLabel: "네트워크",
-    networkValue: ["GIWA Sepolia · chain 91342", "메인넷은 아직 열리지 않았습니다"],
-    ctaLabel: "플레이 시작",
+    network: "GIWA Sepolia · chain 91342",
     cta: "앱 실행하기",
     copyright: "© THEBINGOFI MMXXVI",
   },
@@ -187,7 +195,7 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   // Network name + OP Stack are Latin product nouns (GIWA's own docs print them this way).
   "onchain.facts.networkValue",
   // Chain name + chain id again, in the closing's footer row.
-  "closing.networkValue.0",
+  "closing.network",
   // A symbol, the Latin wordmark, and a Roman numeral.
   "closing.copyright",
   // GitHub is the platform's brand name, written in Latin in Korean too.

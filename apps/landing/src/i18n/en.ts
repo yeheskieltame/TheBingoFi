@@ -92,6 +92,9 @@ export const en = {
   },
   howToPlay: {
     title: "The rules",
+    subtitle:
+      "Three steps, one board, no luck of the draw. Every number is called by a player, so every call is a decision.",
+    factLabel: "Players per room",
     steps: [
       {
         title: "Draft your board",
@@ -158,27 +161,31 @@ export const en = {
     contractName: "Contract",
     contractAddress: "Address",
     viewOnExplorer: "View on explorer",
+    previous: "Previous contract",
+    next: "Next contract",
+    roles: {
+      SkillRegistry: "The skill catalogue",
+      SkillFactory: "Adds new skills",
+      SkillCollection: "ERC-1155 ownership",
+      Marketplace: "Primary sales · 5% royalty",
+    },
     mainnetNote: "GIWA mainnet is not live yet — everything runs on the GIWA Sepolia testnet.",
   },
   /**
-   * The black closing manifesto that ends the page (reference §6): the
-   * project's thesis, then the site's own footer row. The statement is set in
-   * three parts because the middle one is printed a tone quieter than the two
-   * around it; they read as one sentence when the line breaks collapse.
+   * The closing that ends the page, over the snowy-night scene: the project's
+   * thesis in one centred column, the way in, and the site's footer row. The
+   * statement is three parts because the lead is set large and the other two a
+   * tone quieter underneath; they read as one sentence.
    */
   closing: {
-    label: "Convictions",
     statement: {
       lead: "We don't sell luck.",
-      middle: "We build a board worth outplaying—",
-      close: "one call at a time.",
+      middle: "We build a board worth outplaying.",
+      close: "One call at a time.",
     },
     subtext:
       "Every match begins as a draft and ends as a record. No stakes, no pot, no payouts — only skill translated into lines. What you own on-chain is yours; what you win in a match is XP, season points, and cosmetics.",
-    networkLabel: "Network",
-    /** Two printed lines, one array entry each. */
-    networkValue: ["GIWA Sepolia · chain 91342", "Mainnet not live yet"],
-    ctaLabel: "Start playing",
+    network: "GIWA Sepolia · chain 91342",
     cta: "Launch the app",
     copyright: "© THEBINGOFI MMXXVI",
   },
