@@ -179,48 +179,68 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.equal(entry!.completed, true, "target is 3 - should be completed on the 3rd event");
   });
 
-  // -- daily leaderboard -------------------------------------------------
+  // -- daily (bearer auth + leaderboard) ------------------------------------
 
-  await t.test(
-    "dailyLeaderboard: submitScore + getLeaderboard round-trip via Postgres, keyed by (date, player_id)",
-    async () => {
-      const store = createLeaderboardStore(pool);
+  await t.test("identity: resolveToken finds a token's account read-only, never minting a row", async () => {
+    const identity = createIdentityStore(pool);
+    const { playerId, token } = await identity.hello();
+    const count = async () => (await pool!.query(`SELECT 1 FROM players`)).rows.length;
+    const before = await count();
+
+    assert.deepEqual(await identity.resolveToken(token), { playerId, wallet: null });
+    assert.equal(await identity.resolveToken("no-such-token"), undefined);
+    assert.equal(await count(), before, "resolveToken must not create accounts");
+  });
+
+  const board = Array.from({ length: 25 }, (_, i) => i + 1);
+
+  await t.test("dailyLeaderboard: submit + leaderboard round-trip via Postgres, board stored", async () => {
+    const store = createLeaderboardStore(pool);
+    const accountId = (await createIdentityStore(pool).hello()).playerId;
+
+    const result = await store.submitScore("2026-02-01", {
+      nickname: "Alice",
+      score: 500,
+      callsToBingo: 21,
+      accountId,
+      board,
+    });
+    assert.equal(result.inserted, true);
+    assert.deepEqual(await store.getLeaderboard("2026-02-01"), [{ nickname: "Alice", score: 500, callsToBingo: 21 }]);
+    const row = await pool!.query<{ board: number[] }>(`SELECT board FROM daily_scores WHERE player_id = $1`, [
+      accountId,
+    ]);
+    assert.deepEqual(row.rows[0]!.board, board);
+  });
+
+  await t.test("dailyLeaderboard: the first play of the day is final (ON CONFLICT DO NOTHING)", async () => {
+    const store = createLeaderboardStore(pool);
+    const accountId = (await createIdentityStore(pool).hello()).playerId;
+
+    await store.submitScore("2026-02-02", { nickname: "Bob", score: 300, callsToBingo: 23, accountId, board });
+    const repeat = await store.submitScore("2026-02-02", {
+      nickname: "Bobby",
+      score: 900,
+      callsToBingo: 17,
+      accountId,
+      board: [...board].reverse(),
+    });
+
+    assert.equal(repeat.inserted, false);
+    assert.deepEqual(repeat.play, { nickname: "Bob", score: 300, callsToBingo: 23, board });
+    assert.deepEqual(await store.getLeaderboard("2026-02-02"), [{ nickname: "Bob", score: 300, callsToBingo: 23 }]);
+    assert.deepEqual(await store.getPlayedDates(accountId), ["2026-02-02"]);
+  });
+
+  await t.test("dailyLeaderboard: equal scores rank by submitted_at, earliest first", async () => {
+    const store = createLeaderboardStore(pool);
+    for (const nickname of ["Zed", "Amy", "Kim"]) {
       const accountId = (await createIdentityStore(pool).hello()).playerId;
-
-      await store.submitScore("2026-02-01", { nickname: "Alice", score: 500, callsToBingo: 20, accountId });
-      const board = await store.getLeaderboard("2026-02-01");
-      assert.ok(board.some((e) => e.nickname === "Alice" && e.score === 500));
-    },
-  );
-
-  await t.test(
-    "dailyLeaderboard: a lower score for the same (date, accountId) does not overwrite the best one",
-    async () => {
-      const store = createLeaderboardStore(pool);
-      const accountId = (await createIdentityStore(pool).hello()).playerId;
-
-      await store.submitScore("2026-02-02", { nickname: "Bob", score: 800, callsToBingo: 10, accountId });
-      await store.submitScore("2026-02-02", { nickname: "Bob", score: 300, callsToBingo: 22, accountId });
-
-      const board = await store.getLeaderboard("2026-02-02");
-      const bobEntries = board.filter((e) => e.nickname === "Bob");
-      assert.equal(bobEntries.length, 1, "one row per (date, player_id) - not deduped by nickname in Postgres mode");
-      assert.equal(bobEntries[0]!.score, 800, "the higher score must survive");
-    },
-  );
-
-  await t.test(
-    "dailyLeaderboard: a submission with no accountId gets a fresh id each time (never deduped against itself)",
-    async () => {
-      const store = createLeaderboardStore(pool);
-      await store.submitScore("2026-02-03", { nickname: "Guest", score: 100, callsToBingo: 25 });
-      await store.submitScore("2026-02-03", { nickname: "Guest", score: 150, callsToBingo: 24 });
-
-      const board = await store.getLeaderboard("2026-02-03");
-      const guestEntries = board.filter((e) => e.nickname === "Guest");
-      assert.equal(guestEntries.length, 2, "anonymous submissions are never deduped against each other");
-    },
-  );
+      await store.submitScore("2026-02-03", { nickname, score: 700, callsToBingo: 19, accountId, board });
+    }
+    const names = (await store.getLeaderboard("2026-02-03")).map((e) => e.nickname);
+    assert.deepEqual(names, ["Zed", "Amy", "Kim"]);
+  });
 
   // -- plaza ---------------------------------------------------------------
 

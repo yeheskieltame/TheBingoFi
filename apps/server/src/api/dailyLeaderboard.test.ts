@@ -1,13 +1,18 @@
 /**
- * In-memory LeaderboardStore behavior. The Postgres backend is exercised
- * only by the opt-in integration suite (`pnpm --filter @thebingofi/server
- * test:db`), so these tests pin the contract both backends must honor -
- * see dailyLeaderboard.ts's doc for where the two deliberately differ.
+ * In-memory LeaderboardStore behavior. The Postgres backend honors the same
+ * contract and is exercised by the opt-in integration suite (`pnpm --filter
+ * @thebingofi/server test:db`).
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { createLeaderboardStore } from "./dailyLeaderboard.ts";
+import { createLeaderboardStore, type DailySubmission } from "./dailyLeaderboard.ts";
+
+const BOARD = Array.from({ length: 25 }, (_, i) => i + 1);
+
+function play(accountId: string, nickname: string, score: number): DailySubmission {
+  return { accountId, nickname, score, callsToBingo: 26 - score / 100, board: BOARD };
+}
 
 describe("dailyLeaderboard (in-memory)", () => {
   it("returns no played dates for an unknown account", async () => {
@@ -15,40 +20,49 @@ describe("dailyLeaderboard (in-memory)", () => {
     assert.deepEqual(await store.getPlayedDates("550e8400-e29b-41d4-a716-446655440000"), []);
   });
 
-  it("records one date per accountId submission, deduplicated", async () => {
+  it("keeps the first play of the day: a repeat is not inserted and gets the stored play back", async () => {
     const store = createLeaderboardStore(undefined);
-    await store.submitScore("2026-08-01", { nickname: "Alice", score: 800, callsToBingo: 18, accountId: "acc-1" });
-    await store.submitScore("2026-08-01", { nickname: "Alice", score: 900, callsToBingo: 17, accountId: "acc-1" });
-    await store.submitScore("2026-08-02", { nickname: "Alice", score: 700, callsToBingo: 20, accountId: "acc-1" });
+    const first = await store.submitScore("2026-08-01", play("acc-1", "Alice", 500));
+    const repeat = await store.submitScore("2026-08-01", {
+      ...play("acc-1", "Alias", 900),
+      board: [...BOARD].reverse(),
+    });
 
-    const dates = await store.getPlayedDates("acc-1");
-    assert.deepEqual([...dates].sort(), ["2026-08-01", "2026-08-02"]);
+    assert.equal(first.inserted, true);
+    assert.equal(repeat.inserted, false);
+    assert.deepEqual(repeat.play, { nickname: "Alice", score: 500, callsToBingo: 21, board: BOARD });
+    assert.deepEqual(await store.getLeaderboard("2026-08-01"), [{ nickname: "Alice", score: 500, callsToBingo: 21 }]);
   });
 
-  it("keeps accounts separate", async () => {
+  it("records one date per day played, per account", async () => {
     const store = createLeaderboardStore(undefined);
-    await store.submitScore("2026-08-01", { nickname: "Alice", score: 800, callsToBingo: 18, accountId: "acc-1" });
-    await store.submitScore("2026-08-02", { nickname: "Bob", score: 800, callsToBingo: 18, accountId: "acc-2" });
+    await store.submitScore("2026-08-01", play("acc-1", "Alice", 800));
+    await store.submitScore("2026-08-01", play("acc-1", "Alice", 900));
+    await store.submitScore("2026-08-02", play("acc-1", "Alice", 700));
+    await store.submitScore("2026-08-02", play("acc-2", "Bob", 700));
 
-    assert.deepEqual(await store.getPlayedDates("acc-1"), ["2026-08-01"]);
+    assert.deepEqual([...(await store.getPlayedDates("acc-1"))].sort(), ["2026-08-01", "2026-08-02"]);
     assert.deepEqual(await store.getPlayedDates("acc-2"), ["2026-08-02"]);
   });
 
-  it("records nothing for a submission without an accountId (guest play)", async () => {
+  it("keys by account, not nickname: two accounts named Alice keep two rows", async () => {
     const store = createLeaderboardStore(undefined);
-    await store.submitScore("2026-08-01", { nickname: "Guest", score: 800, callsToBingo: 18 });
-    assert.deepEqual(await store.getPlayedDates("Guest"), []);
-  });
-
-  it("still dedupes the leaderboard by nickname, keeping the best score", async () => {
-    const store = createLeaderboardStore(undefined);
-    await store.submitScore("2026-08-01", { nickname: "Alice", score: 800, callsToBingo: 18, accountId: "acc-1" });
-    await store.submitScore("2026-08-01", { nickname: "Alice", score: 900, callsToBingo: 17 });
-    await store.submitScore("2026-08-01", { nickname: "Bob", score: 500, callsToBingo: 22 });
+    await store.submitScore("2026-08-01", play("acc-1", "Alice", 800));
+    await store.submitScore("2026-08-01", play("acc-2", "Alice", 600));
 
     assert.deepEqual(await store.getLeaderboard("2026-08-01"), [
-      { nickname: "Alice", score: 900, callsToBingo: 17 },
-      { nickname: "Bob", score: 500, callsToBingo: 22 },
+      { nickname: "Alice", score: 800, callsToBingo: 18 },
+      { nickname: "Alice", score: 600, callsToBingo: 20 },
     ]);
+  });
+
+  it("ranks by score, the earlier submission first on a tie", async () => {
+    const store = createLeaderboardStore(undefined);
+    await store.submitScore("2026-08-01", play("acc-z", "Zed", 700));
+    await store.submitScore("2026-08-01", play("acc-a", "Amy", 700));
+    await store.submitScore("2026-08-01", play("acc-b", "Bea", 900));
+
+    const names = (await store.getLeaderboard("2026-08-01")).map((e) => e.nickname);
+    assert.deepEqual(names, ["Bea", "Zed", "Amy"]);
   });
 });

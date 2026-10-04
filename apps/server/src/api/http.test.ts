@@ -2,8 +2,8 @@
  * Integration tests for the HTTP JSON API: real requests (via global fetch)
  * against a real node:http server running createHttpHandler(), the same
  * way index.ts wires it. Engine/daily/quest correctness is already covered
- * by their own unit tests - this file is about routing, validation, CORS,
- * and the response envelope.
+ * by their own unit tests - this file is about routing, validation, auth,
+ * CORS, and the response envelope.
  */
 
 import { test, beforeEach, afterEach } from "node:test";
@@ -13,19 +13,33 @@ import type { AddressInfo } from "node:net";
 
 import type { SkillDef } from "../chain/reader.ts";
 import { BOARD_SIZE, type Board } from "@thebingofi/engine";
-import { playChallenge } from "@thebingofi/engine/daily";
+import { challengeNumber, playChallenge } from "@thebingofi/engine/daily";
+import { createLeaderboardStore, type LeaderboardStore } from "./dailyLeaderboard.ts";
+import { dailyCallSequence } from "./dailySequence.ts";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 import { recordProgressionEvent } from "./progressionStore.ts";
-import { createIdentityStore } from "../identity/identity.ts";
+import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 
 type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
 
+const TEST_SALT = "http-test-salt";
+/** The pinned server day every daily test runs on (challenge #10). */
+const SERVER_DAY = "2026-08-10";
+
 let httpServer: NodeHttpServer;
 let baseUrl: string;
+let identityStore: IdentityStore;
+let leaderboardStore: LeaderboardStore;
+let clock: Date;
 
 beforeEach(async () => {
-  httpServer = createServer(createHttpHandler());
+  identityStore = createIdentityStore(undefined);
+  leaderboardStore = createLeaderboardStore(undefined);
+  clock = new Date(`${SERVER_DAY}T12:00:00Z`);
+  httpServer = createServer(
+    createHttpHandler({ identityStore, leaderboardStore, dailySalt: TEST_SALT, now: () => clock }),
+  );
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   const port = (httpServer.address() as AddressInfo).port;
   baseUrl = `http://127.0.0.1:${port}`;
@@ -40,13 +54,30 @@ async function get(path: string): Promise<{ status: number; body: Envelope; head
   return { status: res.status, body: (await res.json()) as Envelope, headers: res.headers };
 }
 
-async function post(path: string, payload: unknown): Promise<{ status: number; body: Envelope; headers: Headers }> {
+async function post(
+  path: string,
+  payload: unknown,
+  token?: string,
+): Promise<{ status: number; body: Envelope; headers: Headers }> {
   const res = await fetch(`${baseUrl}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }),
+    },
     body: JSON.stringify(payload),
   });
   return { status: res.status, body: (await res.json()) as Envelope, headers: res.headers };
+}
+
+/** A fresh account in the handler's identity store, the way a socket `identity:hello` mints one. */
+async function newAccount(): Promise<{ accountId: string; token: string }> {
+  const { playerId, token } = await identityStore.hello();
+  return { accountId: playerId, token };
+}
+
+function advanceDays(days: number): void {
+  clock = new Date(clock.getTime() + days * 86_400_000);
 }
 
 /** 1..25 in row-major order - a valid board (see engine/board.test.ts for the same fixture). */
@@ -61,11 +92,12 @@ test("every response carries Access-Control-Allow-Origin: *", async () => {
   assert.equal(headers.get("access-control-allow-origin"), "*");
 });
 
-test("OPTIONS preflight gets a 204 with CORS headers, no body route needed", async () => {
+test("OPTIONS preflight gets a 204 with CORS headers that allow the Authorization header", async () => {
   const res = await fetch(`${baseUrl}/daily/play`, { method: "OPTIONS" });
   assert.equal(res.status, 204);
   assert.equal(res.headers.get("access-control-allow-origin"), "*");
   assert.match(res.headers.get("access-control-allow-methods") ?? "", /POST/);
+  assert.match(res.headers.get("access-control-allow-headers") ?? "", /Authorization/);
 });
 
 // -- GET /health --------------------------------------------------------
@@ -79,124 +111,158 @@ test("GET /health returns { status: 'ok' }", async () => {
 
 // -- GET /daily/today -----------------------------------------------------
 
-test("GET /daily/today defaults to today (UTC) when no date is given", async () => {
+test("GET /daily/today answers the server's own UTC day and never a call sequence", async () => {
   const { status, body } = await get("/daily/today");
   assert.equal(status, 200);
   assert.equal(body.ok, true);
   if (!body.ok) return;
-  const data = body.data as { number: number; date: string };
-  assert.equal(data.date, new Date().toISOString().slice(0, 10));
-  assert.equal(typeof data.number, "number");
+  assert.deepEqual(body.data, { number: 10, date: SERVER_DAY });
 });
 
-test("GET /daily/today?date=... echoes the requested date and never leaks a call sequence", async () => {
-  const { status, body } = await get("/daily/today?date=2026-08-01");
+test("GET /daily/today ignores a client-supplied ?date=, valid or not", async () => {
+  for (const date of ["2026-08-01", "2099-01-01", "not-a-date"]) {
+    const { status, body } = await get(`/daily/today?date=${date}`);
+    assert.equal(status, 200);
+    if (body.ok) assert.deepEqual(body.data, { number: 10, date: SERVER_DAY });
+  }
+});
+
+// -- POST /daily/play: auth -------------------------------------------------
+
+test("POST /daily/play without a token is 401 UNAUTHORIZED and records nothing", async () => {
+  const { accountId } = await newAccount();
+  // A bare accountId in the body used to be trusted; it must not be anymore.
+  const { status, body } = await post("/daily/play", { nickname: "Mallory", board: identityBoard(), accountId });
+  assert.equal(status, 401);
+  if (body.ok) throw new Error("unreachable");
+  assert.equal(body.code, "UNAUTHORIZED");
+
+  assert.deepEqual(await leaderboardStore.getLeaderboard(SERVER_DAY), []);
+  assert.deepEqual(await leaderboardStore.getPlayedDates(accountId), []);
+});
+
+test("POST /daily/play with an unknown or malformed token is 401 and never mints an account", async () => {
+  for (const authorization of ["Bearer not-a-real-token", "Basic abc", "Bearer", ""]) {
+    const res = await fetch(`${baseUrl}/daily/play`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: authorization },
+      body: JSON.stringify({ nickname: "Mallory", board: identityBoard() }),
+    });
+    assert.equal(res.status, 401, `expected 401 for "${authorization}"`);
+    const body = (await res.json()) as Envelope;
+    if (!body.ok) assert.equal(body.code, "UNAUTHORIZED");
+  }
+  assert.equal(await identityStore.resolveToken("not-a-real-token"), undefined);
+  assert.deepEqual(await leaderboardStore.getLeaderboard(SERVER_DAY), []);
+});
+
+test("identityStore.resolveToken resolves a live token read-only, and nothing else", async () => {
+  const { accountId, token } = await newAccount();
+  assert.deepEqual(await identityStore.resolveToken(token), { playerId: accountId, wallet: null });
+  assert.equal(await identityStore.resolveToken(`${token}x`), undefined);
+  // hello() with the same token still resumes the same account - resolveToken rotated nothing.
+  assert.equal((await identityStore.hello(token)).playerId, accountId);
+});
+
+// -- POST /daily/play: result -----------------------------------------------
+
+test("POST /daily/play returns only the result card's fields - never the call order", async () => {
+  const { token } = await newAccount();
+  const { status, body } = await post("/daily/play", { nickname: "Tester", board: identityBoard() }, token);
   assert.equal(status, 200);
-  assert.equal(body.ok, true);
-  if (!body.ok) return;
-  assert.deepEqual(body.data, { number: 1, date: "2026-08-01" });
-  assert.equal("callSequence" in (body.data as object), false);
-});
-
-test("GET /daily/today?date=garbage is a 400", async () => {
-  const { status, body } = await get("/daily/today?date=not-a-date");
-  assert.equal(status, 400);
-  assert.equal(body.ok, false);
-});
-
-// -- POST /daily/play -----------------------------------------------------
-
-test("POST /daily/play with a valid board returns a full result and never leaks board numbers", async () => {
-  const { status, body } = await post("/daily/play", {
-    nickname: "Tester",
-    board: identityBoard(),
-    date: "2026-08-01",
-  });
-  assert.equal(status, 200);
-  assert.equal(body.ok, true);
-  if (!body.ok) return;
-  const data = body.data as Record<string, unknown>;
-  assert.equal(data.number, 1);
-  assert.equal(typeof data.callsToBingo, "number");
-  assert.ok(Array.isArray(data.linesPerCall));
-  assert.equal(typeof data.score, "number");
-  assert.ok(Array.isArray(data.markedAtBingo));
-  // Share card rendering moved client-side (Phase 2 i18n Task 6): the
-  // server response is the raw ChallengeResult only, see
-  // apps/web/src/lib/dailyShare.ts.
-  assert.equal(data.shareCard, undefined);
-  assert.equal(data.shareCardEn, undefined);
-});
-
-test("POST /daily/play submits the score to the leaderboard for that date", async () => {
-  await post("/daily/play", { nickname: "Alice", board: identityBoard(), date: "2026-08-02" });
-  const { status, body } = await get("/daily/leaderboard?date=2026-08-02");
-  assert.equal(status, 200);
-  assert.equal(body.ok, true);
-  if (!body.ok) return;
-  const entries = body.data as { nickname: string; score: number; callsToBingo: number }[];
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0]!.nickname, "Alice");
-});
-
-test("POST /daily/play keeps only the best score per nickname", async () => {
-  // identityBoard finishes bingo fast against this date's call sequence;
-  // a reversed board is still valid but (in general) a different score.
-  // We just need two different scores from the SAME nickname and confirm
-  // only the higher one survives.
-  const boardA = identityBoard();
-  const boardB = [...identityBoard()].reverse();
-
-  const first = await post("/daily/play", { nickname: "Bob", board: boardA, date: "2026-08-03" });
-  const second = await post("/daily/play", { nickname: "Bob", board: boardB, date: "2026-08-03" });
-  assert.equal(first.status, 200);
-  assert.equal(second.status, 200);
-  if (!first.body.ok || !second.body.ok) throw new Error("unreachable");
-  const scoreA = (first.body.data as { score: number }).score;
-  const scoreB = (second.body.data as { score: number }).score;
-
-  const { body } = await get("/daily/leaderboard?date=2026-08-03");
   if (!body.ok) throw new Error("unreachable");
-  const entries = body.data as { nickname: string; score: number }[];
+  const data = body.data as Record<string, unknown>;
+  assert.deepEqual(Object.keys(data).sort(), ["alreadyPlayed", "callsToBingo", "markedAtBingo", "number", "score"]);
+  assert.equal(data.number, 10);
+  assert.equal(data.alreadyPlayed, false);
+
+  const expected = playChallenge(identityBoard(), SERVER_DAY, dailyCallSequence(TEST_SALT, SERVER_DAY));
+  assert.equal(data.score, expected.score);
+  assert.equal(data.callsToBingo, expected.callsToBingo);
+  assert.deepEqual(data.markedAtBingo, expected.markedAtBingo);
+  // The share card is built client-side (apps/web/src/lib/dailyShare.ts).
+  assert.equal(data.shareCard, undefined);
+});
+
+test("POST /daily/play scores against the server's day, ignoring a backdated body date", async () => {
+  const { accountId, token } = await newAccount();
+  const { body } = await post(
+    "/daily/play",
+    { nickname: "Backdater", board: identityBoard(), date: "2026-08-01" },
+    token,
+  );
+  if (!body.ok) throw new Error("unreachable");
+  assert.equal((body.data as { number: number }).number, challengeNumber(SERVER_DAY));
+
+  assert.deepEqual(await leaderboardStore.getPlayedDates(accountId), [SERVER_DAY]);
+  assert.equal((await leaderboardStore.getLeaderboard(SERVER_DAY))[0]?.nickname, "Backdater");
+  assert.deepEqual(await leaderboardStore.getLeaderboard("2026-08-01"), []);
+});
+
+test("POST /daily/play: the first play of the day is final; a repeat gets the stored result back", async () => {
+  const { token } = await newAccount();
+  const reversed = [...identityBoard()].reverse();
+  const reversedResult = playChallenge(reversed, SERVER_DAY, dailyCallSequence(TEST_SALT, SERVER_DAY));
+
+  const first = await post("/daily/play", { nickname: "First", board: identityBoard() }, token);
+  const second = await post("/daily/play", { nickname: "Second", board: reversed }, token);
+  if (!first.body.ok || !second.body.ok) throw new Error("unreachable");
+  const firstData = first.body.data as { markedAtBingo: boolean[]; alreadyPlayed: boolean };
+  // Precondition: the second board really would have produced a different card.
+  assert.notDeepEqual(reversedResult.markedAtBingo, firstData.markedAtBingo);
+
+  assert.equal(firstData.alreadyPlayed, false);
+  assert.deepEqual(second.body.data, { ...firstData, alreadyPlayed: true });
+
+  const entries = await leaderboardStore.getLeaderboard(SERVER_DAY);
   assert.equal(entries.length, 1);
-  assert.equal(entries[0]!.score, Math.max(scoreA, scoreB));
+  assert.equal(entries[0]!.nickname, "First");
 });
 
 test("POST /daily/play rejects an invalid board with 400", async () => {
-  const { status, body } = await post("/daily/play", { nickname: "Tester", board: [1, 2, 3] });
+  const { token } = await newAccount();
+  const { status, body } = await post("/daily/play", { nickname: "Tester", board: [1, 2, 3] }, token);
   assert.equal(status, 400);
-  assert.equal(body.ok, false);
   if (body.ok) throw new Error("unreachable");
   assert.equal(body.code, "INVALID_BOARD");
 });
 
 test("POST /daily/play rejects a missing nickname with 400", async () => {
-  const { status, body } = await post("/daily/play", { board: identityBoard() });
+  const { token } = await newAccount();
+  const { status, body } = await post("/daily/play", { board: identityBoard() }, token);
   assert.equal(status, 400);
-  assert.equal(body.ok, false);
   if (body.ok) throw new Error("unreachable");
   assert.equal(body.code, "INVALID_NICKNAME");
 });
 
 test("POST /daily/play rejects a bad nickname with a stable code: INVALID_NICKNAME in the envelope", async () => {
-  const { status, body } = await post("/daily/play", { nickname: "   ", board: identityBoard() });
+  const { token } = await newAccount();
+  const { status, body } = await post("/daily/play", { nickname: "   ", board: identityBoard() }, token);
   assert.equal(status, 400);
-  assert.equal(body.ok, false);
   if (body.ok) throw new Error("unreachable");
   assert.equal(body.code, "INVALID_NICKNAME");
   // `error` stays the same English diagnostic - `code` is additive.
   assert.match(body.error, /nickname/i);
 });
 
+test("POST /daily/play rejects a nickname hiding control or bidi characters", async () => {
+  const { token } = await newAccount();
+  for (const nickname of ["Ali\u202Ece", "Bob\u200B", "Eve\u0007"]) {
+    const { status, body } = await post("/daily/play", { nickname, board: identityBoard() }, token);
+    assert.equal(status, 400, `expected 400 for ${JSON.stringify(nickname)}`);
+    if (!body.ok) assert.equal(body.code, "INVALID_NICKNAME");
+  }
+});
+
 test("POST /daily/play with invalid JSON body is a 400, not a crash", async () => {
+  const { token } = await newAccount();
   const res = await fetch(`${baseUrl}/daily/play`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: "{not json",
   });
   assert.equal(res.status, 400);
   const body = (await res.json()) as Envelope;
-  assert.equal(body.ok, false);
   if (body.ok) throw new Error("unreachable");
   assert.equal(body.code, "INVALID_PAYLOAD");
 });
@@ -211,9 +277,10 @@ test("a failure with nothing a client could branch on omits `code` entirely (unk
 });
 
 test("POST /daily/play with an oversized body is a 400, not a crash", async () => {
+  const { token } = await newAccount();
   const res = await fetch(`${baseUrl}/daily/play`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ nickname: "Tester", board: identityBoard(), filler: "x".repeat(20_000) }),
   });
   assert.equal(res.status, 400);
@@ -221,58 +288,67 @@ test("POST /daily/play with an oversized body is a 400, not a crash", async () =
 
 // -- GET /daily/leaderboard -------------------------------------------------
 
-test("GET /daily/leaderboard for a date with no plays returns an empty array", async () => {
-  const { status, body } = await get("/daily/leaderboard?date=2099-01-01");
+test("GET /daily/leaderboard is today's board, keyed by account; ?date= is ignored", async () => {
+  // Two accounts may share a nickname - each keeps its own row.
+  for (let i = 0; i < 2; i++) {
+    const { token } = await newAccount();
+    await post("/daily/play", { nickname: "Alice", board: identityBoard() }, token);
+  }
+  for (const path of ["/daily/leaderboard", "/daily/leaderboard?date=2026-08-01"]) {
+    const { status, body } = await get(path);
+    assert.equal(status, 200);
+    if (!body.ok) throw new Error("unreachable");
+    const entries = body.data as { nickname: string }[];
+    assert.deepEqual(
+      entries.map((e) => e.nickname),
+      ["Alice", "Alice"],
+    );
+  }
+});
+
+test("GET /daily/leaderboard on a day nobody played yet returns an empty array", async () => {
+  const { status, body } = await get("/daily/leaderboard");
   assert.equal(status, 200);
-  assert.equal(body.ok, true);
   if (body.ok) assert.deepEqual(body.data, []);
 });
 
 // -- GET /daily/streak/:playerId -------------------------------------------
 
-/**
- * These use the route's optional `?date=` override (the same parseDateParam
- * `/daily/today` and `/daily/leaderboard` take) so the assertions do not
- * depend on the wall clock. Each test owns its own account uuid + date
- * window, because the leaderboard store is module-level and shared.
- */
-
 test("GET /daily/streak/:playerId returns a zero streak for an account that never played", async () => {
-  const { status, body } = await get("/daily/streak/550e8400-e29b-41d4-a716-4466554400a0");
+  const { accountId } = await newAccount();
+  const { status, body } = await get(`/daily/streak/${accountId}`);
   assert.equal(status, 200);
-  assert.equal(body.ok, true);
   if (body.ok) assert.deepEqual(body.data, { playedToday: false, streak: 0 });
 });
 
-test("GET /daily/streak/:playerId counts the consecutive days recorded for that accountId", async () => {
-  const accountId = "550e8400-e29b-41d4-a716-4466554400a1";
-  await post("/daily/play", { nickname: "Streaky", board: identityBoard(), date: "2026-08-10", accountId });
-  await post("/daily/play", { nickname: "Streaky", board: identityBoard(), date: "2026-08-11", accountId });
-  const { status, body } = await get(`/daily/streak/${accountId}?date=2026-08-11`);
-  assert.equal(status, 200);
-  assert.equal(body.ok, true);
-  if (body.ok) assert.deepEqual(body.data, { playedToday: true, streak: 2 });
+test("GET /daily/streak/:playerId counts consecutive SERVER days, and ?date= cannot move 'today'", async () => {
+  const { accountId, token } = await newAccount();
+  await post("/daily/play", { nickname: "Streaky", board: identityBoard() }, token);
+  advanceDays(1);
+  await post("/daily/play", { nickname: "Streaky", board: identityBoard() }, token);
+
+  for (const path of [`/daily/streak/${accountId}`, `/daily/streak/${accountId}?date=2099-01-01`]) {
+    const { status, body } = await get(path);
+    assert.equal(status, 200);
+    if (body.ok) assert.deepEqual(body.data, { playedToday: true, streak: 2 });
+  }
+});
+
+test("a streak cannot be forged by backdating: body dates never add played days", async () => {
+  const { accountId, token } = await newAccount();
+  for (const date of ["2026-08-07", "2026-08-08", "2026-08-09"]) {
+    await post("/daily/play", { nickname: "Forger", board: identityBoard(), date }, token);
+  }
+  assert.deepEqual(await leaderboardStore.getPlayedDates(accountId), [SERVER_DAY]);
+  const { body } = await get(`/daily/streak/${accountId}`);
+  if (body.ok) assert.deepEqual(body.data, { playedToday: true, streak: 1 });
 });
 
 test("GET /daily/streak/:playerId rejects a non-UUID playerId with 400 INVALID_PAYLOAD", async () => {
   const { status, body } = await get("/daily/streak/not-a-uuid");
   assert.equal(status, 400);
-  assert.equal(body.ok, false);
   if (body.ok) throw new Error("unreachable");
   assert.equal(body.code, "INVALID_PAYLOAD");
-});
-
-test("a guest POST /daily/play (no accountId) contributes no dates to any account's streak", async () => {
-  const accountId = "550e8400-e29b-41d4-a716-4466554400a2";
-  await post("/daily/play", { nickname: "Owner", board: identityBoard(), date: "2026-08-20", accountId });
-  // Same nickname, no accountId: an anonymous submission belongs to nobody.
-  await post("/daily/play", { nickname: "Owner", board: identityBoard(), date: "2026-08-21" });
-  const { status, body } = await get(`/daily/streak/${accountId}?date=2026-08-21`);
-  assert.equal(status, 200);
-  assert.equal(body.ok, true);
-  // Yesterday's own play keeps the streak alive at 1; today stays unplayed,
-  // because the guest submission was NOT attributed to this account.
-  if (body.ok) assert.deepEqual(body.data, { playedToday: false, streak: 1 });
 });
 
 // -- GET /quests + /quests/progress/:playerId --------------------------
@@ -807,14 +883,15 @@ test("POST /daily/play propagates the engine's own error code rather than a hard
   let engineCode: unknown;
   let engineMessage: unknown;
   try {
-    playChallenge(shortBoard as unknown as Board, "2026-08-01");
+    playChallenge(shortBoard as unknown as Board, SERVER_DAY, dailyCallSequence(TEST_SALT, SERVER_DAY));
     assert.fail("playChallenge should have rejected a 3-cell board");
   } catch (err) {
     engineCode = (err as { code?: string }).code;
     engineMessage = (err as Error).message;
   }
 
-  const { status, body } = await post("/daily/play", { nickname: "Tester", board: shortBoard });
+  const { token } = await newAccount();
+  const { status, body } = await post("/daily/play", { nickname: "Tester", board: shortBoard }, token);
   assert.equal(status, 400);
   assert.equal(body.ok, false);
   if (!body.ok) {

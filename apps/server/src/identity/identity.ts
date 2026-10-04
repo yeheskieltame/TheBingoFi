@@ -82,6 +82,12 @@ export interface IdentityStore {
    * reveals WHICH account.
    */
   isWalletLinked(wallet: string): Promise<boolean>;
+  /**
+   * The account `token` belongs to, or undefined. Read-only: unlike hello() it
+   * never creates an account or touches last_seen_at (HTTP bearer auth, see
+   * api/http.ts's daily routes).
+   */
+  resolveToken(token: string): Promise<{ readonly playerId: string; readonly wallet: string | null } | undefined>;
 }
 
 function hashToken(token: string): string {
@@ -159,6 +165,11 @@ function createInMemoryIdentityStore(): IdentityStore {
     async isWalletLinked(wallet) {
       return playerIdByWallet.has(wallet);
     },
+
+    async resolveToken(token) {
+      const record = byTokenHash.get(hashToken(token));
+      return record ? { playerId: record.id, wallet: record.wallet ?? null } : undefined;
+    },
   };
 }
 
@@ -217,6 +228,15 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
     async isWalletLinked(wallet) {
       const found = await pg.query(`SELECT 1 FROM players WHERE wallet = $1`, [wallet]);
       return found.rows.length > 0;
+    },
+
+    async resolveToken(token) {
+      const found = await pg.query<{ id: string; wallet: string | null }>(
+        `SELECT id, wallet FROM players WHERE token_hash = $1`,
+        [hashToken(token)],
+      );
+      const row = found.rows[0];
+      return row ? { playerId: row.id, wallet: row.wallet } : undefined;
     },
   };
 }

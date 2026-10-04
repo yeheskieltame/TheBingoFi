@@ -410,13 +410,18 @@ export interface DailyTodayResponse {
 }
 
 /**
- * POST /daily/play — challenge result only. The share card is deliberately
- * NOT sent by the server: the server can only pick one language upfront, so
- * the card is rendered client-side from the active locale's dictionary (see
- * apps/web/src/lib/dailyShare.ts) so it always matches the player's
- * choice, including when the locale is switched after the result arrives.
+ * POST /daily/play — only what the result and share cards need, never the call
+ * order or per-call data (today's sequence stays secret). The first play of the
+ * day is final: `alreadyPlayed` marks a repeat that got the stored result back.
+ * The share card itself is rendered client-side from the active locale (see
+ * apps/web/src/lib/dailyShare.ts).
  */
-export type DailyPlayResponse = ChallengeResult;
+export interface DailyPlayResponse extends Pick<
+  ChallengeResult,
+  "number" | "score" | "callsToBingo" | "markedAtBingo"
+> {
+  readonly alreadyPlayed: boolean;
+}
 
 /** GET /daily/streak — server-side source of truth for account daily streaks (spec 2026-09-04 §1). */
 export interface DailyStreakResponse {
