@@ -335,6 +335,8 @@ export const en = {
       shareX: "Share on X",
       shareTelegram: "Telegram",
       copyText: "Copy text",
+      // Shown over the card when the server returned the day's first (and only scored) play.
+      alreadyPlayed: "You already played today's challenge - here is the result that counts.",
       // Template for lib/dailyShare.ts's buildShareCard(): {n} and {calls}
       // are replaced with the challenge number and callsToBingo.
       shareHeadline: "TheBingoFi #{n} — 5 lines in {calls} calls",
@@ -646,6 +648,8 @@ export const en = {
     INVALID_ROOM_CODE: "That room code doesn't look right.",
     INVALID_BOT_LEVEL: "Pick a bot difficulty from 1 to 10.",
     INVALID_PAYLOAD: "Something went wrong - please try again.",
+    // -- http auth ---------------------------------------------------------
+    UNAUTHORIZED: "We couldn't confirm your session. Reload the page and try again.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "Link your wallet first.",
     WALLET_NONCE_MISSING: "No signing request is open. Start the wallet link again.",
