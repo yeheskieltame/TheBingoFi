@@ -9,4 +9,4 @@ pnpm --filter @thebingofi/server build   # tsup → dist/index.js (workspace pac
 pnpm --filter @thebingofi/server start   # node dist/index.js
 ```
 
-API contract: `API.md`. Environment: `PORT`, `RPC_URL`, `REGISTRY_ADDRESS`, `COLLECTION_ADDRESS`, `MARKETPLACE_ADDRESS`, `DATABASE_URL`, `ASSET_BASE_URL` — all optional; without them the server runs in-memory against the committed GIWA Sepolia deployment. Deployed on Railway from the repository root (see `railway.json`, `.railwayignore`, `DEPLOYMENT.md`).
+API contract: `API.md`. Environment: `PORT`, `RPC_URL`, `REGISTRY_ADDRESS`, `COLLECTION_ADDRESS`, `MARKETPLACE_ADDRESS`, `DATABASE_URL`, `ASSET_BASE_URL` — all optional; without them the server runs in-memory against the committed GIWA Sepolia deployment. Image: `Dockerfile` (build from the repo root). Deploy: `deploy/README.md`. Migrations: `src/db/migrations/NNN_name.sql`.

@@ -1,0 +1,4 @@
+# Paste into the shared Caddy's Caddyfile, then reload Caddy. Socket.IO's WebSocket upgrade passes through as-is.
+api.thebingofi.xyz {
+	reverse_proxy thebingofi-server:3001
+}

@@ -29,7 +29,7 @@ weekend events/tournaments, season pass, P2P marketplace.
 ```
 apps/landing  Next.js marketing site, en/ko by URL     → thebingofi.xyz (Vercel)
 apps/web      Next.js game app                          → app.thebingofi.xyz (Vercel)
-apps/server   Node 24, Socket.IO + HTTP JSON, Postgres  → Railway (moving to the VPS with Docker)
+apps/server   Node 24, Socket.IO + HTTP JSON, Postgres  → api.thebingofi.xyz (Docker on the VPS, deploy/)
 packages/     engine (pure rules, zero deps) · protocol (wire types) · chain (GIWA ABIs/addresses)
               · ui (tokens, assets) · i18n (zero deps) · config (tsconfig/eslint/prettier)
 contracts/    Foundry: SkillRegistry, SkillFactory, SkillCollection (ERC-1155), Marketplace (EIP-2981 5%)

@@ -43,7 +43,7 @@
  * api/dailyLeaderboard.ts:
  *  - in-memory: EXACTLY the previous behavior - a ring buffer capped at
  *    PLAZA_HISTORY_LIMIT, resets on restart.
- *  - Postgres: `plaza_messages` (db/schema.sql), history read back as the
+ *  - Postgres: `plaza_messages` (db/migrations), history read back as the
  *    PLAZA_HISTORY_LIMIT most recent rows, oldest -> newest.
  *
  * Rate limiting ALWAYS stays in-memory (a plain Map, per socket id)

@@ -16,7 +16,7 @@
  * api/dailyLeaderboard.ts, and plaza/plaza.ts:
  *  - in-memory: Maps, resets on restart - fine, since it's only ever
  *    selected when there's no Postgres to persist to anyway.
- *  - Postgres: the `players` table (db/schema.sql).
+ *  - Postgres: the `players` table (db/migrations).
  *
  * The plaintext token is NEVER stored anywhere, only its sha256 hash
  * (`token_hash`) - see hashToken. A caller who only has the hash (e.g. by
@@ -203,7 +203,7 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
     async loginByWallet(wallet) {
       const newToken = generateToken();
       // One statement does the whole rotation: `players.wallet` is UNIQUE
-      // (db/schema.sql), so this matches at most one row, and overwriting
+      // (db/migrations), so this matches at most one row, and overwriting
       // token_hash in the same UPDATE means there is never a window where
       // the account has two live tokens.
       const rotated = await pg.query<{ id: string }>(

@@ -1,5 +1,5 @@
 /**
- * Opt-in integration tests against a REAL Postgres: exercises migrate.ts,
+ * Opt-in integration tests against a REAL Postgres: exercises migrate.ts (versioned migrations),
  * identity/identity.ts, api/questStore.ts, api/dailyLeaderboard.ts, and
  * plaza/plaza.ts's Postgres-backed implementations end-to-end - the
  * in-memory paths (used by every other test file, no Postgres required)
@@ -19,6 +19,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { migrate } from "./migrate.ts";
 import { pool } from "./pool.ts";
@@ -32,11 +35,36 @@ const RUN = process.env.RUN_DB_TESTS === "1" && !!pool;
 const skip = RUN ? false : "set RUN_DB_TESTS=1 and DATABASE_URL to a scratch Postgres database to run these";
 
 test("db.test.ts setup", { skip }, async (t) => {
-  await migrate(pool); // idempotent - also proves schema.sql applies cleanly to a real database
+  await migrate(pool);
   await pool!.query(`TRUNCATE plaza_messages, quest_progress, daily_scores, players RESTART IDENTITY CASCADE`);
 
   await t.test("migrate() is idempotent - running it twice does not error", async () => {
     await migrate(pool);
+  });
+
+  await t.test("migrate() records 001 over a database the old boot-time schema.sql created", async () => {
+    await pool!.query(`DELETE FROM schema_migrations`); // tables exist, history does not: a pre-migrations database
+    await migrate(pool);
+    const { rows } = await pool!.query<{ version: string }>(`SELECT version FROM schema_migrations`);
+    assert.ok(rows.some((r) => r.version === "001"));
+  });
+
+  await t.test("migrate() rolls back a failing file: no partial table, no version row", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "migrations-"));
+    writeFileSync(path.join(dir, "900_probe_ok.sql"), `CREATE TABLE probe_ok (x int);`);
+    writeFileSync(path.join(dir, "901_probe_bad.sql"), `CREATE TABLE probe_bad (x int); SELECT no_such_fn();`);
+    try {
+      await assert.rejects(migrate(pool, dir), /901_probe_bad\.sql failed/);
+      const versions = await pool!.query<{ version: string }>(`SELECT version FROM schema_migrations`);
+      assert.ok(versions.rows.some((r) => r.version === "900"));
+      assert.ok(!versions.rows.some((r) => r.version === "901"));
+      const bad = await pool!.query(`SELECT to_regclass('probe_bad') AS t`);
+      assert.equal(bad.rows[0].t, null);
+    } finally {
+      await pool!.query(`DROP TABLE IF EXISTS probe_ok, probe_bad`);
+      await pool!.query(`DELETE FROM schema_migrations WHERE version IN ('900', '901')`);
+      rmSync(dir, { recursive: true });
+    }
   });
 
   // -- identity ------------------------------------------------------------

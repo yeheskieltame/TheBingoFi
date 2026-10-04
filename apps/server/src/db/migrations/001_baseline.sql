@@ -1,6 +1,7 @@
--- ponytail: idempotent boot-time migration (CREATE TABLE IF NOT EXISTS), no
--- migration framework - see migrate.ts, which just runs this file verbatim.
--- Safe to re-run on every server boot.
+-- Baseline: the schema as it stood when versioned migrations arrived. Every
+-- statement is IF NOT EXISTS so it records cleanly over a database created by
+-- the old boot-time schema.sql. Later migrations are plain DDL; never edit a
+-- merged migration, add the next number instead.
 
 CREATE TABLE IF NOT EXISTS players (
   id uuid PRIMARY KEY,

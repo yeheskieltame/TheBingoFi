@@ -84,10 +84,9 @@ function createDefaultLoadoutResolver(
 
 // Boot only when run directly (node src/index.ts), not when imported as a library.
 if (import.meta.main) {
-  // Idempotent (CREATE TABLE IF NOT EXISTS) - no-op when DATABASE_URL is
-  // unset (pool undefined, see db/pool.ts) - see db/migrate.ts. Awaited
-  // before the server starts accepting connections so no request ever
-  // races a missing table.
+  // Versioned migrations (db/migrate.ts); no-op without DATABASE_URL. Awaited
+  // before listening so no request races a missing table, and a failed
+  // migration exits the process instead of serving a half-migrated schema.
   await migrate(pool);
 
   const PORT = Number(process.env.PORT ?? 3001);

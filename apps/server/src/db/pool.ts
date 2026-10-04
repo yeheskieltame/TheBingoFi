@@ -8,28 +8,21 @@
  * selection.
  *
  * No ORM (CLAUDE.md-adjacent call for this task: 4 tables, hand-written SQL
- * via `pg` is enough - see schema.sql/migrate.ts). No framework migration
+ * via `pg` is enough - see migrate.ts). No framework migration
  * tool either, same reasoning.
  */
 import { Pool } from "pg";
 
 /**
- * Railway's *internal* network (private, service-to-service, e.g.
- * `postgres.railway.internal`) never needs TLS. Anything else - a public
- * managed Postgres endpoint, or plain `localhost`/`127.0.0.1` for local dev
- * - gets `ssl: { rejectUnauthorized: false }` for the public case (most
- * managed Postgres providers present certs that aren't in Node's default
- * trust store) while `localhost` stays plain. Deliberately simple string
- * checks rather than a full "is this a private network" classifier - this
- * only needs to get Railway internal vs. everything-else right.
+ * No TLS for localhost or a dotless hostname (a Compose service such as
+ * `postgres`, private to the Docker network). Anything else is a public
+ * endpoint: TLS without CA verification, since managed Postgres certs are often
+ * outside Node's default trust store.
  */
-function shouldUseSsl(databaseUrl: string): boolean {
+export function shouldUseSsl(databaseUrl: string): boolean {
   try {
     const { hostname } = new URL(databaseUrl);
-    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".railway.internal")) {
-      return false;
-    }
-    return true;
+    return hostname !== "localhost" && hostname !== "127.0.0.1" && hostname.includes(".");
   } catch {
     return false;
   }

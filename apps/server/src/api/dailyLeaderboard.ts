@@ -8,7 +8,7 @@
  *  - in-memory: EXACTLY the previous behavior - deduped by `nickname`,
  *    resets on restart. Kept unchanged on purpose so every existing test
  *    (which never passes `accountId`) keeps passing without Postgres.
- *  - Postgres: deduped by (date, player_id) per db/schema.sql's
+ *  - Postgres: deduped by (date, player_id) per db/migrations's
  *    `daily_scores` - a stable account (../identity/identity.ts), not a
  *    free-text nickname, is the identity. A submission with no `accountId`
  *    (anonymous HTTP play - POST /daily/play doesn't require one, see
@@ -133,7 +133,7 @@ function createPostgresLeaderboardStore(pg: Pool): LeaderboardStore {
 
     async getPlayedDates(playerId) {
       // `daily_scores.date` is a text column holding the same "YYYY-MM-DD"
-      // string submitScore was given (db/schema.sql), so it needs no parsing.
+      // string submitScore was given (db/migrations), so it needs no parsing.
       // Anonymous rows carry a fresh random uuid per submission, so they can
       // never match a real account - the guest exclusion is structural here.
       const result = await pg.query<{ date: string }>(`SELECT DISTINCT date FROM daily_scores WHERE player_id = $1`, [

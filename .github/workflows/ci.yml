@@ -21,7 +21,7 @@ jobs:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       # Build-time public config so `next build` has deterministic inputs.
-      NEXT_PUBLIC_SERVER_URL: https://server-production-623e.up.railway.app
+      NEXT_PUBLIC_SERVER_URL: https://api.thebingofi.xyz
       NEXT_PUBLIC_APP_URL: https://app.thebingofi.xyz
       NEXT_PUBLIC_SITE_URL: https://thebingofi.xyz
     steps:
@@ -47,6 +47,14 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test:scripts
       - run: pnpm lang:check
+
+  server-image:
+    name: server image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/server/Dockerfile -t thebingofi-server .
 
   landing-e2e:
     name: landing e2e

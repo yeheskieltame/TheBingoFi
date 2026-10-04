@@ -1,0 +1,91 @@
+# TheBingoFi backend on the shared VPS: docker compose -f deploy/compose.yml up -d --build
+# The server joins the network of the Caddy that owns 80/443 (NYXERON's, `deploy_default`); Postgres never does.
+# Nothing publishes a port.
+name: thebingofi
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }
+
+services:
+  server:
+    <<: *hardened
+    build: { context: .., dockerfile: apps/server/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://bingo:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/thebingofi
+      NODE_OPTIONS: --max-old-space-size=256
+      ASSET_BASE_URL: ${ASSET_BASE_URL:-https://app.thebingofi.xyz/assets/skills}
+      # Optional chain overrides; unset → the deployment committed in @thebingofi/chain.
+      RPC_URL: ${RPC_URL:-}
+      REGISTRY_ADDRESS: ${REGISTRY_ADDRESS:-}
+      COLLECTION_ADDRESS: ${COLLECTION_ADDRESS:-}
+      MARKETPLACE_ADDRESS: ${MARKETPLACE_ADDRESS:-}
+    tmpfs: [/tmp]
+    expose: ["3001"]
+    mem_limit: 384m
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks:
+      default: {}
+      gateway:
+        aliases: [thebingofi-server]
+
+  postgres:
+    <<: *hardened
+    image: postgres:17-alpine
+    # Runs as the image's postgres user (uid 70) so no capability is needed for chown/su at start.
+    user: postgres
+    environment:
+      POSTGRES_USER: bingo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: thebingofi
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70
+      - /tmp
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bingo", "-d", "thebingofi"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    shm_size: 64m
+    mem_limit: 256m
+
+  # Daily pg_dump into the pg_backups volume, keeping 7 days.
+  backup:
+    <<: *hardened
+    image: postgres:17-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: bingo
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      PGDATABASE: thebingofi
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while :; do
+          f=/backups/thebingofi-$$(date +%Y%m%d).dump
+          pg_dump -Fc -f "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "backup $$f"
+          find /backups -name '*.dump' -mtime +7 -delete
+          sleep 86400
+        done
+    volumes:
+      - pg_backups:/backups
+    mem_limit: 64m
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pg_data:
+  pg_backups:
+
+networks:
+  gateway:
+    external: true
+    name: ${GATEWAY_NETWORK:-deploy_default}

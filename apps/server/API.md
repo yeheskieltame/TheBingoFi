@@ -1305,12 +1305,12 @@ leaderboard entries, and the Plaza history — only in-match state is lost.
 - `apps/server/src/db/pool.ts` — reads `DATABASE_URL` once when the module is
   imported; empty/absent → `pool` is `undefined` (in-memory mode). SSL: it
   is detected simply from the hostname — `localhost`/`127.0.0.1`/
-  `*.railway.internal` (Railway's private network) → no SSL; any other host
+  a dotless Compose service name (`postgres`) → no SSL; any other host
   (e.g. a managed Postgres public endpoint) → `ssl: { rejectUnauthorized:
   false }`.
-- `apps/server/src/db/schema.sql` + `migrate.ts` — `CREATE TABLE IF NOT EXISTS`
-  + indexes, run once at boot (`index.ts`, when `pool` exists).
-  Idempotent, with no migration framework (4 tables, plain SQL is enough).
+- `apps/server/src/db/migrate.ts` — versioned `migrations/NNN_name.sql`,
+  each applied once (tracked in `schema_migrations`, one transaction per
+  file, advisory-locked) at boot (`index.ts`, when `pool` exists).
 - Four stores (`identity/identity.ts`, `api/questStore.ts`,
   `api/dailyLeaderboard.ts`, `plaza/plaza.ts`) each have TWO async
   implementations behind one interface (`create*Store(pool?)`), picked
@@ -1335,7 +1335,7 @@ plaza_messages (id uuid PK, player_id uuid NULL, nickname text, text text,
                  created_at timestamptz, index (created_at DESC))
 ```
 
-The full detail + comments live in `apps/server/src/db/schema.sql`.
+The full detail + comments live in `apps/server/src/db/migrations/`.
 Important notes per table:
 
 - `quest_progress.player_id` **references** `players(id)` — progress is only
@@ -1358,7 +1358,7 @@ Important notes per table:
   having joined a room earlier in the same session).
 - `plaza_messages.reply_to` is nullable, with NO FK — the parent message id
   for the reply feature (see "Replies" in §1's "Plaza chat"). It was added
-  through `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` in `schema.sql` (not as
+  through `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` (now part of `migrations/001_baseline.sql`) (not as
   part of the original `CREATE TABLE`) so that it is idempotent AND safe to
   run against a database that already holds real data — it never
   drops/recreates any table, you just reboot the server and the migration
