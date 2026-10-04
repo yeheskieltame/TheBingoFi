@@ -1,15 +1,16 @@
 /**
  * Unit tests for the chain-address RESOLUTION logic only (env vars vs the
- * committed deployment vs "not configured"). Never invokes the returned
- * verifier, so no RPC endpoint is needed. Chain calls themselves are covered by
- * reader.test.ts (mocked) and chain.integration.test.ts (real anvil).
+ * committed deployment vs "not configured"), plus the client's multicall
+ * wiring. Never calls the RPC. Chain calls themselves are covered by
+ * reader.test.ts/skillService.test.ts (mocked) and chain.integration.test.ts (real anvil).
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Deployment } from "@thebingofi/chain";
 
-import { createDefaultLoadoutVerifier, resolveChainAddresses } from "./defaultVerifier.ts";
+import { createChainClient, MULTICALL3_ADDRESS } from "./config.ts";
+import { createDefaultSkillService, resolveChainAddresses } from "./defaultVerifier.ts";
 
 const FIXTURE: Deployment = {
   chainId: 91342,
@@ -24,25 +25,25 @@ const FIXTURE: Deployment = {
 };
 
 test("returns undefined when no env vars and no deployment exist", () => {
-  assert.equal(createDefaultLoadoutVerifier({}, null), undefined);
+  assert.equal(createDefaultSkillService({}, null), undefined);
 });
 
 test("returns undefined when only REGISTRY_ADDRESS is set (COLLECTION_ADDRESS missing)", () => {
   assert.equal(
-    createDefaultLoadoutVerifier({ REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111" }, null),
+    createDefaultSkillService({ REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111" }, null),
     undefined,
   );
 });
 
-test("returns a verifier when both env vars are set", () => {
-  const verifier = createDefaultLoadoutVerifier(
+test("returns a service when both env vars are set", () => {
+  const service = createDefaultSkillService(
     {
       REGISTRY_ADDRESS: "0x1111111111111111111111111111111111111111",
       COLLECTION_ADDRESS: "0x2222222222222222222222222222222222222222",
     },
     null,
   );
-  assert.equal(typeof verifier, "function");
+  assert.equal(typeof service?.verifyLoadout, "function");
 });
 
 test("falls back to the deployment when no env vars are set", () => {
@@ -50,7 +51,7 @@ test("falls back to the deployment when no env vars are set", () => {
     registryAddress: FIXTURE.contracts.SkillRegistry,
     collectionAddress: FIXTURE.contracts.SkillCollection,
   });
-  assert.equal(typeof createDefaultLoadoutVerifier({}, FIXTURE), "function");
+  assert.equal(typeof createDefaultSkillService({}, FIXTURE)?.resolveLoadout, "function");
 });
 
 test("env vars take priority over the deployment when both are present", () => {
@@ -65,5 +66,11 @@ test("env vars take priority over the deployment when both are present", () => {
 });
 
 test("the committed default deployment resolves without any env", () => {
-  assert.equal(typeof createDefaultLoadoutVerifier({}), "function");
+  assert.equal(typeof createDefaultSkillService({})?.getSkill, "function");
+});
+
+test("the chain client batches reads through Multicall3", () => {
+  const client = createChainClient({ rpcUrl: "http://127.0.0.1:1" });
+  assert.ok(client.batch?.multicall);
+  assert.equal(client.chain?.contracts?.multicall3?.address, MULTICALL3_ADDRESS);
 });

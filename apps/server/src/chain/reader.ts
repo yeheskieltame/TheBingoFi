@@ -13,17 +13,30 @@
  *
  * Fetching (getCatalog/getOwnedSkillIds) is kept separate from the pure
  * verifyLoadoutPure decision logic so the interesting rules - max 2 skills,
- * ownership, the registry's `active` flag, per-skill maxPerLoadout - can be
- * unit tested with plain data, no client/mock plumbing at all.
+ * ownership, the registry's `active` flag, implemented effectTypes,
+ * per-effectType maxPerLoadout - can be unit tested with plain data. Caching
+ * and the loadout:set / match-start entry points live in ./skillService.ts.
  */
 
 import type { Address } from "viem";
 
 import { skillCollectionAbi, skillRegistryAbi } from "@thebingofi/chain";
+import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB } from "@thebingofi/engine";
 import type { LoadoutFailureCode } from "@thebingofi/protocol";
+
+import { decodeEffectType } from "./effectType.ts";
 
 /** Max skills allowed in a loadout - CLAUDE.md's "At most 2 skills per loadout". */
 export const MAX_LOADOUT_SIZE = 2;
+
+/** effectTypes the engine actually implements; a registry entry with any other effectType can't be equipped. */
+export const IMPLEMENTED_EFFECT_TYPES: ReadonlySet<string> = new Set([
+  WILD_DAUB,
+  DOUBLE_CALL,
+  GHOST_CALL,
+  CELL_SWAP,
+  NULLIFY,
+]);
 
 /** The minimal read surface reader.ts needs - a real viem PublicClient satisfies this. */
 export interface ChainReadClient {
@@ -104,37 +117,6 @@ export async function getCatalog(client: ChainReadClient, registryAddress: Addre
   );
 }
 
-/**
- * Fetches a single skillId's SkillDef, or undefined if it isn't registered.
- * Checks `exists` first rather than calling `getSkill` directly - `getSkill`
- * reverts with `SkillNotFound` for an unregistered id (see
- * contracts/src/SkillRegistry.sol), so this never throws for "not found",
- * only for a genuine RPC/chain error. Used by the metadata endpoint (see
- * api/http.ts's GET /metadata/:id.json) to read one skill without pulling
- * the whole catalog via getCatalog.
- */
-export async function getSkillById(
-  client: ChainReadClient,
-  registryAddress: Address,
-  skillId: number,
-): Promise<SkillDef | undefined> {
-  const exists = (await client.readContract({
-    address: registryAddress,
-    abi: skillRegistryAbi,
-    functionName: "exists",
-    args: [BigInt(skillId)],
-  })) as boolean;
-  if (!exists) return undefined;
-
-  const raw = (await client.readContract({
-    address: registryAddress,
-    abi: skillRegistryAbi,
-    functionName: "getSkill",
-    args: [BigInt(skillId)],
-  })) as RawSkillDef;
-  return toSkillDef(raw);
-}
-
 /** Subset of `skillIds` that `owner` holds at least 1 of, via SkillCollection.balanceOfBatch. */
 export async function getOwnedSkillIds(
   client: ChainReadClient,
@@ -167,17 +149,15 @@ export type LoadoutVerification =
   { readonly valid: true } | { readonly valid: false; readonly code: LoadoutFailureCode; readonly reason: string };
 
 /**
- * Pure loadout validation given an already-fetched catalog + owned-id set:
- *  1. at most MAX_LOADOUT_SIZE skills total (CLAUDE.md: "At most 2 skills per loadout"),
- *  2. every distinct skill in the loadout must exist AND be `active` in the registry,
- *  3. every distinct skill must be owned,
- *  4. a skill repeated within the loadout must not exceed its OWN `maxPerLoadout`.
- * Checked per unique skill id (in loadout order) so `reason` always names
- * the specific offending skill.
+ * The rules that need only the catalog (no ownership read):
+ *  1. at most MAX_LOADOUT_SIZE skills,
+ *  2. every skill exists, is `active`, and has an effectType the engine implements,
+ *  3. per effectType, the count stays within the smallest `maxPerLoadout` of the
+ *     skills carrying it - two skin variants of one effect share one limit.
+ * effectType may be raw bytes32 or already decoded.
  */
-export function verifyLoadoutPure(
+export function verifyCatalogRules(
   catalogById: ReadonlyMap<number, SkillDef>,
-  ownedIds: ReadonlySet<number>,
   loadout: readonly number[],
 ): LoadoutVerification {
   if (loadout.length > MAX_LOADOUT_SIZE) {
@@ -188,21 +168,28 @@ export function verifyLoadoutPure(
     };
   }
 
-  const counts = new Map<number, number>();
-  for (const id of loadout) counts.set(id, (counts.get(id) ?? 0) + 1);
-
-  for (const [id, count] of counts) {
+  const perEffect = new Map<string, { count: number; limit: number }>();
+  for (const id of loadout) {
     const def = catalogById.get(id);
     if (!def) return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} does not exist in the registry` };
     if (!def.active) return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} is not active` };
-    if (!ownedIds.has(id)) {
-      return { valid: false, code: "LOADOUT_NOT_OWNED", reason: `Skill ${id} is not owned by this address` };
+    const effectType = decodeEffectType(def.effectType);
+    if (!IMPLEMENTED_EFFECT_TYPES.has(effectType)) {
+      return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} has an unsupported effect "${effectType}"` };
     }
-    if (count > def.maxPerLoadout) {
+    const entry = perEffect.get(effectType);
+    perEffect.set(effectType, {
+      count: (entry?.count ?? 0) + 1,
+      limit: Math.min(entry?.limit ?? Infinity, def.maxPerLoadout),
+    });
+  }
+
+  for (const [effectType, { count, limit }] of perEffect) {
+    if (count > limit) {
       return {
         valid: false,
         code: "LOADOUT_INVALID",
-        reason: `Skill ${id} appears ${count}x, exceeding its maxPerLoadout (${def.maxPerLoadout})`,
+        reason: `${effectType} appears ${count}x, exceeding its maxPerLoadout (${limit})`,
       };
     }
   }
@@ -210,24 +197,18 @@ export function verifyLoadoutPure(
   return { valid: true };
 }
 
-export interface VerifyLoadoutConfig {
-  readonly registryAddress: Address;
-  readonly collectionAddress: Address;
-}
-
-/** Fetches the catalog + this owner's ownership from chain, then applies verifyLoadoutPure. */
-export async function verifyLoadout(
-  client: ChainReadClient,
-  cfg: VerifyLoadoutConfig,
-  owner: Address,
+/** verifyCatalogRules, then every distinct skill must be owned. */
+export function verifyLoadoutPure(
+  catalogById: ReadonlyMap<number, SkillDef>,
+  ownedIds: ReadonlySet<number>,
   loadout: readonly number[],
-): Promise<LoadoutVerification> {
-  const uniqueIds = Array.from(new Set(loadout));
-  const [catalog, ownedIdList] = await Promise.all([
-    getCatalog(client, cfg.registryAddress),
-    getOwnedSkillIds(client, cfg.collectionAddress, owner, uniqueIds),
-  ]);
-
-  const catalogById = new Map(catalog.map((def) => [def.skillId, def] as const));
-  return verifyLoadoutPure(catalogById, new Set(ownedIdList), loadout);
+): LoadoutVerification {
+  const rules = verifyCatalogRules(catalogById, loadout);
+  if (!rules.valid) return rules;
+  for (const id of new Set(loadout)) {
+    if (!ownedIds.has(id)) {
+      return { valid: false, code: "LOADOUT_NOT_OWNED", reason: `Skill ${id} is not owned by this address` };
+    }
+  }
+  return { valid: true };
 }

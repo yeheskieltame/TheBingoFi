@@ -44,6 +44,7 @@ import {
   validateBoard,
 } from "@thebingofi/engine";
 import type { ErrorCode, RoomMode, RoomPhase, RoomVisibility } from "@thebingofi/protocol";
+import type { Address } from "viem";
 import { serverError } from "../errors.ts";
 
 export type { RoomMode, RoomPhase, RoomVisibility };
@@ -401,7 +402,7 @@ export interface SubmitBoardOptions {
    * (room:create/loadout:set), so this is a defensive fallback, not the
    * normal path.
    */
-  readonly resolveLoadout?: (skillIds: readonly number[]) => Promise<SkillInstance[]>;
+  readonly resolveLoadout?: (wallet: Address | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
 }
 
 /**
@@ -437,7 +438,7 @@ export async function submitBoard(
       const resolveLoadout = opts.resolveLoadout;
       for (const p of room.players) {
         if (p.loadout && p.loadout.length > 0) {
-          loadouts[p.playerId] = await resolveLoadout(p.loadout);
+          loadouts[p.playerId] = await resolveLoadout(p.wallet as Address | undefined, p.loadout);
         }
       }
     }

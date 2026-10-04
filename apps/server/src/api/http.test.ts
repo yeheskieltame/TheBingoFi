@@ -12,6 +12,7 @@ import { createServer, type Server as NodeHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import type { SkillDef } from "../chain/reader.ts";
+import { chainUnavailable } from "../chain/catalogCache.ts";
 import { BOARD_SIZE, type Board } from "@thebingofi/engine";
 import { playChallenge } from "@thebingofi/engine/daily";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
@@ -723,6 +724,23 @@ test("GET /metadata/:id.json is a 503 when chain isn't configured", async () => 
   if (body.ok) throw new Error("unreachable");
   assert.equal(body.code, "CHAIN_UNAVAILABLE");
   assert.equal(body.error, "Chain not configured - metadata unavailable");
+});
+
+test("GET /metadata/:id.json is a 503 CHAIN_UNAVAILABLE when the chain can't be reached", async () => {
+  await withHandler(
+    {
+      resolveSkill: async () => {
+        throw chainUnavailable();
+      },
+    },
+    async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/metadata/1.json`);
+      assert.equal(res.status, 503);
+      const body = (await res.json()) as { ok: boolean; code?: string };
+      assert.equal(body.ok, false);
+      assert.equal(body.code, "CHAIN_UNAVAILABLE");
+    },
+  );
 });
 
 test("GET /metadata/:id.json caches per id within the TTL (resolveSkill called once)", async () => {

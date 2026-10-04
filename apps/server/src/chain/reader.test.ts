@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Address } from "viem";
+import { padHex, stringToHex, type Address } from "viem";
 
 import {
   getCatalog,
   getOwnedSkillIds,
-  getSkillById,
-  verifyLoadout,
+  verifyCatalogRules,
   verifyLoadoutPure,
   type ChainReadClient,
   type SkillDef,
@@ -55,7 +54,7 @@ function mockClient(handlers: Record<string, (args?: readonly unknown[]) => unkn
 function skillDef(overrides: Partial<SkillDef> = {}): SkillDef {
   return {
     skillId: 1,
-    effectType: "0x5749",
+    effectType: "WILD_DAUB",
     charges: 1,
     cooldown: 0,
     maxPerLoadout: 1,
@@ -108,25 +107,6 @@ test("getCatalog normalizes uint8/uint16 fields to plain numbers", async () => {
   assert.equal(typeof def!.charges, "number");
   assert.equal(typeof def!.maxPerLoadout, "number");
   assert.equal(typeof def!.rarity, "number");
-});
-
-// -- getSkillById ---------------------------------------------------------
-
-test("getSkillById returns the SkillDef when the skill exists", async () => {
-  const client = mockClient({
-    exists: () => true,
-    getSkill: (args) => rawSkill({ skillId: Number(args![0]), effectType: "WILD_DAUB" }),
-  });
-
-  const def = await getSkillById(client, REGISTRY, 1);
-  assert.equal(def?.skillId, 1);
-  assert.equal(def?.effectType, "WILD_DAUB");
-});
-
-test("getSkillById returns undefined (without calling getSkill) when the skill doesn't exist", async () => {
-  const client = mockClient({ exists: () => false });
-  const def = await getSkillById(client, REGISTRY, 999);
-  assert.equal(def, undefined);
 });
 
 // -- getOwnedSkillIds -----------------------------------------------------
@@ -201,51 +181,46 @@ test("verifyLoadoutPure accepts a skill repeated within its own maxPerLoadout", 
 });
 
 test("verifyLoadoutPure accepts a valid 2-distinct-skill loadout", () => {
-  const catalog = catalogOf([skillDef({ skillId: 1, maxPerLoadout: 1 }), skillDef({ skillId: 2, maxPerLoadout: 1 })]);
+  const catalog = catalogOf([
+    skillDef({ skillId: 1, maxPerLoadout: 1 }),
+    skillDef({ skillId: 2, effectType: "NULLIFY", maxPerLoadout: 1 }),
+  ]);
   const result = verifyLoadoutPure(catalog, new Set([1, 2]), [1, 2]);
   assert.equal(result.valid, true);
 });
 
-// -- verifyLoadout (fetch + pure logic together) ----------------------------
-
-test("verifyLoadout end-to-end against a mock client: valid loadout", async () => {
-  const client = mockClient({
-    nextSkillId: () => 3n,
-    getSkill: (args) => rawSkill({ skillId: Number(args![0]), maxPerLoadout: 1 }),
-    balanceOfBatch: (args) => (args![1] as bigint[]).map(() => 1n),
-  });
-
-  const result = await verifyLoadout(
-    client,
-    { registryAddress: REGISTRY, collectionAddress: COLLECTION },
-    OWNER,
-    [1, 2],
-  );
-  assert.equal(result.valid, true);
-});
-
-test("verifyLoadout end-to-end against a mock client: rejects an unowned skill", async () => {
-  const client = mockClient({
-    nextSkillId: () => 2n,
-    getSkill: (args) => rawSkill({ skillId: Number(args![0]) }),
-    balanceOfBatch: (args) => (args![1] as bigint[]).map(() => 0n),
-  });
-
-  const result = await verifyLoadout(client, { registryAddress: REGISTRY, collectionAddress: COLLECTION }, OWNER, [1]);
-  assert.ok(!result.valid);
-  assert.equal(result.code, "LOADOUT_NOT_OWNED");
-  assert.match(result.reason, /not owned/);
-});
-
-test("verifyLoadout end-to-end against a mock client: rejects an inactive skill even if owned", async () => {
-  const client = mockClient({
-    nextSkillId: () => 2n,
-    getSkill: (args) => rawSkill({ skillId: Number(args![0]), active: false }),
-    balanceOfBatch: (args) => (args![1] as bigint[]).map(() => 1n),
-  });
-
-  const result = await verifyLoadout(client, { registryAddress: REGISTRY, collectionAddress: COLLECTION }, OWNER, [1]);
+test("verifyLoadoutPure rejects an effectType the engine doesn't implement", () => {
+  const catalog = catalogOf([skillDef({ skillId: 1, effectType: "TIME_STOP" })]);
+  const result = verifyLoadoutPure(catalog, new Set([1]), [1]);
   assert.ok(!result.valid);
   assert.equal(result.code, "LOADOUT_INVALID");
-  assert.match(result.reason, /not active/);
+  assert.match(result.reason, /unsupported effect "TIME_STOP"/);
+});
+
+test("verifyLoadoutPure decodes a raw bytes32 effectType before the whitelist check", () => {
+  const raw = padHex(stringToHex("CELL_SWAP"), { size: 32, dir: "right" });
+  const catalog = catalogOf([skillDef({ skillId: 1, effectType: raw })]);
+  assert.equal(verifyLoadoutPure(catalog, new Set([1]), [1]).valid, true);
+});
+
+test("maxPerLoadout is enforced per effectType: two skins of one effect share the limit", () => {
+  const catalog = catalogOf([
+    skillDef({ skillId: 1, effectType: "WILD_DAUB", maxPerLoadout: 1 }),
+    skillDef({ skillId: 6, effectType: "WILD_DAUB", maxPerLoadout: 2 }),
+  ]);
+  const result = verifyLoadoutPure(catalog, new Set([1, 6]), [1, 6]);
+  assert.ok(!result.valid);
+  assert.equal(result.code, "LOADOUT_INVALID");
+  assert.match(result.reason, /WILD_DAUB appears 2x, exceeding its maxPerLoadout \(1\)/);
+
+  const roomy = catalogOf([
+    skillDef({ skillId: 1, effectType: "WILD_DAUB", maxPerLoadout: 2 }),
+    skillDef({ skillId: 6, effectType: "WILD_DAUB", maxPerLoadout: 2 }),
+  ]);
+  assert.equal(verifyLoadoutPure(roomy, new Set([1, 6]), [1, 6]).valid, true);
+});
+
+test("verifyCatalogRules ignores ownership entirely", () => {
+  const catalog = catalogOf([skillDef({ skillId: 1 })]);
+  assert.equal(verifyCatalogRules(catalog, [1]).valid, true);
 });
