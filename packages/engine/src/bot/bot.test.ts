@@ -70,8 +70,9 @@ test("pickCall at Lv10 prefers a line at 4/5 progress over one at 1/5, even with
   const board = identityBoard();
   const calledNumbers = [1, 2, 3];
 
+  // 4 and 5 both sit on row0 (3/5) and tie; either beats a barely-started line.
   const call = pickCall(board, calledNumbers, 10, constantRng(0.5));
-  assert.equal(call, 4, "the almost-done line (3/5 marked) should be preferred over a barely-started one");
+  assert.ok([4, 5].includes(call), "the almost-done line (3/5 marked) should be preferred over a barely-started one");
 });
 
 test("pickCall at Lv10 never returns an already-called number", () => {
@@ -150,4 +151,11 @@ test("isBotPlayerId recognizes the bot: prefix and rejects everything else", () 
   assert.equal(isBotPlayerId("bot:abc-123"), true);
   assert.equal(isBotPlayerId("abc-123"), false);
   assert.equal(isBotPlayerId(""), false);
+});
+
+test("pickCall at Lv10 breaks ties with rng", () => {
+  // Fresh board: every number scores 0, so the pick follows rng across the whole range.
+  const board = identityBoard();
+  assert.equal(pickCall(board, [], 10, constantRng(0)), 1);
+  assert.equal(pickCall(board, [], 10, constantRng(0.99)), 25);
 });

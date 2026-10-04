@@ -8,9 +8,8 @@
  * exist (see CLAUDE.md "Social & Live-Ops" / docs/social-growth.mdx).
  */
 
-import { type Board } from "../engine/board.ts";
-import { LINES } from "../engine/lines.ts";
-import type { MatchState } from "../engine/match.ts";
+import { LINES, markedCellsFor } from "../engine/lines.ts";
+import type { MatchPlayer, MatchState } from "../engine/match.ts";
 
 /** Discriminated union of every gameplay event the quest/social layer cares about. */
 export type GameEvent =
@@ -37,14 +36,12 @@ export type GameEvent =
   | { readonly type: "skill_used"; readonly playerId: string; readonly effectType: string }
   | { readonly type: "friend_invited"; readonly playerId: string };
 
-/** Indexes (into LINES) of every line fully marked on `board` given `calledSet`. */
-function completedLineIndexes(board: Board, calledSet: ReadonlySet<number>): number[] {
+/** Indexes (into LINES) of every line fully marked for `player` - called, ghost and daubed marks all count. */
+function completedLineIndexes(player: MatchPlayer, calledSet: ReadonlySet<number>): number[] {
+  const marked = markedCellsFor(player.board, calledSet, new Set(player.ghostNumbers ?? []), player.daubedCells ?? []);
   const result: number[] = [];
   for (let i = 0; i < LINES.length; i++) {
-    const line = LINES[i]!;
-    if (line.every((index) => calledSet.has(board[index]!))) {
-      result.push(i);
-    }
+    if (LINES[i]!.every((index) => marked[index])) result.push(i);
   }
   return result;
 }
@@ -66,9 +63,10 @@ export function eventsFromCall(prev: MatchState, next: MatchState): GameEvent[] 
   const prevCalledSet = new Set(prev.calledNumbers);
   const nextCalledSet = new Set(next.calledNumbers);
 
-  for (const player of next.players) {
-    const prevLines = new Set(completedLineIndexes(player.board, prevCalledSet));
-    const newLines = completedLineIndexes(player.board, nextCalledSet).filter((index) => !prevLines.has(index));
+  for (const [i, player] of next.players.entries()) {
+    const before = prev.players[i] ?? player;
+    const prevLines = new Set(completedLineIndexes(before, prevCalledSet));
+    const newLines = completedLineIndexes(player, nextCalledSet).filter((index) => !prevLines.has(index));
     if (newLines.length > 0) {
       events.push({ type: "line_completed", playerId: player.id, lineIndexes: newLines });
     }

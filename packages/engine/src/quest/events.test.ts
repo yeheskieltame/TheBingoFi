@@ -151,3 +151,17 @@ test("eventsFromCall returns an empty array for a call that completes no line an
   const next = callNumber(prev, "p1", 1);
   assert.deepEqual(eventsFromCall(prev, next), []);
 });
+
+test("eventsFromCall counts a line finished by Wild Daub", () => {
+  // Row 0 (1..5): 1-4 called, then cell 4 (number 5) daubed instead of called.
+  let prev = createMatch([
+    { id: "p1", board: identityBoard() },
+    { id: "p2", board: reversedBoard() },
+  ]);
+  for (const n of [1, 2, 3, 4]) prev = callNumber(prev, prev.players[prev.currentTurnIndex]!.id, n);
+  const next: MatchState = {
+    ...prev,
+    players: prev.players.map((p) => (p.id === "p1" ? { ...p, daubedCells: [4] } : p)),
+  };
+  assert.deepEqual(eventsFromCall(prev, next), [{ type: "line_completed", playerId: "p1", lineIndexes: [0] }]);
+});

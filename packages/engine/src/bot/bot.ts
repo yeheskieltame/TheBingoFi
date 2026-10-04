@@ -98,9 +98,7 @@ function scoreCandidate(board: Board, calledSet: ReadonlySet<number>, candidate:
  *    a uniformly random candidate (explore).
  *  - otherwise (probability 1 - epsilon, and always at Lv10 where epsilon
  *    is exactly 0) picks the candidate with the highest scoreCandidate,
- *    ties broken toward the lower candidate number (deterministic, no
- *    further rng draw) - this is what makes Lv10 fully deterministic given
- *    a fixed board/calledNumbers, regardless of what `rng` returns.
+ *    ties broken uniformly at random with one more `rng()` draw.
  *
  * `rng` is injected (see Rng above) so both branches are test-deterministic
  * without touching Math.random. Throws if every number 1-25 has already
@@ -123,17 +121,19 @@ export function pickCall(board: Board, calledNumbers: readonly number[], level: 
     return candidates[index]!;
   }
 
-  let best = candidates[0]!;
-  let bestScore = scoreCandidate(board, calledSet, best);
-  for (let i = 1; i < candidates.length; i++) {
-    const candidate = candidates[i]!;
+  // Ties are broken with rng: a fixed tie-break let a scripted human board exploit Lv10.
+  let best: number[] = [];
+  let bestScore = -1;
+  for (const candidate of candidates) {
     const score = scoreCandidate(board, calledSet, candidate);
     if (score > bestScore) {
-      best = candidate;
+      best = [candidate];
       bestScore = score;
+    } else if (score === bestScore) {
+      best.push(candidate);
     }
   }
-  return best;
+  return best[Math.floor(rng() * best.length)]!;
 }
 
 /** `bot:<uuid>` - see realtime/rooms.ts's createBotRoom. A tiny shared predicate so any layer (views, quest wiring) can recognize a bot player id without importing rooms.ts's Room shape. */

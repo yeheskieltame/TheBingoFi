@@ -224,7 +224,7 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
 
   const awaiting = NULLIFIABLE_EFFECT_TYPES.has(effectType)
     ? players
-        .filter((p) => p.id !== playerId)
+        .filter((p) => p.id !== playerId && !p.forfeited)
         .filter((p) => loadoutOf(p).some((instance) => instance.effectType === NULLIFY && instance.chargesLeft > 0))
         .map((p) => p.id)
     : [];
