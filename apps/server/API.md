@@ -300,6 +300,25 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
 });
 ```
 
+### Clocks, disconnects and forfeits
+
+- **One live seat per account.** `room:create/join/quick/createBot` answer `ALREADY_IN_ROOM` while the account still
+  holds an unfinished, non-forfeited seat (any socket, any tab). A finished room is released automatically.
+- **Turn clock (25 s).** `MatchView.turnDeadline` (epoch ms) counts down the current human turn; at zero the server
+  calls a random open number for that player. Three auto-called turns in a row forfeit the seat. No clock on a bot's
+  turn or while a Nullify window is open.
+- **Draft clock (60 s).** `LobbyView.draftDeadline`; at zero every missing board is auto-arranged and the match starts.
+- **Reconnect grace (60 s).** A dropped socket keeps its draft/playing seat (`connected: false`). The client calls
+  `room:resume` after `identity:hello` on the new socket to take it back (acks like `room:join`, then `room:state` and
+  `match:state` follow). Grace expiry drops a draft seat or forfeits a playing one.
+- **Forfeit.** `room:leave` mid-match, an expired grace, or three idle turns take the seat out
+  (`MatchPlayerPublicView.forfeited`). The forfeiter gets a played loss; once one player is left they win and
+  `match:ended` carries `reason: "forfeit"`. A match never ends without a result anymore.
+- **Who starts.** The first turn is random.
+- **Rate limit.** Every client event spends from a per-socket token bucket (30, refilling 10/s); past it the ack is
+  `RATE_LIMITED`.
+- Room codes are 8 characters.
+
 ### Quick Match & Room Browser (docs/gameplay.mdx)
 
 Three ways into a match WITHOUT waiting around in an empty lobby, all built
@@ -1442,7 +1461,8 @@ wire with exactly the code the engine threw.
 | `ROOM_FULL` | The room is already at `maxPlayers`. |
 | `ROOM_ALREADY_STARTED` | Can't join: the match is already in progress. |
 | `ROOM_MODE_UNAVAILABLE` | Action needs a `"standard"` room (e.g. `loadout:set` in a casual room). |
-| `NOT_IN_ROOM` | This socket never joined a room. |
+| `NOT_IN_ROOM` | This socket never joined a room, or `room:resume` found no seat to take back. |
+| `ALREADY_IN_ROOM` | The account still holds an unfinished seat; resume or leave it first. |
 | `NOT_HOST` | Host-only action (`draft:start`) attempted by a non-host. |
 | `NOT_ENOUGH_PLAYERS` | Draft needs at least 2 players. |
 | `WRONG_PHASE` | Action isn't legal in the room's current phase. |

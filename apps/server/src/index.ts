@@ -23,6 +23,11 @@ if (import.meta.main) {
   // Versioned migrations (db/migrate.ts); no-op without DATABASE_URL. Awaited
   // before listening so no request races a missing table, and a failed
   // migration exits the process instead of serving a half-migrated schema.
+  if (process.env.NODE_ENV === "production" && !pool) {
+    // In-memory stores would silently reset accounts, quests and streaks on every restart.
+    console.error("DATABASE_URL is required in production");
+    process.exit(1);
+  }
   await migrate(pool);
 
   const PORT = Number(process.env.PORT ?? 3001);
