@@ -42,3 +42,7 @@ export const pool: Pool | undefined =
         ssl: shouldUseSsl(databaseUrl) ? { rejectUnauthorized: false } : undefined,
       })
     : undefined;
+
+// An idle client dropped by Postgres (restart, failover) emits 'error' on the
+// pool; unhandled, that crashes the process. The pool reconnects on the next query.
+pool?.on("error", (err) => console.error("[db] idle client error:", err.message));
