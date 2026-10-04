@@ -40,6 +40,8 @@ export type ErrorCode =
   | "INVALID_ROOM_CODE"
   | "INVALID_BOT_LEVEL"
   | "INVALID_PAYLOAD"
+  // -- http auth ------------------------------------------------------
+  | "UNAUTHORIZED"
   // -- wallet link ----------------------------------------------------
   | "WALLET_NOT_LINKED"
   | "WALLET_NONCE_MISSING"
@@ -119,6 +121,8 @@ export const ALL_ERROR_CODES = [
   "INVALID_ROOM_CODE",
   "INVALID_BOT_LEVEL",
   "INVALID_PAYLOAD",
+  // -- http auth ------------------------------------------------------
+  "UNAUTHORIZED",
   // -- wallet link ----------------------------------------------------
   "WALLET_NOT_LINKED",
   "WALLET_NONCE_MISSING",

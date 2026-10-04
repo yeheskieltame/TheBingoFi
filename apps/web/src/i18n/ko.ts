@@ -255,6 +255,7 @@ export const ko: AppDictionary = {
       shareX: "X에 공유",
       shareTelegram: "텔레그램",
       copyText: "텍스트 복사",
+      alreadyPlayed: "오늘의 챌린지는 이미 플레이했습니다. 아래가 기록된 결과입니다.",
       shareHeadline: "TheBingoFi #{n} — {calls}번 만에 5라인",
     },
     leaderboard: {
@@ -532,6 +533,8 @@ export const ko: AppDictionary = {
     INVALID_ROOM_CODE: "방 코드 형식이 올바르지 않습니다.",
     INVALID_BOT_LEVEL: "봇 난이도는 1~10 중에서 고르세요.",
     INVALID_PAYLOAD: "문제가 발생했습니다. 다시 시도해 주세요.",
+    // -- http auth ---------------------------------------------------------
+    UNAUTHORIZED: "세션을 확인할 수 없습니다. 페이지를 새로고침한 후 다시 시도해 주세요.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "먼저 지갑을 연결하세요.",
     WALLET_NONCE_MISSING: "진행 중인 서명 요청이 없습니다. 지갑 연결을 다시 시작하세요.",

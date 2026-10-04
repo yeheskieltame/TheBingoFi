@@ -9,9 +9,9 @@ TheBingoFi is built for GASOK's Consumer/Social track, which means the social/gr
 
 ### Daily Challenge: the viral hook
 
-Every day, all players worldwide face the **same** solo puzzle: a deterministic number-calling sequence seeded from that day's date (so everyone gets an identical challenge, and the sequence is never exposed ahead of time; `GET /daily/today` returns only the challenge number and date, not the call order). You submit a board arrangement, the server simulates it against that day's sequence and stops the moment 5 lines are complete, then returns your score, how many calls it took, and a **shareable result card**, generated in both Indonesian and English, e.g. `"TheBingoFi #1 - 5 lines in 18 calls"` with an emoji grid of your board. Scores are automatically submitted to that day's leaderboard.
+Every day, all players worldwide face the **same** solo puzzle: a number-calling sequence the server derives from that day's date and a secret key (so everyone gets an identical challenge, nobody can compute it in advance, and the call order is never sent to any client). You submit a board arrangement, the server simulates it against that day's sequence and stops the moment 5 lines are complete, then returns your score, how many calls it took, and a **shareable result card**, generated in both Indonesian and English, e.g. `"TheBingoFi #1 - 5 lines in 18 calls"` with an emoji grid of your board. Scores are automatically submitted to that day's leaderboard.
 
-`GET /daily/leaderboard` returns the top 50 scores for a given date (one entry per nickname, best score only).
+`GET /daily/leaderboard` returns today's top 50 scores, one entry per player: your first play of the day is the one that counts.
 
 <Frame caption="The Daily Challenge screen: today's puzzle, your score, and the shareable result card.">
   <img src="/images/daily.png" alt="TheBingoFi Daily Challenge screen" />

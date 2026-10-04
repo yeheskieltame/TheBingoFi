@@ -893,14 +893,24 @@ curl http://localhost:3001/health
 { "ok": true, "data": { "status": "ok" } }
 ```
 
-### `GET /daily/today?date=YYYY-MM-DD`
+### Daily Challenge rules (anti-cheat)
 
-`date` is optional, defaulting to today (UTC). It **never** returns that
-day's number call sequence (anti-cheat) — only the challenge number and its
-date.
+- **The server's UTC day is the only day.** No daily route takes a date; a
+  `?date=` query or a body `date` is ignored.
+- **The call sequence never leaves the server.** It is a Fisher–Yates shuffle
+  driven by HMAC-SHA256(`DAILY_SALT`, `"<date>:<counter>"`)
+  (`api/dailySequence.ts`); no response carries it or any per-call data.
+  `DAILY_SALT` is required in production (the server refuses to boot
+  without it).
+- **Writes are authenticated, one play per account per day.** See
+  `POST /daily/play`.
+
+### `GET /daily/today`
+
+Today's challenge number and date — never the call sequence.
 
 ```bash
-curl "http://localhost:3001/daily/today?date=2026-08-01"
+curl "http://localhost:3001/daily/today"
 ```
 
 ```json
@@ -909,35 +919,32 @@ curl "http://localhost:3001/daily/today?date=2026-08-01"
 
 ### `POST /daily/play`
 
+Headers: `Authorization: Bearer <token>` — the identity token from the
+`identity:hello` / `wallet:login` ack (see "Identity (stable account)"). It
+is resolved read-only: HTTP never creates an account, so a fresh guest gets
+its token from `identity:hello` first. Missing or unknown token → **401
+`UNAUTHORIZED`**. An `accountId` in the body is ignored.
+
 Body:
 
 ```json
-{ "nickname": "Alice", "board": [1,2,3,...25 unique numbers 1-25...], "date": "2026-08-01", "accountId": "..." }
+{ "nickname": "Alice", "board": [1,2,3,...25 unique numbers 1-25...] }
 ```
 
-`date` is optional (defaulting to today). The board is simulated against
-that day's deterministic call sequence, stopping as soon as 5 lines are
-complete. The score is also submitted automatically to that date's daily
-leaderboard.
+The board is simulated against today's call sequence, stopping as soon as 5
+lines are complete, and recorded on today's leaderboard. **The first play of
+the day is final**: a repeat from the same account is not scored again — it
+gets the stored first result back with `alreadyPlayed: true` (its new
+nickname and board are ignored).
 
-`accountId` is **optional** — `accountId` (a.k.a. the `playerId` from the
-`identity:hello` ack, see "Identity (stable account)" above) is the ONLY way
-this HTTP endpoint knows who is playing, because an HTTP request has no
-socket/session. Guest play still works 100% without this field (CLAUDE.md) —
-the only effect is on the leaderboard: see "Persistence" (§5) below for the
-full explanation of why sending `accountId` matters for per-account score
-deduplication in the Postgres mode.
-
-The response is the raw `ChallengeResult`, WITHOUT a share card. The share
-card (headline + 5x5 emoji grid) is deliberately NOT built on the server —
-the server could only pick one language up front, so the card is rendered on
-the client from the active locale dictionary (see
-`apps/web/src/lib/dailyShare.ts`), so it always matches the player's choice,
-including when the locale is switched after the result arrives.
+The response carries only what the result and share cards need. The share
+card itself (headline + 5x5 emoji grid) is rendered client-side from the
+active locale (`apps/web/src/lib/dailyShare.ts`).
 
 ```bash
 curl -X POST http://localhost:3001/daily/play \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"nickname":"Alice","board":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]}'
 ```
 
@@ -946,21 +953,24 @@ curl -X POST http://localhost:3001/daily/play \
   "ok": true,
   "data": {
     "number": 1,
-    "callsToBingo": 18,
-    "linesPerCall": [0,0,0,...],
     "score": 800,
-    "markedAtBingo": [true,false,...25 bools...]
+    "callsToBingo": 18,
+    "markedAtBingo": [true,false,...25 bools...],
+    "alreadyPlayed": false
   }
 }
 ```
 
-### `GET /daily/leaderboard?date=YYYY-MM-DD`
+Nicknames are 1–24 characters after trimming, with no control or invisible
+bidi/zero-width characters (`INVALID_NICKNAME`).
 
-The top 50 scores for that date, sorted by `score` desc. One nickname
-appears only once (its best score only).
+### `GET /daily/leaderboard`
+
+Today's top 50, one row per account (two accounts may share a nickname),
+sorted by `score` desc; on a tie the earlier submission ranks first.
 
 ```bash
-curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
+curl "http://localhost:3001/daily/leaderboard"
 ```
 
 ```json
@@ -970,27 +980,20 @@ curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
 ### `GET /daily/streak/:playerId`
 
 That account's Daily Challenge streak — `{ playedToday, streak }` — derived
-server-side from the days it actually submitted a score, so it survives a
-cleared browser and follows the player across devices. `:playerId` is the
+server-side from the days it actually played, so it survives a cleared
+browser and follows the player across devices. `:playerId` is the
 `accountId` from `identity:hello`, the same convention as
 `/quests/progress/:playerId` and `/progression/:playerId`.
 
 `streak` counts consecutive UTC days ending today, or ending yesterday when
 today has not been played yet (a grace day — yesterday's play keeps a streak
 alive; a full missed day resets it to 0). The rule lives in
-`packages/engine/src/daily/streak.ts`, so client and server can never
-disagree about what a streak is.
-
-`date` (optional, `YYYY-MM-DD`) overrides which day counts as "today",
-resolving exactly like `/daily/today`'s and `/daily/leaderboard`'s.
+`packages/engine/src/daily/streak.ts`. "Today" is always the server's day,
+and every played day was recorded under the server's day too, so a streak
+cannot be backdated.
 
 An account that never played is **not** a 404 — it gets
-`{ "playedToday": false, "streak": 0 }`, since "no rows" and "a brand-new
-player" are the same thing here.
-
-Only submissions that carried an `accountId` count (see `POST /daily/play`):
-a guest play belongs to no identity on the server, so it contributes nothing
-here — guests keep their own per-browser streak client-side.
+`{ "playedToday": false, "streak": 0 }`.
 
 ```bash
 curl "http://localhost:3001/daily/streak/<accountId>"
@@ -1360,7 +1363,8 @@ quest_progress (player_id uuid REFERENCES players(id), quest_id text,
                  period_key text, count int, completed bool,
                  PRIMARY KEY (player_id, quest_id, period_key))
 daily_scores (date text, player_id uuid, nickname text, score int,
-              calls_to_bingo int, PRIMARY KEY (date, player_id))
+              calls_to_bingo int, board int[] NULL, submitted_at timestamptz,
+              PRIMARY KEY (date, player_id))
 plaza_messages (id uuid PK, player_id uuid NULL, nickname text, text text,
                  skill_id int NULL, reply_to uuid NULL, attachment jsonb NULL,
                  created_at timestamptz, index (created_at DESC))
@@ -1373,15 +1377,13 @@ Important notes per table:
   ever recorded for an account that really exists (see "Identity" in §1:
   even an automatic anonymous identity still creates a real `players` row,
   its token is just never sent to the client — so this FK is always valid).
-- `daily_scores.player_id` is **NOT** a reference to `players` — a `POST
-  /daily/play` without an `accountId` (an HTTP guest) gets a new random uuid
-  on EVERY submission (it is never deduplicated against itself in the
-  Postgres mode — unlike the in-memory mode, which still dedupes per
-  nickname exactly as before, see the comment in `dailyLeaderboard.ts`).
-  Send the `accountId` from `identity:hello` when you want your best score
-  to really be tracked across days. It is also what `GET
-  /daily/streak/:playerId` reads (`SELECT DISTINCT date ... WHERE player_id
-  = $1`), so an accountId-less play cannot build a server-side streak either.
+- `daily_scores` holds one row per (server day, account): the
+  bearer-authenticated `POST /daily/play` inserts with `ON CONFLICT DO
+  NOTHING`, so the first play is final. `board` lets a repeat get the stored
+  result back (NULL on rows from before migration 002); `submitted_at` breaks
+  leaderboard ties. `player_id` has no FK to `players` only because rows
+  written before 002 may hold anonymous ids. `GET /daily/streak/:playerId`
+  reads `SELECT DISTINCT date ... WHERE player_id = $1`.
 - `plaza_messages.player_id` is nullable, with NO FK — the Plaza never
   forces an identity to be created just for chatting (full guest play,
   CLAUDE.md); `player_id` is only filled in when that socket HAPPENS to
@@ -1471,10 +1473,16 @@ wire with exactly the code the engine threw.
 
 | Code | Meaning |
 | --- | --- |
-| `INVALID_NICKNAME` | Nickname missing, empty, not a string, or over 24 chars. |
+| `INVALID_NICKNAME` | Nickname missing, empty, not a string, or over 24 chars (daily play also rejects control/invisible characters). |
 | `INVALID_ROOM_CODE` | Room code missing, not a string, or malformed. |
 | `INVALID_BOT_LEVEL` | Bot level outside 1-10. |
-| `INVALID_PAYLOAD` | Any other shape/type violation (`maxPlayers`, `size`, `mode`, `args.*`, `skillIds`, body size, malformed JSON, bad date, ...). |
+| `INVALID_PAYLOAD` | Any other shape/type violation (`maxPlayers`, `size`, `mode`, `args.*`, `skillIds`, body size, malformed JSON, ...). |
+
+### HTTP auth
+
+| Code | Meaning |
+| --- | --- |
+| `UNAUTHORIZED` | HTTP write without a valid `Authorization: Bearer <identity token>` (`POST /daily/play`). HTTP 401. |
 
 ### Wallet link
 
