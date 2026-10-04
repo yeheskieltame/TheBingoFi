@@ -322,7 +322,7 @@ export interface HttpHandlerOptions {
    * undefined resolves to "not registered" (404). Absent (default) means
    * chain isn't wired in for this handler - the route responds 503 rather
    * than touching a real client. Production default is built in index.ts
-   * via chain/defaultVerifier.ts's createDefaultSkillMetadataReader (this
+   * via chain/defaultVerifier.ts's createDefaultSkillService (this
    * file never builds a real chain client itself - same DI boundary as
    * realtime/server.ts's `verifyLoadout`). Tests inject a mock/stub here
    * instead (see http.test.ts).
@@ -531,7 +531,14 @@ async function handleRequest(
         return;
       }
 
-      const def = await resolveSkill(skillId);
+      // The production resolver is the shared catalog cache (chain/skillService.ts):
+      // unknown ids are answered from a recent snapshot, an RPC failure is CHAIN_UNAVAILABLE.
+      const def = await resolveSkill(skillId).catch((err: unknown) => {
+        if (err instanceof EngineError && err.code === "CHAIN_UNAVAILABLE") {
+          throw new HttpError(503, err.message, "CHAIN_UNAVAILABLE");
+        }
+        throw err;
+      });
       if (!def) throw new HttpError(404, `Skill ${skillId} not found`);
 
       const metadata = skillMetadata(def);

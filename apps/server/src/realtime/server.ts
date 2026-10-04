@@ -122,16 +122,17 @@ const RATE_BUCKET_SIZE = 30;
 const RATE_REFILL_PER_SEC = 10;
 
 /**
- * A thin, injectable stand-in for chain/reader.ts's `verifyLoadout` -
+ * A thin, injectable stand-in for chain/skillService.ts's `verifyLoadout` -
  * deliberately NOT importing viem's PublicClient or anything chain-specific
  * here so the realtime layer never hard-wires a real chain connection (unit
  * tests inject a mock; production wiring - reading env/deployments and
  * building a real viem client - lives in chain/defaultVerifier.ts and is
- * wired in from index.ts). Structurally compatible with chain/reader.ts's
- * `verifyLoadout` return shape, so a real one can be passed in as-is - which
+ * wired in from index.ts). Structurally compatible with chain/skillService.ts's
+ * `verifyLoadout`, so the real one can be passed in as-is - which
  * is also why the failure branch carries the ack's `code` itself: the
  * verifier, not its caller, knows whether a loadout was rejected for
- * ownership or for another rule.
+ * ownership or for another rule. An unreachable chain is a thrown
+ * CHAIN_UNAVAILABLE, which safeHandler forwards as-is.
  */
 export type LoadoutVerifier = (
   owner: string,
@@ -139,6 +140,14 @@ export type LoadoutVerifier = (
 ) => Promise<
   { readonly valid: true } | { readonly valid: false; readonly code: LoadoutFailureCode; readonly reason: string }
 >;
+
+/**
+ * Resolves a seat's loadout into fresh SkillInstance[] at match start (see
+ * rooms.ts's submitBoard). The production one (chain/skillService.ts)
+ * re-checks ownership against `wallet` and never throws: an unreachable
+ * chain means the player starts without skills.
+ */
+export type LoadoutResolver = (wallet: Address | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
 
 export interface RealtimeServerOptions {
   /**
@@ -149,13 +158,11 @@ export interface RealtimeServerOptions {
    */
   readonly verifyLoadout?: LoadoutVerifier;
   /**
-   * Resolves a player's verified loadout (skillIds) into fresh
-   * SkillInstance[] (effectType + starting chargesLeft) once a match is
-   * about to start - see rooms.ts's submitBoard/SubmitBoardOptions. Absent
-   * (or a player who never set a loadout) means that player simply starts
-   * with no skills - see index.ts for the production default.
+   * See LoadoutResolver. Absent (or a player who never set a loadout) means
+   * that player simply starts with no skills - see index.ts for the
+   * production default.
    */
-  readonly resolveLoadout?: (wallet: string | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
+  readonly resolveLoadout?: LoadoutResolver;
   /**
    * How long a Nullify window (see skill:pending) stays open before every
    * still-`awaiting` opponent auto-passes - default DEFAULT_NULLIFY_TIMEOUT_MS
@@ -1290,6 +1297,9 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
 
         const verification = await verifyLoadout(player.wallet!, skillIds);
+        // The room may have moved on while the chain answered (e.g. the match started).
+        if (getRoom(ctx.roomCode) !== room) throw serverError("ROOM_NOT_FOUND", `Room ${ctx.roomCode} not found`);
+        assertCanSetLoadout(room, ctx.playerId);
         if (!verification.valid) {
           ack({ ok: false, error: verification.reason, code: verification.code });
           return;

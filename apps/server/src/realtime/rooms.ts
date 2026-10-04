@@ -33,6 +33,7 @@ import {
   validateBoard,
 } from "@thebingofi/engine";
 import type { ErrorCode, RoomMode, RoomPhase, RoomVisibility } from "@thebingofi/protocol";
+import type { Address } from "viem";
 import { serverError } from "../errors.ts";
 
 export type { RoomMode, RoomPhase, RoomVisibility };
@@ -441,7 +442,7 @@ export interface SubmitBoardOptions {
    * re-checking on-chain ownership for `wallet`. A failure starts that seat
    * without skills rather than leaving the room stuck in draft.
    */
-  readonly resolveLoadout?: (wallet: string | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
+  readonly resolveLoadout?: (wallet: Address | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
   /** Picks who calls first; defaults to Math.random. */
   readonly rng?: Rng;
 }
@@ -496,7 +497,7 @@ export async function maybeStartMatch(room: Room, opts: SubmitBoardOptions = {})
       for (const p of room.players) {
         if (!p.loadout?.length) continue;
         try {
-          loadouts[p.playerId] = await opts.resolveLoadout(p.wallet, p.loadout);
+          loadouts[p.playerId] = await opts.resolveLoadout(p.wallet as Address | undefined, p.loadout);
         } catch (err) {
           console.error(`[rooms] loadout resolution failed in ${room.code}; ${p.playerId} starts without skills`, err);
         }

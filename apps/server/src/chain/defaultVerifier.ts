@@ -1,16 +1,16 @@
 /**
- * Builds the production chain-reading functions that index.ts wires into
- * `createRealtimeServer`/`createHttpHandler`: the `LoadoutVerifier` (used by
- * `loadout:set`) and the skill-by-id resolver behind `GET
- * /metadata/:id.json` (see api/http.ts). This is the ONE place in server/
+ * Builds the production SkillService (./skillService.ts) that index.ts wires
+ * into `createRealtimeServer` (loadout:set's verifyLoadout, match start's
+ * resolveLoadout) and `createHttpHandler` (GET /metadata/:id.json's
+ * resolveSkill), all sharing one client and one catalog cache. This is the ONE place in server/
  * that decides where the real Registry/Collection addresses come from and
  * constructs a real viem client - neither the realtime layer nor the HTTP
  * layer does either itself (dependency injection, see realtime/server.ts's
  * RealtimeServerOptions and api/http.ts's HttpHandlerOptions), which is what
  * keeps both testable without a chain.
  *
- * Resolution order, mirroring apps/server/src/chain/config.ts (shared by both
- * functions below via resolveChainAddresses):
+ * Resolution order, mirroring apps/server/src/chain/config.ts (see
+ * resolveChainAddresses):
  *  1. REGISTRY_ADDRESS + COLLECTION_ADDRESS env vars, if both set.
  *  2. Otherwise, the committed deployment for the default chain exported by
  *     @thebingofi/chain (generated from contracts/deployments/<chainId>.json
@@ -26,7 +26,7 @@ import { DEFAULT_CHAIN_ID, getDeployment, hasDeployment, type Deployment } from 
 import type { Address } from "viem";
 
 import { createChainClient, loadChainConfig } from "./config.ts";
-import { getSkillById, verifyLoadout, type LoadoutVerification, type SkillDef } from "./reader.ts";
+import { createSkillService, type SkillService } from "./skillService.ts";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -63,48 +63,16 @@ export function resolveChainAddresses(
 }
 
 /**
- * Return type deliberately matches realtime/server.ts's `LoadoutVerifier`
- * structurally (same shape as chain/reader.ts's `verifyLoadout`) without
- * importing it - chain/ has no business depending on realtime/, index.ts is
- * the only place that wires the two together.
+ * The production SkillService, or undefined when chain isn't configured by
+ * either env vars or a committed deployment. `env` and `deployment` are
+ * overridable for tests; building it never calls the RPC.
  */
-export type DefaultLoadoutVerifier = (owner: string, skillIds: readonly number[]) => Promise<LoadoutVerification>;
-
-/**
- * Builds the production LoadoutVerifier, or undefined when chain isn't
- * configured by either env vars or a committed deployment. `env` and
- * `deployment` are overridable (used by defaultVerifier.test.ts) so this
- * never needs a real RPC endpoint to unit test its resolution logic - it
- * only builds a client, it never calls it here.
- */
-export function createDefaultLoadoutVerifier(
+export function createDefaultSkillService(
   env: NodeJS.ProcessEnv = process.env,
   deployment: Deployment | null = DEFAULT_DEPLOYMENT,
-): DefaultLoadoutVerifier | undefined {
-  const resolved = resolveChainAddresses(env, deployment);
-  if (!resolved) return undefined;
-
-  const cfg = loadChainConfig(env);
-  const client = createChainClient({ rpcUrl: cfg.rpcUrl });
-  return (owner, skillIds) => verifyLoadout(client, resolved, owner as Address, skillIds);
-}
-
-/**
- * Builds the production skill-by-id resolver for `GET /metadata/:id.json`
- * (see api/http.ts's `HttpHandlerOptions.resolveSkill`, wired in from
- * index.ts). Only needs the registry address (metadata doesn't check
- * ownership), resolved the same way as createDefaultLoadoutVerifier above.
- * Returns undefined when chain isn't configured - api/http.ts turns that
- * into a 503 rather than touching a real client.
- */
-export function createDefaultSkillMetadataReader(
-  env: NodeJS.ProcessEnv = process.env,
-  deployment: Deployment | null = DEFAULT_DEPLOYMENT,
-): ((skillId: number) => Promise<SkillDef | undefined>) | undefined {
-  const resolved = resolveChainAddresses(env, deployment);
-  if (!resolved) return undefined;
-
-  const cfg = loadChainConfig(env);
-  const client = createChainClient({ rpcUrl: cfg.rpcUrl });
-  return (skillId) => getSkillById(client, resolved.registryAddress, skillId);
+): SkillService | undefined {
+  const addresses = resolveChainAddresses(env, deployment);
+  if (!addresses) return undefined;
+  const client = createChainClient({ rpcUrl: loadChainConfig(env).rpcUrl });
+  return createSkillService({ client, addresses });
 }

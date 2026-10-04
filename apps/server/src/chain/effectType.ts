@@ -13,8 +13,8 @@
  * `getCatalog` assertion confirms `SkillDef.effectType` is deliberately kept
  * RAW, matching the real on-chain encoding one-for-one) MUST decode through
  * this function before comparing it against an engine string constant or
- * putting it on the wire - see api/http.ts's `GET /metadata/:id.json` and
- * index.ts's `createDefaultLoadoutResolver`, the two production call sites.
+ * putting it on the wire - see ./catalogCache.ts (every cached snapshot is
+ * decoded), ./reader.ts's verifyCatalogRules and api/http.ts's metadata route.
  *
  * Already-decoded strings (unit-test fixtures, or any future non-hex
  * effectType) pass through unchanged, so this is always safe to call even

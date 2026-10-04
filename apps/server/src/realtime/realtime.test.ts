@@ -21,7 +21,13 @@ import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { EMPTY_PROGRESSION, MATCH_PLAYED_XP, MATCH_WON_XP } from "@thebingofi/engine/progression";
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
-import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
+import { createSkillService } from "../chain/skillService.ts";
+import {
+  createRealtimeServer,
+  type LoadoutResolver,
+  type LoadoutVerifier,
+  type RealtimeServerOptions,
+} from "./server.ts";
 
 type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
 
@@ -1460,6 +1466,43 @@ test("loadout:set is rejected once the match has started (playing phase)", async
   });
 });
 
+test("loadout:set re-checks the phase after the chain answers: a match that started meanwhile rejects it", async () => {
+  let entered!: () => void;
+  let release!: () => void;
+  const verifierEntered = new Promise<void>((resolve) => (entered = resolve));
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const verifyLoadout: LoadoutVerifier = async () => {
+    entered();
+    await gate; // a slow RPC
+    return { valid: true };
+  };
+  await withServer({ verifyLoadout }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    await linkWallet(host, privateKeyToAccount(generatePrivateKey()));
+
+    const created = await emit(host, "room:create", { nickname: "Host", mode: "standard" });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code as string, nickname: "Guest" });
+    await emit(host, "draft:start", {});
+
+    const pendingSet = emit(host, "loadout:set", { skillIds: [1] });
+    await verifierEntered;
+    await emit(host, "draft:submit", { numbers: identityBoard() });
+    const guestSubmit = await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+    assert.equal(guestSubmit.ok, true);
+    if (!guestSubmit.ok) throw new Error("unreachable");
+    assert.equal((guestSubmit.view as { phase: string }).phase, "playing");
+
+    release();
+    const res = await pendingSet;
+    assert.equal(res.ok, false, "the ack must not claim a loadout was saved after the match started");
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.code, "WRONG_PHASE");
+  });
+});
+
 test("a player without a loadout can still draft and play a full match in a standard room", async () => {
   const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
   await withServer({ verifyLoadout }, async ({ connect }) => {
@@ -1499,8 +1542,7 @@ const SKILL_CATALOG: Record<number, SkillInstance> = {
   2: { effectType: NULLIFY, chargesLeft: 1 },
 };
 
-const mockResolveLoadout = async (_wallet: string | undefined, skillIds: readonly number[]): Promise<SkillInstance[]> =>
-  skillIds.map((id) => SKILL_CATALOG[id]!);
+const mockResolveLoadout: LoadoutResolver = async (_wallet, skillIds) => skillIds.map((id) => SKILL_CATALOG[id]!);
 
 interface SkillMatchSetup {
   readonly host: ClientSocket;
@@ -1556,6 +1598,68 @@ async function setupStandardSkillMatch(
 
   return { host, guest, hostId, guestId };
 }
+
+test("match start hands each seat's linked wallet to resolveLoadout", async () => {
+  const seen: (string | undefined)[] = [];
+  const resolveLoadout: LoadoutResolver = async (wallet, skillIds) => {
+    seen.push(wallet);
+    return mockResolveLoadout(wallet, skillIds);
+  };
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    const account = privateKeyToAccount(generatePrivateKey());
+    await linkWallet(host, account);
+
+    const created = await emit(host, "room:create", { nickname: "Host", mode: "standard" });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code as string, nickname: "Guest" });
+    await emit(host, "loadout:set", { skillIds: [1] });
+    await emit(host, "draft:start", {});
+    await emit(host, "draft:submit", { numbers: identityBoard() });
+    await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+
+    assert.deepEqual(seen, [account.address.toLowerCase()]);
+  });
+});
+
+test("with the chain unreachable at match start, the match still starts - without skills", async () => {
+  const skills = createSkillService({
+    client: {
+      readContract: async () => {
+        throw new Error("HTTP request failed: 503");
+      },
+    },
+    addresses: {
+      registryAddress: "0x1111111111111111111111111111111111111111",
+      collectionAddress: "0x2222222222222222222222222222222222222222",
+    },
+    log: () => {},
+  });
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout: skills.resolveLoadout }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    await linkWallet(host, privateKeyToAccount(generatePrivateKey()));
+
+    const created = await emit(host, "room:create", { nickname: "Host", mode: "standard" });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code as string, nickname: "Guest" });
+    await emit(host, "loadout:set", { skillIds: [1] });
+    await emit(host, "draft:start", {});
+
+    const hostState = waitForEvent<{ loadout?: unknown[] }>(host, "match:state");
+    await emit(host, "draft:submit", { numbers: identityBoard() });
+    const guestSubmit = await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+    assert.equal(guestSubmit.ok, true, `match start must not fail: ${JSON.stringify(guestSubmit)}`);
+    if (!guestSubmit.ok) throw new Error("unreachable");
+    assert.equal((guestSubmit.view as { phase: string }).phase, "playing");
+    assert.deepEqual((await hostState).loadout ?? [], []);
+  });
+});
 
 test("skill:use WILD_DAUB resolves immediately when no opponent holds NULLIFY, and never leaks into the opponent's match:state", async () => {
   const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });

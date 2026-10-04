@@ -536,14 +536,19 @@ socket.emit("wallet:nonce", {}, async (res) => {
   Requirements: the room has to be `mode: "standard"`, in phase `lobby` or
   `draft` (the loadout is **frozen** once the room moves to `playing` —
   setting it after that is rejected), and the socket has to have done
-  `wallet:link` already. The server calls `chain/reader.ts`'s
-  `verifyLoadout(walletAddress, skillIds)` (ownership + `active` +
-  on-chain `maxPerLoadout`) — when it is valid, the loadout is stored on
-  the `RoomPlayer` and `room:state` is broadcast; otherwise the ack is an
+  `wallet:link` already. The server calls `chain/skillService.ts`'s
+  `verifyLoadout(walletAddress, skillIds)` (registered + `active` + an
+  effectType the engine implements + `maxPerLoadout` counted per
+  effectType, then a fresh ownership read; an empty loadout needs no chain
+  read at all) — when it is valid AND the room is still in `lobby`/`draft`
+  once the chain has answered, the loadout is stored on the `RoomPlayer` and
+  `room:state` is broadcast (a match that started meanwhile turns the ack
+  into `WRONG_PHASE`); otherwise the ack is an
   error whose `code` AND `reason` BOTH come from the verifier itself:
   `code` is `LOADOUT_NOT_OWNED` (the wallet does not hold that skill) or
-  `LOADOUT_INVALID` (any other rule: the skill is unregistered or not
-  `active`, `maxPerLoadout` exceeded), and `reason` is the raw English
+  `LOADOUT_INVALID` (any other rule: the skill is unregistered, not
+  `active` or has an unsupported effectType, `maxPerLoadout` exceeded). An
+  unreachable chain RPC is `CHAIN_UNAVAILABLE`. `reason` is the raw English
   diagnostic (e.g. "Skill 3 is not owned by this address"). As everywhere in
   this API, `reason`/`error` is NOT a stable API — clients always branch on
   `code`, and the server never parses the sentence.
@@ -554,8 +559,13 @@ socket.emit("wallet:nonce", {}, async (res) => {
   `playing`), the server resolves each stored on-chain `skillIds` into real
   charges for that match: `chargesLeft` is set from each skill's own
   registry entry, not from `loadout:set` (see "Skill in-match" below for
-  the loadout shape used during a match). A player who set no loadout
-  starts the match with no skills at all, exactly like a `casual` room.
+  the loadout shape used during a match). Ownership is re-checked right
+  then against the seat's wallet (a fresh `balanceOfBatch`), together with
+  the catalog's `active` flag: a skill transferred away or disabled since
+  `loadout:set` is dropped. If the chain is unreachable at that moment the
+  match still starts, without skills for that player. A player who set no
+  loadout starts the match with no skills at all, exactly like a `casual`
+  room.
 
 ```ts
 // Condensed standard-room flow (assumes wallet:link is already done)
@@ -1103,11 +1113,13 @@ accepts TWO formats, both resolving to the same skillId:
   substitution:
   `/metadata/0000000000000000000000000000000000000000000000000000000000000007.json`
 
-Data source: `SkillRegistry.getSkill` (via `chain/reader.ts`'s
-`getSkillById`); the registry address is resolved the SAME way as for
-`loadout:set` (see §4 below — an env var or the deployment committed in
-`@thebingofi/chain`).
-The result is cached in memory per skillId, TTL 5 minutes
+Data source: the shared SkillRegistry catalog cache (`chain/catalogCache.ts`,
+the same one `loadout:set` and match start use); the registry address is
+resolved the SAME way as for `loadout:set` (see §4 below — an env var or
+the deployment committed in `@thebingofi/chain`). An unknown id is answered
+`404` from a catalog snapshot younger than 10 s, so random ids cannot drive
+RPC traffic; an unreachable chain RPC is `503` `CHAIN_UNAVAILABLE`.
+The built metadata is also cached in memory per skillId, TTL 5 minutes
 (`Cache-Control: public, max-age=300` is sent to the client/CDN too).
 
 **The response is NOT the `{ok,data}` envelope** — raw metadata JSON
@@ -1188,79 +1200,79 @@ progress/leaderboard/plaza to really survive across restarts, see §5.
 
 Verifies skill ownership at matchmaking time (CLAUDE.md: "verify skill
 ownership at matchmaking via a read-only RPC/indexer") + reads the catalog
-for NFT metadata. It is wired into `loadout:set` and
+for NFT metadata. It is wired into `loadout:set`, match start and
 `GET /metadata/:id.json` through dependency injection — neither the realtime
 layer (`apps/server/src/realtime/`) nor the HTTP layer
 (`apps/server/src/api/http.ts`) ever builds a viem client itself; each only
 receives functions through
-`createRealtimeServer(httpServer, { verifyLoadout })` /
+`createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout })` /
 `createHttpHandler({ resolveSkill })`, so they can be tested without a real
 chain.
 
 - `config.ts` — `giwaSepolia` (chain id `91342`), `loadChainConfig(env)`,
-  `createChainClient(cfg)` (a viem `PublicClient`).
+  `createChainClient(cfg)` (a viem `PublicClient` with `batch.multicall`:
+  concurrent reads such as the catalog's N `getSkill` calls go out as one
+  Multicall3 `eth_call`; 5 s timeout, 2 retries, so a down RPC fails fast).
 - ABIs: imported from `@thebingofi/chain` (`abi/*.ts`, generated as-const
   modules produced by `contracts/export-artifacts.sh`) — `reader.ts` uses
-  `skillRegistryAbi` (`getSkill`/`nextSkillId`/`exists`) and
-  `skillCollectionAbi` (`balanceOfBatch`/`uri`). There is no hand-written ABI
+  `skillRegistryAbi` (`getSkill`/`nextSkillId`) and
+  `skillCollectionAbi` (`balanceOfBatch`). There is no hand-written ABI
   module in the server any more.
-- `reader.ts`:
-  - `getCatalog(client, registryAddress)` → every registered `SkillDef`.
-  - `getSkillById(client, registryAddress, skillId)` → `SkillDef | undefined`
-    for ONE id (it checks `exists` first, so an unregistered id yields
-    `undefined` instead of a throw) — used by `GET /metadata/:id.json` so a
-    single skill does not require pulling the whole catalog.
+- `reader.ts` (raw reads + pure rules):
+  - `getCatalog(client, registryAddress)` → every registered `SkillDef`
+    (effectType kept as the raw bytes32).
   - `getOwnedSkillIds(client, collectionAddress, owner, skillIds)` → the
     subset with `balance > 0`.
-  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid: true }` or
-    `{ valid: false, code, reason }` (`code` = `LOADOUT_NOT_OWNED` |
-    `LOADOUT_INVALID`): 2 skills at most, all owned, all `active` in the
-    registry, respecting each skill's `maxPerLoadout`.
-  - `verifyLoadoutPure(...)` — pure logic with no network, used underneath
-    `verifyLoadout`, easy to test.
+  - `verifyCatalogRules(catalogById, loadout)` / `verifyLoadoutPure(catalogById,
+    ownedIds, loadout)` → `{ valid: true }` or `{ valid: false, code, reason }`
+    (`code` = `LOADOUT_NOT_OWNED` | `LOADOUT_INVALID`): 2 skills at most, all
+    registered and `active`, effectType in `IMPLEMENTED_EFFECT_TYPES` (the
+    engine's five constants), `maxPerLoadout` counted per effectType, and
+    (pure only) all owned. No network.
+- `catalogCache.ts` — `createCatalogCache({ fetchCatalog, ttlMs?,
+  unknownIdTtlMs?, now?, log? })` → `{ lookup(ids) }`, the ONE catalog cache
+  per process: 60 s TTL, single-flight, failures never cached (the last good
+  snapshot keeps being served; with none, `CHAIN_UNAVAILABLE`), a lookup
+  that misses refreshes once the snapshot is older than 10 s. Snapshots hold
+  the decoded effectType.
+- `skillService.ts` — `createSkillService({ client, addresses, catalog?, log? })`
+  → `{ verifyLoadout, resolveLoadout, getSkill }`, all over that cache:
+  - `verifyLoadout(owner, skillIds)` — `loadout:set`. Empty → valid with no
+    reads; catalog rules first, then a fresh `balanceOfBatch`; RPC failure →
+    throws `CHAIN_UNAVAILABLE`.
+  - `resolveLoadout(wallet, skillIds)` → `SkillInstance[]` — match start.
+    Fresh `balanceOfBatch` (never cached) plus the catalog's `active` flag;
+    keeps only skills still owned, active and implemented. Never throws:
+    unreachable chain → `[]` (logged).
+  - `getSkill(skillId)` — `GET /metadata/:id.json`.
 - `defaultVerifier.ts` — the ONLY place in `apps/server/` that builds a real
   viem client (`realtime/`/`api/` never import it themselves):
   - `resolveChainAddresses(env?, deployment?)` → `{ registryAddress,
     collectionAddress } | undefined`. The second parameter is typed
     `Deployment | null` (default `DEFAULT_DEPLOYMENT`, i.e. the deployment
     committed in `@thebingofi/chain`); tests pass `null` to simulate
-    "no deployment". Resolution order (used by BOTH functions below, so
-    `loadout:set` and `GET /metadata/:id.json` always agree on the
-    address): (1) `REGISTRY_ADDRESS` + `COLLECTION_ADDRESS` from the env
-    when BOTH are present, then (2) fall back to `deployment` when there is
-    one, then (3) `undefined` when there is neither.
-  - `createDefaultLoadoutVerifier(env?, deployment?)` — the production
-    resolution of the `LoadoutVerifier` that `apps/server/src/index.ts` wires
-    into `createRealtimeServer`. `undefined` → `room:create` with `mode:
-    "standard"` is rejected with the message "Chain not configured".
-  - `createDefaultSkillMetadataReader(env?, deployment?)` — the production
-    resolution of the `GET /metadata/:id.json` resolver that
-    `apps/server/src/index.ts` wires into `createHttpHandler`. `undefined` →
-    the endpoint replies `503`.
+    "no deployment". Resolution order: (1) `REGISTRY_ADDRESS` +
+    `COLLECTION_ADDRESS` from the env when BOTH are present, then (2) fall
+    back to `deployment` when there is one, then (3) `undefined` when there
+    is neither.
+  - `createDefaultSkillService(env?, deployment?)` — the production
+    `SkillService` that `apps/server/src/index.ts` wires into
+    `createRealtimeServer` (`verifyLoadout`, `resolveLoadout`) and
+    `createHttpHandler` (`resolveSkill`). `undefined` → `room:create` with
+    `mode: "standard"` is rejected with "Chain not configured" and the
+    metadata endpoint replies `503`.
 
-The `client` in every `reader.ts` function is a thin interface
-(`ChainReadClient`, it only needs `readContract`) — a real viem
+The `client` in every `reader.ts`/`skillService.ts` function is a thin
+interface (`ChainReadClient`, it only needs `readContract`) — a real viem
 `PublicClient` (`createChainClient`) satisfies it, and so does a mock in a
-unit test. The same goes for `realtime/server.ts`'s `LoadoutVerifier` — a
-thin interface
-`(owner, skillIds) => Promise<{ valid: true } | { valid: false, code, reason }>`
-that structurally matches `verifyLoadout`, so it can be fully mocked in
-tests without touching a chain at all (see
+unit test. The same goes for `realtime/server.ts`'s `LoadoutVerifier`
+(`(owner, skillIds) => Promise<{ valid: true } | { valid: false, code, reason }>`)
+and `LoadoutResolver` (`(wallet, skillIds) => Promise<SkillInstance[]>`),
+so both can be fully mocked in tests without touching a chain at all (see
 `realtime.test.ts`/`http.test.ts`).
 
-**`resolveLoadout`** (skillIds → real charges when the match starts, see
-"Skill in-match" above) is a separate DI with the same pattern:
-`createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout })`.
-Its production version is built directly in `apps/server/src/index.ts`
-(`createDefaultLoadoutResolver`, not in `chain/`) — it reads
-`SkillRegistry.getSkill` per skill id via `chain/reader.ts`'s `getCatalog`,
-cached at module level (a Map) once per server process so that
-`draft:submit` does not need repeated RPC round-trips. Its absence (the
-chain is not configured, or the player simply set no loadout) means that
-player starts the match with no skills at all — not that the match fails to
-start.
-
-Tests: `apps/server/src/chain/reader.test.ts` (unit, plain `node --test`) +
+Tests: `apps/server/src/chain/reader.test.ts`, `catalogCache.test.ts`,
+`skillService.test.ts` (unit, plain `node --test`, fake clients) +
 `apps/server/src/chain/defaultVerifier.test.ts` (unit, env/deployment
 resolution without a real RPC) + `apps/server/src/chain/chain.integration.test.ts`
 (optional, really spawns anvil + forge — run it with `pnpm test:chain`,
@@ -1466,7 +1478,7 @@ wire with exactly the code the engine threw.
 | Code | Meaning |
 | --- | --- |
 | `LOADOUT_NOT_OWNED` | The wallet doesn't own one of the requested skills. |
-| `LOADOUT_INVALID` | On-chain verification rejected the loadout for another reason (unknown/inactive skill, `maxPerLoadout` exceeded). |
+| `LOADOUT_INVALID` | On-chain verification rejected the loadout for another reason (unknown/inactive skill, unsupported effectType, `maxPerLoadout` exceeded). |
 
 ### Plaza chat
 
@@ -1483,4 +1495,4 @@ wire with exactly the code the engine threw.
 
 | Code | Meaning |
 | --- | --- |
-| `CHAIN_UNAVAILABLE` | The server has no chain configured, so `"standard"` mode / skill metadata are unavailable. |
+| `CHAIN_UNAVAILABLE` | The server has no chain configured, or the chain RPC is unreachable right now, so `"standard"` mode / `loadout:set` / skill metadata are unavailable. |
