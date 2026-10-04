@@ -9,7 +9,7 @@ Strategic multiplayer bingo, free-to-play, non-gambling. Gameplay is 100% web2; 
 | --- | --- |
 | Landing | https://thebingofi.xyz (Vercel, `apps/landing`) |
 | Game | https://app.thebingofi.xyz (Vercel, `apps/web`) |
-| Server | https://api.thebingofi.xyz (`apps/server`, Docker on the VPS — `deploy/`) |
+| Server | https://api.thebingofi.xyz (`apps/server`, Docker on the VPS — `deploy/`; not live yet) |
 
 ## Contracts — GIWA Sepolia (91342, verified)
 

@@ -47,36 +47,23 @@ c start server
 New file `apps/server/src/db/migrations/NNN_name.sql` (next number, lowercase name). Plain DDL; it runs in a
 transaction. Never edit a merged migration.
 
-## Railway → VPS cutover (one time)
+## First go-live (one time)
+
+Railway is gone and its data was discarded (2026-10-04): the VPS starts with an empty database.
 
 ◆ = only the owner can do it.
 
 1. ◆ VPS: `free -h` shows ~700 MB available.
-2. ◆ DNS: `A api.thebingofi.xyz → <VPS IP>`.
+2. ◆ DNS: `A api.thebingofi.xyz → <VPS IP>` (today it still points at Vercel).
 3. `deploy/deploy.sh root@<vps>`; paste the Caddy snippet and reload Caddy.
-   `curl https://api.thebingofi.xyz/health` → 200 (empty database).
-4. ◆ Write freeze: Railway → service `server` → scale to 0.
-5. Move the data (Railway → Postgres → Connect → the public `DATABASE_URL`):
-   ```sh
-   pg_dump -Fc "$RAILWAY_PUBLIC_DATABASE_URL" > railway.dump
-   scp railway.dump root@<vps>:/opt/thebingofi/
-   ssh root@<vps>
-   cd /opt/thebingofi && c() { docker compose -f deploy/compose.yml "$@"; }
-   c stop server
-   c exec -T postgres pg_restore --clean --if-exists --no-owner -U bingo -d thebingofi < railway.dump
-   c start server
-   ```
-   Compare `SELECT count(*)` for `players`, `progression`, `quest_progress`, `daily_scores`, `plaza_messages`
-   on both sides.
-6. ◆ Vercel project `thebingofi`: `NEXT_PUBLIC_SERVER_URL=https://api.thebingofi.xyz`, redeploy production.
+   `curl https://api.thebingofi.xyz/health` → 200.
+4. ◆ Vercel project `thebingofi`: `NEXT_PUBLIC_SERVER_URL=https://api.thebingofi.xyz`, redeploy production.
    Play one VS Bot match and one daily on `app.thebingofi.xyz`.
-7. ◆ NFT metadata: `SkillCollection.uri()` still points at Railway. From an account with `DEFAULT_ADMIN_ROLE`:
+5. ◆ NFT metadata: `SkillCollection.uri()` still points at the dead Railway host. From an account with
+   `DEFAULT_ADMIN_ROLE`:
    ```sh
    cast send 0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077 "setURI(string)" \
      "https://api.thebingofi.xyz/metadata/{id}.json" --rpc-url https://sepolia-rpc.giwa.io/ --private-key "$PRIVATE_KEY"
    ```
-8. Merge the branch that removed `railway.json` (after step 6, so Railway's last build stays the old code).
-9. ◆ After a week with no rollback: delete the Railway project; keep `railway.dump` off the repo.
-
-Rollback before step 9: Vercel env back to `https://server-production-623e.up.railway.app`, scale Railway to 1
-(and `setURI` back if step 7 ran). Writes made on the VPS in between are lost — keep the window short.
+   Skip this if the contracts are redeployed first — the new deploy sets the URI.
+6. ◆ Delete the Railway project.
