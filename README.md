@@ -93,7 +93,6 @@ packages/
   config/      Shared tsconfig / ESLint / Prettier presets
 contracts/     Solidity (Foundry) — SkillRegistry, SkillFactory, SkillCollection, Marketplace
 docs/          Whitepaper (Mintlify)
-engineering/   Design specs
 ```
 
 Apps depend only on `@thebingofi/*` packages — never on each other. Packages export TypeScript source; Next compiles them, the server bundles them with `tsup`.

@@ -1,7 +1,6 @@
 /**
  * Pure active-session selection and `identity:hello` ack routing for
- * wallet-bound sessions (Phase 17, spec engineering/specs/
- * 2026-09-05-wallet-bound-sessions-design.md §4). No storage, no socket, no
+ * wallet-bound sessions (Phase 17). No storage, no socket, no
  * React in here - lib/sessionStore.ts feeds these functions what it read and
  * applies what they decide, so the two rules this phase exists for stay
  * unit-testable (session.test.ts):
