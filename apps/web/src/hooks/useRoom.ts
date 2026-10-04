@@ -17,6 +17,7 @@ import { adoptLinkedWallet, ensureIdentity } from "@/lib/identity";
 import { deriveRoomPhase, type RoomUiPhase } from "@/lib/roomPhase";
 import { getSocket } from "@/lib/socket";
 import { setStoredPlayerId } from "@/lib/storage";
+import { proveWallet } from "@/lib/walletAuth";
 
 /**
  * Client-only staging state for a skill whose args need extra board clicks
@@ -390,40 +391,33 @@ export function useRoom() {
   }, []);
 
   /**
-   * Wallet link (server/API.md's "Wallet link"): wallet:nonce -> sign the
-   * returned message -> wallet:link, over the SAME room socket (so a
-   * successful link, if already in a room, triggers the server's
-   * room:state re-broadcast with `players[].wallet` filled in - handled by
-   * the existing "room:state" listener above, no extra action needed here).
-   * `signMessage` is injected (rather than importing wagmi into this hook)
-   * so useRoom stays wallet-library-agnostic - see hooks/useWallet.ts's
-   * `signMessage`, built from wagmi's useSignMessage.
+   * Wallet link (server/API.md's "Wallet link"): a SIWE "link" challenge
+   * signed verbatim (lib/walletAuth.ts) -> wallet:link, over the SAME room
+   * socket (so a successful link, if already in a room, triggers the
+   * server's room:state re-broadcast with `players[].wallet` filled in -
+   * handled by the existing "room:state" listener above). `signMessage` is
+   * injected (rather than importing wagmi into this hook) so useRoom stays
+   * wallet-library-agnostic - see hooks/useWallet.ts's `signMessage`.
    */
   const linkWallet = useCallback((address: string, signMessage: (message: string) => Promise<string>) => {
     dispatch({ type: "pending", value: true });
-    socketRef.current.emit("wallet:nonce", {}, (nonceRes) => {
-      if (!nonceRes.ok) {
-        dispatch({ type: "error", message: nonceRes.error, code: nonceRes.code });
+    void proveWallet(socketRef.current, address, "link", signMessage).then((proof) => {
+      if (!proof.ok) {
+        dispatch({ type: "error", message: proof.error, code: proof.stage === "challenge" ? proof.code : undefined });
         return;
       }
-      signMessage(nonceRes.message)
-        .then((signature) => {
-          socketRef.current.emit("wallet:link", { address, signature }, (linkRes) => {
-            if (!linkRes.ok) {
-              dispatch({ type: "error", message: linkRes.error, code: linkRes.code });
-              return;
-            }
-            // Phase 17 (user ruling 2026-09-05): the account is wallet-bound
-            // from THIS moment, so its presentation becomes wallet-gated now
-            // - the guest slot moves under the linked address immediately
-            // rather than waiting for the next connection's hello migration.
-            adoptLinkedWallet(linkRes.address);
-            dispatch({ type: "pending", value: false });
-          });
-        })
-        .catch((err: unknown) => {
-          dispatch({ type: "error", message: err instanceof Error ? err.message : "Wallet signature failed" });
-        });
+      socketRef.current.emit("wallet:link", { message: proof.message, signature: proof.signature }, (linkRes) => {
+        if (!linkRes.ok) {
+          dispatch({ type: "error", message: linkRes.error, code: linkRes.code });
+          return;
+        }
+        // Phase 17 (user ruling 2026-09-05): the account is wallet-bound
+        // from THIS moment, so its presentation becomes wallet-gated now
+        // - the guest slot moves under the linked address immediately
+        // rather than waiting for the next connection's hello migration.
+        adoptLinkedWallet(linkRes.address);
+        dispatch({ type: "pending", value: false });
+      });
     });
   }, []);
 

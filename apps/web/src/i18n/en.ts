@@ -675,6 +675,7 @@ export const en = {
     WALLET_NONCE_EXPIRED: "That signing request expired. Try linking your wallet again.",
     WALLET_SIGNATURE_INVALID: "That signature doesn't match your wallet address.",
     WALLET_ALREADY_LINKED: "That wallet is already linked to another account.",
+    ACCOUNT_ALREADY_LINKED: "This account is already linked to a different wallet.",
     // -- wallet login (sessions) --------------------------------------------
     WALLET_NO_ACCOUNT: "No account is linked to this wallet yet.",
     WALLET_LOGIN_IN_ROOM: "Leave the room before signing in with a wallet.",
@@ -690,5 +691,6 @@ export const en = {
     REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",
+    ORIGIN_NOT_ALLOWED: "This site isn't allowed to connect to the game server.",
   },
 } as const;

@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server as NodeHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
+import { verifyMessage } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
 import { getProgress } from "../api/questStore.ts";
@@ -86,6 +87,17 @@ function collectBoardSizedArrays(value: unknown, out: unknown[][] = []): unknown
   return out;
 }
 
+/** The web app's origin - wallet:nonce only issues SIWE challenges to an allowlisted one. */
+const TEST_ORIGIN = "http://localhost:3000";
+
+/** Every test server: EOA-only signature checks (never an RPC) and TEST_ORIGIN allowlisted. */
+const BASE_OPTS: RealtimeServerOptions = {
+  allowedOrigins: [TEST_ORIGIN],
+  signatureVerifier: {
+    verifyMessage: ({ address, message, signature }) => verifyMessage({ address, message, signature }),
+  },
+};
+
 let httpServer: NodeHttpServer;
 let port: number;
 let sockets: ClientSocket[];
@@ -95,7 +107,7 @@ const TEST_DEFAULTS: RealtimeServerOptions = { rng: () => 0, rateLimit: false };
 
 beforeEach(async () => {
   httpServer = createServer();
-  createRealtimeServer(httpServer, TEST_DEFAULTS);
+  createRealtimeServer(httpServer, { ...BASE_OPTS, ...TEST_DEFAULTS });
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   port = (httpServer.address() as AddressInfo).port;
   sockets = [];
@@ -109,7 +121,11 @@ afterEach(async () => {
 
 function connectClient(): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
-    const socket = ioClient(`http://localhost:${port}`, { reconnection: false, forceNew: true });
+    const socket = ioClient(`http://localhost:${port}`, {
+      reconnection: false,
+      forceNew: true,
+      extraHeaders: { origin: TEST_ORIGIN },
+    });
     sockets.push(socket);
     socket.once("connect", () => resolve(socket));
     socket.once("connect_error", reject);
@@ -128,14 +144,18 @@ async function withServer<T>(
   body: (ctx: { connect: () => Promise<ClientSocket> }) => Promise<T>,
 ): Promise<T> {
   const srv = createServer();
-  createRealtimeServer(srv, { ...TEST_DEFAULTS, ...opts });
+  createRealtimeServer(srv, { ...BASE_OPTS, ...TEST_DEFAULTS, ...opts });
   await new Promise<void>((resolve) => srv.listen(0, resolve));
   const srvPort = (srv.address() as AddressInfo).port;
   const localSockets: ClientSocket[] = [];
 
   const connect = (): Promise<ClientSocket> =>
     new Promise((resolve, reject) => {
-      const socket = ioClient(`http://localhost:${srvPort}`, { reconnection: false, forceNew: true });
+      const socket = ioClient(`http://localhost:${srvPort}`, {
+        reconnection: false,
+        forceNew: true,
+        extraHeaders: { origin: TEST_ORIGIN },
+      });
       localSockets.push(socket);
       socket.once("connect", () => resolve(socket));
       socket.once("connect_error", reject);
@@ -149,24 +169,26 @@ async function withServer<T>(
   }
 }
 
-/** wallet:nonce -> sign the returned message -> wallet:link, in one call. Returns the wallet:link ack. */
-async function linkWallet(socket: ClientSocket, account: PrivateKeyAccount): Promise<AckResponse> {
-  const nonceRes = await emit(socket, "wallet:nonce", {});
+/** wallet:nonce for `address` + `purpose`; returns the SIWE message to sign. */
+async function requestChallenge(socket: ClientSocket, address: string, purpose: "link" | "login"): Promise<string> {
+  const nonceRes = await emit(socket, "wallet:nonce", { address, purpose });
   assert.equal(nonceRes.ok, true, `wallet:nonce should succeed: ${JSON.stringify(nonceRes)}`);
   if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  return nonceRes.message as string;
+}
+
+/** wallet:nonce -> sign the returned message -> wallet:link, in one call. Returns the wallet:link ack. */
+async function linkWallet(socket: ClientSocket, account: PrivateKeyAccount): Promise<AckResponse> {
+  const message = await requestChallenge(socket, account.address, "link");
   const signature = await account.signMessage({ message });
-  return emit(socket, "wallet:link", { address: account.address, signature });
+  return emit(socket, "wallet:link", { message, signature });
 }
 
 /** The same nonce -> sign flow as linkWallet, ending in wallet:login instead. Returns the wallet:login ack. */
 async function loginWithWallet(socket: ClientSocket, account: PrivateKeyAccount): Promise<AckResponse> {
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true, `wallet:nonce should succeed: ${JSON.stringify(nonceRes)}`);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, account.address, "login");
   const signature = await account.signMessage({ message });
-  return emit(socket, "wallet:login", { address: account.address, signature });
+  return emit(socket, "wallet:login", { message, signature });
 }
 
 interface TwoPlayerMatch {
@@ -985,10 +1007,10 @@ test("quest progress accumulates across separate matches for the SAME identified
 
 // -- wallet link ----------------------------------------------------------
 //
-// Real signature flow, no chain involved: wallet:link only needs viem's
+// Real SIWE flow, no chain involved: BASE_OPTS's verifier is viem's
 // standalone verifyMessage (pure signature recovery), so these use real
-// viem accounts (privateKeyToAccount + signMessage) end-to-end against the
-// shared default server (no verifyLoadout needed for wallet:link itself).
+// viem accounts end-to-end. Contract-wallet, origin and field-tampering
+// cases live in walletAuth.test.ts.
 
 test("wallet:nonce then wallet:link with a valid signature succeeds and lowercases the address", async () => {
   const socket = await connectClient();
@@ -1005,13 +1027,10 @@ test("wallet:link rejects a signature from a different key than the claimed addr
   const claimedAccount = privateKeyToAccount(generatePrivateKey());
   const signerAccount = privateKeyToAccount(generatePrivateKey());
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, claimedAccount.address, "link");
   const signature = await signerAccount.signMessage({ message });
 
-  const linkRes = await emit(socket, "wallet:link", { address: claimedAccount.address, signature });
+  const linkRes = await emit(socket, "wallet:link", { message, signature });
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /signature/i);
@@ -1022,17 +1041,14 @@ test("wallet:link rejects a corrupted signature", async () => {
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, account.address, "link");
   const validSignature = await account.signMessage({ message });
   // Flip the last hex character - still well-formed hex, just cryptographically wrong.
   const lastChar = validSignature.at(-1)!;
   const flippedChar = lastChar === "0" ? "1" : "0";
   const corruptedSignature = validSignature.slice(0, -1) + flippedChar;
 
-  const linkRes = await emit(socket, "wallet:link", { address: account.address, signature: corruptedSignature });
+  const linkRes = await emit(socket, "wallet:link", { message, signature: corruptedSignature });
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   // viem THROWS (rather than returning false) on a corrupted signature - that
@@ -1045,9 +1061,10 @@ test("wallet:link rejects a corrupted signature", async () => {
 test("wallet:link without a prior wallet:nonce is rejected", async () => {
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
-  const signature = await account.signMessage({ message: "TheBingoFi wallet link\nnonce: made-up" });
+  const message = "TheBingoFi wallet link\nnonce: made-up";
+  const signature = await account.signMessage({ message });
 
-  const linkRes = await emit(socket, "wallet:link", { address: account.address, signature });
+  const linkRes = await emit(socket, "wallet:link", { message, signature });
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /nonce/i);
@@ -1058,17 +1075,14 @@ test("a nonce cannot be replayed: a second wallet:link after a successful one fa
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, account.address, "link");
   const signature = await account.signMessage({ message });
 
-  const first = await emit(socket, "wallet:link", { address: account.address, signature });
+  const first = await emit(socket, "wallet:link", { message, signature });
   assert.equal(first.ok, true);
 
   // Same signature/message, no new wallet:nonce requested in between.
-  const replay = await emit(socket, "wallet:link", { address: account.address, signature });
+  const replay = await emit(socket, "wallet:link", { message, signature });
   assert.equal(replay.ok, false);
   if (replay.ok) throw new Error("unreachable");
   assert.match(replay.error, /nonce/i);
@@ -1209,12 +1223,10 @@ test("wallet:login rejects a signature from a different key than the claimed add
 
   const socket = await connectClient();
   const impostor = privateKeyToAccount(generatePrivateKey());
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const signature = await impostor.signMessage({ message: nonceRes.message as string });
+  const message = await requestChallenge(socket, account.address, "login");
+  const signature = await impostor.signMessage({ message });
 
-  const loginRes = await emit(socket, "wallet:login", { address: account.address, signature });
+  const loginRes = await emit(socket, "wallet:login", { message, signature });
   assert.equal(loginRes.ok, false, "a signature by another key must never unlock someone else's account");
   if (loginRes.ok) throw new Error("unreachable");
   assert.equal(loginRes.code, "WALLET_SIGNATURE_INVALID");
@@ -1245,20 +1257,18 @@ test("wallet:login is refused while the socket is in a room, and the unconsumed 
   const socket = await connectClient();
   assert.equal((await emit(socket, "room:create", { nickname: "Guest" })).ok, true);
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const signature = await account.signMessage({ message: nonceRes.message as string });
+  const message = await requestChallenge(socket, account.address, "login");
+  const signature = await account.signMessage({ message });
 
-  const inRoom = await emit(socket, "wallet:login", { address: account.address, signature });
+  const inRoom = await emit(socket, "wallet:login", { message, signature });
   assert.equal(inRoom.ok, false, "switching accounts mid-room would misattribute quest/progression events");
   if (inRoom.ok) throw new Error("unreachable");
   assert.equal(inRoom.code, "WALLET_LOGIN_IN_ROOM");
 
-  // The nonce is consumed on success only, so the very same signature works
-  // once the socket is out of the room.
+  // The in-room refusal comes before the challenge is consumed, so the very
+  // same signature works once the socket is out of the room.
   assert.equal((await emit(socket, "room:leave", {})).ok, true);
-  const afterLeave = await emit(socket, "wallet:login", { address: account.address, signature });
+  const afterLeave = await emit(socket, "wallet:login", { message, signature });
   assert.equal(afterLeave.ok, true, `expected login to succeed after leaving: ${JSON.stringify(afterLeave)}`);
   if (!afterLeave.ok) throw new Error("unreachable");
   assert.equal(afterLeave.wallet, account.address.toLowerCase());
@@ -1267,9 +1277,10 @@ test("wallet:login is refused while the socket is in a room, and the unconsumed 
 test("wallet:login without a prior wallet:nonce is rejected", async () => {
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
-  const signature = await account.signMessage({ message: "TheBingoFi wallet link\nnonce: made-up" });
+  const message = "TheBingoFi wallet link\nnonce: made-up";
+  const signature = await account.signMessage({ message });
 
-  const loginRes = await emit(socket, "wallet:login", { address: account.address, signature });
+  const loginRes = await emit(socket, "wallet:login", { message, signature });
   assert.equal(loginRes.ok, false);
   if (loginRes.ok) throw new Error("unreachable");
   assert.equal(loginRes.code, "WALLET_NONCE_MISSING");

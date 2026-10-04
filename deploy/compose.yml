@@ -22,6 +22,8 @@ services:
       DAILY_SALT: ${DAILY_SALT:?set DAILY_SALT in deploy/.env}
       NODE_OPTIONS: --max-old-space-size=256
       ASSET_BASE_URL: ${ASSET_BASE_URL:-https://app.thebingofi.xyz/assets/skills}
+      # Browser origins the API, the socket handshake and wallet sign-in accept (comma-separated).
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://app.thebingofi.xyz}
       # Optional chain overrides; unset → the deployment committed in @thebingofi/chain.
       RPC_URL: ${RPC_URL:-}
       REGISTRY_ADDRESS: ${REGISTRY_ADDRESS:-}

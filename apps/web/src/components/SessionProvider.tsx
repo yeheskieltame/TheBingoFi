@@ -14,6 +14,7 @@ import {
   subscribeSession,
 } from "@/lib/sessionStore";
 import { getSocket } from "@/lib/socket";
+import { proveWallet } from "@/lib/walletAuth";
 import {
   clearGuestIdentity,
   getStoredAccountId,
@@ -35,8 +36,8 @@ import {
  *     2026-09-05). Consumers read the derived snapshot via `useSession`.
  *  2. Runs the sign-in flow (spec §4.3): a wallet connects with no stored
  *     session for its address -> probe `GET /wallet/:address` (no signature
- *     prompt for unlinked wallets, ever) -> if linked, `wallet:nonce` ->
- *     sign -> `wallet:login`, storing the rotated credential under the
+ *     prompt for unlinked wallets, ever) -> if linked, a SIWE "login"
+ *     challenge (lib/walletAuth.ts) -> `wallet:login`, storing the rotated credential under the
  *     address. ONE automatic attempt per address per page-load; a rejected
  *     signature downgrades silently to guest, and the chip menu's
  *     "Sign in with wallet" entry (`signInWithWallet`) is the manual retry.
@@ -96,7 +97,7 @@ export default function SessionProvider({ children }: { readonly children: React
   }, [isConnected, address]);
 
   /**
-   * The shared sign-in flow: nonce -> sign -> wallet:login over the shared
+   * The shared sign-in flow: challenge -> sign -> wallet:login over the shared
    * socket (lib/socket.ts). Every failure path returns silently - the
    * session simply stays guest (spec §4.3). Socket.IO buffers emits until
    * connected, so connecting here is safe even before the handshake lands;
@@ -108,20 +109,11 @@ export default function SessionProvider({ children }: { readonly children: React
       const socket = getSocket();
       if (!socket.connected) socket.connect();
 
-      const message = await new Promise<string | null>((resolve) => {
-        socket.emit("wallet:nonce", {}, (res) => resolve(res.ok ? res.message : null));
-      });
-      if (message === null) return;
+      // Challenge refused or signature rejected - silent downgrade to guest.
+      const proof = await proveWallet(socket, target, "login", (message) => signMessageAsync({ message }));
+      if (!proof.ok) return;
 
-      let signature: string;
-      try {
-        signature = await signMessageAsync({ message });
-      } catch {
-        // Signature rejected/failed - silent downgrade to guest.
-        return;
-      }
-
-      socket.emit("wallet:login", { address: target, signature }, (res) => {
+      socket.emit("wallet:login", { message: proof.message, signature: proof.signature }, (res) => {
         if (!res.ok) return; // WALLET_NO_ACCOUNT / in-room / bad signature - stay guest.
         // The rotated credential is the wallet's session now (server/API.md:
         // one live bearer token per account) - and when the guest slot holds

@@ -541,6 +541,7 @@ export const ko: AppDictionary = {
     WALLET_NONCE_EXPIRED: "서명 요청이 만료되었습니다. 지갑 연결을 다시 시도하세요.",
     WALLET_SIGNATURE_INVALID: "서명이 지갑 주소와 일치하지 않습니다.",
     WALLET_ALREADY_LINKED: "이미 다른 계정에 연결된 지갑입니다.",
+    ACCOUNT_ALREADY_LINKED: "이 계정은 이미 다른 지갑에 연결되어 있습니다.",
     // -- wallet login (sessions) --------------------------------------------
     WALLET_NO_ACCOUNT: "이 지갑에 연결된 계정이 아직 없습니다.",
     WALLET_LOGIN_IN_ROOM: "지갑으로 로그인하려면 먼저 룸에서 나가세요.",
@@ -556,6 +557,7 @@ export const ko: AppDictionary = {
     REPLY_DEPTH_EXCEEDED: "답장에는 답장할 수 없습니다.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "지금은 온체인 데이터를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    ORIGIN_NOT_ALLOWED: "이 사이트에서는 게임 서버에 연결할 수 없습니다.",
   },
 };
 

@@ -88,15 +88,46 @@ function identityBoard(): number[] {
 
 // -- CORS --------------------------------------------------------------
 
-test("every response carries Access-Control-Allow-Origin: *", async () => {
-  const { headers } = await get("/health");
-  assert.equal(headers.get("access-control-allow-origin"), "*");
+/** The default allowlist outside production (see ../origins.ts). */
+const APP_ORIGIN = "http://localhost:3000";
+
+test("an allowlisted Origin is reflected (with Vary: Origin); no Origin gets no CORS header", async () => {
+  const allowed = await fetch(`${baseUrl}/health`, { headers: { origin: APP_ORIGIN } });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), APP_ORIGIN);
+  assert.match(allowed.headers.get("vary") ?? "", /Origin/);
+
+  const { status, headers } = await get("/health");
+  assert.equal(status, 200, "a non-browser request (no Origin) is served");
+  assert.equal(headers.get("access-control-allow-origin"), null);
 });
 
-test("OPTIONS preflight gets a 204 with CORS headers that allow the Authorization header", async () => {
-  const res = await fetch(`${baseUrl}/daily/play`, { method: "OPTIONS" });
+test("a disallowed Origin is refused with 403 ORIGIN_NOT_ALLOWED, preflight included", async () => {
+  for (const method of ["GET", "OPTIONS"]) {
+    const res = await fetch(`${baseUrl}/wallet/0x${"a".repeat(40)}`, {
+      method,
+      headers: { origin: "https://evil.example" },
+    });
+    assert.equal(res.status, 403, method);
+    assert.equal(res.headers.get("access-control-allow-origin"), null, method);
+    const body = (await res.json()) as Envelope;
+    assert.equal(body.ok, false);
+    if (!body.ok) assert.equal(body.code, "ORIGIN_NOT_ALLOWED");
+  }
+});
+
+test("an injected allowlist replaces the default one", async () => {
+  await withHandler({ allowedOrigins: ["https://app.thebingofi.xyz"] }, async (url) => {
+    const prod = await fetch(`${url}/health`, { headers: { origin: "https://app.thebingofi.xyz" } });
+    assert.equal(prod.headers.get("access-control-allow-origin"), "https://app.thebingofi.xyz");
+    assert.equal((await fetch(`${url}/health`, { headers: { origin: APP_ORIGIN } })).status, 403);
+  });
+});
+
+test("OPTIONS preflight from an allowlisted Origin gets a 204 with CORS headers, no body route needed", async () => {
+  const res = await fetch(`${baseUrl}/daily/play`, { method: "OPTIONS", headers: { origin: APP_ORIGIN } });
   assert.equal(res.status, 204);
-  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  assert.equal(res.headers.get("access-control-allow-origin"), APP_ORIGIN);
   assert.match(res.headers.get("access-control-allow-methods") ?? "", /POST/);
   assert.match(res.headers.get("access-control-allow-headers") ?? "", /Authorization/);
 });
@@ -660,10 +691,10 @@ test("GET /wallet/:address is case-insensitive: a checksummed address probes the
 test("GET /wallet/:address is never cached (Cache-Control: no-store)", async () => {
   const identityStore = createIdentityStore(undefined);
   await withHandler({ identityStore }, async (baseUrl) => {
-    const res = await fetch(`${baseUrl}/wallet/${PROBE_ADDRESS}`);
+    const res = await fetch(`${baseUrl}/wallet/${PROBE_ADDRESS}`, { headers: { origin: APP_ORIGIN } });
     await res.json();
     assert.equal(res.headers.get("cache-control"), "no-store");
-    assert.equal(res.headers.get("access-control-allow-origin"), "*");
+    assert.equal(res.headers.get("access-control-allow-origin"), APP_ORIGIN);
   });
 });
 
@@ -712,9 +743,11 @@ function skillDefFixture(overrides: Partial<SkillDef> = {}): SkillDef {
 
 test("GET /metadata/:id.json returns ERC-1155 metadata directly, no {ok,data} envelope", async () => {
   await withHandler({ resolveSkill: async (id) => (id === 1 ? skillDefFixture() : undefined) }, async (baseUrl) => {
-    const res = await fetch(`${baseUrl}/metadata/1.json`);
+    // Public token metadata: explorers and wallets read it from any origin.
+    const res = await fetch(`${baseUrl}/metadata/1.json`, { headers: { origin: "https://explorer.example" } });
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("cache-control"), "public, max-age=300");
+    assert.equal(res.headers.get("access-control-allow-origin"), "*");
     const body = (await res.json()) as Record<string, unknown>;
     assert.equal(body.name, "Wild Daub");
     assert.equal(typeof body.description, "string");

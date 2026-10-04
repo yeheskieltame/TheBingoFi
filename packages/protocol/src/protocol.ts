@@ -110,28 +110,31 @@ export interface MatchCallPayload {
   readonly number: number;
 }
 
+/** Which wallet event a `wallet:nonce` challenge is for - it only verifies on that event. */
+export type WalletPurpose = "link" | "login";
+
+/** `address` is the wallet that will sign; the server bakes it into the EIP-4361 message. */
+export interface WalletNoncePayload {
+  readonly address: string;
+  readonly purpose: WalletPurpose;
+}
+
 /**
- * `address` + `signature` from signing the `message` returned by a prior
- * `wallet:nonce` call (viem `account.signMessage({ message })` on the
- * client). See server/API.md's "Wallet link" section for the full flow.
+ * The exact `message` a prior `wallet:nonce` returned plus its signature
+ * (`personal_sign`, e.g. wagmi `signMessage({ message })`). See
+ * server/API.md's "Wallet link" section.
  */
 export interface WalletLinkPayload {
-  readonly address: string;
+  readonly message: string;
   readonly signature: string;
 }
 
 /**
- * Same shape and same nonce flow as WalletLinkPayload (`wallet:nonce` ->
- * sign the returned `message` -> send it back), but the opposite direction:
- * `wallet:link` ATTACHES a wallet to the account this socket already has,
- * while `wallet:login` proves ownership of a wallet in order to RECOVER the
- * account already linked to it - on a new device, or after the local token
- * was lost. See server/API.md's "Wallet login (sessions)" section.
+ * Same shape as WalletLinkPayload, opposite direction: `wallet:link`
+ * ATTACHES a wallet to this socket's account, `wallet:login` RECOVERS the
+ * account already linked to it. See server/API.md's "Wallet login (sessions)".
  */
-export interface WalletLoginPayload {
-  readonly address: string;
-  readonly signature: string;
-}
+export type WalletLoginPayload = WalletLinkPayload;
 
 /**
  * `skillIds` = 0-2 unique positive integers, the skill token ids the player
@@ -250,7 +253,7 @@ export interface MatchCallAckData {
   readonly view: MatchView;
 }
 
-/** `message` is exactly what must be signed - see WalletLinkPayload. */
+/** `message` is an EIP-4361 (SIWE) message, valid ~5 minutes and once - sign it verbatim. */
 export interface WalletNonceAckData {
   readonly nonce: string;
   readonly message: string;
@@ -304,19 +307,17 @@ export interface ClientToServerEvents {
   "draft:start": (payload: EmptyAckData, ack: Ack<LobbyAckData>) => void;
   "draft:submit": (payload: DraftSubmitPayload, ack: Ack<LobbyAckData>) => void;
   "match:call": (payload: MatchCallPayload, ack: Ack<MatchCallAckData>) => void;
-  /** Issues a fresh single-use nonce (~5min expiry) for this socket to sign for wallet:link. */
-  "wallet:nonce": (payload: EmptyAckData, ack: Ack<WalletNonceAckData>) => void;
-  /** Verifies the signature against the last-issued nonce for this socket, then links the address. */
+  /** Issues a single-use SIWE challenge (~5min) for `address` and `purpose`, bound to this socket. Needs an allowlisted Origin. */
+  "wallet:nonce": (payload: WalletNoncePayload, ack: Ack<WalletNonceAckData>) => void;
+  /** Verifies a signed "link" challenge, then links its address to this socket's account. */
   "wallet:link": (payload: WalletLinkPayload, ack: Ack<WalletLinkAckData>) => void;
   /**
-   * Signs IN to the account already linked to `address` (same `wallet:nonce`
-   * flow and same signature verification as `wallet:link`) and takes over
-   * this socket's identity. Acks a ROTATED token, killing whatever token
-   * that account had before. Fails with `WALLET_NO_ACCOUNT` when no account
-   * is linked to that address (the client stays a guest, and may offer
-   * `wallet:link` instead), and with `WALLET_LOGIN_IN_ROOM` when this socket
-   * is in a room - switching accounts mid-room would misattribute quest and
-   * progression events. See server/API.md's "Wallet login (sessions)".
+   * Verifies a signed "login" challenge and takes over the account already
+   * linked to its address. Acks a ROTATED token (the old one dies, and other
+   * sockets still bound to it are disconnected). Fails with
+   * `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with
+   * `WALLET_LOGIN_IN_ROOM` while this socket is in a room. See
+   * server/API.md's "Wallet login (sessions)".
    */
   "wallet:login": (payload: WalletLoginPayload, ack: Ack<WalletLoginAckData>) => void;
   /** Sets (or clears, with []) the caller's loadout - "standard" mode, lobby/draft phase, wallet-linked only. */
