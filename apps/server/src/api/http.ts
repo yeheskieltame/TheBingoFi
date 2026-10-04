@@ -6,10 +6,10 @@
  *
  * Every response is JSON `{ ok: true, data }` / `{ ok: false, error }`
  * EXCEPT `GET /metadata/:id.json`, which returns the raw ERC-1155 metadata
- * object directly (see below) - every response still carries
- * `Access-Control-Allow-Origin: *` (FE dev server runs on a different
- * origin/port) - see sendJson/sendMetadata. OPTIONS requests get a bare
- * CORS preflight response.
+ * object directly (see below). CORS: the metadata route is public (`*`);
+ * every other route reflects only an allowlisted Origin and answers any
+ * other Origin 403 - see applyCors. OPTIONS requests get a bare preflight
+ * response.
  *
  * Anti-cheat: GET /daily/today NEVER includes the day's call sequence, only
  * `{ number, date }` - see daily/challenge.ts's callSequence, which this
@@ -38,6 +38,7 @@ import type {
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
@@ -283,7 +284,6 @@ function sendJson(res: ServerResponse, status: number, body: unknown, cacheContr
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(payload),
-    "Access-Control-Allow-Origin": "*",
     ...(cacheControl === undefined ? {} : { "Cache-Control": cacheControl }),
   });
   res.end(payload);
@@ -305,10 +305,37 @@ function sendMetadata(res: ServerResponse, body: unknown, cacheControl: string):
   res.writeHead(200, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(payload),
-    "Access-Control-Allow-Origin": "*",
     "Cache-Control": cacheControl,
   });
   res.end(payload);
+}
+
+/**
+ * Sets the request's CORS headers (writeHead merges them in later). Token
+ * metadata is public - wallets and explorers fetch it from anywhere. Every
+ * other route only serves an allowlisted Origin; a request without one is
+ * not a cross-origin browser request. Returns false after answering 403.
+ */
+function applyCors(req: IncomingMessage, res: ServerResponse, allowedOrigins: readonly string[]): boolean {
+  let pathname = "";
+  try {
+    pathname = new URL(req.url ?? "/", "http://internal").pathname;
+  } catch {
+    // Unparseable: not the metadata route; the router answers it.
+  }
+  if (pathname.startsWith("/metadata/")) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    return true;
+  }
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  if (!isAllowedOrigin(origin, allowedOrigins)) {
+    fail(res, 403, "Origin not allowed", "ORIGIN_NOT_ALLOWED");
+    return false;
+  }
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  return true;
 }
 
 interface CachedMetadata {
@@ -345,6 +372,8 @@ export interface HttpHandlerOptions {
    * created; tests inject a stub.
    */
   readonly identityStore?: IdentityStore;
+  /** Browser origins served (see applyCors). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
+  readonly allowedOrigins?: readonly string[];
 }
 
 // -- router ---------------------------------------------------------
@@ -370,7 +399,6 @@ async function handleRequest(
 
   if (method === "OPTIONS") {
     res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
     });
@@ -577,8 +605,10 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   // Same "inject the shared instance in production" rule as plazaStore
   // above - see HttpHandlerOptions.identityStore.
   const identityStore = opts.identityStore ?? createIdentityStore();
+  const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
 
   return (req, res) => {
+    if (!applyCors(req, res, allowedOrigins)) return;
     handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore).catch((err: unknown) => {
       try {
         console.error("[http] unhandled error:", err);

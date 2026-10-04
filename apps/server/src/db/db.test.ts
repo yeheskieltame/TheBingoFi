@@ -101,6 +101,18 @@ test("db.test.ts setup", { skip }, async (t) => {
         () => identity.linkWallet(b.playerId, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
         /already linked/i,
       );
+
+      // A link is permanent: the account is never re-bound to another wallet.
+      await assert.rejects(
+        () => identity.linkWallet(a.playerId, "0xcccccccccccccccccccccccccccccccccccccccc"),
+        (err: unknown) => (err as { code?: string }).code === "ACCOUNT_ALREADY_LINKED",
+      );
+      assert.equal(await identity.walletOf(a.playerId), "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+      assert.equal(await identity.walletOf(b.playerId), null);
+      await assert.rejects(
+        () => identity.linkWallet("00000000-0000-0000-0000-000000000000", "0xdddddddddddddddddddddddddddddddddddddddd"),
+        (err: unknown) => (err as { code?: string }).code === "UNKNOWN_PLAYER",
+      );
     },
   );
 

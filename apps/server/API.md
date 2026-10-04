@@ -31,6 +31,11 @@ const socket = io("http://localhost:3001", {
 }) as import("socket.io-client").Socket<ServerToClientEvents, ClientToServerEvents>;
 ```
 
+A browser connection is accepted only from an `Origin` in `ALLOWED_ORIGINS`
+(§3); the handshake of any other origin is refused. A client without an
+`Origin` header (non-browser) may connect, but cannot request a wallet
+challenge.
+
 > Type note: the `Socket<ListenEvents, EmitEvents>` generic from
 > `socket.io-client` has the **opposite** order from the server-side
 > `socket.io` one (`Server<ClientToServerEvents, ServerToClientEvents>`) —
@@ -98,9 +103,9 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `draft:start` | `{}` | `{ view: LobbyView }` | Host only, only from the `lobby` phase, at least 2 players. |
 | `draft:submit` | `{ numbers: number[] }` | `{ view: LobbyView }` | `numbers` = a 5x5 board (25 numbers 1-25, row-major, no duplicates). The room moves to `playing` as soon as ALL players have submitted (including the bot, which already submitted automatically in `room:createBot`). |
 | `match:call` | `{ number: number }` | `{ view: MatchView }` | Only valid when it is the caller's turn (`match.currentTurnPlayerId`) and the number 1-25 has not been called yet. In a VS Bot room the bot's turn is played automatically by the server (see "VS Bot" below) — the client never sends `match:call` for the bot. |
-| `wallet:nonce` | `{}` | `{ nonce: string, message: string }` | Request a fresh nonce to sign (see "Wallet link" below). May be called before or after joining a room. |
-| `wallet:link` | `{ address: string, signature: string }` | `{ address: string }` | Verify the signature against the last nonce this socket requested, then link the wallet (see "Wallet link" below). |
-| `wallet:login` | `{ address: string, signature: string }` | `{ playerId, token, wallet }` | Sign IN to the account already linked to `address` — same nonce/signature flow as `wallet:link`, but it RECOVERS an account instead of attaching one, and the `token` it acks is a freshly rotated one. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket is in a room (see "Wallet login (sessions)" below). |
+| `wallet:nonce` | `{ address: string, purpose: "link" \| "login" }` | `{ nonce: string, message: string }` | Issue a single-use EIP-4361 (SIWE) challenge for `address`, bound to this socket and `purpose` (see "Wallet link" below). Needs an allowlisted `Origin` (`ORIGIN_NOT_ALLOWED` otherwise). |
+| `wallet:link` | `{ message: string, signature: string }` | `{ address: string }` | Verify a signed `"link"` challenge, then link its address to this socket's account (see "Wallet link" below). |
+| `wallet:login` | `{ message: string, signature: string }` | `{ playerId, token, wallet }` | Verify a signed `"login"` challenge and RECOVER the account already linked to its address; the acked `token` is freshly rotated and other sockets still on the old token are disconnected. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket is in a room (see "Wallet login (sessions)" below). |
 | `loadout:set` | `{ skillIds: number[] }` | `{ view: LobbyView }` | Set the loadout (0-2 unique skill ids) — only in a `mode: "standard"` room, phase `lobby`/`draft`, requires `wallet:link` first (see "Room mode & Loadout" below). |
 | `skill:use` | `{ effectType: string, args?: { cellIndex?: number, a?: number, b?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn. See "Skill in-match" below. |
 | `skill:respond` | `{ nullify: boolean }` | `{ view: MatchView }` | Answer a Nullify window (`true` = cancel the opponent's skill, `false` = let it through). See "Skill in-match" below. |
@@ -399,41 +404,54 @@ socket.emit("room:createBot", { nickname: "Solo", level: 5 }, (res) => {
 });
 ```
 
-### Wallet link (nonce → sign → link)
+### Wallet link (challenge → sign → link)
 
 Guest play still works with no wallet at all (CLAUDE.md). A wallet only
 needs to be linked when a player wants to use a skill NFT loadout in a
 `mode: "standard"` room. Trust boundary: the server NEVER simply trusts an
-`address` the client claims — it has to be proven with a signature over a
-nonce the server generated itself, single-use.
+`address` the client claims — it has to be proven by signing an
+[EIP-4361](https://eips.ethereum.org/EIPS/eip-4361) (Sign-In with Ethereum)
+message the server built itself.
 
-1. **`wallet:nonce`** — the client asks for a nonce. The server generates a
-   `nonce` (`crypto.randomUUID()`), stores it on the socket (expiry ~5
-   minutes), and replies `{ nonce, message }` where:
+1. **`wallet:nonce { address, purpose }`** — `purpose` is `"link"` or
+   `"login"`. The server builds the whole SIWE message and replies
+   `{ nonce, message }`:
+   - `domain`/`URI`: the socket's handshake `Origin` (only an allowlisted
+     one, see `ALLOWED_ORIGINS` in §3 — a phishing page never gets a
+     message naming it, and the user's wallet flags a domain that is not
+     the page it is on),
+   - the claimed `address` (EIP-55), `Chain ID: 91342` (GIWA Sepolia),
+   - a statement per purpose (`Link this wallet to your TheBingoFi
+     account.` / `Sign in to TheBingoFi with this wallet.`),
+   - a random nonce, `Issued At`, and `Expiration Time` (~5 minutes).
 
-   ```
-   message = `TheBingoFi wallet link\nnonce: ${nonce}`
-   ```
-
-2. The client **signs `message`** with the wallet (e.g. viem
-   `account.signMessage({ message })`, or `wagmi`'s `useSignMessage` on the
-   FE) → it gets a `signature`.
-
-3. **`wallet:link { address, signature }`** — the server verifies via viem
-   `verifyMessage({ address, message, signature })` against the `message`
-   from the LAST nonce this socket requested. On success →
-   - the `address` is stored lowercase in the player state (on the socket,
-     and on the `RoomPlayer` when the socket is in a room),
-   - the nonce is deleted immediately (**single use** — a replay with the
-     same nonce/signature is rejected on the next attempt),
+   The challenge is stored server-side keyed by its nonce, bound to this
+   socket and purpose. A socket may hold a few at once (an automatic login
+   and a lobby link never clobber each other).
+2. The client **signs `message` verbatim** (wagmi `signMessage({ message })`)
+   — it never builds or edits the message.
+3. **`wallet:link { message, signature }`** — the server finds the
+   challenge by the message's nonce (must be this socket's), consumes it
+   (**single use**, whatever the outcome), and checks the message is
+   byte-for-byte the one it issued, not expired, issued for `"link"`, and
+   field by field (domain, URI, chain id, address, statement, expiry). The
+   signature is then verified through a GIWA public client: EOA signatures
+   locally, smart-contract wallets via ERC-1271/ERC-6492. On success →
+   - the address is stored lowercase on the account (`players.wallet`),
+     on the socket, and on the `RoomPlayer` when the socket is in a room,
    - ack `{ address }` (lowercase),
    - when the socket is in a room, `room:state` (LobbyView, with
      `players[].wallet` filled in) is re-broadcast to the whole room.
 
-   On failure (the signature does not match, a different address, no nonce
-   was requested, or the nonce already expired/was used) → an error ack;
-   the nonce is NOT deleted on a mere verification failure (you may retry
-   while it has not expired) — it is only deleted on success or on expiry.
+**Links are permanent.** An account that already has a wallet is never
+re-bound to another one (`ACCOUNT_ALREADY_LINKED`), and a wallet belongs to
+one account only (`WALLET_ALREADY_LINKED`) — a stolen token can neither
+swap the owner's wallet out nor rotate one wallet through many accounts.
+
+**The socket's wallet is always the account's.** `identity:hello` sets it
+from the account row (a wallet-bound account gets its wallet back on
+reconnect with no new signature; re-helloing as another account drops it),
+and every room action re-reads it from the store before seating it.
 
 `wallet:link` may be called at any time — before `room:create`/`room:join`
 (the wallet is attached as soon as the room is created/joined), or once
@@ -441,12 +459,12 @@ already in a room (it updates the active `RoomPlayer` immediately +
 broadcasts).
 
 ```ts
-// FE-side sketch (viem)
-socket.emit("wallet:nonce", {}, async (res) => {
+// FE-side sketch (see apps/web/src/lib/walletAuth.ts)
+socket.emit("wallet:nonce", { address, purpose: "link" }, async (res) => {
   if (!res.ok) return;
-  const signature = await walletClient.signMessage({ account, message: res.message });
-  socket.emit("wallet:link", { address: account.address, signature }, (linkRes) => {
-    if (!linkRes.ok) return console.error(linkRes.error);
+  const signature = await signMessage({ message: res.message });
+  socket.emit("wallet:link", { message: res.message, signature }, (linkRes) => {
+    if (!linkRes.ok) return console.error(linkRes.code, linkRes.error);
     console.log("linked:", linkRes.address);
   });
 });
@@ -461,7 +479,8 @@ new browser, cleared storage) could never reach their linked account again
 `WALLET_ALREADY_LINKED`, forever. `wallet:login` makes the wallet a real
 **credential**: a signature is enough to get the account back.
 
-Same nonce flow, same message, same verification as `wallet:link` above —
+Same challenge flow and verification as `wallet:link` above, with
+`purpose: "login"` (a `"link"` challenge never logs in, and vice versa) —
 the two differ only in what happens AFTER the signature checks out:
 
 | | `wallet:link` | `wallet:login` |
@@ -471,16 +490,17 @@ the two differ only in what happens AFTER the signature checks out:
 | Token | untouched | **rotated** (a new one is acked) |
 | Allowed in a room | yes | no — `WALLET_LOGIN_IN_ROOM` |
 
-1. **`wallet:nonce`** — exactly as above (the message text is unchanged;
-   there is deliberately no separate "login" message format).
-2. The client **signs `message`** with the wallet.
-3. **`wallet:login { address, signature }`** — the server verifies the
-   signature against the last nonce this socket requested, then:
+1. **`wallet:nonce { address, purpose: "login" }`** — as above.
+2. The client **signs `message`** verbatim.
+3. **`wallet:login { message, signature }`** — the server verifies the
+   challenge and signature exactly as for `wallet:link`, then:
    - looks up the account whose `players.wallet` is that address
      (lowercased). None → `WALLET_NO_ACCOUNT` (nothing is created; the
      client stays a guest, and may offer `wallet:link` instead),
    - **rotates the account token**: a fresh 32-byte token is generated and
      its hash REPLACES `players.token_hash`,
+   - **disconnects every other socket still bound to that account** (they
+     hold the token just rotated away — another device, or a thief),
    - attaches the account to this socket exactly like `identity:hello`
      does (the socket's previous, guest account is dropped),
    - acks `{ playerId, token, wallet }` — `playerId` is the stable
@@ -497,8 +517,8 @@ time the real owner signs in.
 **Why it is refused in a room** (`WALLET_LOGIN_IN_ROOM`): quest,
 progression and daily-streak events are attributed to the socket's
 account. Swapping that mid-room would credit one account's match to
-another. Leave the room first — the nonce is consumed on success only, so
-the very same signature still works right after `room:leave`.
+another. Leave the room first — this check runs before the challenge is
+consumed, so the very same signature still works right after `room:leave`.
 
 **The client-side session rule (presentation, not server-enforced)**: the
 server cannot see whether a wallet is "connected" — that is a browser-side
@@ -515,10 +535,10 @@ session is eligible again with no new signature. See
 // FE-side sketch (viem) — recovering an account on a fresh device
 const { linked } = await fetch(`${API}/wallet/${address}`).then((r) => r.json()).then((e) => e.data);
 if (!linked) return; // nothing to sign in to - stay a guest, offer wallet:link instead
-socket.emit("wallet:nonce", {}, async (res) => {
+socket.emit("wallet:nonce", { address, purpose: "login" }, async (res) => {
   if (!res.ok) return;
-  const signature = await walletClient.signMessage({ account, message: res.message });
-  socket.emit("wallet:login", { address: account.address, signature }, (loginRes) => {
+  const signature = await signMessage({ message: res.message });
+  socket.emit("wallet:login", { message: res.message, signature }, (loginRes) => {
     if (!loginRes.ok) return console.error(loginRes.code, loginRes.error);
     saveSession(loginRes.wallet, { accountId: loginRes.playerId, token: loginRes.token });
   });
@@ -849,8 +869,11 @@ raw ERC-1155 metadata, WITHOUT the envelope, because it is used directly as
 `SkillCollection.uri()` by wallets/marketplaces that expect the standard
 metadata format exactly as it is.
 
-- `Access-Control-Allow-Origin: *` is always present on every response
-  (errors included), plus preflight `OPTIONS` is handled for every path.
+- CORS: `GET /metadata/:id.json` is public (`Access-Control-Allow-Origin: *`).
+  Every other path reflects an allowlisted `Origin` (`ALLOWED_ORIGINS`, §3)
+  with `Vary: Origin`, and answers any other `Origin` with `403`
+  `ORIGIN_NOT_ALLOWED`; a request without an `Origin` (curl, server-to-server)
+  is served normally. Preflight `OPTIONS` is handled for every path.
 - A bad payload → `400`. An unknown path → `404`. The server never crashes
   over a bad request.
 
@@ -1163,6 +1186,7 @@ curl http://localhost:3001/metadata/999.json    # -> 404 { "ok": false, "error":
 | `MARKETPLACE_ADDRESS` | chain reader | zero address |
 | `DATABASE_URL` | `apps/server/src/db/pool.ts` | empty → in-memory mode (see §5 "Persistence" below) |
 | `ASSET_BASE_URL` | `GET /metadata/:id.json` (`apps/server/src/api/http.ts`) | `https://thebingofi.vercel.app/assets/skills` |
+| `ALLOWED_ORIGINS` | Socket.IO handshake, HTTP CORS, SIWE domain (`apps/server/src/origins.ts`) | `http://localhost:3000` outside production; none when `NODE_ENV=production` (`deploy/compose.yml` sets `https://app.thebingofi.xyz`) |
 
 `REGISTRY_ADDRESS` and `COLLECTION_ADDRESS` are an all-or-nothing pair: the
 env override is only used when BOTH are set. Setting just one of them =
@@ -1287,7 +1311,7 @@ behaviour identical to before this task — every old test passes without
 | Plaza chat history | Yes | `plaza_messages` |
 | Rooms & matches in progress | **NO** | in-memory only, see below |
 | Plaza rate limit (per socket) | **NO** | in-memory only, deliberately (see `plaza/plaza.ts`) |
-| Wallet nonce (`wallet:nonce`) | **NO** | in-memory per socket, it only lives ~5 minutes |
+| Wallet challenge (`wallet:nonce`) | **NO** | in-memory, bound to its socket, it only lives ~5 minutes |
 
 **Rooms/matches stay in memory, deliberately** (see the `// ponytail:`
 comment in `apps/server/src/realtime/rooms.ts`): one match lasts minutes and
@@ -1449,10 +1473,11 @@ wire with exactly the code the engine threw.
 | Code | Meaning |
 | --- | --- |
 | `WALLET_NOT_LINKED` | Action needs `wallet:link` first. |
-| `WALLET_NONCE_MISSING` | No nonce issued yet (or it was already consumed) — call `wallet:nonce`. |
-| `WALLET_NONCE_EXPIRED` | Nonce older than ~5 minutes — request a new one. |
-| `WALLET_SIGNATURE_INVALID` | Signature doesn't verify against the address for the issued nonce (malformed signatures land here too). |
+| `WALLET_NONCE_MISSING` | The message's nonce is not an open challenge of this socket (never issued, issued to another socket, or already consumed) — call `wallet:nonce`. |
+| `WALLET_NONCE_EXPIRED` | Challenge older than ~5 minutes — request a new one. |
+| `WALLET_SIGNATURE_INVALID` | The message differs from the issued challenge (any field, or the other purpose), or the signature doesn't verify for its address (malformed signatures land here too). |
 | `WALLET_ALREADY_LINKED` | That address already belongs to a different account ("one wallet = one account"). |
+| `ACCOUNT_ALREADY_LINKED` | This account is already linked to a different wallet — links are permanent. |
 
 ### Wallet login (sessions)
 
@@ -1484,3 +1509,4 @@ wire with exactly the code the engine threw.
 | Code | Meaning |
 | --- | --- |
 | `CHAIN_UNAVAILABLE` | The server has no chain configured, so `"standard"` mode / skill metadata are unavailable. |
+| `ORIGIN_NOT_ALLOWED` | The request's `Origin` is not in `ALLOWED_ORIGINS` (HTTP `403`), or `wallet:nonce` came from a socket without an allowlisted one. |

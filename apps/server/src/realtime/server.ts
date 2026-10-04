@@ -13,10 +13,9 @@
  * everything.
  */
 
-import { randomUUID } from "node:crypto";
 import type { Server as NodeHttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
-import { verifyMessage, type Address, type Hex } from "viem";
+import { getAddress, type Address, type Hex } from "viem";
 
 import type {
   Ack,
@@ -49,6 +48,8 @@ import type {
   WalletLoginAckData,
   WalletLoginPayload,
   WalletNonceAckData,
+  WalletNoncePayload,
+  WalletPurpose,
 } from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
 import { recordProgressionEvent } from "../api/progressionStore.ts";
@@ -61,8 +62,11 @@ import {
   type SkillArgs,
   type SkillInstance,
 } from "@thebingofi/engine";
+import { createChainClient, loadChainConfig } from "../chain/config.ts";
 import { serverError } from "../errors.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { createSiweChallenges, type SignatureVerifier } from "../identity/siwe.ts";
+import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
 import {
@@ -90,8 +94,8 @@ import { lobbyView, matchViewFor, roomSummaryView } from "./views.ts";
 
 const MAX_NICKNAME_LENGTH = 24;
 const MAX_ROOM_CODE_LENGTH = 12;
-/** ~5 minutes - long enough for a wallet popup, short enough to bound replay risk. */
-const WALLET_NONCE_TTL_MS = 5 * 60 * 1000;
+/** A SIWE message is ~500 chars; anything far past that is not one we issued. */
+const MAX_SIGNED_MESSAGE_LENGTH = 2048;
 /** How long a Nullify window stays open before every still-`awaiting` opponent auto-passes - see armNullifyTimer. Override via opts.nullifyTimeoutMs (tests use a much smaller value). */
 const DEFAULT_NULLIFY_TIMEOUT_MS = 15_000;
 /** How long the server waits before playing a VS Bot's turn (docs/gameplay.mdx) - just enough to feel like a "thinking" opponent rather than instant. Override via opts.botDelayMs (tests use 0). */
@@ -167,6 +171,14 @@ export interface RealtimeServerOptions {
    * Overridable for tests needing isolated or shared store configurations.
    */
   readonly plazaStore?: PlazaStore;
+  /**
+   * Verifies wallet:link/wallet:login signatures (EOA locally, ERC-1271/6492
+   * via eth_call). Defaults to a GIWA Sepolia public client from
+   * chain/config.ts; tests inject one that never touches an RPC.
+   */
+  readonly signatureVerifier?: SignatureVerifier;
+  /** Browser origins allowed to connect (and to be a SIWE domain). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
+  readonly allowedOrigins?: readonly string[];
 }
 
 // -- wire types ---------------------------------------------------------
@@ -178,19 +190,11 @@ export interface RealtimeServerOptions {
 // protocol package declares is a compile error here, not a runtime surprise
 // for FE.
 
-interface PendingWalletNonce {
-  readonly nonce: string;
-  readonly message: string;
-  readonly issuedAt: number;
-}
-
 interface SocketData {
   roomCode?: string;
   playerId?: string;
-  /** Linked wallet address (lowercased) - may be set before joining a room. */
+  /** The wallet linked to `accountId` (lowercased), mirrored from the identity store - never trusted on its own. */
   walletAddress?: string;
-  /** Last-issued, not-yet-consumed nonce for this socket - see wallet:nonce/wallet:link/wallet:login. */
-  walletNonce?: PendingWalletNonce;
   /**
    * Stable account id (../identity/identity.ts) - set on the FIRST
    * identity:hello call, REPLACED wholesale by a successful wallet:login,
@@ -289,11 +293,24 @@ function validateBotLevel(value: unknown): number {
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_RE = /^0x[0-9a-fA-F]+$/;
 
+/** Returns the EIP-55 checksummed form - the one an EIP-4361 message must carry. */
 function validateWalletAddress(value: unknown): Address {
   if (typeof value !== "string" || !ADDRESS_RE.test(value)) {
     throw serverError("INVALID_PAYLOAD", "address must be a 0x-prefixed 20-byte hex address");
   }
-  return value as Address;
+  return getAddress(value);
+}
+
+function validateWalletPurpose(value: unknown): WalletPurpose {
+  if (value === "link" || value === "login") return value;
+  throw serverError("INVALID_PAYLOAD", 'purpose must be "link" or "login"');
+}
+
+function validateSignedMessage(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_SIGNED_MESSAGE_LENGTH) {
+    throw serverError("INVALID_PAYLOAD", "message must be the message wallet:nonce returned");
+  }
+  return value;
 }
 
 function validateSignature(value: unknown): Hex {
@@ -409,11 +426,20 @@ function accountChannel(accountId: string): string {
  * server/API.md's "Identity" section ("a guest who never calls identity:hello
  * at all"). Joins the socket to its account channel (see accountChannel)
  * exactly once, the first time an accountId is established for it.
+ *
+ * Also re-reads the account's wallet from the store into
+ * socket.data.walletAddress, so the room actions that seat that wallet never
+ * use a stale or foreign one (it may have been linked from another socket).
  */
 async function ensureAccountId(socket: RealtimeSocket, identity: IdentityStore): Promise<string> {
-  if (socket.data.accountId) return socket.data.accountId;
+  const known = socket.data.accountId;
+  if (known) {
+    socket.data.walletAddress = (await identity.walletOf(known)) ?? undefined;
+    return known;
+  }
   const { playerId } = await identity.hello();
   socket.data.accountId = playerId;
+  socket.data.walletAddress = undefined;
   socket.join(accountChannel(playerId));
   return playerId;
 }
@@ -710,9 +736,18 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
 // -- server ---------------------------------------------------------
 
 export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeServerOptions = {}): RealtimeServer {
+  const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
   const io: RealtimeServer = new Server(httpServer, {
-    cors: { origin: "*" },
+    cors: { origin: [...allowedOrigins] },
+    // CORS alone does not cover WebSocket upgrades. A browser always sends
+    // Origin; a request without one is a non-browser client, which no
+    // phishing page can drive.
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      callback(null, origin === undefined || isAllowedOrigin(origin, allowedOrigins));
+    },
   });
+  const challenges = createSiweChallenges(opts.signatureVerifier ?? createChainClient(loadChainConfig()));
   const verifyLoadout = opts.verifyLoadout;
   const resolveLoadout = opts.resolveLoadout;
   const nullifyTimeoutMs = opts.nullifyTimeoutMs ?? DEFAULT_NULLIFY_TIMEOUT_MS;
@@ -746,13 +781,16 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           socket.leave(accountChannel(previousAccountId));
         }
         socket.data.accountId = playerId;
+        // The socket's wallet is the account's, always: a re-hello as another
+        // account must not keep the previous wallet (its NFTs would serve
+        // both), and a wallet-bound reconnect gets its wallet back unsigned.
+        socket.data.walletAddress = wallet ?? undefined;
         socket.join(accountChannel(playerId));
         // `wallet` is additive (Phase 17): the client needs to know whether
         // the token it just presented belongs to a guest or to a
         // wallet-bound account, since a wallet-bound one may only be
         // PRESENTED while that wallet is connected - something only the
-        // client can see. Nothing else about this handler changed; a client
-        // that ignores the field behaves exactly as before.
+        // client can see.
         ack({ ok: true, playerId, token: resolvedToken, wallet });
       }),
     );
@@ -829,58 +867,34 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       }),
     );
 
+    // -- wallet (EIP-4361 challenges, see ../identity/siwe.ts) ------------
+
     socket.on(
       "wallet:nonce",
-      safeHandler<EmptyAckData, WalletNonceAckData>((_payload, ack) => {
-        const nonce = randomUUID();
-        const message = `TheBingoFi wallet link\nnonce: ${nonce}`;
-        socket.data.walletNonce = { nonce, message, issuedAt: Date.now() };
-        ack({ ok: true, nonce, message });
+      safeHandler<WalletNoncePayload, WalletNonceAckData>((payload, ack) => {
+        const address = validateWalletAddress(payload?.address);
+        const purpose = validateWalletPurpose(payload?.purpose);
+        // The SIWE domain is the page the user is on; only an allowlisted
+        // one may be named, so a phishing origin can never get a message.
+        const origin = socket.handshake.headers.origin;
+        if (!isAllowedOrigin(origin, allowedOrigins)) {
+          throw serverError("ORIGIN_NOT_ALLOWED", "Wallet sign-in needs an allowlisted Origin");
+        }
+        ack({ ok: true, ...challenges.issue({ owner: socket.id, purpose, address, origin }) });
       }),
     );
 
     socket.on(
       "wallet:link",
       safeHandler<WalletLinkPayload, WalletLinkAckData>(async (payload, ack) => {
-        const address = validateWalletAddress(payload?.address);
+        const message = validateSignedMessage(payload?.message);
         const signature = validateSignature(payload?.signature);
+        const linkedAddress = await challenges.verify({ owner: socket.id, purpose: "link", message, signature });
 
-        const pending = socket.data.walletNonce;
-        if (!pending) throw serverError("WALLET_NONCE_MISSING", "No nonce requested yet - call wallet:nonce first");
-        if (Date.now() - pending.issuedAt > WALLET_NONCE_TTL_MS) {
-          socket.data.walletNonce = undefined;
-          throw serverError("WALLET_NONCE_EXPIRED", "Nonce expired - call wallet:nonce again");
-        }
-
-        // viem's `verifyMessage` (the pure utility, no RPC) answers `false`
-        // for a well-formed signature that recovers to a different address,
-        // but THROWS for a malformed one (e.g. "Invalid yParityOrV value" on
-        // a corrupted byte). Both are the same thing to a caller - the
-        // signature didn't verify - so a throw is folded into `false` here
-        // rather than escaping to safeHandler, which would report the
-        // client a bare INTERNAL and leak a viem-internal message. It is
-        // still logged: a viem upgrade that starts throwing on signatures it
-        // used to accept would otherwise look exactly like users mistyping.
-        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch((err: unknown) => {
-          console.error("[realtime] verifyMessage threw:", err);
-          return false;
-        });
-        if (!isValid) {
-          throw serverError("WALLET_SIGNATURE_INVALID", "Signature does not match address for the issued nonce");
-        }
-
-        // Single-use: only consumed on success, so a failed attempt (e.g. a
-        // typo'd signature) can be retried against the same nonce - see
-        // server/API.md's "Wallet link" section.
-        socket.data.walletNonce = undefined;
-        const linkedAddress = address.toLowerCase();
-
-        // Persist the link to the stable account (../identity/identity.ts),
-        // not just this socket - throws if `linkedAddress` is already
-        // linked to a DIFFERENT account ("one wallet = one account"), which
-        // safeHandler turns into an ack error below. wallet:link may be
-        // called before ever joining a room, so this may be the first thing
-        // that establishes an accountId for this socket at all.
+        // Persist the link to the stable account (../identity/identity.ts):
+        // throws WALLET_ALREADY_LINKED (wallet on another account) or
+        // ACCOUNT_ALREADY_LINKED (account on another wallet). wallet:link may
+        // come before any room, so this may create the socket's account.
         const accountId = await ensureAccountId(socket, identity);
         await identity.linkWallet(accountId, linkedAddress);
 
@@ -901,68 +915,34 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "wallet:login",
       safeHandler<WalletLoginPayload, WalletLoginAckData>(async (payload, ack) => {
-        // Deliberately the same shape as wallet:link above (same nonce,
-        // same message, same verification) - the two differ only in what
-        // they do AFTER the signature checks out: wallet:link attaches the
-        // address to the account this socket already has, wallet:login
-        // takes over the account that address is ALREADY linked to. See
-        // server/API.md's "Wallet login (sessions)" section.
-        const address = validateWalletAddress(payload?.address);
+        const message = validateSignedMessage(payload?.message);
         const signature = validateSignature(payload?.signature);
 
-        const pending = socket.data.walletNonce;
-        if (!pending) throw serverError("WALLET_NONCE_MISSING", "No nonce requested yet - call wallet:nonce first");
-        if (Date.now() - pending.issuedAt > WALLET_NONCE_TTL_MS) {
-          socket.data.walletNonce = undefined;
-          throw serverError("WALLET_NONCE_EXPIRED", "Nonce expired - call wallet:nonce again");
-        }
+        // Switching accounts mid-room would misattribute the rest of the
+        // match (quests, progression, streak). Checked before the challenge
+        // is consumed, so the same signature works after room:leave; and
+        // again after, in case a room was joined while verifying.
+        const refuseInRoom = (): void => {
+          if (socket.data.roomCode) {
+            throw serverError("WALLET_LOGIN_IN_ROOM", "Leave the room before signing in with a wallet");
+          }
+        };
+        refuseInRoom();
+        const address = await challenges.verify({ owner: socket.id, purpose: "login", message, signature });
+        refuseInRoom();
 
-        // Same throw-folding as wallet:link: viem's `verifyMessage` answers
-        // `false` for a well-formed signature that recovers to a different
-        // address but THROWS for a malformed one, and both mean exactly
-        // "the signature didn't verify" to a caller - so the throw becomes
-        // `false` here instead of escaping to safeHandler as a bare
-        // INTERNAL carrying a viem-internal message. Still logged, for the
-        // same reason: a viem upgrade that starts throwing on signatures it
-        // used to accept must not look like users mistyping.
-        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch((err: unknown) => {
-          console.error("[realtime] verifyMessage threw:", err);
-          return false;
-        });
-        if (!isValid) {
-          throw serverError("WALLET_SIGNATURE_INVALID", "Signature does not match address for the issued nonce");
-        }
-
-        // Switching accounts mid-room would misattribute everything the
-        // rest of the match records (quests, progression, the daily
-        // streak) to whichever account happened to be attached when the
-        // event fired - so a signed-in-and-seated socket is refused rather
-        // than half-migrated. The nonce is still unconsumed here: leave the
-        // room, then retry the same signature.
-        if (socket.data.roomCode) {
-          throw serverError("WALLET_LOGIN_IN_ROOM", "Leave the room before signing in with a wallet");
-        }
-
-        // Single-use, and only on success - identical to wallet:link, so a
-        // failed attempt can be retried against the same nonce.
-        socket.data.walletNonce = undefined;
-
-        // Throws WALLET_NO_ACCOUNT when nothing is linked to this address
-        // (safeHandler turns it into an ack error): signing in never
-        // CREATES an account, since the caller asked for a specific
-        // existing one - a client that gets it falls back to guest play or
-        // offers wallet:link instead. The token in the ack is a rotated
-        // one; whatever this account had before is now dead.
-        const result = await identity.loginByWallet(address.toLowerCase());
-        // Non-null by construction: loginByWallet only ever resolves for an
-        // address that IS linked. The shared IdentityHelloResult has to
-        // allow null for hello()'s guest accounts.
+        // Throws WALLET_NO_ACCOUNT when nothing is linked (login never
+        // creates an account). The acked token is rotated; the old one is dead.
+        const result = await identity.loginByWallet(address);
+        // Non-null by construction: loginByWallet only resolves for a linked address.
         const wallet = result.wallet!;
 
-        // Drop the previous account's channel: quest:completed and anything
-        // else targeted per account (see accountChannel) is delivered
-        // there, and this socket is no longer that account - it must not
-        // keep receiving the abandoned guest's events.
+        // Sockets still bound to this account hold the token just rotated
+        // away (another device, or whoever stole it) - they go too.
+        io.in(accountChannel(result.playerId)).except(socket.id).disconnectSockets(true);
+
+        // Drop the previous account's channel: this socket is no longer that
+        // account and must not keep receiving its quest:completed events.
         const previousAccountId = socket.data.accountId;
         if (previousAccountId && previousAccountId !== result.playerId) {
           socket.leave(accountChannel(previousAccountId));
@@ -973,6 +953,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         ack({ ok: true, playerId: result.playerId, token: result.token, wallet });
       }),
     );
+
+    socket.on("disconnect", () => challenges.drop(socket.id));
 
     socket.on(
       "loadout:set",

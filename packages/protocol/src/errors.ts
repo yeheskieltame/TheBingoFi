@@ -45,6 +45,7 @@ export type ErrorCode =
   | "WALLET_NONCE_EXPIRED"
   | "WALLET_SIGNATURE_INVALID"
   | "WALLET_ALREADY_LINKED"
+  | "ACCOUNT_ALREADY_LINKED"
   // -- wallet login (sessions) ----------------------------------------
   | "WALLET_NO_ACCOUNT"
   | "WALLET_LOGIN_IN_ROOM"
@@ -59,7 +60,8 @@ export type ErrorCode =
   | "REPLY_TARGET_NOT_FOUND"
   | "REPLY_DEPTH_EXCEEDED"
   // -- infrastructure -------------------------------------------------
-  | "CHAIN_UNAVAILABLE";
+  | "CHAIN_UNAVAILABLE"
+  | "ORIGIN_NOT_ALLOWED";
 
 /**
  * The two codes an on-chain loadout verification can fail with, named so the
@@ -123,6 +125,7 @@ export const ALL_ERROR_CODES = [
   "WALLET_NONCE_EXPIRED",
   "WALLET_SIGNATURE_INVALID",
   "WALLET_ALREADY_LINKED",
+  "ACCOUNT_ALREADY_LINKED",
   // -- wallet login (sessions) ----------------------------------------
   "WALLET_NO_ACCOUNT",
   "WALLET_LOGIN_IN_ROOM",
@@ -138,6 +141,7 @@ export const ALL_ERROR_CODES = [
   "REPLY_DEPTH_EXCEEDED",
   // -- infrastructure -------------------------------------------------
   "CHAIN_UNAVAILABLE",
+  "ORIGIN_NOT_ALLOWED",
 ] as const satisfies readonly ErrorCode[];
 
 /** Any union member ALL_ERROR_CODES forgot. Empty (`never`) when the list is complete. */
