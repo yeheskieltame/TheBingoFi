@@ -42,7 +42,7 @@ function reducer(state: PlazaState, action: Action): PlazaState {
 }
 
 /**
- * Client-side state for /clubhouse (née /plaza; CONCEPT.md §7.4b "Plaza —
+ * Client-side state for /clubhouse (née /plaza; docs/social-growth.mdx "Plaza —
  * Social Space & Showcase", server/API.md's "Plaza chat"): global chat, NOT
  * scoped to a room - works fully guest (no room:create/join/wallet:link
  * needed), same socket.io-client singleton as hooks/useRoom.ts

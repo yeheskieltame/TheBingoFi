@@ -68,7 +68,7 @@ export interface RoomCreatePayload {
    * without one is rejected. Mirrors realtime/rooms.ts's `RoomMode`.
    */
   readonly mode?: "casual" | "standard";
-  /** Room capacity, 2-5 (CONCEPT.md §2b's "Create Room: set the player target 2–5"). Defaults to 5. */
+  /** Room capacity, 2-5 (docs/gameplay.mdx's "Create Room: set the player target 2–5"). Defaults to 5. */
   readonly maxPlayers?: number;
   /** Whether this room is discoverable via room:list/room:quick. Defaults to false (private, code-only). */
   readonly isPublic?: boolean;
@@ -80,7 +80,7 @@ export interface RoomJoinPayload {
 }
 
 /**
- * Quick Match (CONCEPT.md §2b): join (or, if none is open, create) a
+ * Quick Match (docs/gameplay.mdx): join (or, if none is open, create) a
  * public casual room targeting `size` players - auto-starts the draft the
  * instant it fills, no host action needed. See server/API.md's "Quick
  * Match & Room Browser" section.
@@ -92,7 +92,7 @@ export interface RoomQuickPayload {
 }
 
 /**
- * VS Bot (CONCEPT.md §2b): creates a private, casual, 2-seat room against a
+ * VS Bot (docs/gameplay.mdx): creates a private, casual, 2-seat room against a
  * bot of the given difficulty and jumps straight to the draft phase - see
  * server/API.md's "VS Bot" section.
  */
@@ -175,7 +175,7 @@ export interface SkillRespondPayload {
 }
 
 /**
- * Sends a message to the global Plaza chat - CONCEPT.md §7.4b, not scoped
+ * Sends a message to the global Plaza chat - docs/social-growth.mdx, not scoped
  * to any room (works for guests too, no room/wallet required). `skillId`
  * optionally attaches a skill the sender owns so FE can render it as a
  * card ("Show off your skills") - ownership itself is never checked here, only
@@ -293,7 +293,7 @@ export interface ClientToServerEvents {
   "room:create": (payload: RoomCreatePayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:join": (payload: RoomJoinPayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:leave": (payload: EmptyAckData, ack: Ack<EmptyAckData>) => void;
-  /** Lists public, still-open, "lobby"-phase rooms (Room Browser, CONCEPT.md §2b). Never leaks a private room. */
+  /** Lists public, still-open, "lobby"-phase rooms (Room Browser, docs/gameplay.mdx). Never leaks a private room. */
   "room:list": (payload: EmptyAckData, ack: Ack<RoomListAckData>) => void;
   /** Quick Match: join a matching public room or create one, auto-starting the draft once it's full. */
   "room:quick": (payload: RoomQuickPayload, ack: Ack<RoomJoinedAckData>) => void;
@@ -447,7 +447,7 @@ export interface SkillMetadataAttribute {
  * GET /metadata/:id.json — standard ERC-1155 token metadata, returned
  * DIRECTLY (no `{ ok, data }` envelope, unlike every other HTTP endpoint
  * here) since this is what `SkillCollection.uri()` points wallets/
- * marketplaces at (CONCEPT.md §3's "A premium identity per skill" metadata slots).
+ * marketplaces at (docs/skill-system.mdx's "A premium identity per skill" metadata slots).
  * `image` points at the web app's /public/assets/skills (override the host
  * with ASSET_BASE_URL). `animation_url` is optional and currently omitted:
  * there are no video assets yet, and pointing wallets at a 404 is worse

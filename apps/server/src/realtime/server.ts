@@ -94,7 +94,7 @@ const MAX_ROOM_CODE_LENGTH = 12;
 const WALLET_NONCE_TTL_MS = 5 * 60 * 1000;
 /** How long a Nullify window stays open before every still-`awaiting` opponent auto-passes - see armNullifyTimer. Override via opts.nullifyTimeoutMs (tests use a much smaller value). */
 const DEFAULT_NULLIFY_TIMEOUT_MS = 15_000;
-/** How long the server waits before playing a VS Bot's turn (CONCEPT.md §2b) - just enough to feel like a "thinking" opponent rather than instant. Override via opts.botDelayMs (tests use 0). */
+/** How long the server waits before playing a VS Bot's turn (docs/gameplay.mdx) - just enough to feel like a "thinking" opponent rather than instant. Override via opts.botDelayMs (tests use 0). */
 const DEFAULT_BOT_DELAY_MS = 700;
 
 /**
@@ -141,7 +141,7 @@ export interface RealtimeServerOptions {
   readonly nullifyTimeoutMs?: number;
   /**
    * How long the server waits after it becomes a VS Bot's turn before it
-   * actually plays (CONCEPT.md §2b) - default DEFAULT_BOT_DELAY_MS (700ms).
+   * actually plays (docs/gameplay.mdx) - default DEFAULT_BOT_DELAY_MS (700ms).
    * Override to 0 for tests that need a bot match to run to completion
    * without waiting in real time.
    */
@@ -518,7 +518,7 @@ async function emitQuestEvent(io: RealtimeServer, event: GameEvent, dateISO: str
 /**
  * eventsFromCall (../quest/events.ts) derives events from raw MatchState -
  * it has no idea a bot was even involved. `match_won` events therefore get
- * augmented HERE, once, with the room's bot difficulty (CONCEPT.md §2b's
+ * augmented HERE, once, with the room's bot difficulty (docs/gameplay.mdx's
  * bot ladder quests, QuestFilter.minBotLevel) whenever `room.bot` is set
  * AND the winner is the human (a bot "winning" against itself is
  * meaningless - there's exactly one human per bot room, so this is really
@@ -633,7 +633,7 @@ async function autoPassNullify(io: RealtimeServer, code: string): Promise<void> 
   await announceSkillResolved(io, updatedRoom, prevMatch, updatedRoom.match!, pending);
 }
 
-// -- bot (VS Bot turns, CONCEPT.md §2b) ----------------------------------
+// -- bot (VS Bot turns, docs/gameplay.mdx) ----------------------------------
 //
 // A VS Bot room (room.bot set, see rooms.ts's createBotRoom) is casual-only
 // (no skills), so the bot only ever needs to play match:call - never
@@ -1181,7 +1181,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     //
     // Deliberately NOT room-scoped: plaza:send broadcasts to every
     // connected socket via io.emit, never io.to(roomChannel(...)) - see
-    // CONCEPT.md §7.4b. Validation, trimming, rate limiting, and reply
+    // docs/social-growth.mdx. Validation, trimming, rate limiting, and reply
     // rules (optional `replyTo`, max depth 1) all live in plaza.ts's
     // addMessage; this handler only forwards the raw payload in and the
     // resulting message (post or reply, same shape either way) out. History

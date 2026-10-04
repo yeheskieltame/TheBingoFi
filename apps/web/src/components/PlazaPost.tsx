@@ -34,7 +34,7 @@ export interface PlazaPostProps {
 }
 
 /**
- * One top-level Clubhouse (née Plaza) post card (CONCEPT.md §7.4b) - X-style: avatar,
+ * One top-level Clubhouse (née Plaza) post card (docs/social-growth.mdx) - X-style: avatar,
  * nickname, relative time, text, optional attachment card (skill/result/
  * board, see PlazaAttachmentCard), then a "Balas" action row with the reply
  * count. Clicking Balas opens an inline PlazaComposer (no navigation)

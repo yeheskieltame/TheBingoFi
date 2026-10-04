@@ -2,7 +2,7 @@
  * Data-driven quest engine. Pure, no I/O.
  *
  * Quests are DATA (QuestDef), never hardcoded into engine or transport code
- * (CLAUDE.md "Social & Live-Ops", CONCEPT.md §7.2). This module only knows
+ * (CLAUDE.md "Social & Live-Ops", docs/social-growth.mdx). This module only knows
  * how to evaluate a GameEvent (see events.ts) against a list of QuestDef and
  * fold it into QuestProgress - it has no idea what a match, a board, or a
  * skill actually is beyond the event shape.
@@ -26,7 +26,7 @@ export type QuestWindow = "daily" | "weekly" | "season";
  *  - anyLineIndexIn: only relevant to "line_completed" events, matches when
  *    the event's lineIndexes intersects this set (e.g. [10, 11] for "any diagonal").
  *  - minBotLevel: only relevant to "match_won" events, matches when the
- *    event's botLevel is set and >= minBotLevel (CONCEPT.md §2b's bot
+ *    event's botLevel is set and >= minBotLevel (docs/gameplay.mdx's bot
  *    ladder quests - "Beat Bot Lv3" is satisfied by beating Lv3 OR
  *    anything harder, same as clearing a difficulty milestone). A
  *    human-vs-human win (botLevel absent) never matches.
@@ -198,15 +198,15 @@ export function applyEvent(
 }
 
 /**
- * 5 starter quests straight from CONCEPT.md §7.2 - daily quest list ("play
+ * 5 starter quests straight from docs/social-growth.mdx - daily quest list ("play
  * 3 matches", "win once", "complete a diagonal line") plus two weekly
  * quests ("win 10 matches", "invite 1 friend") - PLUS 5 season "bot
- * ladder" milestone quests (CONCEPT.md §2b: milestone quests "Beat Bot
+ * ladder" milestone quests (docs/gameplay.mdx: milestone quests "Beat Bot
  * Lv1/3/5/7/10" ... "Onboarding: new players are pointed at the bot before
  * ranked."), each gated on QuestFilter.minBotLevel so a single win against a
  * high-enough bot clears every lower milestone at once (see
  * eventMatchesFilter). Reward XP/seasonPoints step up with difficulty;
- * Lv10 alone also grants a cosmeticId (CONCEPT.md §2b: "the highest level
+ * Lv10 alone also grants a cosmeticId (docs/gameplay.mdx: "the highest level
  * beaten becomes a profile badge"). Real content lives in a catalog/DB
  * later; this is the reference shape + something to test against.
  */

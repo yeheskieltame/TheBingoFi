@@ -1,6 +1,6 @@
 /**
  * Scarcity "tier" derived from a skill's on-chain `maxSupply` (Marketplace
- * sale) - CONCEPT.md §3's "A premium identity per skill": rarer skills should
+ * sale) - docs/skill-system.mdx's "A premium identity per skill": rarer skills should
  * *feel* rarer in the UI. Purely a presentational bucketing, not an on-chain
  * concept (no contract field named "tier") - see contracts/README.md's
  * seeded catalog (5 skills, maxSupply 10..1000) for the thresholds this

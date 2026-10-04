@@ -78,7 +78,7 @@ function requireWalletAddress(pathname: string, prefix: string): string {
 // -- metadata (GET /metadata/:id.json) -----------------------------------
 
 /**
- * Where skill artwork lives: the web app's /public (CONCEPT.md §3's "A
+ * Where skill artwork lives: the web app's /public (docs/skill-system.mdx's "A
  * premium identity per skill" slots). Override with ASSET_BASE_URL when the
  * web app moves to another domain - the on-chain metadataURI never has to
  * change.
@@ -105,7 +105,7 @@ const EFFECT_FEATURED_NUMBER: Readonly<Record<string, number>> = {
   [NULLIFY]: 25,
 };
 
-/** One sentence per effectType (CLAUDE.md/CONCEPT.md §3's 5 starter skills) - English, no fallback data available on-chain to derive this from. */
+/** One sentence per effectType (CLAUDE.md/docs/skill-system.mdx's 5 starter skills) - English, no fallback data available on-chain to derive this from. */
 const EFFECT_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [WILD_DAUB]: "Marks one cell on your own board without that number being called.",
   [DOUBLE_CALL]: "Lets you call two numbers in a single turn instead of one.",
@@ -129,7 +129,7 @@ function slugifyEffectType(effectType: string): string {
   return effectType.toLowerCase().replace(/_/g, "-");
 }
 
-/** Builds the ERC-1155 metadata JSON for one skill (CONCEPT.md §3's "A premium identity per skill" metadata slots). */
+/** Builds the ERC-1155 metadata JSON for one skill (docs/skill-system.mdx's "A premium identity per skill" metadata slots). */
 function skillMetadata(def: SkillDef): SkillMetadataResponse {
   const effectType = decodeEffectType(def.effectType);
   const slug = slugifyEffectType(effectType);

@@ -10,7 +10,7 @@ import { EditorialSection } from "@/components/EditorialSection";
 import { getDictionary } from "@/i18n";
 import { APP_URL } from "@/lib/env";
 
-/** One card art per way into a match — CONCEPT.md §2b, spec §9.1.3. */
+/** One card art per way into a match — docs/gameplay.mdx, spec §9.1.3. */
 const CARD_ART: Record<ModeKey, StaticImageData> = { quickMatch: vsPlayer, vsBot, createRoom, roomBrowser: openRoom };
 
 /** Rendered width of the card art; the height follows each file's own aspect. */

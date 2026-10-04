@@ -1,12 +1,12 @@
 /**
  * Plaza chat: validation/rate-limiting logic behind the global (not
- * per-room) social chat channel - CONCEPT.md §7.4b "Plaza — Social Space &
+ * per-room) social chat channel - docs/social-growth.mdx "Plaza — Social Space &
  * Showcase". Kept separate from realtime/server.ts's socket wiring so it
  * can be unit tested without a socket at all (see plaza.test.ts) -
  * server.ts only forwards raw payloads in and broadcasts whatever comes
  * back out.
  *
- * A message may optionally carry `skillId` - CONCEPT.md §7.4b: "a chat
+ * A message may optionally carry `skillId` - docs/social-growth.mdx: "a chat
  * message can attach a skill card you own (rendered as a card, not as
  * text)". This module never checks ownership of that skillId (that's a
  * chain/reader.ts concern, and Plaza works for guests too) - it only
@@ -59,7 +59,7 @@
  * plaza_messages.player_id is nullable and often NULL for pure guests.
  *
  * // ponytail: the in-memory backend's ring buffer resets on restart, no
- * persistence and no report/mute moderation yet - CONCEPT.md §7.4b:
+ * persistence and no report/mute moderation yet - docs/social-growth.mdx:
  * "Moderation: rate limit + message length first; report/mute follow later."
  */
 
@@ -186,7 +186,7 @@ function validateIntegerInRange(value: unknown, field: string, min: number, max:
   return value;
 }
 
-/** `{ kind: "result", won, lines, calls, opponent? }` - a match result card ("show off your match result", CONCEPT.md §7.4b). */
+/** `{ kind: "result", won, lines, calls, opponent? }` - a match result card ("show off your match result", docs/social-growth.mdx). */
 function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment {
   if (typeof raw.won !== "boolean") throw serverError("INVALID_ATTACHMENT", "attachment.won must be a boolean");
   const lines = validateIntegerInRange(raw.lines, "attachment.lines", MIN_ATTACHMENT_LINES, MAX_ATTACHMENT_LINES);

@@ -21,7 +21,7 @@ import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
 import { getStoredLastBoard } from "@/lib/storage";
 
 /**
- * Global social feed (CONCEPT.md §7.4b "Clubhouse (née Plaza)") - guest play
+ * Global social feed (docs/social-growth.mdx "Clubhouse (née Plaza)") - guest play
  * works fully for posting/replying; connecting a wallet only unlocks
  * attaching an owned skill to a post ("Show off your skills"). Nickname
  * comes from the same localStorage key /play and /daily use (lib/storage.ts)
@@ -59,7 +59,7 @@ export default function PlazaPage() {
   const sales = useMarketplaceSales(catalogSkillIds); // maxSupply -> tier, see skillTier() below
   const ownership = useSkillOwnership(wallet.address, catalogSkillIds);
   // GET /metadata/:id.json per catalog skill - real artwork/name for the
-  // big PlazaSkillAttachment card (CONCEPT.md §7.4b), same source /market
+  // big PlazaSkillAttachment card (docs/social-growth.mdx), same source /market
   // uses (hooks/useSkillMetadata.ts).
   const metadata = useSkillMetadata(catalogSkillIds);
 

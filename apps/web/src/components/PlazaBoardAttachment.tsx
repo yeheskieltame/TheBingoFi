@@ -9,7 +9,7 @@ export interface PlazaBoardAttachmentProps {
 }
 
 /**
- * Mini 5x5 board attached to a Clubhouse (née Plaza) message (CONCEPT.md §7.4b's showcase
+ * Mini 5x5 board attached to a Clubhouse (née Plaza) message (docs/social-growth.mdx's showcase
  * attachments - a board snapshot) - a tiny read-only echo of
  * MatchBoard/DraftBoard's grid, small enough to sit inline in a chat post
  * while keeping numbers legible.

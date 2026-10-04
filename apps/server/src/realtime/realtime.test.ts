@@ -378,7 +378,7 @@ test("room:create maxPlayers is honored: a 3rd join to a 2-player room is reject
   assert.match(result.error, /full/i);
 });
 
-// -- matchmaking: room:list, room:quick, room:createBot (CONCEPT.md §2b) --
+// -- matchmaking: room:list, room:quick, room:createBot (docs/gameplay.mdx) --
 
 test("room:list lists public rooms with an open slot, hides private rooms, and drops full rooms", async () => {
   const publicHost = await connectClient();
@@ -1773,7 +1773,7 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
   });
 });
 
-// -- plaza (global chat, CONCEPT.md §7.4b) -------------------------------
+// -- plaza (global chat, docs/social-growth.mdx) -------------------------------
 //
 // Global and unauthenticated (guest play works, CLAUDE.md) - no room:create
 // or wallet:link needed, unlike everything above. Pure validation/rate-limit

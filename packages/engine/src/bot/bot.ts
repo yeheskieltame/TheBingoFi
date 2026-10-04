@@ -1,11 +1,11 @@
 /**
- * VS Bot AI (CONCEPT.md §2b): a pure, deterministic-when-seeded opponent for
+ * VS Bot AI (docs/gameplay.mdx): a pure, deterministic-when-seeded opponent for
  * solo play - 10 difficulty levels, Lv1 near-random up to Lv10 always
  * picking the locally-optimal call. Pure, no I/O - same house style as
  * ../engine (a bot "turn" is just a function from public match state to a
  * number, executed by the realtime layer exactly like a human's match:call).
  *
- * Fairness (CONCEPT.md §2b: "the bot only knows public information - it never
+ * Fairness (docs/gameplay.mdx: "the bot only knows public information - it never
  * sees the player's board"): every function here takes only the bot's OWN
  * board plus calledNumbers (both already public/shared - calledNumbers is
  * MatchState-wide, and the bot's own board is naturally visible to itself the

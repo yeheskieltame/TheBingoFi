@@ -241,7 +241,7 @@ export function useRoom() {
     [withIdentity],
   );
 
-  /** Quick Match (CONCEPT.md §2b): join a matching public casual room or create one - see server/API.md's "Quick Match & Room Browser". */
+  /** Quick Match (docs/gameplay.mdx): join a matching public casual room or create one - see server/API.md's "Quick Match & Room Browser". */
   const quickMatch = useCallback(
     (nickname: string, size: number) => {
       dispatch({ type: "pending", value: true });
@@ -259,7 +259,7 @@ export function useRoom() {
     [withIdentity],
   );
 
-  /** VS Bot (CONCEPT.md §2b): private casual room against a bot, jumps straight to draft - see server/API.md's "VS Bot". */
+  /** VS Bot (docs/gameplay.mdx): private casual room against a bot, jumps straight to draft - see server/API.md's "VS Bot". */
   const createBotRoom = useCallback(
     (nickname: string, level: number) => {
       dispatch({ type: "pending", value: true });
@@ -278,7 +278,7 @@ export function useRoom() {
   );
 
   /**
-   * Room Browser (CONCEPT.md §2b): one-shot room:list fetch. Returns a
+   * Room Browser (docs/gameplay.mdx): one-shot room:list fetch. Returns a
    * Promise instead of folding into this hook's reducer - callers outside a
    * room session (the landing page browsing for a room to join) want their
    * own loading/error/poll state, not this hook's room-session state.

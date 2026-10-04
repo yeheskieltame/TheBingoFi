@@ -14,7 +14,7 @@ const TILE_KEYS = ["daily", "quests", "plaza", "market", "profiles"] as const;
 
 /**
  * The five live-ops surfaces that keep players coming back between matches
- * (CLAUDE.md's Social & Live-Ops section, CONCEPT.md §7). Every row deep links
+ * (CLAUDE.md's Social & Live-Ops section, docs/social-growth.mdx). Every row deep links
  * into the app; the profiles row showcases the platform treasury's own public
  * profile, since there is no individual player to point at from here.
  *

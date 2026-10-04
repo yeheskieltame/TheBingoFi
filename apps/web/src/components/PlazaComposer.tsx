@@ -34,7 +34,7 @@ export interface PlazaComposerProps {
   readonly onSubmit: (text: string, attachment?: PlazaAttachment) => void;
   /**
    * Renders the "attach a skill" dropdown when present - the main
-   * top-of-feed composer passes this (CONCEPT.md §7.4b "Show off your skills"),
+   * top-of-feed composer passes this (docs/social-growth.mdx "Show off your skills"),
    * inline reply composers omit it to stay lightweight, matching a normal
    * X-style reply box.
    */
@@ -66,7 +66,7 @@ export interface PlazaComposerProps {
 }
 
 /**
- * Post/reply composer for the Clubhouse feed (CONCEPT.md §7.4b; née Plaza). Owns its own
+ * Post/reply composer for the Clubhouse feed (docs/social-growth.mdx; née Plaza). Owns its own
  * unsent draft (`text`/`attachment`) as local, UI-only state - the same
  * carve-out web/README.md documents for Lobby's "copied" button and
  * SkillPanel's Nullify countdown: nothing here touches a socket directly,

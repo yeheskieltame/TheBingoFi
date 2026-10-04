@@ -104,7 +104,7 @@ Role wiring (from `script/Deploy.s.sol`):
 
 ## Dynamic Pricing (Marketplace v2)
 
-The on-chain implementation of the economic model in `CONCEPT.md` §4: the
+The on-chain implementation of the economic model in docs/economy.mdx: the
 primary sale price is not a static number but a **scarcity ramp + demand
 decay**, computed on the fly by `Marketplace.priceOf(skillId)`.
 
@@ -200,7 +200,7 @@ decay**, computed on the fly by `Marketplace.priceOf(skillId)`.
   triggered by hand when sweeping revenue; there is no automated script/cron
   yet.
 - **Secondary transfers** (`setApprovalForAll`/`safeTransferFrom`) — a P2P
-  user-to-user marketplace is not in scope yet (see `CONCEPT.md`).
+  user-to-user marketplace is not in scope yet.
 
 ## Events for the Indexer / Server
 

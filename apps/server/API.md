@@ -300,7 +300,7 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
 });
 ```
 
-### Quick Match & Room Browser (CONCEPT.md §2b)
+### Quick Match & Room Browser (docs/gameplay.mdx)
 
 Three ways into a match WITHOUT waiting around in an empty lobby, all built
 on top of the existing `room:create`/`room:join` — no new mechanism at the
@@ -349,7 +349,7 @@ socket.emit("room:quick", { nickname: "Alice", size: 2 }, (res) => {
 });
 ```
 
-### VS Bot (CONCEPT.md §2b)
+### VS Bot (docs/gameplay.mdx)
 
 Play solo against a bot, 10 difficulty levels, the match starts INSTANTLY
 (no lobby at all) — a good fit for onboarding new players before they go
@@ -579,7 +579,7 @@ Once the match is `playing`, every player with a loadout (see "Room mode &
 Loadout" above) can use their skills through `skill:use` — executed
 entirely in the server engine (CLAUDE.md: "skill effects are executed on the
 GAME SERVER, not on-chain"), never guessed by the client. 5 skills
-(CONCEPT.md §3):
+(docs/skill-system.mdx):
 
 | effectType | args | Effect | Opens a Nullify window? |
 |---|---|---|---|
@@ -655,7 +655,7 @@ socket.on("skill:resolved", ({ playerId, effectType, nullified, nullifiedBy }) =
 
 ### Plaza chat
 
-A **global** discussion/showcase space (CONCEPT.md §7.4b) — not a per-match
+A **global** discussion/showcase space (docs/social-growth.mdx) — not a per-match
 room chat. It needs no `room:create`/`room:join`/`wallet:link` at all, full
 guest play (CLAUDE.md): anyone with a connected socket can
 `plaza:send`/`plaza:history` right away.
@@ -685,7 +685,7 @@ type PlazaAttachment =
   - `skillId` (optional, **LEGACY** — see "Structured attachments" below):
     an integer ≥ 1. Ownership is **not** verified server-side at the
     moment — it is purely a "show off / promote a skill card" signal
-    (CONCEPT.md §7.4b: "selling a rare Wild Daub, check my profile"), the
+    (docs/social-growth.mdx: "selling a rare Wild Daub, check my profile"), the
     FE renders the card; real ownership verification comes later together
     with the P2P marketplace.
   - `attachment` (optional — see "Structured attachments" below for the
@@ -726,7 +726,7 @@ type PlazaAttachment =
 
 `attachment` (optional, `PlazaAttachment` — see the type above) is the
 richer successor to the plain `skillId`, for the three "showcase" cases of
-CONCEPT.md §7.4b: showing off a skill card, showing off a match result, and
+docs/social-growth.mdx: showing off a skill card, showing off a match result, and
 showing off a board. This is user input (a chat message) — it is validated
 STRICTLY per `kind`, and it fails entirely (rather than being stored
 half-valid) when a single field does not pass:
@@ -824,7 +824,7 @@ socket.emit("plaza:send", { nickname: "Alice", text: "selling a rare Wild Daub, 
 // ponytail: an in-memory buffer per server process (lost on restart), one
 instance per server (`createPlazaStore()`, not a module singleton) so every
 server/test has its own history & rate limit. Report/mute moderation comes
-later (CONCEPT.md §7.4b) — for now it is only the rate limit + the message
+later (docs/social-growth.mdx) — for now it is only the rate limit + the message
 length cap.
 
 ---
@@ -983,7 +983,7 @@ curl http://localhost:3001/quests
 { "ok": true, "data": [ { "id": "daily_win_1_match", "title": { "en": "Win a match", "ko": "매치 1회 승리" }, "eventType": "match_won", "target": 1, "window": "daily", "reward": { "xp": 100, "seasonPoints": 20 } }, ... ] }
 ```
 
-**Quest bot ladder** (CONCEPT.md §2b) — 5 extra seasonal quests
+**Quest bot ladder** (docs/gameplay.mdx) — 5 extra seasonal quests
 (`window: "season"`) in the catalog above:
 `season_beat_bot_lv1`/`lv3`/`lv5`/`lv7`/`lv10` ("Beat Bot Lv1/3/5/7/10"),
 each with `eventType: "match_won"` + `filter: { minBotLevel: N }`. A
@@ -994,7 +994,7 @@ beating a high-level bot automatically completes every milestone below it at
 the same time (beating Lv5 → Lv1 + Lv3 + Lv5 all complete together). A win
 against a fellow human never carries a `botLevel`, so it never touches these
 quests. The XP reward scales up per level; Lv10 additionally grants a
-`cosmeticId` (a profile badge, CONCEPT.md: "the highest level you have
+`cosmeticId` (a profile badge, "the highest level you have
 beaten becomes a profile badge").
 
 ### `GET /quests/progress/:playerId`
@@ -1095,7 +1095,7 @@ curl "http://localhost:3001/wallet/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
 ### `GET /metadata/:id.json`
 
 Standard ERC-1155 metadata for one skill/skin — used directly as the
-on-chain `SkillCollection.uri()` (CONCEPT.md §3 "premium identity"). `:id`
+on-chain `SkillCollection.uri()` (docs/skill-system.mdx "premium identity"). `:id`
 accepts TWO formats, both resolving to the same skillId:
 
 - **Plain decimal**: `/metadata/7.json`
@@ -1138,9 +1138,8 @@ Note: `animation_url` appears only when a video asset exists (there are none yet
 `name` is derived generically from `effectType` (`WILD_DAUB` →
 `"Wild Daub"`, which works for future skills too without a lookup table);
 `description` is one English sentence per effect (the 5 starter skills,
-CLAUDE.md/CONCEPT.md §3). `image`/`animation_url` ARE placeholders — URL
-slots for the visual team to drop the real assets into later (CONCEPT.md
-§3), without having to change the contract/server.
+CLAUDE.md/docs/skill-system.mdx). `image`/`animation_url` ARE placeholders — URL
+slots for the visual team to drop the real assets into later (docs/skill-system.mdx), without having to change the contract/server.
 
 Errors (still the ordinary `{ok:false,error}` envelope, not raw):
 - An invalid id (neither decimal nor 64-digit hex) → `400`.

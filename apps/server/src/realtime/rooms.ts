@@ -49,7 +49,7 @@ import { serverError } from "../errors.ts";
 export type { RoomMode, RoomPhase, RoomVisibility };
 
 export const ROOM_CODE_LENGTH = 6;
-/** Room capacity ceiling AND default - mirrors engine/match.ts's MAX_PLAYERS (CONCEPT.md §2: "2–5 players per room"). Individual rooms may set a smaller `maxPlayers` (>= MIN_PLAYERS) via CreateRoomOptions, never larger. */
+/** Room capacity ceiling AND default - mirrors engine/match.ts's MAX_PLAYERS (docs/gameplay.mdx: "2–5 players per room"). Individual rooms may set a smaller `maxPlayers` (>= MIN_PLAYERS) via CreateRoomOptions, never larger. */
 export const MAX_PLAYERS = 5;
 
 /** Uppercase alphanumeric, no 0/O/1/I to avoid ambiguity when read aloud/typed. */
@@ -57,7 +57,7 @@ const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 /**
  * Which bot (if any) occupies a seat in this room - set once, at
- * creation, by createBotRoom (CONCEPT.md §2b's "VS Bot"). `playerId`
+ * creation, by createBotRoom (docs/gameplay.mdx's "VS Bot"). `playerId`
  * matches one entry in `players` (see bot/bot.ts's isBotPlayerId - always
  * `bot:<uuid>`); `level` (1-10) drives bot/bot.ts's pickCall difficulty and
  * is echoed back into quest events (see ../realtime/server.ts) so the bot
@@ -104,12 +104,12 @@ export interface Room {
   readonly code: string;
   hostId: string;
   readonly mode: RoomMode;
-  /** Room capacity, 2-5 (CONCEPT.md §2b's "Create Room: set the player target 2–5") - default MAX_PLAYERS (5). Fixed for the room's lifetime. */
+  /** Room capacity, 2-5 (docs/gameplay.mdx's "Create Room: set the player target 2–5") - default MAX_PLAYERS (5). Fixed for the room's lifetime. */
   readonly maxPlayers: number;
   /** Discoverability - see RoomVisibility. Default "private". */
   readonly visibility: RoomVisibility;
   /**
-   * Quick-match rooms only (CONCEPT.md §2b): once `players.length` reaches
+   * Quick-match rooms only (docs/gameplay.mdx): once `players.length` reaches
    * `maxPlayers`, the room advances straight into "draft" without a host
    * action - see joinRoom. Default false (manual rooms always need an
    * explicit draft:start).
@@ -207,7 +207,7 @@ export interface JoinRoomOptions {
 /**
  * Joins an existing room. Only allowed while the room is still accepting
  * players (lobby or draft) and not yet full (room.maxPlayers). If this join
- * fills an autoStart room (CONCEPT.md §2b's Quick Match) while it's still
+ * fills an autoStart room (docs/gameplay.mdx's Quick Match) while it's still
  * in "lobby", the room advances straight into "draft" - no host action
  * needed, matching room:quick's "start the draft as soon as they fill".
  * `accountId` - see createRoom's doc.
@@ -238,8 +238,7 @@ export function joinRoom(
 }
 
 /**
- * Public, joinable rooms for room:list / the Room Browser (CONCEPT.md
- * §2b): "public" visibility, still in "lobby" (draft has already started
+ * Public, joinable rooms for room:list / the Room Browser (docs/gameplay.mdx): "public" visibility, still in "lobby" (draft has already started
  * drafting boards - joining mid-draft would leave a player behind), and
  * with an open seat. Never returns a private room - see views.ts's
  * roomSummaryView for the redaction that keeps players[]/match state out
@@ -257,11 +256,11 @@ export interface QuickMatchOptions {
 }
 
 /**
- * Quick Match (CONCEPT.md §2b): joins an existing public, casual,
+ * Quick Match (docs/gameplay.mdx): joins an existing public, casual,
  * autoStart, still-open room of exactly `size` maxPlayers if one exists,
  * otherwise creates a fresh one (host = this caller) - same ack shape as
  * createRoom/joinRoom either way, so callers (server.ts) don't need to
- * branch on which happened. Casual-only by design (CONCEPT.md §2b's "pick
+ * branch on which happened. Casual-only by design (docs/gameplay.mdx's "pick
  * the player count (2–5) -> auto-join a matching public room" describes VS
  * Player Quick Match, which never carries a skill loadout).
  */
@@ -302,7 +301,7 @@ export interface CreateBotRoomOptions {
 }
 
 /**
- * VS Bot (CONCEPT.md §2b): a private, casual, 2-seat room with `nickname`
+ * VS Bot (docs/gameplay.mdx): a private, casual, 2-seat room with `nickname`
  * as the human host plus one bot player (id `bot:<uuid>`, nickname
  * `Bot Lv<level>`) at the given difficulty (1-10, see bot/bot.ts's
  * MIN_BOT_LEVEL/MAX_BOT_LEVEL). Skips the lobby entirely - the room starts
@@ -315,7 +314,7 @@ export interface CreateBotRoomOptions {
  *
  * `accountId` - the human host's stable identity (see createRoom's doc) -
  * used for the bot-ladder quest events a win against this bot produces
- * (CONCEPT.md §2b). The bot's own RoomPlayer entry deliberately gets no
+ * (docs/gameplay.mdx). The bot's own RoomPlayer entry deliberately gets no
  * accountId - it has no persistent identity, and its own match_played/
  * match_won events are dropped rather than recorded (see
  * realtime/server.ts's accountIdFor).

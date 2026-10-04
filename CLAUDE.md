@@ -1,8 +1,8 @@
 # TheBingoFi
 
 Strategic multiplayer bingo, free-to-play and NON-gambling. Gameplay is 100% web2; the platform sells Skill & Skin
-NFTs on GIWA (you buy abilities, never bets). Game concept: `CONCEPT.md` (code cites it as "CONCEPT.md §N" — keep
-its numbering stable).
+NFTs on GIWA (you buy abilities, never bets). Game design lives in the public
+whitepaper `docs/*.mdx`.
 
 ## Non-negotiables
 

@@ -190,7 +190,7 @@ function PlayScreen() {
   }
 
   /**
-   * "Share to Clubhouse" (CONCEPT.md §7.4b; née Plaza): builds a `result` PlazaAttachment
+   * "Share to Clubhouse" (docs/social-growth.mdx; née Plaza): builds a `result` PlazaAttachment
    * from real state already held by this room session (hooks/useRoom.ts's
    * `state.match`/`state.matchEnded`) - never invented numbers. `won`/`lines`/
    * `calls` read straight off the viewer's own MatchView entry; `opponent`

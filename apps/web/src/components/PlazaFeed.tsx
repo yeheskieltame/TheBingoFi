@@ -23,7 +23,7 @@ export interface PlazaFeedProps {
 }
 
 /**
- * X-style feed body for /clubhouse (CONCEPT.md §7.4b; née /plaza): one card per top-level
+ * X-style feed body for /clubhouse (docs/social-growth.mdx; née /plaza): one card per top-level
  * post (PlazaPost), each carrying its own replies. Replaces the old flat,
  * fixed-height auto-scrolled chat list (previously PlazaMessageList) -
  * newest post is first, so the feed is normal page flow (the page itself

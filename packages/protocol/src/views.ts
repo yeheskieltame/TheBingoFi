@@ -19,7 +19,7 @@ export interface LobbyPlayerView {
    * contents stay secret.
    */
   readonly loadout?: readonly number[];
-  /** True for the VS Bot seat (CONCEPT.md §2b) - lets FE style/icon the entry. */
+  /** True for the VS Bot seat (docs/gameplay.mdx) - lets FE style/icon the entry. */
   readonly isBot: boolean;
   /** Set ONLY for the bot seat (1-10, see bot/bot.ts) - lets FE render a localized "Bot Lv{level}" label instead of relying on the server's English nickname. Absent for every human seat. */
   readonly botLevel?: number;
@@ -50,7 +50,7 @@ export interface MatchPlayerPublicView {
   readonly nickname: string;
   readonly connected: boolean;
   readonly lineCount: number;
-  /** True for the VS Bot seat (CONCEPT.md §2b) - see LobbyPlayerView.isBot. */
+  /** True for the VS Bot seat (docs/gameplay.mdx) - see LobbyPlayerView.isBot. */
   readonly isBot: boolean;
   /** Set ONLY for the bot seat (1-10) - see LobbyPlayerView.botLevel. */
   readonly botLevel?: number;

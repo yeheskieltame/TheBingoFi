@@ -69,7 +69,7 @@ export interface MatchResultProps {
   readonly onBackToLanding: () => void;
   readonly onPlayAgain?: () => void;
   /**
-   * "Share to Clubhouse" (CONCEPT.md §7.4b; née Plaza) - present only when the caller has
+   * "Share to Clubhouse" (docs/social-growth.mdx; née Plaza) - present only when the caller has
    * real match data to build a `result` PlazaAttachment from (see
    * app/play/match/page.tsx's handleShareToPlaza: winnerId must be non-null, i.e.
    * an organically completed match, not a cancelled one). Omitted entirely

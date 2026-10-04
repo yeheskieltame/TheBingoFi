@@ -148,7 +148,7 @@ test("applyEvent ignores events whose eventType does not match any quest def", (
   assert.deepEqual(result.completed, []);
 });
 
-test("exampleQuests contains the 5 quests described in CONCEPT.md §7.2 plus the 5 bot-ladder quests from §2b plus the daily skill_used quest", () => {
+test("exampleQuests contains the 5 quests described in docs/social-growth.mdx plus the 5 bot-ladder quests from §2b plus the daily skill_used quest", () => {
   assert.equal(exampleQuests.length, 11);
 
   const byId = new Map(exampleQuests.map((q) => [q.id, q]));
@@ -215,7 +215,7 @@ test("exampleQuests: every quest has a non-empty, distinct en/ko title (Localize
   }
 });
 
-// -- bot ladder quests (CONCEPT.md §2b) --------------------------------
+// -- bot ladder quests (docs/gameplay.mdx) --------------------------------
 
 function matchWonVsBot(playerId: string, botLevel?: number): GameEvent {
   return { type: "match_won", playerId, botLevel };

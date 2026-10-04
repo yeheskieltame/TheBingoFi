@@ -1,5 +1,5 @@
 /**
- * Client-side Daily Challenge share card (CONCEPT.md §7.1) - a one-line
+ * Client-side Daily Challenge share card (docs/social-growth.mdx) - a one-line
  * headline plus a 5x5 emoji grid showing which cells were marked by the
  * time BINGO was reached. Board numbers are never included, so sharing a
  * result doesn't spoil the puzzle for friends who haven't played it yet.

@@ -8,7 +8,7 @@ import type { StoredBoard } from "./storage.ts";
  * pure, so it's testable/reusable independent of the socket/transport. Used
  * by /play/match's page.tsx to persist "last board" (lib/storage.ts's
  * setStoredLastBoard) once a match finishes, which is what powers /clubhouse's
- * composer "Attach board" option (CONCEPT.md §7.4b).
+ * composer "Attach board" option (docs/social-growth.mdx).
  *
  * `marked` holds actual NUMBERS (not cell indices) - matches the `board`
  * PlazaAttachment's wire shape (server/API.md's Plaza chat section) and is

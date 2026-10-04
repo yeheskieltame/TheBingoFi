@@ -5,7 +5,7 @@
  * XP, or social features - it only knows bingo rules. This module bridges
  * that gap by *deriving* a stream of domain events from consecutive
  * MatchState snapshots, without the engine ever needing to know quests
- * exist (see CLAUDE.md "Social & Live-Ops" / CONCEPT.md §7.2).
+ * exist (see CLAUDE.md "Social & Live-Ops" / docs/social-growth.mdx).
  */
 
 import { type Board } from "../engine/board.ts";
@@ -19,7 +19,7 @@ export type GameEvent =
       readonly type: "match_won";
       readonly playerId: string;
       /**
-       * Set only when this win was against a VS Bot match (CONCEPT.md §2b's
+       * Set only when this win was against a VS Bot match (docs/gameplay.mdx's
        * "bot ladder" quests) - the bot's difficulty level (1-10), added by
        * the realtime layer (../realtime/server.ts) AFTER eventsFromCall,
        * which has no idea a bot was even involved (see bot/bot.ts's doc -

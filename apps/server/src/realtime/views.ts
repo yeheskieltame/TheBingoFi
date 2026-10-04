@@ -43,7 +43,7 @@ export function lobbyView(room: Room): LobbyView {
 }
 
 /**
- * Room Browser entry (CONCEPT.md §2b, `room:list`) - deliberately minimal:
+ * Room Browser entry (docs/gameplay.mdx, `room:list`) - deliberately minimal:
  * no player list, no board/match state, nothing that would help anyone
  * infer what's inside before joining. Only ever called on rooms
  * rooms.ts's listJoinableRooms already filtered to "public" - this

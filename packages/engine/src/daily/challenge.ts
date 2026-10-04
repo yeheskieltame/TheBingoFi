@@ -1,5 +1,5 @@
 /**
- * Daily Challenge engine (CONCEPT.md §7.1): one solo puzzle a day, identical
+ * Daily Challenge engine (docs/social-growth.mdx): one solo puzzle a day, identical
  * for every player worldwide - a deterministic call order seeded from the
  * date, scored by how quickly a drafted board completes 5 lines ("BINGO").
  *
@@ -121,7 +121,7 @@ export interface ChallengeResult {
 }
 
 /**
- * Score formula - placeholder pending CONCEPT.md open question #5 ("Daily
+ * Score formula - placeholder pending a design decision ("Daily
  * challenge: score by the minimum number of calls, by a timer, or a
  * combination?"). For now: fewer calls to BINGO scores higher, linear in
  * callsToBingo (best case, 1 call, scores 2500; worst case, 25 calls, scores

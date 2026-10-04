@@ -153,7 +153,7 @@ export const en = {
     playNow: "Play Now",
     /** a11y label for the row of mode cards (radiogroup). */
     modePickerLabel: "Pick a game mode",
-    /** Quick Match (VS Player) card - CONCEPT.md §2b. */
+    /** Quick Match (VS Player) card - docs/gameplay.mdx. */
     quickMatch: {
       ...modesVocabulary.en.quickMatch,
       sizeLabel: "Player count",
