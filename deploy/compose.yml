@@ -18,6 +18,8 @@ services:
     build: { context: .., dockerfile: apps/server/Dockerfile }
     environment:
       DATABASE_URL: postgres://bingo:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/thebingofi
+      # Secret behind the Daily Challenge call order; the server refuses to boot without it.
+      DAILY_SALT: ${DAILY_SALT:?set DAILY_SALT in deploy/.env}
       NODE_OPTIONS: --max-old-space-size=256
       ASSET_BASE_URL: ${ASSET_BASE_URL:-https://app.thebingofi.xyz/assets/skills}
       # Optional chain overrides; unset → the deployment committed in @thebingofi/chain.
