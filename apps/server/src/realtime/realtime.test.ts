@@ -84,9 +84,12 @@ let httpServer: NodeHttpServer;
 let port: number;
 let sockets: ClientSocket[];
 
+/** Host calls first and no rate limit, so scripted games stay deterministic. */
+const TEST_DEFAULTS: RealtimeServerOptions = { rng: () => 0, rateLimit: false };
+
 beforeEach(async () => {
   httpServer = createServer();
-  createRealtimeServer(httpServer);
+  createRealtimeServer(httpServer, TEST_DEFAULTS);
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   port = (httpServer.address() as AddressInfo).port;
   sockets = [];
@@ -119,7 +122,7 @@ async function withServer<T>(
   body: (ctx: { connect: () => Promise<ClientSocket> }) => Promise<T>,
 ): Promise<T> {
   const srv = createServer();
-  createRealtimeServer(srv, opts);
+  createRealtimeServer(srv, { ...TEST_DEFAULTS, ...opts });
   await new Promise<void>((resolve) => srv.listen(0, resolve));
   const srvPort = (srv.address() as AddressInfo).port;
   const localSockets: ClientSocket[] = [];
@@ -680,35 +683,24 @@ test("room:leave from a VS Bot room deletes the room outright - no zombie room l
   });
 });
 
-test("a human's socket disconnecting from a VS Bot room leaves no zombie room behind, even mid-draft before submitting a board", async () => {
-  const human = await connectClient();
-  const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
-  assert.equal(created.ok, true);
-  if (!created.ok) throw new Error("unreachable");
-  const code = created.code as string;
-  assert.equal(
-    (created.view as { phase: string }).phase,
-    "draft",
-    "bot already submitted, human has not yet - room.players has 2 entries here",
-  );
+test("a VS Bot room whose human disconnects mid-draft is gone once the reconnect grace expires", async () => {
+  await withServer({ reconnectGraceMs: 30 }, async ({ connect }) => {
+    const human = await connect();
+    const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    const code = created.code as string;
+    assert.equal((created.view as { phase: string }).phase, "draft");
 
-  human.disconnect();
+    human.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 120));
 
-  // The server processes the disconnect asynchronously (after the transport
-  // actually tears down), so poll room:join with bounded retries instead of
-  // a single arbitrary sleep - on a local loopback connection this settles
-  // within a handful of milliseconds in practice.
-  let joinRes: AckResponse | undefined;
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const prober = await connectClient();
-    joinRes = await emit(prober, "room:join", { code, nickname: `Prober${attempt}` });
-    if (!joinRes.ok) break;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-
-  assert.ok(joinRes && !joinRes.ok, "expected the room to eventually disappear once the disconnect is processed");
-  if (!joinRes || joinRes.ok) throw new Error("unreachable");
-  assert.match(joinRes.error, /not found/i);
+    const prober = await connect();
+    const joinRes = await emit(prober, "room:join", { code, nickname: "Prober" });
+    assert.equal(joinRes.ok, false);
+    if (joinRes.ok) throw new Error("unreachable");
+    assert.match(joinRes.error, /not found/i);
+  });
 });
 
 test("the winner receives quest:completed for the daily win-1-match quest", async () => {
@@ -1507,7 +1499,7 @@ const SKILL_CATALOG: Record<number, SkillInstance> = {
   2: { effectType: NULLIFY, chargesLeft: 1 },
 };
 
-const mockResolveLoadout = async (skillIds: readonly number[]): Promise<SkillInstance[]> =>
+const mockResolveLoadout = async (_wallet: string | undefined, skillIds: readonly number[]): Promise<SkillInstance[]> =>
   skillIds.map((id) => SKILL_CATALOG[id]!);
 
 interface SkillMatchSetup {
@@ -1982,4 +1974,220 @@ test("plaza:send rate limit applies to replies just like top-level posts", async
   assert.equal(secondReply.ok, false);
   if (secondReply.ok) throw new Error("unreachable");
   assert.equal(secondReply.code, "RATE_LIMITED");
+});
+
+// -- match lifecycle: reconnect grace, forfeit, clocks, one seat per account --
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function hello(socket: ClientSocket, token?: string): Promise<{ accountId: string; token: string }> {
+  const res = await emit(socket, "identity:hello", token ? { token } : {});
+  if (!res.ok) throw new Error(`identity:hello failed: ${res.error}`);
+  return { accountId: res.playerId as string, token: res.token as string };
+}
+
+/** Two identified players in a started casual match (host calls first). */
+async function startedMatch(connect: () => Promise<ClientSocket>) {
+  const host = await connect();
+  const guest = await connect();
+  const hostAccount = await hello(host);
+  const guestAccount = await hello(guest);
+  const created = await emit(host, "room:create", { nickname: "Host" });
+  if (!created.ok) throw new Error("unreachable");
+  const code = created.code as string;
+  const joined = await emit(guest, "room:join", { code, nickname: "Guest" });
+  if (!joined.ok) throw new Error("unreachable");
+  await emit(host, "draft:start", {});
+  await emit(host, "draft:submit", { numbers: identityBoard() });
+  const started = waitForEvent<Record<string, unknown>>(guest, "match:state");
+  await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+  await started;
+  return {
+    host,
+    guest,
+    code,
+    hostId: created.playerId as string,
+    guestId: joined.playerId as string,
+    hostAccount,
+    guestAccount,
+  };
+}
+
+test("room:leave mid-match forfeits: the other player wins and the leaver gets a played loss", async () => {
+  await withServer({}, async ({ connect }) => {
+    const { host, guest, guestId, hostAccount } = await startedMatch(connect);
+    const ended = waitForEvent<{ winnerId: string | null; reason?: string }>(guest, "match:ended");
+    assert.equal((await emit(host, "room:leave", {})).ok, true);
+    assert.deepEqual(await ended, { winnerId: guestId, reason: "forfeit" });
+
+    await sleep(20);
+    const progression = await getProgression(hostAccount.accountId);
+    assert.equal(progression.matchesPlayed, 1);
+    assert.equal(progression.wins, 0);
+  });
+});
+
+test("a disconnected player can resume their seat within the grace period", async () => {
+  await withServer({ reconnectGraceMs: 2_000 }, async ({ connect }) => {
+    const { host, guest, hostAccount } = await startedMatch(connect);
+    assert.equal((await emit(host, "match:call", { number: 1 })).ok, true);
+    host.disconnect();
+    await sleep(30);
+
+    const back = await connect();
+    await hello(back, hostAccount.token);
+    const state = waitForEvent<{ calledNumbers: number[] }>(back, "match:state");
+    const resumed = await emit(back, "room:resume", {});
+    assert.equal(resumed.ok, true);
+    assert.deepEqual((await state).calledNumbers, [1]);
+
+    // The match carries on with the resumed socket.
+    assert.equal((await emit(guest, "match:call", { number: 2 })).ok, true);
+    assert.equal((await emit(back, "match:call", { number: 3 })).ok, true);
+  });
+});
+
+test("an expired reconnect grace forfeits the seat", async () => {
+  await withServer({ reconnectGraceMs: 30 }, async ({ connect }) => {
+    const { host, guest, guestId } = await startedMatch(connect);
+    const ended = waitForEvent<{ winnerId: string | null; reason?: string }>(guest, "match:ended");
+    host.disconnect();
+    assert.deepEqual(await ended, { winnerId: guestId, reason: "forfeit" });
+  });
+});
+
+test("room:resume without a held seat is NOT_IN_ROOM", async () => {
+  await withServer({}, async ({ connect }) => {
+    const socket = await connect();
+    await hello(socket);
+    const res = await emit(socket, "room:resume", {});
+    assert.equal(res.ok, false);
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.code, "NOT_IN_ROOM");
+  });
+});
+
+test("one account can't take a second seat, in the same room or another", async () => {
+  await withServer({}, async ({ connect }) => {
+    const first = await connect();
+    const second = await connect();
+    const { token } = await hello(first);
+    await hello(second, token);
+
+    const created = await emit(first, "room:create", { nickname: "Me" });
+    if (!created.ok) throw new Error("unreachable");
+    const selfJoin = await emit(second, "room:join", { code: created.code, nickname: "Me again" });
+    assert.equal(selfJoin.ok, false);
+    if (selfJoin.ok) throw new Error("unreachable");
+    assert.equal(selfJoin.code, "ALREADY_IN_ROOM");
+
+    const botRoom = await emit(second, "room:createBot", { nickname: "Me", level: 1 });
+    assert.equal(botRoom.ok, false);
+    if (botRoom.ok) throw new Error("unreachable");
+    assert.equal(botRoom.code, "ALREADY_IN_ROOM");
+  });
+});
+
+test("a socket can't open a second bot room while its first is unfinished", async () => {
+  await withServer({}, async ({ connect }) => {
+    const socket = await connect();
+    assert.equal((await emit(socket, "room:createBot", { nickname: "Me", level: 1 })).ok, true);
+    const again = await emit(socket, "room:createBot", { nickname: "Me", level: 1 });
+    assert.equal(again.ok, false);
+    if (again.ok) throw new Error("unreachable");
+    assert.equal(again.code, "ALREADY_IN_ROOM");
+  });
+});
+
+test("an idle turn auto-calls, and three idle turns in a row forfeit", async () => {
+  await withServer({ turnTimeoutMs: 40 }, async ({ connect }) => {
+    const { guest, guestId } = await startedMatch(connect);
+    const states = eventQueue<{ calledNumbers: number[]; currentTurnPlayerId?: string; turnDeadline?: number }>(
+      guest,
+      "match:state",
+    );
+    const ended = waitForEvent<{ winnerId: string | null; reason?: string }>(guest, "match:ended");
+
+    // Host idles: the clock calls for them and hands the turn over.
+    const first = await states();
+    assert.equal(first.calledNumbers.length, 1);
+    assert.equal(first.currentTurnPlayerId, guestId);
+    assert.ok(typeof first.turnDeadline === "number");
+
+    // Guest keeps playing, host keeps idling until the third strike.
+    for (let n = 0; n < 2; n++) {
+      const free = Array.from({ length: 25 }, (_, i) => i + 1).find(
+        (x) => !(first.calledNumbers as number[]).includes(x) && x > 20 + n,
+      )!;
+      await emit(guest, "match:call", { number: free });
+      await states();
+      await states();
+    }
+    assert.deepEqual(await ended, { winnerId: guestId, reason: "forfeit" });
+  });
+});
+
+test("the draft clock auto-arranges missing boards and starts the match", async () => {
+  await withServer({ draftTimeoutMs: 40 }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    const created = await emit(host, "room:create", { nickname: "Host" });
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code, nickname: "Guest" });
+    const lobby = new Promise<{ phase: string; draftDeadline?: number }>((resolve) => {
+      const onState = (view: { phase: string; draftDeadline?: number }) => {
+        if (view.phase !== "draft") return;
+        guest.off("room:state", onState);
+        resolve(view);
+      };
+      guest.on("room:state", onState);
+    });
+    await emit(host, "draft:start", {});
+    assert.ok(typeof (await lobby).draftDeadline === "number");
+
+    const started = waitForEvent<{ status: string; board?: number[] }>(guest, "match:state");
+    const state = await started;
+    assert.equal(state.status, "in_progress");
+    assert.equal(state.board?.length, 25);
+  });
+});
+
+test("a draft leave that leaves every remaining seat ready starts the match", async () => {
+  await withServer({}, async ({ connect }) => {
+    const [a, b, c] = [await connect(), await connect(), await connect()];
+    const created = await emit(a, "room:create", { nickname: "A" });
+    if (!created.ok) throw new Error("unreachable");
+    await emit(b, "room:join", { code: created.code, nickname: "B" });
+    await emit(c, "room:join", { code: created.code, nickname: "C" });
+    await emit(a, "draft:start", {});
+    await emit(a, "draft:submit", { numbers: identityBoard() });
+    await emit(b, "draft:submit", { numbers: shiftedBoard() });
+
+    const started = waitForEvent<{ status: string; players: unknown[] }>(a, "match:state");
+    assert.equal((await emit(c, "room:leave", {})).ok, true);
+    const state = await started;
+    assert.equal(state.status, "in_progress");
+    assert.equal(state.players.length, 2);
+  });
+});
+
+test("events past the per-socket rate limit are refused with RATE_LIMITED", async () => {
+  await withServer({ rateLimit: { burst: 3, perSecond: 0 } }, async ({ connect }) => {
+    const socket = await connect();
+    for (let i = 0; i < 3; i++) assert.equal((await emit(socket, "room:list", {})).ok, true);
+    const limited = await emit(socket, "room:list", {});
+    assert.equal(limited.ok, false);
+    if (limited.ok) throw new Error("unreachable");
+    assert.equal(limited.code, "RATE_LIMITED");
+  });
+});
+
+test("a finished room is released automatically when the socket starts another one", async () => {
+  await withServer({}, async ({ connect }) => {
+    const { host } = await startedMatch(connect);
+    const guestLeft = await emit(host, "room:leave", {});
+    assert.equal(guestLeft.ok, true);
+    // The host forfeited and left; a fresh room must be allowed right away.
+    assert.equal((await emit(host, "room:createBot", { nickname: "Host", level: 1 })).ok, true);
+  });
 });

@@ -42,7 +42,7 @@ export interface SkillSelectionState {
  * needing a server change - both players in a Quick Match room always get
  * there via their OWN `room:quick` call, so this is reliable per-client.
  */
-export type RoomEntryKind = "create" | "join" | "quick" | "bot";
+export type RoomEntryKind = "create" | "join" | "quick" | "bot" | "resume";
 
 export interface RoomState {
   readonly code: string | null;
@@ -162,9 +162,39 @@ function reducer(state: RoomState, action: Action): RoomState {
 export function useRoom() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const socketRef = useRef(getSocket());
+  const codeRef = useRef<string | null>(null);
+  useEffect(() => {
+    codeRef.current = state.code;
+  }, [state.code]);
+
+  /** Re-attaches to the seat this account still holds (server keeps it through a reconnect grace). */
+  const resumeRoom = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        ensureIdentity(socketRef.current)
+          .catch(() => undefined)
+          .then(() => {
+            socketRef.current.emit("room:resume", {}, (res) => {
+              if (!res.ok) {
+                resolve(false);
+                return;
+              }
+              setStoredPlayerId(res.playerId);
+              dispatch({ type: "joined", code: res.code, playerId: res.playerId, view: res.view, entryKind: "resume" });
+              resolve(true);
+            });
+          });
+      }),
+    [],
+  );
 
   useEffect(() => {
     const socket = socketRef.current;
+    // A dropped connection reconnects on its own; take the seat back when it does.
+    const onReconnect = () => {
+      if (codeRef.current) void resumeRoom();
+    };
+    socket.on("connect", onReconnect);
     socket.connect();
 
     socket.on("room:state", (view) => dispatch({ type: "lobby", view }));
@@ -179,9 +209,10 @@ export function useRoom() {
       socket.off("match:ended");
       socket.off("quest:completed");
       socket.off("skill:resolved");
+      socket.off("connect", onReconnect);
       socket.disconnect();
     };
-  }, []);
+  }, [resumeRoom]);
 
   /**
    * Best-effort identity handshake (lib/identity.ts's `ensureIdentity`) run
@@ -444,6 +475,7 @@ export function useRoom() {
   return {
     state,
     phase,
+    resumeRoom,
     createRoom,
     joinRoom,
     quickMatch,

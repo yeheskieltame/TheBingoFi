@@ -122,7 +122,13 @@ if (import.meta.main) {
     );
   }
   const resolveLoadout = createDefaultLoadoutResolver();
-  createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout, plazaStore, identity: identityStore });
+  // Ownership is re-checked by the chain-read rework; until then the wallet is ignored here.
+  createRealtimeServer(httpServer, {
+    verifyLoadout,
+    resolveLoadout: resolveLoadout && ((_wallet, skillIds) => resolveLoadout(skillIds)),
+    plazaStore,
+    identity: identityStore,
+  });
   httpServer.listen(PORT, () => {
     console.log(`TheBingoFi realtime server ready on :${PORT}`);
   });

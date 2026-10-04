@@ -8,6 +8,7 @@ import { LuSparkle } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import type { SkillSelectionState } from "@/hooks/useRoom";
+import { useSecondsLeft } from "@/hooks/useSecondsLeft";
 import { strings } from "@/i18n";
 import type { BoardSkin } from "@/lib/boardSkins";
 import { eventsOfKind, type IdentifiedJuiceEvent } from "@/lib/juiceQueue";
@@ -180,6 +181,8 @@ export default function MatchBoard({
     return () => clearTimeout(timer);
   }, [daubEvents, consume]);
 
+  const turnSeconds = useSecondsLeft(view.turnDeadline);
+
   return (
     <section className="space-y-5 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
       {/* BINGO progress = the top of the screen: biggest, highest up. */}
@@ -198,6 +201,11 @@ export default function MatchBoard({
             {isMyTurn
               ? t.yourTurn
               : `${t.waitingTurn}: ${currentTurnPlayer ? displayName(currentTurnPlayer, dict) : ""}`}
+            {turnSeconds !== null && (
+              <span className={`ml-2 tabular-nums ${turnSeconds <= 5 ? "text-gold-bright" : "opacity-70"}`}>
+                {t.secondsLeft.replace("{seconds}", String(turnSeconds))}
+              </span>
+            )}
           </p>
         )}
       </div>
@@ -379,9 +387,12 @@ export default function MatchBoard({
                       ▶
                     </span>
                   )}
-                  <span className="truncate font-display text-sm font-bold text-frost">
+                  <span
+                    className={`truncate font-display text-sm font-bold ${player.forfeited ? "text-ice/40 line-through" : "text-frost"}`}
+                  >
                     {displayName(player, dict)}
                   </span>
+                  {player.forfeited && <span className="text-[10px] uppercase text-ice/50">{t.forfeited}</span>}
                 </span>
                 <BingoLetters count={player.lineCount} compact />
               </li>

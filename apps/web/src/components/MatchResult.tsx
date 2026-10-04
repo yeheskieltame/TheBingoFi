@@ -83,9 +83,8 @@ export interface MatchResultProps {
 }
 
 /** Every MatchEndReason -> its dictionary key. Exhaustive by type, so `reason` always resolves to a localized sentence - there is no raw-identifier fallback to render. */
-const REASON_KEY: Record<MatchEndReason, "reasonPlayerLeft" | "reasonPlayerDisconnected"> = {
-  player_left: "reasonPlayerLeft",
-  player_disconnected: "reasonPlayerDisconnected",
+const REASON_KEY: Record<MatchEndReason, "reasonForfeit"> = {
+  forfeit: "reasonForfeit",
 };
 
 const NO_EVENTS: readonly IdentifiedJuiceEvent[] = [];

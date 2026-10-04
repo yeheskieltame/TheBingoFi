@@ -10,24 +10,12 @@
  * The pure game engine (../engine) never sees a Room - it only sees the
  * MatchState that gets built once every player has submitted a board.
  *
- * // ponytail: rooms/matches stay in-memory ON PURPOSE, even though
- * players/quest_progress/daily_scores/plaza_messages now persist to
- * Postgres when configured (see ../db/, ../identity/identity.ts,
- * ../api/questStore.ts, ../api/dailyLeaderboard.ts, ../plaza/plaza.ts). A
- * match is minutes long and is tied to live socket connections - there is
- * no "resume" story for a Socket.IO room after a process restart (every
- * client would need to reconnect and re-authenticate anyway), so
- * persisting Room/MatchState would be state nobody could ever actually
- * recover, just risk of drift. Consequence: a server restart mid-match
- * loses that match outright (same as before this task - see rooms.ts's
- * exitRoom for the equivalent "player disconnects mid-match" case, which
- * already aborts rather than trying to preserve anything). What DOES
- * survive a restart: each player's stable accountId, their quest progress,
- * daily leaderboard entries, and Plaza history - only the ephemeral
- * in-match state is lost.
+ * // ponytail: rooms/matches stay in-memory on purpose (minutes long, tied to
+ * live sockets); a server restart loses in-flight matches. Accounts, quests,
+ * progression, daily and Plaza persist in Postgres.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { arrangeBoard, type Rng } from "@thebingofi/engine/bot";
 import {
   type Board,
@@ -38,6 +26,7 @@ import {
   callNumber as engineCallNumber,
   createMatch,
   EngineError,
+  forfeitPlayer,
   MIN_PLAYERS,
   respondToSkill as engineRespondToSkill,
   useSkill as engineUseSkill,
@@ -48,7 +37,8 @@ import { serverError } from "../errors.ts";
 
 export type { RoomMode, RoomPhase, RoomVisibility };
 
-export const ROOM_CODE_LENGTH = 6;
+/** 32^8 ≈ 1.1e12 codes: private rooms can't be found by guessing. */
+export const ROOM_CODE_LENGTH = 8;
 /** Room capacity ceiling AND default - mirrors engine/match.ts's MAX_PLAYERS (docs/gameplay.mdx: "2–5 players per room"). Individual rooms may set a smaller `maxPlayers` (>= MIN_PLAYERS) via CreateRoomOptions, never larger. */
 export const MAX_PLAYERS = 5;
 
@@ -120,6 +110,14 @@ export interface Room {
   players: RoomPlayer[];
   phase: RoomPhase;
   match?: MatchState;
+  /** True while match-start loadout resolution is in flight; joins are refused meanwhile. */
+  starting?: boolean;
+  /** Epoch ms when missing boards get auto-arranged (phase "draft"). Owned by the realtime layer's clock. */
+  draftDeadline?: number;
+  /** Epoch ms when the current turn auto-calls (phase "playing"). Owned by the realtime layer's clock. */
+  turnDeadline?: number;
+  /** Last state change, epoch ms - for sweepRooms. */
+  updatedAt: number;
 }
 
 const rooms = new Map<string, Room>();
@@ -129,10 +127,47 @@ function generateRoomCode(): string {
   do {
     code = Array.from(
       { length: ROOM_CODE_LENGTH },
-      () => ROOM_CODE_ALPHABET[Math.floor(Math.random() * ROOM_CODE_ALPHABET.length)]!,
+      () => ROOM_CODE_ALPHABET[randomInt(ROOM_CODE_ALPHABET.length)]!,
     ).join("");
   } while (rooms.has(code));
   return code;
+}
+
+function touch(room: Room): void {
+  room.updatedAt = Date.now();
+}
+
+export function isBotSeat(room: Room, playerId: string): boolean {
+  return room.bot?.playerId === playerId;
+}
+
+function isForfeited(room: Room, playerId: string): boolean {
+  return room.match?.players.find((p) => p.id === playerId)?.forfeited === true;
+}
+
+export function hasConnectedHuman(room: Room): boolean {
+  return room.players.some((p) => !isBotSeat(room, p.playerId) && p.connected);
+}
+
+/** The seat this account still owes play to (lobby/draft/playing, not forfeited), if any. */
+export function findActiveSeat(accountId: string): { room: Room; player: RoomPlayer } | undefined {
+  // ponytail: linear scan; sweepRooms keeps the map small. Index by account if room counts grow.
+  for (const room of rooms.values()) {
+    if (room.phase === "finished") continue;
+    const player = room.players.find((p) => p.accountId === accountId);
+    if (player && !isForfeited(room, player.playerId)) return { room, player };
+  }
+  return undefined;
+}
+
+/** One live seat per account: stops self-play in one room and parallel bot farming. */
+function assertNoActiveSeat(accountId: string): void {
+  const seat = findActiveSeat(accountId);
+  if (seat) throw serverError("ALREADY_IN_ROOM", `Already seated in room ${seat.room.code}`);
+}
+
+export function deleteRoom(code: string): void {
+  rooms.delete(code);
 }
 
 function requireRoom(code: string): Room {
@@ -182,6 +217,7 @@ export function createRoom(
 ): { room: Room; playerId: string } {
   const maxPlayers = opts.maxPlayers ?? MAX_PLAYERS;
   validateMaxPlayers(maxPlayers);
+  assertNoActiveSeat(accountId);
 
   const playerId = randomUUID();
   const code = generateRoomCode();
@@ -194,6 +230,7 @@ export function createRoom(
     autoStart: opts.autoStart ?? false,
     players: [{ playerId, accountId, nickname, connected: true, wallet: opts.wallet }],
     phase: "lobby",
+    updatedAt: Date.now(),
   };
   rooms.set(code, room);
   return { room, playerId };
@@ -223,12 +260,17 @@ export function joinRoom(
   if (room.phase !== "lobby" && room.phase !== "draft") {
     throw serverError("ROOM_ALREADY_STARTED", `Cannot join room ${code}: match already in progress`);
   }
+  if (room.starting) {
+    throw serverError("ROOM_ALREADY_STARTED", `Cannot join room ${code}: match is starting`);
+  }
   if (room.players.length >= room.maxPlayers) {
     throw serverError("ROOM_FULL", `Room ${code} is full`);
   }
+  assertNoActiveSeat(accountId);
 
   const playerId = randomUUID();
   room.players.push({ playerId, accountId, nickname, connected: true, wallet: opts.wallet });
+  touch(room);
 
   if (room.autoStart && room.phase === "lobby" && room.players.length >= room.maxPlayers) {
     room.phase = "draft";
@@ -352,6 +394,7 @@ export function leaveRoom(code: string, playerId: string): Room | undefined {
   if (!room) return undefined;
 
   room.players = room.players.filter((p) => p.playerId !== playerId);
+  touch(room);
 
   if (room.players.length === 0) {
     rooms.delete(code);
@@ -360,6 +403,11 @@ export function leaveRoom(code: string, playerId: string): Room | undefined {
 
   if (room.hostId === playerId) {
     room.hostId = room.players[0]!.playerId;
+  }
+
+  if (room.phase === "draft" && room.players.length < MIN_PLAYERS) {
+    room.phase = "lobby";
+    for (const p of room.players) p.board = undefined;
   }
 
   return room;
@@ -383,32 +431,22 @@ export function startDraft(code: string, playerId: string): Room {
   }
 
   room.phase = "draft";
+  touch(room);
   return room;
 }
 
 export interface SubmitBoardOptions {
   /**
-   * Resolves a player's on-chain-verified loadout (skillIds, see
-   * loadout:set) into fresh SkillInstance[] (effectType + starting
-   * chargesLeft) for createMatch - CLAUDE.md step 1. Only called for
-   * players who actually set a non-empty loadout; absent entirely (casual
-   * rooms never set one) means every player starts with an empty loadout,
-   * unchanged from before the skill system existed. When a player DID set a
-   * loadout but no resolver is configured, that player simply starts with
-   * no skills rather than failing the whole match start - mirrors how
-   * `verifyLoadout` absent already gates "standard" mode off much earlier
-   * (room:create/loadout:set), so this is a defensive fallback, not the
-   * normal path.
+   * Turns a seat's chosen skill ids into SkillInstances at match start,
+   * re-checking on-chain ownership for `wallet`. A failure starts that seat
+   * without skills rather than leaving the room stuck in draft.
    */
-  readonly resolveLoadout?: (skillIds: readonly number[]) => Promise<SkillInstance[]>;
+  readonly resolveLoadout?: (wallet: string | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
+  /** Picks who calls first; defaults to Math.random. */
+  readonly rng?: Rng;
 }
 
-/**
- * Records a player's drafted board (validated via the engine's
- * validateBoard). Once every player in the room has submitted, resolves any
- * set loadouts (see SubmitBoardOptions) and builds the MatchState via
- * createMatch, then flips the room to "playing".
- */
+/** Records a player's drafted board, then starts the match if every seat has one. */
 export async function submitBoard(
   code: string,
   playerId: string,
@@ -429,24 +467,57 @@ export async function submitBoard(
   }
 
   player.board = numbers;
+  touch(room);
+  await maybeStartMatch(room, opts);
+  return room;
+}
 
-  if (room.players.every((p) => p.board !== undefined)) {
-    const loadouts: Record<string, readonly SkillInstance[]> = {};
+/** Draft clock ran out: every seat without a board gets a random one. */
+export function autoArrangeMissingBoards(room: Room, rng: Rng = Math.random): void {
+  for (const p of room.players) {
+    if (!p.board) p.board = arrangeBoard(rng);
+  }
+  touch(room);
+}
+
+/**
+ * Starts the match once every seat (2+) has a board. Loadouts resolve over the
+ * network, so joins are refused meanwhile and seats that left are re-checked
+ * afterwards. Returns true if this call started the match.
+ */
+export async function maybeStartMatch(room: Room, opts: SubmitBoardOptions = {}): Promise<boolean> {
+  if (room.phase !== "draft" || room.starting) return false;
+  if (room.players.length < MIN_PLAYERS || !room.players.every((p) => p.board)) return false;
+
+  const loadouts: Record<string, readonly SkillInstance[]> = {};
+  room.starting = true;
+  try {
     if (opts.resolveLoadout) {
-      const resolveLoadout = opts.resolveLoadout;
       for (const p of room.players) {
-        if (p.loadout && p.loadout.length > 0) {
-          loadouts[p.playerId] = await resolveLoadout(p.loadout);
+        if (!p.loadout?.length) continue;
+        try {
+          loadouts[p.playerId] = await opts.resolveLoadout(p.wallet, p.loadout);
+        } catch (err) {
+          console.error(`[rooms] loadout resolution failed in ${room.code}; ${p.playerId} starts without skills`, err);
         }
       }
     }
-
-    const matchPlayers: MatchPlayer[] = room.players.map((p) => ({ id: p.playerId, board: p.board! }));
-    room.match = createMatch(matchPlayers, { loadouts });
-    room.phase = "playing";
+  } finally {
+    room.starting = false;
   }
 
-  return room;
+  if (rooms.get(room.code) !== room || room.phase !== "draft") return false;
+  if (room.players.length < MIN_PLAYERS || !room.players.every((p) => p.board)) return false;
+
+  const rng = opts.rng ?? Math.random;
+  const matchPlayers: MatchPlayer[] = room.players.map((p) => ({ id: p.playerId, board: p.board! }));
+  room.match = createMatch(matchPlayers, {
+    loadouts,
+    firstTurnIndex: Math.floor(rng() * matchPlayers.length),
+  });
+  room.phase = "playing";
+  touch(room);
+  return true;
 }
 
 // -- wallet / loadout ---------------------------------------------------
@@ -546,6 +617,7 @@ export function callNumberInRoom(code: string, playerId: string, calledNumber: n
     if (next.status === "finished") {
       room.phase = "finished";
     }
+    touch(room);
     return { ok: true, room };
   } catch (err) {
     return { ok: false, error: engineErrorMessage(err), code: engineErrorCode(err) };
@@ -573,6 +645,7 @@ export function useSkillInRoom(code: string, playerId: string, effectType: strin
     if (next.status === "finished") {
       room.phase = "finished";
     }
+    touch(room);
     return { ok: true, room };
   } catch (err) {
     return { ok: false, error: engineErrorMessage(err), code: engineErrorCode(err) };
@@ -597,59 +670,116 @@ export function respondToSkillInRoom(code: string, playerId: string, nullify: bo
     if (next.status === "finished") {
       room.phase = "finished";
     }
+    touch(room);
     return { ok: true, room };
   } catch (err) {
     return { ok: false, error: engineErrorMessage(err), code: engineErrorCode(err) };
   }
 }
 
+export type ExitKind = "leave" | "disconnect";
+
 export interface ExitResult {
+  /** Undefined when the room was deleted. */
   readonly room: Room | undefined;
-  /** True when this exit aborted an in-progress match (phase was "playing"). */
-  readonly matchAborted: boolean;
+  /** Set when the exit forfeited a seat mid-match: the transition for quest events and match:ended. */
+  readonly prevMatch?: MatchState;
+  /** A draft seat was removed: the realtime layer re-runs maybeStartMatch. */
+  readonly draftChanged?: boolean;
+  /** The seat is kept but disconnected: the realtime layer arms the reconnect grace timer. */
+  readonly awaitingReconnect?: boolean;
 }
 
 /**
- * A player is gone, either because they deliberately left (room:leave) or
- * their socket disconnected:
- *  - a VS Bot room (room.bot set) only ever has one human seat - the room
- *    is deleted OUTRIGHT regardless of phase, since a bot can never play
- *    alone (server/API.md's "VS Bot": "a bot is never left playing on its own
- *    / turned into a zombie room"; `room: undefined` in the result reflects
- *    that it's gone). server.ts is responsible for clearing that room's
- *    scheduled bot-turn timer, since that timer lives in the realtime layer,
- *    not here.
- *  - otherwise, phase "playing": match is aborted (phase -> "finished", no
- *    winner); the player is kept in the room, just marked disconnected.
- *  - phase "finished": no-op besides marking disconnected.
- *  - phase "lobby"/"draft": player is fully removed (host transfer / empty
- *    room deletion via leaveRoom) - there's no match to protect yet.
- *
- * // ponytail: abort on disconnect - upgrade to a reconnect grace period + skip
- * turn later if needed.
+ * A player is gone, deliberately ("leave") or because their socket dropped
+ * ("disconnect"):
+ *  - lobby: the seat is removed.
+ *  - draft/playing + disconnect: the seat is kept, marked disconnected, and
+ *    can be resumed until the realtime layer's grace timer gives up.
+ *  - draft + leave: the seat is removed (a bot room is deleted).
+ *  - playing + leave: the player forfeits - they get a played loss, and the
+ *    last player standing wins.
+ *  - finished: marked disconnected; the room is deleted once no human is left.
  */
-export function exitRoom(code: string, playerId: string): ExitResult {
+export function exitRoom(code: string, playerId: string, kind: ExitKind): ExitResult {
   const room = rooms.get(code);
-  if (!room) return { room: undefined, matchAborted: false };
+  if (!room) return { room: undefined };
+  const player = room.players.find((p) => p.playerId === playerId);
+  if (!player) return { room };
 
-  if (room.bot) {
-    const matchAborted = room.phase === "playing";
-    rooms.delete(code);
-    return { room: undefined, matchAborted };
-  }
-
-  if (room.phase === "playing") {
-    const player = room.players.find((p) => p.playerId === playerId);
-    if (player) player.connected = false;
-    room.phase = "finished";
-    return { room, matchAborted: true };
-  }
+  if (room.phase === "lobby") return { room: leaveRoom(code, playerId) };
 
   if (room.phase === "finished") {
-    const player = room.players.find((p) => p.playerId === playerId);
-    if (player) player.connected = false;
-    return { room, matchAborted: false };
+    player.connected = false;
+    touch(room);
+    if (!hasConnectedHuman(room)) {
+      rooms.delete(code);
+      return { room: undefined };
+    }
+    return { room };
   }
 
-  return { room: leaveRoom(code, playerId), matchAborted: false };
+  if (kind === "disconnect") {
+    player.connected = false;
+    touch(room);
+    return { room, awaitingReconnect: true };
+  }
+
+  if (room.phase === "draft") {
+    if (room.bot) {
+      rooms.delete(code);
+      return { room: undefined };
+    }
+    return { room: leaveRoom(code, playerId), draftChanged: true };
+  }
+
+  player.connected = false;
+  const forfeit = forfeitSeat(code, playerId);
+  return { room, prevMatch: forfeit?.prevMatch };
+}
+
+/** Takes a seat out of the running match (left, reconnect grace expired, or idle too long). */
+export function forfeitSeat(code: string, playerId: string): { room: Room; prevMatch: MatchState } | undefined {
+  const room = rooms.get(code);
+  if (!room?.match || room.phase !== "playing") return undefined;
+  const prevMatch = room.match;
+  room.match = forfeitPlayer(prevMatch, playerId);
+  if (room.match.status === "finished") room.phase = "finished";
+  touch(room);
+  return { room, prevMatch };
+}
+
+/** Reconnect grace expired during draft: the seat is dropped like a leave. */
+export function dropDraftSeat(code: string, playerId: string): ExitResult {
+  const room = rooms.get(code);
+  if (!room || room.phase !== "draft") return { room };
+  return exitRoom(code, playerId, "leave");
+}
+
+/** Re-attaches an account to the draft/playing seat it still holds, e.g. after a reconnect. */
+export function resumeSeat(accountId: string): { room: Room; playerId: string } | undefined {
+  const seat = findActiveSeat(accountId);
+  if (!seat || (seat.room.phase !== "draft" && seat.room.phase !== "playing")) return undefined;
+  seat.player.connected = true;
+  touch(seat.room);
+  return { room: seat.room, playerId: seat.player.playerId };
+}
+
+const FINISHED_ROOM_TTL_MS = 10 * 60_000;
+const IDLE_LOBBY_TTL_MS = 30 * 60_000;
+
+/** Deletes finished rooms and idle lobbies; returns the deleted codes so timers can be cleared. */
+export function sweepRooms(now: number = Date.now()): string[] {
+  const deleted: string[] = [];
+  for (const [code, room] of rooms) {
+    const idle = now - room.updatedAt;
+    const stale =
+      (room.phase === "finished" && (idle > FINISHED_ROOM_TTL_MS || !hasConnectedHuman(room))) ||
+      (room.phase === "lobby" && idle > IDLE_LOBBY_TTL_MS);
+    if (stale) {
+      rooms.delete(code);
+      deleted.push(code);
+    }
+  }
+  return deleted;
 }

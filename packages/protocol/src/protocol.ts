@@ -294,6 +294,8 @@ export interface ClientToServerEvents {
   "room:join": (payload: RoomJoinPayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:leave": (payload: EmptyAckData, ack: Ack<EmptyAckData>) => void;
   /** Lists public, still-open, "lobby"-phase rooms (Room Browser, docs/gameplay.mdx). Never leaks a private room. */
+  /** Re-attaches this account to the draft/playing seat it still holds (after a reconnect or reload). NOT_IN_ROOM when there is none. */
+  "room:resume": (payload: EmptyAckData, ack: Ack<RoomJoinedAckData>) => void;
   "room:list": (payload: EmptyAckData, ack: Ack<RoomListAckData>) => void;
   /** Quick Match: join a matching public room or create one, auto-starting the draft once it's full. */
   "room:quick": (payload: RoomQuickPayload, ack: Ack<RoomJoinedAckData>) => void;
@@ -333,7 +335,7 @@ export interface ClientToServerEvents {
 
 export interface MatchEndedPayload {
   readonly winnerId: string | null;
-  /** Present only when the match was aborted (`winnerId: null`) - see MatchEndReason. */
+  /** Present when the match ended by forfeit rather than a BINGO - see MatchEndReason. */
   readonly reason?: MatchEndReason;
 }
 

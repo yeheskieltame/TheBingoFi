@@ -16,6 +16,7 @@ import QuestNotifications from "@/components/QuestNotifications";
 import SkillPanel from "@/components/SkillPanel";
 import { useBoardSkins } from "@/hooks/useBoardSkins";
 import { useDraftBoard } from "@/hooks/useDraftBoard";
+import { useSecondsLeft } from "@/hooks/useSecondsLeft";
 import { useJuice } from "@/hooks/useJuice";
 import { useLocale } from "@thebingofi/i18n/react";
 import { usePlazaShare } from "@/hooks/usePlazaShare";
@@ -68,6 +69,7 @@ function PlayScreen() {
   const boardSkins = useBoardSkins();
   const plazaShare = usePlazaShare();
   const attemptedJoin = useRef(false);
+  const draftSeconds = useSecondsLeft(room.state.lobby?.phase === "draft" ? room.state.lobby.draftDeadline : undefined);
 
   // Quick Match / VS Bot / manual-create entry params (set by the Play hub -
   // see app/play/page.tsx). Only one of code/quick/bot/maxPlayers+public is
@@ -123,18 +125,22 @@ function PlayScreen() {
       return;
     }
 
-    if (code) {
-      room.joinRoom(code, nickname);
-    } else if (quickSizeParam) {
-      room.quickMatch(nickname, Number(quickSizeParam));
-    } else if (botLevelParam) {
-      room.createBotRoom(nickname, Number(botLevelParam));
-    } else {
-      room.createRoom(nickname, requestedMode === "standard" ? "standard" : undefined, {
-        maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,
-        isPublic: isPublicParam,
-      });
-    }
+    // A seat still held after a reload or a dropped connection wins over the URL's entry.
+    void room.resumeRoom().then((resumed) => {
+      if (resumed) return;
+      if (code) {
+        room.joinRoom(code, nickname);
+      } else if (quickSizeParam) {
+        room.quickMatch(nickname, Number(quickSizeParam));
+      } else if (botLevelParam) {
+        room.createBotRoom(nickname, Number(botLevelParam));
+      } else {
+        room.createRoom(nickname, requestedMode === "standard" ? "standard" : undefined, {
+          maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,
+          isPublic: isPublicParam,
+        });
+      }
+    });
     // Run once on mount only - re-running on every render would re-create/re-join.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -413,6 +419,11 @@ function PlayScreen() {
                 <>
                   {/* Draft phase heading: DraftBoard itself only renders the grid. */}
                   <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
+                  {draftSeconds !== null && (
+                    <p className="text-center text-xs tabular-nums text-ice/60">
+                      {t.draft.autoArrange.replace("{seconds}", String(draftSeconds))}
+                    </p>
+                  )}
                   <DraftBoard
                     numbers={draft.numbers}
                     selectedIndex={draft.selectedIndex}

@@ -35,6 +35,8 @@ export interface LobbyView {
   /** "public" rooms are discoverable via room:list/room:quick; "private" are code-only. */
   readonly visibility: RoomVisibility;
   readonly players: readonly LobbyPlayerView[];
+  /** Epoch ms when missing boards get auto-arranged; set during "draft". */
+  readonly draftDeadline?: number;
 }
 
 export interface RoomSummary {
@@ -54,6 +56,8 @@ export interface MatchPlayerPublicView {
   readonly isBot: boolean;
   /** Set ONLY for the bot seat (1-10) - see LobbyPlayerView.botLevel. */
   readonly botLevel?: number;
+  /** Out of the match (left or timed out); still listed for the result. */
+  readonly forfeited?: boolean;
 }
 
 /** Public: which skill use is currently awaiting Nullify decisions, and from whom - see skill:pending/skill:respond. Never carries `args` (e.g. WILD_DAUB's cellIndex), only what CLAUDE.md's socket spec lists. */
@@ -88,4 +92,6 @@ export interface MatchView {
   readonly pendingSkill?: PendingSkillView;
   /** Double/Ghost Call armed for the viewer's own turn, if any - see MyTurnArmedView. */
   readonly myTurnArmed?: MyTurnArmedView;
+  /** Epoch ms when the current turn auto-calls (absent on a bot's turn or while a Nullify window is open). */
+  readonly turnDeadline?: number;
 }

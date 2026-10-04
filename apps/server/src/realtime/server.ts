@@ -56,6 +56,7 @@ import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
 import {
   EngineError,
   MIN_PLAYERS,
+  NULLIFY,
   type MatchState,
   type PendingSkill,
   type SkillArgs,
@@ -67,23 +68,34 @@ import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
 import {
   assertCanSetLoadout,
+  autoArrangeMissingBoards,
   callNumberInRoom,
   createBotRoom,
   createRoom,
+  deleteRoom,
+  dropDraftSeat,
+  type ExitKind,
+  type ExitResult,
   exitRoom,
+  forfeitSeat,
   getRoom,
+  hasConnectedHuman,
+  isBotSeat,
   joinRoom,
   listJoinableRooms,
   MAX_LOADOUT_SIZE,
   MAX_PLAYERS,
+  maybeStartMatch,
   quickMatch,
   respondToSkillInRoom,
+  resumeSeat,
   type Room,
   type RoomMode,
   setPlayerLoadout,
   setPlayerWallet,
   startDraft,
   submitBoard,
+  sweepRooms,
   useSkillInRoom,
 } from "./rooms.ts";
 import { lobbyView, matchViewFor, roomSummaryView } from "./views.ts";
@@ -96,6 +108,18 @@ const WALLET_NONCE_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_NULLIFY_TIMEOUT_MS = 15_000;
 /** How long the server waits before playing a VS Bot's turn (docs/gameplay.mdx) - just enough to feel like a "thinking" opponent rather than instant. Override via opts.botDelayMs (tests use 0). */
 const DEFAULT_BOT_DELAY_MS = 700;
+/** A turn auto-calls a random number after this long. */
+const DEFAULT_TURN_TIMEOUT_MS = 25_000;
+/** Missing boards are auto-arranged after this long in draft. */
+const DEFAULT_DRAFT_TIMEOUT_MS = 60_000;
+/** A disconnected seat can be resumed for this long before it forfeits (playing) or is dropped (draft). */
+const DEFAULT_RECONNECT_GRACE_MS = 60_000;
+/** Consecutive auto-called turns before an idle player forfeits. */
+const MAX_IDLE_TURNS = 3;
+const SWEEP_INTERVAL_MS = 60_000;
+/** Per-socket token bucket over every client event. */
+const RATE_BUCKET_SIZE = 30;
+const RATE_REFILL_PER_SEC = 10;
 
 /**
  * A thin, injectable stand-in for chain/reader.ts's `verifyLoadout` -
@@ -131,7 +155,7 @@ export interface RealtimeServerOptions {
    * (or a player who never set a loadout) means that player simply starts
    * with no skills - see index.ts for the production default.
    */
-  readonly resolveLoadout?: (skillIds: readonly number[]) => Promise<SkillInstance[]>;
+  readonly resolveLoadout?: (wallet: string | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
   /**
    * How long a Nullify window (see skill:pending) stays open before every
    * still-`awaiting` opponent auto-passes - default DEFAULT_NULLIFY_TIMEOUT_MS
@@ -146,6 +170,16 @@ export interface RealtimeServerOptions {
    * without waiting in real time.
    */
   readonly botDelayMs?: number;
+  /** Turn clock; default DEFAULT_TURN_TIMEOUT_MS. */
+  readonly turnTimeoutMs?: number;
+  /** Draft clock; default DEFAULT_DRAFT_TIMEOUT_MS. */
+  readonly draftTimeoutMs?: number;
+  /** Reconnect grace; default DEFAULT_RECONNECT_GRACE_MS. */
+  readonly reconnectGraceMs?: number;
+  /** Who calls first and auto-arranged boards; default Math.random (tests pin it). */
+  readonly rng?: () => number;
+  /** Per-socket token bucket over every client event; `false` disables it (tests). */
+  readonly rateLimit?: { readonly burst: number; readonly perSecond: number } | false;
   /**
    * Stable player identity store (see ../identity/identity.ts) backing
    * `identity:hello` and every place a persisted, cross-match identity is
@@ -442,11 +476,13 @@ function requireSocketRoom(socket: RealtimeSocket): { roomCode: string; playerId
 // -- broadcasts ---------------------------------------------------------
 
 function broadcastLobby(io: RealtimeServer, room: Room): void {
+  syncClocks(io, room);
   io.to(roomChannel(room.code)).emit("room:state", lobbyView(room));
 }
 
 /** match:state is per-viewer (own board only), so it can't be a single room-wide emit. */
 function broadcastMatchState(io: RealtimeServer, room: Room): void {
+  syncClocks(io, room);
   const socketIds = io.sockets.adapter.rooms.get(roomChannel(room.code));
   if (!socketIds) return;
 
@@ -460,22 +496,20 @@ function broadcastMatchState(io: RealtimeServer, room: Room): void {
   }
 }
 
-/**
- * Shared tail end of "a player is gone from this room", used by both
- * room:leave (deliberate) and the socket disconnect handler - exitRoom
- * already unifies the state-transition rule for both (see rooms.ts), this
- * just turns that into the matching broadcasts.
- */
-function applyExitResult(
-  io: RealtimeServer,
-  roomCode: string,
-  result: { room: Room | undefined; matchAborted: boolean },
-  reason: MatchEndReason,
-): void {
-  if (result.matchAborted) {
-    io.to(roomChannel(roomCode)).emit("match:ended", { winnerId: null, reason });
-  }
-  if (result.room) broadcastLobby(io, result.room);
+// -- clocks ------------------------------------------------------------
+//
+// Turn, draft and reconnect-grace timers. broadcastLobby/broadcastMatchState
+// sync them on every state change, so no handler can forget to; the expiry
+// actions live in createRealtimeServer (they need its options).
+
+interface Clocks {
+  sync(room: Room): void;
+}
+
+const clocksByServer = new WeakMap<RealtimeServer, Clocks>();
+
+function syncClocks(io: RealtimeServer, room: Room): void {
+  clocksByServer.get(io)?.sync(room);
 }
 
 // -- quest progress -----------------------------------------------------
@@ -550,7 +584,12 @@ async function processQuestEvents(
     // bot's ephemeral seat id (see accountIdFor's doc).
     const accountId = accountIdFor(room, event.playerId);
     if (!accountId) continue;
-    await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
+    try {
+      await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
+    } catch (err) {
+      // A store hiccup must not skip the other players' events or match:ended.
+      console.error(`[realtime] quest event ${event.type} failed for ${accountId}:`, err);
+    }
   }
 }
 
@@ -571,6 +610,10 @@ async function processQuestEvents(
 
 const nullifyTimers = new Map<string, NodeJS.Timeout>();
 
+function logTimerError(err: unknown): void {
+  console.error("[realtime] timer callback failed:", err);
+}
+
 function clearNullifyTimer(code: string): void {
   const timer = nullifyTimers.get(code);
   if (timer) {
@@ -581,7 +624,7 @@ function clearNullifyTimer(code: string): void {
 
 function armNullifyTimer(io: RealtimeServer, code: string, timeoutMs: number): void {
   clearNullifyTimer(code);
-  const timer = setTimeout(() => autoPassNullify(io, code), timeoutMs);
+  const timer = setTimeout(() => void autoPassNullify(io, code).catch(logTimerError), timeoutMs);
   timer.unref?.(); // never keep the process alive just for a pending Nullify window
   nullifyTimers.set(code, timer);
 }
@@ -605,7 +648,11 @@ async function announceSkillResolved(
   // same as processQuestEvents (see accountIdFor's doc).
   const accountId = accountIdFor(room, pending.playerId);
   if (accountId) {
-    await emitQuestEvent(io, { type: "skill_used", playerId: accountId, effectType: pending.effectType }, dateISO);
+    await emitQuestEvent(
+      io,
+      { type: "skill_used", playerId: accountId, effectType: pending.effectType },
+      dateISO,
+    ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
   }
   await processQuestEvents(io, room, prevMatch, nextMatch);
   if (nextMatch.status === "finished") {
@@ -666,7 +713,7 @@ function isBotsTurn(room: Room): boolean {
 function maybeScheduleBotTurn(io: RealtimeServer, room: Room, delayMs: number): void {
   if (!isBotsTurn(room)) return;
   clearBotTimer(room.code);
-  const timer = setTimeout(() => playBotTurn(io, room.code, delayMs), delayMs);
+  const timer = setTimeout(() => void playBotTurn(io, room.code, delayMs).catch(logTimerError), delayMs);
   timer.unref?.(); // never keep the process alive just for a scheduled bot turn
   botTimers.set(room.code, timer);
 }
@@ -728,8 +775,238 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   // tests), a fresh per-instance store keeps rate-limit state isolated - see
   // plaza/plaza.ts's createPlazaStore doc.
   const plaza = opts.plazaStore ?? createPlazaStore();
+  const turnTimeoutMs = opts.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
+  const draftTimeoutMs = opts.draftTimeoutMs ?? DEFAULT_DRAFT_TIMEOUT_MS;
+  const reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
+  const rng = opts.rng ?? Math.random;
+  const rateLimit = opts.rateLimit ?? { burst: RATE_BUCKET_SIZE, perSecond: RATE_REFILL_PER_SEC };
+  const startOpts = { resolveLoadout, rng };
+
+  // -- clocks (see the Clocks section above) --------------------------------
+
+  const turnTimers = new Map<string, { readonly key: string; readonly timer: NodeJS.Timeout }>();
+  const draftTimers = new Map<string, NodeJS.Timeout>();
+  /** Keyed `${code}:${playerId}`, like idleStrikes. */
+  const graceTimers = new Map<string, NodeJS.Timeout>();
+  const idleStrikes = new Map<string, number>();
+
+  const later = (ms: number, fn: () => Promise<void>): NodeJS.Timeout => {
+    const timer = setTimeout(() => void fn().catch(logTimerError), ms);
+    timer.unref?.();
+    return timer;
+  };
+
+  /** Changes whenever the turn moves on or the current player calls (Double Call gets a fresh clock). */
+  function turnKey(match: MatchState): string {
+    const ghosts = match.players.reduce((n, p) => n + (p.ghostNumbers?.length ?? 0), 0);
+    return `${match.currentTurnIndex}:${match.calledNumbers.length}:${ghosts}`;
+  }
+
+  function clearTurnClock(room: Room): void {
+    const entry = turnTimers.get(room.code);
+    if (entry) clearTimeout(entry.timer);
+    turnTimers.delete(room.code);
+    room.turnDeadline = undefined;
+  }
+
+  function clearDraftClock(room: Room): void {
+    const timer = draftTimers.get(room.code);
+    if (timer) clearTimeout(timer);
+    draftTimers.delete(room.code);
+    room.draftDeadline = undefined;
+  }
+
+  function clearGrace(code: string, playerId: string): void {
+    const key = `${code}:${playerId}`;
+    const timer = graceTimers.get(key);
+    if (timer) clearTimeout(timer);
+    graceTimers.delete(key);
+  }
+
+  /** Every timer a room code may own, on deletion. */
+  function clearRoomClocks(code: string): void {
+    const turn = turnTimers.get(code);
+    if (turn) clearTimeout(turn.timer);
+    turnTimers.delete(code);
+    const draft = draftTimers.get(code);
+    if (draft) clearTimeout(draft);
+    draftTimers.delete(code);
+    for (const [key, timer] of graceTimers) {
+      if (key.startsWith(`${code}:`)) {
+        clearTimeout(timer);
+        graceTimers.delete(key);
+      }
+    }
+    for (const key of idleStrikes.keys()) if (key.startsWith(`${code}:`)) idleStrikes.delete(key);
+    clearNullifyTimer(code);
+    clearBotTimer(code);
+  }
+
+  clocksByServer.set(io, {
+    sync(room) {
+      if (room.phase === "draft") {
+        if (!draftTimers.has(room.code)) {
+          room.draftDeadline = Date.now() + draftTimeoutMs;
+          draftTimers.set(
+            room.code,
+            later(draftTimeoutMs, () => onDraftTimeout(room.code)),
+          );
+        }
+      } else {
+        clearDraftClock(room);
+      }
+
+      const match = room.match;
+      const live = room.phase === "playing" && match?.status === "in_progress" && !match.pendingSkill;
+      const current = live ? match.players[match.currentTurnIndex] : undefined;
+      if (!match || !current || isBotSeat(room, current.id)) {
+        clearTurnClock(room);
+        return;
+      }
+      const key = turnKey(match);
+      if (turnTimers.get(room.code)?.key === key) return;
+      clearTurnClock(room);
+      room.turnDeadline = Date.now() + turnTimeoutMs;
+      turnTimers.set(room.code, { key, timer: later(turnTimeoutMs, () => onTurnTimeout(room.code, key)) });
+    },
+  });
+
+  function onMatchStarted(room: Room): void {
+    broadcastMatchState(io, room);
+    maybeScheduleBotTurn(io, room, botDelayMs);
+  }
+
+  /** Broadcast, quest events, and match:ended after any server-driven match change. */
+  async function afterTransition(room: Room, prevMatch: MatchState, reason?: MatchEndReason): Promise<void> {
+    broadcastMatchState(io, room);
+    if (room.match) await processQuestEvents(io, room, prevMatch, room.match);
+    if (room.match?.status === "finished" && prevMatch.status !== "finished") {
+      io.to(roomChannel(room.code)).emit("match:ended", { winnerId: room.match.winnerId ?? null, reason });
+      clearRoomClocks(room.code);
+      if (!hasConnectedHuman(room)) deleteRoom(room.code);
+      return;
+    }
+    maybeScheduleBotTurn(io, room, botDelayMs);
+  }
+
+  async function onDraftTimeout(code: string): Promise<void> {
+    draftTimers.delete(code);
+    const room = getRoom(code);
+    if (!room || room.phase !== "draft") return;
+    autoArrangeMissingBoards(room, rng);
+    const started = await maybeStartMatch(room, startOpts);
+    broadcastLobby(io, room);
+    if (started) onMatchStarted(room);
+  }
+
+  async function onTurnTimeout(code: string, key: string): Promise<void> {
+    turnTimers.delete(code);
+    const room = getRoom(code);
+    const match = room?.match;
+    if (!room || !match || room.phase !== "playing" || match.status !== "in_progress" || match.pendingSkill) return;
+    if (turnKey(match) !== key) return;
+    room.turnDeadline = undefined;
+
+    const current = match.players[match.currentTurnIndex]!;
+    const strikeKey = `${code}:${current.id}`;
+    const strikes = (idleStrikes.get(strikeKey) ?? 0) + 1;
+    idleStrikes.set(strikeKey, strikes);
+    if (strikes >= MAX_IDLE_TURNS) {
+      const forfeit = forfeitSeat(code, current.id);
+      if (forfeit) await afterTransition(forfeit.room, forfeit.prevMatch, "forfeit");
+      return;
+    }
+
+    const taken = new Set([...match.calledNumbers, ...(current.ghostNumbers ?? [])]);
+    const open = Array.from({ length: 25 }, (_, i) => i + 1).filter((n) => !taken.has(n));
+    const result = callNumberInRoom(code, current.id, open[Math.floor(rng() * open.length)]!);
+    if (result.ok && result.room) await afterTransition(result.room, match);
+  }
+
+  function armGrace(code: string, playerId: string): void {
+    clearGrace(code, playerId);
+    graceTimers.set(
+      `${code}:${playerId}`,
+      later(reconnectGraceMs, () => onGraceExpired(code, playerId)),
+    );
+  }
+
+  async function onGraceExpired(code: string, playerId: string): Promise<void> {
+    graceTimers.delete(`${code}:${playerId}`);
+    const room = getRoom(code);
+    const seat = room?.players.find((p) => p.playerId === playerId);
+    if (!room || !seat || seat.connected) return;
+    if (room.phase === "draft") {
+      await applyExit(code, playerId, dropDraftSeat(code, playerId));
+      return;
+    }
+    const forfeit = forfeitSeat(code, playerId);
+    if (forfeit) await afterTransition(forfeit.room, forfeit.prevMatch, "forfeit");
+  }
+
+  async function applyExit(code: string, playerId: string, result: ExitResult): Promise<void> {
+    const room = result.room;
+    if (!room) {
+      clearRoomClocks(code);
+      return;
+    }
+    if (result.awaitingReconnect) armGrace(code, playerId);
+    if (result.prevMatch) {
+      await afterTransition(room, result.prevMatch, "forfeit");
+    } else if (room.match) {
+      broadcastMatchState(io, room);
+    }
+    broadcastLobby(io, room);
+    if (result.draftChanged && (await maybeStartMatch(room, startOpts))) {
+      broadcastLobby(io, room);
+      onMatchStarted(room);
+    }
+  }
+
+  async function handleExit(code: string, playerId: string, kind: ExitKind): Promise<void> {
+    await applyExit(code, playerId, exitRoom(code, playerId, kind));
+  }
+
+  /**
+   * Before taking a new seat: a socket still seated in an unfinished room must
+   * resume or leave it first; a finished room is released automatically.
+   */
+  async function releaseFinishedRoom(socket: RealtimeSocket): Promise<void> {
+    const { roomCode, playerId } = socket.data;
+    if (!roomCode || !playerId) return;
+    const room = getRoom(roomCode);
+    const seated = room?.players.some((p) => p.playerId === playerId);
+    const forfeited = room?.match?.players.find((p) => p.id === playerId)?.forfeited === true;
+    if (room && room.phase !== "finished" && seated && !forfeited) {
+      throw serverError("ALREADY_IN_ROOM", `Already seated in room ${roomCode}`);
+    }
+    clearSocketRoom(socket);
+    if (room && seated) await handleExit(roomCode, playerId, "leave");
+  }
+
+  const sweeper = setInterval(() => {
+    for (const code of sweepRooms()) clearRoomClocks(code);
+  }, SWEEP_INTERVAL_MS);
+  sweeper.unref?.();
+  httpServer.on("close", () => clearInterval(sweeper));
 
   io.on("connection", (socket) => {
+    if (rateLimit) {
+      const bucket = { tokens: rateLimit.burst, at: Date.now() };
+      socket.use((packet, next) => {
+        const now = Date.now();
+        bucket.tokens = Math.min(rateLimit.burst, bucket.tokens + ((now - bucket.at) / 1000) * rateLimit.perSecond);
+        bucket.at = now;
+        if (bucket.tokens >= 1) {
+          bucket.tokens -= 1;
+          next();
+          return;
+        }
+        const ack: unknown = packet[packet.length - 1];
+        if (typeof ack === "function") ack({ ok: false, error: "Too many requests", code: "RATE_LIMITED" });
+      });
+    }
+
     socket.on(
       "identity:hello",
       safeHandler<IdentityHelloPayload, IdentityHelloAckData>(async (payload, ack) => {
@@ -767,6 +1044,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
         const maxPlayers = validateOptionalMaxPlayers(payload?.maxPlayers);
         const visibility = validateIsPublicFlag(payload?.isPublic) ? "public" : "private";
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = createRoom(nickname, accountId, {
           mode,
@@ -784,11 +1062,32 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomJoinPayload, RoomJoinedAckData>(async (payload, ack) => {
         const code = validateRoomCode(payload?.code);
         const nickname = validateNickname(payload?.nickname);
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = joinRoom(code, nickname, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
+      }),
+    );
+
+    socket.on(
+      "room:resume",
+      safeHandler<EmptyAckData, RoomJoinedAckData>(async (_payload, ack) => {
+        const accountId = socket.data.accountId;
+        const seat = accountId ? resumeSeat(accountId) : undefined;
+        if (!seat) throw serverError("NOT_IN_ROOM", "No match to resume");
+        const { room, playerId } = seat;
+        // Another socket (an old tab, a not-yet-timed-out connection) loses the seat.
+        for (const id of io.sockets.adapter.rooms.get(playerChannel(playerId)) ?? []) {
+          const other = io.sockets.sockets.get(id);
+          if (other && other.id !== socket.id) clearSocketRoom(other);
+        }
+        clearGrace(room.code, playerId);
+        joinSocketToRoom(socket, room.code, playerId);
+        ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
+        broadcastLobby(io, room);
+        if (room.match) broadcastMatchState(io, room);
       }),
     );
 
@@ -804,6 +1103,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomQuickPayload, RoomJoinedAckData>(async (payload, ack) => {
         const nickname = validateNickname(payload?.nickname);
         const size = validateRoomSize(payload?.size);
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = quickMatch(nickname, size, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
@@ -821,6 +1121,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomCreateBotPayload, RoomJoinedAckData>(async (payload, ack) => {
         const nickname = validateNickname(payload?.nickname);
         const level = validateBotLevel(payload?.level);
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = await createBotRoom(nickname, level, accountId);
         joinSocketToRoom(socket, room.code, playerId);
@@ -1002,14 +1303,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
     socket.on(
       "room:leave",
-      safeHandler<EmptyAckData, EmptyAckData>((_payload, ack) => {
+      safeHandler<EmptyAckData, EmptyAckData>(async (_payload, ack) => {
         const ctx = requireSocketRoom(socket);
-        clearNullifyTimer(ctx.roomCode);
-        if (getRoom(ctx.roomCode)?.bot) clearBotTimer(ctx.roomCode);
-        const result = exitRoom(ctx.roomCode, ctx.playerId);
         clearSocketRoom(socket);
         ack({ ok: true });
-        applyExitResult(io, ctx.roomCode, result, "player_left");
+        await handleExit(ctx.roomCode, ctx.playerId, "leave");
       }),
     );
 
@@ -1028,13 +1326,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<DraftSubmitPayload, LobbyAckData>(async (payload, ack) => {
         const ctx = requireSocketRoom(socket);
         const numbers = validateNumbersArray(payload?.numbers);
-        const room = await submitBoard(ctx.roomCode, ctx.playerId, numbers, { resolveLoadout });
+        const wasPlaying = getRoom(ctx.roomCode)?.phase === "playing";
+        const room = await submitBoard(ctx.roomCode, ctx.playerId, numbers, startOpts);
         ack({ ok: true, view: lobbyView(room) });
         broadcastLobby(io, room);
-        if (room.phase === "playing") {
-          broadcastMatchState(io, room);
-          maybeScheduleBotTurn(io, room, botDelayMs);
-        }
+        if (room.phase === "playing" && !wasPlaying) onMatchStarted(room);
       }),
     );
 
@@ -1049,6 +1345,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const prevMatch = room.match;
 
         const result = callNumberInRoom(ctx.roomCode, ctx.playerId, number);
+        idleStrikes.delete(`${ctx.roomCode}:${ctx.playerId}`);
         if (!result.ok || !result.room) {
           ack({ ok: false, error: result.error ?? "Unknown error", code: result.code ?? "INTERNAL" });
           return;
@@ -1090,6 +1387,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const prevMatch = room.match;
 
         const result = useSkillInRoom(ctx.roomCode, ctx.playerId, effectType, args);
+        idleStrikes.delete(`${ctx.roomCode}:${ctx.playerId}`);
         if (!result.ok || !result.room) {
           ack({ ok: false, error: result.error ?? "Unknown error", code: result.code ?? "INTERNAL" });
           return;
@@ -1170,6 +1468,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
             nullified: true,
             nullifiedBy: ctx.playerId,
           });
+          const accountId = accountIdFor(updatedRoom, ctx.playerId);
+          if (accountId) {
+            await emitQuestEvent(io, { type: "skill_used", playerId: accountId, effectType: NULLIFY }, today()).catch(
+              (err: unknown) => console.error("[realtime] skill_used quest event failed:", err),
+            );
+          }
           return;
         }
 
@@ -1210,11 +1514,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on("disconnect", () => {
       const { roomCode, playerId } = socket.data;
       if (!roomCode || !playerId) return;
-      clearNullifyTimer(roomCode);
-      if (getRoom(roomCode)?.bot) clearBotTimer(roomCode);
-
-      const result = exitRoom(roomCode, playerId);
-      applyExitResult(io, roomCode, result, "player_disconnected");
+      void handleExit(roomCode, playerId, "disconnect").catch(logTimerError);
     });
   });
 

@@ -39,6 +39,7 @@ export function lobbyView(room: Room): LobbyView {
       isBot: room.bot?.playerId === player.playerId,
       botLevel: room.bot?.playerId === player.playerId ? room.bot.level : undefined,
     })),
+    draftDeadline: room.draftDeadline,
   };
 }
 
@@ -89,6 +90,7 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
       lineCount: countCompletedLinesForPlayer(matchPlayer.board, calledSet, ghostSet, matchPlayer.daubedCells ?? []),
       isBot,
       botLevel: isBot ? room.bot!.level : undefined,
+      forfeited: matchPlayer.forfeited,
     };
   });
 
@@ -116,5 +118,6 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
     ghostNumbers: viewerMatchPlayer?.ghostNumbers,
     pendingSkill,
     myTurnArmed,
+    turnDeadline: room.turnDeadline,
   };
 }
