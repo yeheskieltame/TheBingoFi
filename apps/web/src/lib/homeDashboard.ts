@@ -74,7 +74,7 @@ export function homeCardState(data: unknown, error: unknown): HomeCardState {
  * `getStoredDailyRecord`).
  *
  * Deliberately LOCAL: the server tracks daily scores but not streaks yet
- * (CONCEPT.md §7.1's 3/7/30-day streaks are not built), so rather than invent
+ * (docs/social-growth.mdx's 3/7/30-day streaks are not built), so rather than invent
  * a number the dashboard reports what this browser itself watched happen. The
  * `date` is always the server's own challenge date (GET /daily/today), never
  * a client clock reading, so a wrong device clock cannot fake a streak. Move

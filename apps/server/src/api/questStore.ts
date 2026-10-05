@@ -19,7 +19,7 @@
  *  - in-memory: EXACTLY the previous behavior (a plain Map), so every
  *    existing test keeps passing without Postgres.
  *  - Postgres: `quest_progress`, keyed (player_id, quest_id, period_key)
- *    per db/schema.sql. Reuses quest/quest.ts's pure `applyEvent` exactly
+ *    per db/migrations. Reuses quest/quest.ts's pure `applyEvent` exactly
  *    like the in-memory path (load this player's progress, fold the event
  *    in memory, upsert the result) rather than reimplementing the
  *    increment/completion logic in SQL - one source of truth for what

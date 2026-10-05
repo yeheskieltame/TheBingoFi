@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server as NodeHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
+import { verifyMessage } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 
 import { getProgress } from "../api/questStore.ts";
@@ -21,7 +22,13 @@ import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { EMPTY_PROGRESSION, MATCH_PLAYED_XP, MATCH_WON_XP } from "@thebingofi/engine/progression";
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
-import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
+import { createSkillService } from "../chain/skillService.ts";
+import {
+  createRealtimeServer,
+  type LoadoutResolver,
+  type LoadoutVerifier,
+  type RealtimeServerOptions,
+} from "./server.ts";
 
 type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
 
@@ -80,13 +87,27 @@ function collectBoardSizedArrays(value: unknown, out: unknown[][] = []): unknown
   return out;
 }
 
+/** The web app's origin - wallet:nonce only issues SIWE challenges to an allowlisted one. */
+const TEST_ORIGIN = "http://localhost:3000";
+
+/** Every test server: EOA-only signature checks (never an RPC) and TEST_ORIGIN allowlisted. */
+const BASE_OPTS: RealtimeServerOptions = {
+  allowedOrigins: [TEST_ORIGIN],
+  signatureVerifier: {
+    verifyMessage: ({ address, message, signature }) => verifyMessage({ address, message, signature }),
+  },
+};
+
 let httpServer: NodeHttpServer;
 let port: number;
 let sockets: ClientSocket[];
 
+/** Host calls first and no rate limit, so scripted games stay deterministic. */
+const TEST_DEFAULTS: RealtimeServerOptions = { rng: () => 0, rateLimit: false };
+
 beforeEach(async () => {
   httpServer = createServer();
-  createRealtimeServer(httpServer);
+  createRealtimeServer(httpServer, { ...BASE_OPTS, ...TEST_DEFAULTS });
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   port = (httpServer.address() as AddressInfo).port;
   sockets = [];
@@ -100,7 +121,11 @@ afterEach(async () => {
 
 function connectClient(): Promise<ClientSocket> {
   return new Promise((resolve, reject) => {
-    const socket = ioClient(`http://localhost:${port}`, { reconnection: false, forceNew: true });
+    const socket = ioClient(`http://localhost:${port}`, {
+      reconnection: false,
+      forceNew: true,
+      extraHeaders: { origin: TEST_ORIGIN },
+    });
     sockets.push(socket);
     socket.once("connect", () => resolve(socket));
     socket.once("connect_error", reject);
@@ -119,14 +144,18 @@ async function withServer<T>(
   body: (ctx: { connect: () => Promise<ClientSocket> }) => Promise<T>,
 ): Promise<T> {
   const srv = createServer();
-  createRealtimeServer(srv, opts);
+  createRealtimeServer(srv, { ...BASE_OPTS, ...TEST_DEFAULTS, ...opts });
   await new Promise<void>((resolve) => srv.listen(0, resolve));
   const srvPort = (srv.address() as AddressInfo).port;
   const localSockets: ClientSocket[] = [];
 
   const connect = (): Promise<ClientSocket> =>
     new Promise((resolve, reject) => {
-      const socket = ioClient(`http://localhost:${srvPort}`, { reconnection: false, forceNew: true });
+      const socket = ioClient(`http://localhost:${srvPort}`, {
+        reconnection: false,
+        forceNew: true,
+        extraHeaders: { origin: TEST_ORIGIN },
+      });
       localSockets.push(socket);
       socket.once("connect", () => resolve(socket));
       socket.once("connect_error", reject);
@@ -140,24 +169,26 @@ async function withServer<T>(
   }
 }
 
-/** wallet:nonce -> sign the returned message -> wallet:link, in one call. Returns the wallet:link ack. */
-async function linkWallet(socket: ClientSocket, account: PrivateKeyAccount): Promise<AckResponse> {
-  const nonceRes = await emit(socket, "wallet:nonce", {});
+/** wallet:nonce for `address` + `purpose`; returns the SIWE message to sign. */
+async function requestChallenge(socket: ClientSocket, address: string, purpose: "link" | "login"): Promise<string> {
+  const nonceRes = await emit(socket, "wallet:nonce", { address, purpose });
   assert.equal(nonceRes.ok, true, `wallet:nonce should succeed: ${JSON.stringify(nonceRes)}`);
   if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  return nonceRes.message as string;
+}
+
+/** wallet:nonce -> sign the returned message -> wallet:link, in one call. Returns the wallet:link ack. */
+async function linkWallet(socket: ClientSocket, account: PrivateKeyAccount): Promise<AckResponse> {
+  const message = await requestChallenge(socket, account.address, "link");
   const signature = await account.signMessage({ message });
-  return emit(socket, "wallet:link", { address: account.address, signature });
+  return emit(socket, "wallet:link", { message, signature });
 }
 
 /** The same nonce -> sign flow as linkWallet, ending in wallet:login instead. Returns the wallet:login ack. */
 async function loginWithWallet(socket: ClientSocket, account: PrivateKeyAccount): Promise<AckResponse> {
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true, `wallet:nonce should succeed: ${JSON.stringify(nonceRes)}`);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, account.address, "login");
   const signature = await account.signMessage({ message });
-  return emit(socket, "wallet:login", { address: account.address, signature });
+  return emit(socket, "wallet:login", { message, signature });
 }
 
 interface TwoPlayerMatch {
@@ -378,7 +409,7 @@ test("room:create maxPlayers is honored: a 3rd join to a 2-player room is reject
   assert.match(result.error, /full/i);
 });
 
-// -- matchmaking: room:list, room:quick, room:createBot (CONCEPT.md §2b) --
+// -- matchmaking: room:list, room:quick, room:createBot (docs/gameplay.mdx) --
 
 test("room:list lists public rooms with an open slot, hides private rooms, and drops full rooms", async () => {
   const publicHost = await connectClient();
@@ -680,35 +711,25 @@ test("room:leave from a VS Bot room deletes the room outright - no zombie room l
   });
 });
 
-test("a human's socket disconnecting from a VS Bot room leaves no zombie room behind, even mid-draft before submitting a board", async () => {
-  const human = await connectClient();
-  const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
-  assert.equal(created.ok, true);
-  if (!created.ok) throw new Error("unreachable");
-  const code = created.code as string;
-  assert.equal(
-    (created.view as { phase: string }).phase,
-    "draft",
-    "bot already submitted, human has not yet - room.players has 2 entries here",
-  );
+test("a VS Bot room whose human disconnects mid-draft is gone once the reconnect grace expires", async () => {
+  await withServer({ reconnectGraceMs: 30 }, async ({ connect }) => {
+    const human = await connect();
+    const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    const code = created.code as string;
+    assert.equal((created.view as { phase: string }).phase, "draft");
+    assert.equal(typeof (created.view as { draftDeadline?: number }).draftDeadline, "number");
 
-  human.disconnect();
+    human.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 120));
 
-  // The server processes the disconnect asynchronously (after the transport
-  // actually tears down), so poll room:join with bounded retries instead of
-  // a single arbitrary sleep - on a local loopback connection this settles
-  // within a handful of milliseconds in practice.
-  let joinRes: AckResponse | undefined;
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const prober = await connectClient();
-    joinRes = await emit(prober, "room:join", { code, nickname: `Prober${attempt}` });
-    if (!joinRes.ok) break;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-
-  assert.ok(joinRes && !joinRes.ok, "expected the room to eventually disappear once the disconnect is processed");
-  if (!joinRes || joinRes.ok) throw new Error("unreachable");
-  assert.match(joinRes.error, /not found/i);
+    const prober = await connect();
+    const joinRes = await emit(prober, "room:join", { code, nickname: "Prober" });
+    assert.equal(joinRes.ok, false);
+    if (joinRes.ok) throw new Error("unreachable");
+    assert.match(joinRes.error, /not found/i);
+  });
 });
 
 test("the winner receives quest:completed for the daily win-1-match quest", async () => {
@@ -987,10 +1008,10 @@ test("quest progress accumulates across separate matches for the SAME identified
 
 // -- wallet link ----------------------------------------------------------
 //
-// Real signature flow, no chain involved: wallet:link only needs viem's
+// Real SIWE flow, no chain involved: BASE_OPTS's verifier is viem's
 // standalone verifyMessage (pure signature recovery), so these use real
-// viem accounts (privateKeyToAccount + signMessage) end-to-end against the
-// shared default server (no verifyLoadout needed for wallet:link itself).
+// viem accounts end-to-end. Contract-wallet, origin and field-tampering
+// cases live in walletAuth.test.ts.
 
 test("wallet:nonce then wallet:link with a valid signature succeeds and lowercases the address", async () => {
   const socket = await connectClient();
@@ -1007,13 +1028,10 @@ test("wallet:link rejects a signature from a different key than the claimed addr
   const claimedAccount = privateKeyToAccount(generatePrivateKey());
   const signerAccount = privateKeyToAccount(generatePrivateKey());
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, claimedAccount.address, "link");
   const signature = await signerAccount.signMessage({ message });
 
-  const linkRes = await emit(socket, "wallet:link", { address: claimedAccount.address, signature });
+  const linkRes = await emit(socket, "wallet:link", { message, signature });
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /signature/i);
@@ -1024,17 +1042,14 @@ test("wallet:link rejects a corrupted signature", async () => {
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, account.address, "link");
   const validSignature = await account.signMessage({ message });
   // Flip the last hex character - still well-formed hex, just cryptographically wrong.
   const lastChar = validSignature.at(-1)!;
   const flippedChar = lastChar === "0" ? "1" : "0";
   const corruptedSignature = validSignature.slice(0, -1) + flippedChar;
 
-  const linkRes = await emit(socket, "wallet:link", { address: account.address, signature: corruptedSignature });
+  const linkRes = await emit(socket, "wallet:link", { message, signature: corruptedSignature });
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   // viem THROWS (rather than returning false) on a corrupted signature - that
@@ -1047,9 +1062,10 @@ test("wallet:link rejects a corrupted signature", async () => {
 test("wallet:link without a prior wallet:nonce is rejected", async () => {
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
-  const signature = await account.signMessage({ message: "TheBingoFi wallet link\nnonce: made-up" });
+  const message = "TheBingoFi wallet link\nnonce: made-up";
+  const signature = await account.signMessage({ message });
 
-  const linkRes = await emit(socket, "wallet:link", { address: account.address, signature });
+  const linkRes = await emit(socket, "wallet:link", { message, signature });
   assert.equal(linkRes.ok, false);
   if (linkRes.ok) throw new Error("unreachable");
   assert.match(linkRes.error, /nonce/i);
@@ -1060,17 +1076,14 @@ test("a nonce cannot be replayed: a second wallet:link after a successful one fa
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const message = nonceRes.message as string;
+  const message = await requestChallenge(socket, account.address, "link");
   const signature = await account.signMessage({ message });
 
-  const first = await emit(socket, "wallet:link", { address: account.address, signature });
+  const first = await emit(socket, "wallet:link", { message, signature });
   assert.equal(first.ok, true);
 
   // Same signature/message, no new wallet:nonce requested in between.
-  const replay = await emit(socket, "wallet:link", { address: account.address, signature });
+  const replay = await emit(socket, "wallet:link", { message, signature });
   assert.equal(replay.ok, false);
   if (replay.ok) throw new Error("unreachable");
   assert.match(replay.error, /nonce/i);
@@ -1211,12 +1224,10 @@ test("wallet:login rejects a signature from a different key than the claimed add
 
   const socket = await connectClient();
   const impostor = privateKeyToAccount(generatePrivateKey());
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const signature = await impostor.signMessage({ message: nonceRes.message as string });
+  const message = await requestChallenge(socket, account.address, "login");
+  const signature = await impostor.signMessage({ message });
 
-  const loginRes = await emit(socket, "wallet:login", { address: account.address, signature });
+  const loginRes = await emit(socket, "wallet:login", { message, signature });
   assert.equal(loginRes.ok, false, "a signature by another key must never unlock someone else's account");
   if (loginRes.ok) throw new Error("unreachable");
   assert.equal(loginRes.code, "WALLET_SIGNATURE_INVALID");
@@ -1247,20 +1258,18 @@ test("wallet:login is refused while the socket is in a room, and the unconsumed 
   const socket = await connectClient();
   assert.equal((await emit(socket, "room:create", { nickname: "Guest" })).ok, true);
 
-  const nonceRes = await emit(socket, "wallet:nonce", {});
-  assert.equal(nonceRes.ok, true);
-  if (!nonceRes.ok) throw new Error("unreachable");
-  const signature = await account.signMessage({ message: nonceRes.message as string });
+  const message = await requestChallenge(socket, account.address, "login");
+  const signature = await account.signMessage({ message });
 
-  const inRoom = await emit(socket, "wallet:login", { address: account.address, signature });
+  const inRoom = await emit(socket, "wallet:login", { message, signature });
   assert.equal(inRoom.ok, false, "switching accounts mid-room would misattribute quest/progression events");
   if (inRoom.ok) throw new Error("unreachable");
   assert.equal(inRoom.code, "WALLET_LOGIN_IN_ROOM");
 
-  // The nonce is consumed on success only, so the very same signature works
-  // once the socket is out of the room.
+  // The in-room refusal comes before the challenge is consumed, so the very
+  // same signature works once the socket is out of the room.
   assert.equal((await emit(socket, "room:leave", {})).ok, true);
-  const afterLeave = await emit(socket, "wallet:login", { address: account.address, signature });
+  const afterLeave = await emit(socket, "wallet:login", { message, signature });
   assert.equal(afterLeave.ok, true, `expected login to succeed after leaving: ${JSON.stringify(afterLeave)}`);
   if (!afterLeave.ok) throw new Error("unreachable");
   assert.equal(afterLeave.wallet, account.address.toLowerCase());
@@ -1269,9 +1278,10 @@ test("wallet:login is refused while the socket is in a room, and the unconsumed 
 test("wallet:login without a prior wallet:nonce is rejected", async () => {
   const socket = await connectClient();
   const account = privateKeyToAccount(generatePrivateKey());
-  const signature = await account.signMessage({ message: "TheBingoFi wallet link\nnonce: made-up" });
+  const message = "TheBingoFi wallet link\nnonce: made-up";
+  const signature = await account.signMessage({ message });
 
-  const loginRes = await emit(socket, "wallet:login", { address: account.address, signature });
+  const loginRes = await emit(socket, "wallet:login", { message, signature });
   assert.equal(loginRes.ok, false);
   if (loginRes.ok) throw new Error("unreachable");
   assert.equal(loginRes.code, "WALLET_NONCE_MISSING");
@@ -1468,6 +1478,43 @@ test("loadout:set is rejected once the match has started (playing phase)", async
   });
 });
 
+test("loadout:set re-checks the phase after the chain answers: a match that started meanwhile rejects it", async () => {
+  let entered!: () => void;
+  let release!: () => void;
+  const verifierEntered = new Promise<void>((resolve) => (entered = resolve));
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const verifyLoadout: LoadoutVerifier = async () => {
+    entered();
+    await gate; // a slow RPC
+    return { valid: true };
+  };
+  await withServer({ verifyLoadout }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    await linkWallet(host, privateKeyToAccount(generatePrivateKey()));
+
+    const created = await emit(host, "room:create", { nickname: "Host", mode: "standard" });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code as string, nickname: "Guest" });
+    await emit(host, "draft:start", {});
+
+    const pendingSet = emit(host, "loadout:set", { skillIds: [1] });
+    await verifierEntered;
+    await emit(host, "draft:submit", { numbers: identityBoard() });
+    const guestSubmit = await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+    assert.equal(guestSubmit.ok, true);
+    if (!guestSubmit.ok) throw new Error("unreachable");
+    assert.equal((guestSubmit.view as { phase: string }).phase, "playing");
+
+    release();
+    const res = await pendingSet;
+    assert.equal(res.ok, false, "the ack must not claim a loadout was saved after the match started");
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.code, "WRONG_PHASE");
+  });
+});
+
 test("a player without a loadout can still draft and play a full match in a standard room", async () => {
   const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
   await withServer({ verifyLoadout }, async ({ connect }) => {
@@ -1507,8 +1554,7 @@ const SKILL_CATALOG: Record<number, SkillInstance> = {
   2: { effectType: NULLIFY, chargesLeft: 1 },
 };
 
-const mockResolveLoadout = async (skillIds: readonly number[]): Promise<SkillInstance[]> =>
-  skillIds.map((id) => SKILL_CATALOG[id]!);
+const mockResolveLoadout: LoadoutResolver = async (_wallet, skillIds) => skillIds.map((id) => SKILL_CATALOG[id]!);
 
 interface SkillMatchSetup {
   readonly host: ClientSocket;
@@ -1564,6 +1610,68 @@ async function setupStandardSkillMatch(
 
   return { host, guest, hostId, guestId };
 }
+
+test("match start hands each seat's linked wallet to resolveLoadout", async () => {
+  const seen: (string | undefined)[] = [];
+  const resolveLoadout: LoadoutResolver = async (wallet, skillIds) => {
+    seen.push(wallet);
+    return mockResolveLoadout(wallet, skillIds);
+  };
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    const account = privateKeyToAccount(generatePrivateKey());
+    await linkWallet(host, account);
+
+    const created = await emit(host, "room:create", { nickname: "Host", mode: "standard" });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code as string, nickname: "Guest" });
+    await emit(host, "loadout:set", { skillIds: [1] });
+    await emit(host, "draft:start", {});
+    await emit(host, "draft:submit", { numbers: identityBoard() });
+    await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+
+    assert.deepEqual(seen, [account.address.toLowerCase()]);
+  });
+});
+
+test("with the chain unreachable at match start, the match still starts - without skills", async () => {
+  const skills = createSkillService({
+    client: {
+      readContract: async () => {
+        throw new Error("HTTP request failed: 503");
+      },
+    },
+    addresses: {
+      registryAddress: "0x1111111111111111111111111111111111111111",
+      collectionAddress: "0x2222222222222222222222222222222222222222",
+    },
+    log: () => {},
+  });
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout: skills.resolveLoadout }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    await linkWallet(host, privateKeyToAccount(generatePrivateKey()));
+
+    const created = await emit(host, "room:create", { nickname: "Host", mode: "standard" });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code as string, nickname: "Guest" });
+    await emit(host, "loadout:set", { skillIds: [1] });
+    await emit(host, "draft:start", {});
+
+    const hostState = waitForEvent<{ loadout?: unknown[] }>(host, "match:state");
+    await emit(host, "draft:submit", { numbers: identityBoard() });
+    const guestSubmit = await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+    assert.equal(guestSubmit.ok, true, `match start must not fail: ${JSON.stringify(guestSubmit)}`);
+    if (!guestSubmit.ok) throw new Error("unreachable");
+    assert.equal((guestSubmit.view as { phase: string }).phase, "playing");
+    assert.deepEqual((await hostState).loadout ?? [], []);
+  });
+});
 
 test("skill:use WILD_DAUB resolves immediately when no opponent holds NULLIFY, and never leaks into the opponent's match:state", async () => {
   const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
@@ -1773,7 +1881,7 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
   });
 });
 
-// -- plaza (global chat, CONCEPT.md §7.4b) -------------------------------
+// -- plaza (global chat, docs/social-growth.mdx) -------------------------------
 //
 // Global and unauthenticated (guest play works, CLAUDE.md) - no room:create
 // or wallet:link needed, unlike everything above. Pure validation/rate-limit
@@ -1982,4 +2090,220 @@ test("plaza:send rate limit applies to replies just like top-level posts", async
   assert.equal(secondReply.ok, false);
   if (secondReply.ok) throw new Error("unreachable");
   assert.equal(secondReply.code, "RATE_LIMITED");
+});
+
+// -- match lifecycle: reconnect grace, forfeit, clocks, one seat per account --
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function hello(socket: ClientSocket, token?: string): Promise<{ accountId: string; token: string }> {
+  const res = await emit(socket, "identity:hello", token ? { token } : {});
+  if (!res.ok) throw new Error(`identity:hello failed: ${res.error}`);
+  return { accountId: res.playerId as string, token: res.token as string };
+}
+
+/** Two identified players in a started casual match (host calls first). */
+async function startedMatch(connect: () => Promise<ClientSocket>) {
+  const host = await connect();
+  const guest = await connect();
+  const hostAccount = await hello(host);
+  const guestAccount = await hello(guest);
+  const created = await emit(host, "room:create", { nickname: "Host" });
+  if (!created.ok) throw new Error("unreachable");
+  const code = created.code as string;
+  const joined = await emit(guest, "room:join", { code, nickname: "Guest" });
+  if (!joined.ok) throw new Error("unreachable");
+  await emit(host, "draft:start", {});
+  await emit(host, "draft:submit", { numbers: identityBoard() });
+  const started = waitForEvent<Record<string, unknown>>(guest, "match:state");
+  await emit(guest, "draft:submit", { numbers: shiftedBoard() });
+  await started;
+  return {
+    host,
+    guest,
+    code,
+    hostId: created.playerId as string,
+    guestId: joined.playerId as string,
+    hostAccount,
+    guestAccount,
+  };
+}
+
+test("room:leave mid-match forfeits: the other player wins and the leaver gets a played loss", async () => {
+  await withServer({}, async ({ connect }) => {
+    const { host, guest, guestId, hostAccount } = await startedMatch(connect);
+    const ended = waitForEvent<{ winnerId: string | null; reason?: string }>(guest, "match:ended");
+    assert.equal((await emit(host, "room:leave", {})).ok, true);
+    assert.deepEqual(await ended, { winnerId: guestId, reason: "forfeit" });
+
+    await sleep(20);
+    const progression = await getProgression(hostAccount.accountId);
+    assert.equal(progression.matchesPlayed, 1);
+    assert.equal(progression.wins, 0);
+  });
+});
+
+test("a disconnected player can resume their seat within the grace period", async () => {
+  await withServer({ reconnectGraceMs: 2_000 }, async ({ connect }) => {
+    const { host, guest, hostAccount } = await startedMatch(connect);
+    assert.equal((await emit(host, "match:call", { number: 1 })).ok, true);
+    host.disconnect();
+    await sleep(30);
+
+    const back = await connect();
+    await hello(back, hostAccount.token);
+    const state = waitForEvent<{ calledNumbers: number[] }>(back, "match:state");
+    const resumed = await emit(back, "room:resume", {});
+    assert.equal(resumed.ok, true);
+    assert.deepEqual((await state).calledNumbers, [1]);
+
+    // The match carries on with the resumed socket.
+    assert.equal((await emit(guest, "match:call", { number: 2 })).ok, true);
+    assert.equal((await emit(back, "match:call", { number: 3 })).ok, true);
+  });
+});
+
+test("an expired reconnect grace forfeits the seat", async () => {
+  await withServer({ reconnectGraceMs: 30 }, async ({ connect }) => {
+    const { host, guest, guestId } = await startedMatch(connect);
+    const ended = waitForEvent<{ winnerId: string | null; reason?: string }>(guest, "match:ended");
+    host.disconnect();
+    assert.deepEqual(await ended, { winnerId: guestId, reason: "forfeit" });
+  });
+});
+
+test("room:resume without a held seat is NOT_IN_ROOM", async () => {
+  await withServer({}, async ({ connect }) => {
+    const socket = await connect();
+    await hello(socket);
+    const res = await emit(socket, "room:resume", {});
+    assert.equal(res.ok, false);
+    if (res.ok) throw new Error("unreachable");
+    assert.equal(res.code, "NOT_IN_ROOM");
+  });
+});
+
+test("one account can't take a second seat, in the same room or another", async () => {
+  await withServer({}, async ({ connect }) => {
+    const first = await connect();
+    const second = await connect();
+    const { token } = await hello(first);
+    await hello(second, token);
+
+    const created = await emit(first, "room:create", { nickname: "Me" });
+    if (!created.ok) throw new Error("unreachable");
+    const selfJoin = await emit(second, "room:join", { code: created.code, nickname: "Me again" });
+    assert.equal(selfJoin.ok, false);
+    if (selfJoin.ok) throw new Error("unreachable");
+    assert.equal(selfJoin.code, "ALREADY_IN_ROOM");
+
+    const botRoom = await emit(second, "room:createBot", { nickname: "Me", level: 1 });
+    assert.equal(botRoom.ok, false);
+    if (botRoom.ok) throw new Error("unreachable");
+    assert.equal(botRoom.code, "ALREADY_IN_ROOM");
+  });
+});
+
+test("a socket can't open a second bot room while its first is unfinished", async () => {
+  await withServer({}, async ({ connect }) => {
+    const socket = await connect();
+    assert.equal((await emit(socket, "room:createBot", { nickname: "Me", level: 1 })).ok, true);
+    const again = await emit(socket, "room:createBot", { nickname: "Me", level: 1 });
+    assert.equal(again.ok, false);
+    if (again.ok) throw new Error("unreachable");
+    assert.equal(again.code, "ALREADY_IN_ROOM");
+  });
+});
+
+test("an idle turn auto-calls, and three idle turns in a row forfeit", async () => {
+  await withServer({ turnTimeoutMs: 40 }, async ({ connect }) => {
+    const { guest, guestId } = await startedMatch(connect);
+    const states = eventQueue<{ calledNumbers: number[]; currentTurnPlayerId?: string; turnDeadline?: number }>(
+      guest,
+      "match:state",
+    );
+    const ended = waitForEvent<{ winnerId: string | null; reason?: string }>(guest, "match:ended");
+
+    // Host idles: the clock calls for them and hands the turn over.
+    const first = await states();
+    assert.equal(first.calledNumbers.length, 1);
+    assert.equal(first.currentTurnPlayerId, guestId);
+    assert.ok(typeof first.turnDeadline === "number");
+
+    // Guest keeps playing, host keeps idling until the third strike.
+    for (let n = 0; n < 2; n++) {
+      const free = Array.from({ length: 25 }, (_, i) => i + 1).find(
+        (x) => !(first.calledNumbers as number[]).includes(x) && x > 20 + n,
+      )!;
+      await emit(guest, "match:call", { number: free });
+      await states();
+      await states();
+    }
+    assert.deepEqual(await ended, { winnerId: guestId, reason: "forfeit" });
+  });
+});
+
+test("the draft clock auto-arranges missing boards and starts the match", async () => {
+  await withServer({ draftTimeoutMs: 40 }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    const created = await emit(host, "room:create", { nickname: "Host" });
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code, nickname: "Guest" });
+    const lobby = new Promise<{ phase: string; draftDeadline?: number }>((resolve) => {
+      const onState = (view: { phase: string; draftDeadline?: number }) => {
+        if (view.phase !== "draft") return;
+        guest.off("room:state", onState);
+        resolve(view);
+      };
+      guest.on("room:state", onState);
+    });
+    await emit(host, "draft:start", {});
+    assert.ok(typeof (await lobby).draftDeadline === "number");
+
+    const started = waitForEvent<{ status: string; board?: number[] }>(guest, "match:state");
+    const state = await started;
+    assert.equal(state.status, "in_progress");
+    assert.equal(state.board?.length, 25);
+  });
+});
+
+test("a draft leave that leaves every remaining seat ready starts the match", async () => {
+  await withServer({}, async ({ connect }) => {
+    const [a, b, c] = [await connect(), await connect(), await connect()];
+    const created = await emit(a, "room:create", { nickname: "A" });
+    if (!created.ok) throw new Error("unreachable");
+    await emit(b, "room:join", { code: created.code, nickname: "B" });
+    await emit(c, "room:join", { code: created.code, nickname: "C" });
+    await emit(a, "draft:start", {});
+    await emit(a, "draft:submit", { numbers: identityBoard() });
+    await emit(b, "draft:submit", { numbers: shiftedBoard() });
+
+    const started = waitForEvent<{ status: string; players: unknown[] }>(a, "match:state");
+    assert.equal((await emit(c, "room:leave", {})).ok, true);
+    const state = await started;
+    assert.equal(state.status, "in_progress");
+    assert.equal(state.players.length, 2);
+  });
+});
+
+test("events past the per-socket rate limit are refused with RATE_LIMITED", async () => {
+  await withServer({ rateLimit: { burst: 3, perSecond: 0 } }, async ({ connect }) => {
+    const socket = await connect();
+    for (let i = 0; i < 3; i++) assert.equal((await emit(socket, "room:list", {})).ok, true);
+    const limited = await emit(socket, "room:list", {});
+    assert.equal(limited.ok, false);
+    if (limited.ok) throw new Error("unreachable");
+    assert.equal(limited.code, "RATE_LIMITED");
+  });
+});
+
+test("a finished room is released automatically when the socket starts another one", async () => {
+  await withServer({}, async ({ connect }) => {
+    const { host } = await startedMatch(connect);
+    const guestLeft = await emit(host, "room:leave", {});
+    assert.equal(guestLeft.ok, true);
+    // The host forfeited and left; a fresh room must be allowed right away.
+    assert.equal((await emit(host, "room:createBot", { nickname: "Host", level: 1 })).ok, true);
+  });
 });

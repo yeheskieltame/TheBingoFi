@@ -9,7 +9,7 @@ export type { SkillMetadataResponse };
 
 /**
  * Fetches GET /metadata/:id.json (server/API.md) for each id in `skillIds` -
- * name/description/image/animation_url (CONCEPT.md §3 "A premium identity per skill").
+ * name/description/image/animation_url (docs/skill-system.mdx "A premium identity per skill").
  * Purely decorative on top of the on-chain catalog (hooks/useSkillCatalog.ts):
  * a missing/failed entry (chain not configured -> 503, skill not found -> 404,
  * network error, ...) is simply absent from the returned map rather than

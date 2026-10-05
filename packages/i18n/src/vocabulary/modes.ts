@@ -1,5 +1,5 @@
 /**
- * Shared copy for the four ways into a match (CONCEPT.md §2b). The landing
+ * Shared copy for the four ways into a match (docs/gameplay.mdx). The landing
  * page renders these as mode cards and adds its own per-card controls; other
  * surfaces can reuse the same title/description pair.
  */

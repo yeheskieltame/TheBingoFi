@@ -5,12 +5,12 @@ import {Script, console} from "forge-std/Script.sol";
 import {SkillRegistry} from "../src/SkillRegistry.sol";
 import {SkillFactory} from "../src/SkillFactory.sol";
 
-/// @notice Seeds the 5 starter skills from CONCEPT.md via SkillFactory.createSkill.
+/// @notice Seeds the 5 starter skills via SkillFactory.createSkill.
 /// Reads the factory address from `deployments/<chainId>.json` (written by
 /// Deploy.s.sol), so run Deploy first. Caller must hold CREATOR_ROLE.
 ///
 /// Supply & basePrice are intentionally staggered across skills to demo the
-/// dynamic pricing scarcity tiers from CONCEPT.md §4 (Marketplace.priceOf):
+/// dynamic pricing scarcity tiers from docs/economy.mdx (Marketplace.priceOf):
 /// the smaller the maxSupply, the higher the basePrice and the faster it
 /// ramps toward +100% as the drop sells out — Nullify (supply 10) is the
 /// "super rare" tier priced accordingly from launch.

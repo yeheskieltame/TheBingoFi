@@ -6,7 +6,7 @@
  * fields) lives there instead of here: it's part of MatchState's shape,
  * this file only owns the actions that move it.
  *
- * The 5 skills (CLAUDE.md / CONCEPT.md §3), effectType strings match the
+ * The 5 skills (CLAUDE.md / docs/skill-system.mdx), effectType strings match the
  * on-chain SkillRegistry's `effectType` identifier:
  *   - WILD_DAUB   { cellIndex }  - daub 1 own cell without it being called.
  *   - DOUBLE_CALL {}             - arms 2 calls this turn instead of 1.
@@ -17,7 +17,7 @@
  *   - NULLIFY     (none)         - not used via useSkill; only a reaction,
  *                                   see respondToSkill.
  *
- * Counterplay (CONCEPT.md's skill table): WILD_DAUB, DOUBLE_CALL and
+ * Counterplay (the skill table): WILD_DAUB, DOUBLE_CALL and
  * GHOST_CALL open a Nullify window (any opponent holding a NULLIFY charge
  * can cancel them). CELL_SWAP's listed counter is "-" - it resolves
  * immediately, no window. NULLIFY itself has no counter ("timing" per the
@@ -44,7 +44,7 @@ export const NULLIFY = "NULLIFY";
  *  which is reaction-only - see respondToSkill). */
 const USABLE_EFFECT_TYPES: ReadonlySet<string> = new Set([WILD_DAUB, DOUBLE_CALL, GHOST_CALL, CELL_SWAP]);
 
-/** effectTypes that open a Nullify window when used (CONCEPT.md's skill
+/** effectTypes that open a Nullify window when used (the skill
  *  table: CELL_SWAP's counter is "-", it resolves immediately instead). */
 const NULLIFIABLE_EFFECT_TYPES: ReadonlySet<string> = new Set([WILD_DAUB, DOUBLE_CALL, GHOST_CALL]);
 
@@ -224,7 +224,7 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
 
   const awaiting = NULLIFIABLE_EFFECT_TYPES.has(effectType)
     ? players
-        .filter((p) => p.id !== playerId)
+        .filter((p) => p.id !== playerId && !p.forfeited)
         .filter((p) => loadoutOf(p).some((instance) => instance.effectType === NULLIFY && instance.chargesLeft > 0))
         .map((p) => p.id)
     : [];

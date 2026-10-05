@@ -68,7 +68,7 @@ export interface RoomCreatePayload {
    * without one is rejected. Mirrors realtime/rooms.ts's `RoomMode`.
    */
   readonly mode?: "casual" | "standard";
-  /** Room capacity, 2-5 (CONCEPT.md §2b's "Create Room: set the player target 2–5"). Defaults to 5. */
+  /** Room capacity, 2-5 (docs/gameplay.mdx's "Create Room: set the player target 2–5"). Defaults to 5. */
   readonly maxPlayers?: number;
   /** Whether this room is discoverable via room:list/room:quick. Defaults to false (private, code-only). */
   readonly isPublic?: boolean;
@@ -80,7 +80,7 @@ export interface RoomJoinPayload {
 }
 
 /**
- * Quick Match (CONCEPT.md §2b): join (or, if none is open, create) a
+ * Quick Match (docs/gameplay.mdx): join (or, if none is open, create) a
  * public casual room targeting `size` players - auto-starts the draft the
  * instant it fills, no host action needed. See server/API.md's "Quick
  * Match & Room Browser" section.
@@ -92,7 +92,7 @@ export interface RoomQuickPayload {
 }
 
 /**
- * VS Bot (CONCEPT.md §2b): creates a private, casual, 2-seat room against a
+ * VS Bot (docs/gameplay.mdx): creates a private, casual, 2-seat room against a
  * bot of the given difficulty and jumps straight to the draft phase - see
  * server/API.md's "VS Bot" section.
  */
@@ -110,28 +110,31 @@ export interface MatchCallPayload {
   readonly number: number;
 }
 
+/** Which wallet event a `wallet:nonce` challenge is for - it only verifies on that event. */
+export type WalletPurpose = "link" | "login";
+
+/** `address` is the wallet that will sign; the server bakes it into the EIP-4361 message. */
+export interface WalletNoncePayload {
+  readonly address: string;
+  readonly purpose: WalletPurpose;
+}
+
 /**
- * `address` + `signature` from signing the `message` returned by a prior
- * `wallet:nonce` call (viem `account.signMessage({ message })` on the
- * client). See server/API.md's "Wallet link" section for the full flow.
+ * The exact `message` a prior `wallet:nonce` returned plus its signature
+ * (`personal_sign`, e.g. wagmi `signMessage({ message })`). See
+ * server/API.md's "Wallet link" section.
  */
 export interface WalletLinkPayload {
-  readonly address: string;
+  readonly message: string;
   readonly signature: string;
 }
 
 /**
- * Same shape and same nonce flow as WalletLinkPayload (`wallet:nonce` ->
- * sign the returned `message` -> send it back), but the opposite direction:
- * `wallet:link` ATTACHES a wallet to the account this socket already has,
- * while `wallet:login` proves ownership of a wallet in order to RECOVER the
- * account already linked to it - on a new device, or after the local token
- * was lost. See server/API.md's "Wallet login (sessions)" section.
+ * Same shape as WalletLinkPayload, opposite direction: `wallet:link`
+ * ATTACHES a wallet to this socket's account, `wallet:login` RECOVERS the
+ * account already linked to it. See server/API.md's "Wallet login (sessions)".
  */
-export interface WalletLoginPayload {
-  readonly address: string;
-  readonly signature: string;
-}
+export type WalletLoginPayload = WalletLinkPayload;
 
 /**
  * `skillIds` = 0-2 unique positive integers, the skill token ids the player
@@ -175,7 +178,7 @@ export interface SkillRespondPayload {
 }
 
 /**
- * Sends a message to the global Plaza chat - CONCEPT.md §7.4b, not scoped
+ * Sends a message to the global Plaza chat - docs/social-growth.mdx, not scoped
  * to any room (works for guests too, no room/wallet required). `skillId`
  * optionally attaches a skill the sender owns so FE can render it as a
  * card ("Show off your skills") - ownership itself is never checked here, only
@@ -250,7 +253,7 @@ export interface MatchCallAckData {
   readonly view: MatchView;
 }
 
-/** `message` is exactly what must be signed - see WalletLinkPayload. */
+/** `message` is an EIP-4361 (SIWE) message, valid ~5 minutes and once - sign it verbatim. */
 export interface WalletNonceAckData {
   readonly nonce: string;
   readonly message: string;
@@ -293,7 +296,9 @@ export interface ClientToServerEvents {
   "room:create": (payload: RoomCreatePayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:join": (payload: RoomJoinPayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:leave": (payload: EmptyAckData, ack: Ack<EmptyAckData>) => void;
-  /** Lists public, still-open, "lobby"-phase rooms (Room Browser, CONCEPT.md §2b). Never leaks a private room. */
+  /** Lists public, still-open, "lobby"-phase rooms (Room Browser, docs/gameplay.mdx). Never leaks a private room. */
+  /** Re-attaches this account to the draft/playing seat it still holds (after a reconnect or reload). NOT_IN_ROOM when there is none. */
+  "room:resume": (payload: EmptyAckData, ack: Ack<RoomJoinedAckData>) => void;
   "room:list": (payload: EmptyAckData, ack: Ack<RoomListAckData>) => void;
   /** Quick Match: join a matching public room or create one, auto-starting the draft once it's full. */
   "room:quick": (payload: RoomQuickPayload, ack: Ack<RoomJoinedAckData>) => void;
@@ -302,19 +307,17 @@ export interface ClientToServerEvents {
   "draft:start": (payload: EmptyAckData, ack: Ack<LobbyAckData>) => void;
   "draft:submit": (payload: DraftSubmitPayload, ack: Ack<LobbyAckData>) => void;
   "match:call": (payload: MatchCallPayload, ack: Ack<MatchCallAckData>) => void;
-  /** Issues a fresh single-use nonce (~5min expiry) for this socket to sign for wallet:link. */
-  "wallet:nonce": (payload: EmptyAckData, ack: Ack<WalletNonceAckData>) => void;
-  /** Verifies the signature against the last-issued nonce for this socket, then links the address. */
+  /** Issues a single-use SIWE challenge (~5min) for `address` and `purpose`, bound to this socket. Needs an allowlisted Origin. */
+  "wallet:nonce": (payload: WalletNoncePayload, ack: Ack<WalletNonceAckData>) => void;
+  /** Verifies a signed "link" challenge, then links its address to this socket's account. */
   "wallet:link": (payload: WalletLinkPayload, ack: Ack<WalletLinkAckData>) => void;
   /**
-   * Signs IN to the account already linked to `address` (same `wallet:nonce`
-   * flow and same signature verification as `wallet:link`) and takes over
-   * this socket's identity. Acks a ROTATED token, killing whatever token
-   * that account had before. Fails with `WALLET_NO_ACCOUNT` when no account
-   * is linked to that address (the client stays a guest, and may offer
-   * `wallet:link` instead), and with `WALLET_LOGIN_IN_ROOM` when this socket
-   * is in a room - switching accounts mid-room would misattribute quest and
-   * progression events. See server/API.md's "Wallet login (sessions)".
+   * Verifies a signed "login" challenge and takes over the account already
+   * linked to its address. Acks a ROTATED token (the old one dies, and other
+   * sockets still bound to it are disconnected). Fails with
+   * `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with
+   * `WALLET_LOGIN_IN_ROOM` while this socket is in a room. See
+   * server/API.md's "Wallet login (sessions)".
    */
   "wallet:login": (payload: WalletLoginPayload, ack: Ack<WalletLoginAckData>) => void;
   /** Sets (or clears, with []) the caller's loadout - "standard" mode, lobby/draft phase, wallet-linked only. */
@@ -333,7 +336,7 @@ export interface ClientToServerEvents {
 
 export interface MatchEndedPayload {
   readonly winnerId: string | null;
-  /** Present only when the match was aborted (`winnerId: null`) - see MatchEndReason. */
+  /** Present when the match ended by forfeit rather than a BINGO - see MatchEndReason. */
   readonly reason?: MatchEndReason;
 }
 
@@ -410,13 +413,18 @@ export interface DailyTodayResponse {
 }
 
 /**
- * POST /daily/play — challenge result only. The share card is deliberately
- * NOT sent by the server: the server can only pick one language upfront, so
- * the card is rendered client-side from the active locale's dictionary (see
- * apps/web/src/lib/dailyShare.ts) so it always matches the player's
- * choice, including when the locale is switched after the result arrives.
+ * POST /daily/play — only what the result and share cards need, never the call
+ * order or per-call data (today's sequence stays secret). The first play of the
+ * day is final: `alreadyPlayed` marks a repeat that got the stored result back.
+ * The share card itself is rendered client-side from the active locale (see
+ * apps/web/src/lib/dailyShare.ts).
  */
-export type DailyPlayResponse = ChallengeResult;
+export interface DailyPlayResponse extends Pick<
+  ChallengeResult,
+  "number" | "score" | "callsToBingo" | "markedAtBingo"
+> {
+  readonly alreadyPlayed: boolean;
+}
 
 /** GET /daily/streak — server-side source of truth for account daily streaks (spec 2026-09-04 §1). */
 export interface DailyStreakResponse {
@@ -447,7 +455,7 @@ export interface SkillMetadataAttribute {
  * GET /metadata/:id.json — standard ERC-1155 token metadata, returned
  * DIRECTLY (no `{ ok, data }` envelope, unlike every other HTTP endpoint
  * here) since this is what `SkillCollection.uri()` points wallets/
- * marketplaces at (CONCEPT.md §3's "A premium identity per skill" metadata slots).
+ * marketplaces at (docs/skill-system.mdx's "A premium identity per skill" metadata slots).
  * `image` points at the web app's /public/assets/skills (override the host
  * with ASSET_BASE_URL). `animation_url` is optional and currently omitted:
  * there are no video assets yet, and pointing wallets at a 404 is worse

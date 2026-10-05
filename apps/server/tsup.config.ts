@@ -5,10 +5,8 @@ import { defineConfig } from "tsup";
  * source, which Node refuses to type-strip under node_modules); third-party
  * dependencies stay external and are installed normally.
  *
- * `onSuccess` copies db/schema.sql next to the bundle: migrate.ts resolves it
- * relative to `import.meta.url`, which is `dist/` once bundled, so without the
- * copy a production boot with DATABASE_URL set (Railway injects one) would
- * crash on ENOENT before the server listens.
+ * `onSuccess` copies db/migrations/ next to the bundle: migrate.ts resolves it
+ * relative to `import.meta.url`, which is `dist/` once bundled.
  */
 export default defineConfig({
   entry: ["src/index.ts"],
@@ -20,5 +18,5 @@ export default defineConfig({
   sourcemap: true,
   splitting: false,
   noExternal: [/^@thebingofi\//],
-  onSuccess: "cp src/db/schema.sql dist/schema.sql",
+  onSuccess: "cp -R src/db/migrations dist/migrations",
 });

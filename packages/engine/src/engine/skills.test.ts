@@ -416,7 +416,7 @@ test("useSkill CELL_SWAP rejects invalid args (out of range, or a === b)", () =>
   assert.throws(() => useSkill(state, "p1", CELL_SWAP, { a: 0 }), /between 0 and 24/);
 });
 
-test("CELL_SWAP resolves immediately even when an opponent holds a NULLIFY charge (its counter is '-' per CONCEPT.md)", () => {
+test("CELL_SWAP resolves immediately even when an opponent holds a NULLIFY charge (its counter is '-' per the skill table)", () => {
   let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },

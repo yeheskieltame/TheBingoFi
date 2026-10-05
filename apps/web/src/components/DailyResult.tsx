@@ -22,7 +22,7 @@ export interface DailyResultProps {
 /**
  * Dumb: renders the Daily Challenge result as a VISUAL CARD worth
  * screenshotting - the share card is this page's main deliverable
- * (CONCEPT.md §7). The 5x5 grid uses color, not emoji - the emoji version is
+ * (docs/social-growth.mdx). The 5x5 grid uses color, not emoji - the emoji version is
  * still used for the text that gets copied/shared, since that's what can be
  * pasted anywhere.
  *

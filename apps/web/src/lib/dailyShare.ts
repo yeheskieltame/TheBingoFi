@@ -1,5 +1,5 @@
 /**
- * Client-side Daily Challenge share card (CONCEPT.md §7.1) - a one-line
+ * Client-side Daily Challenge share card (docs/social-growth.mdx) - a one-line
  * headline plus a 5x5 emoji grid showing which cells were marked by the
  * time BINGO was reached. Board numbers are never included, so sharing a
  * result doesn't spoil the puzzle for friends who haven't played it yet.
@@ -14,9 +14,12 @@
  */
 
 import { BOARD_DIM, indexOf } from "@thebingofi/engine";
-import type { ChallengeResult } from "@thebingofi/engine/daily";
+import type { DailyPlayResponse } from "@thebingofi/protocol";
 
 import type { AppDictionary } from "../i18n/index.ts";
+
+/** Built only from the POST /daily/play response - nothing here needs the day's call order. */
+type ShareInput = Pick<DailyPlayResponse, "number" | "callsToBingo" | "markedAtBingo">;
 
 const MARKED = "🟩";
 const UNMARKED = "⬜";
@@ -29,7 +32,7 @@ const UNMARKED = "⬜";
  * than composing words in code, the way the old engine/share.ts did per
  * locale) so this function never has to know which locales exist.
  */
-function headlineFor(result: Pick<ChallengeResult, "number" | "callsToBingo">, dict: AppDictionary): string {
+function headlineFor(result: Pick<ShareInput, "number" | "callsToBingo">, dict: AppDictionary): string {
   return dict.daily.result.shareHeadline
     .replace("{n}", String(result.number))
     .replace("{calls}", String(result.callsToBingo));
@@ -40,10 +43,7 @@ function headlineFor(result: Pick<ChallengeResult, "number" | "callsToBingo">, d
  * line, then 5 newline-joined rows of emoji grid - identical shape/logic to
  * the old server-side shareCard() this replaces.
  */
-export function buildShareCard(
-  result: Pick<ChallengeResult, "number" | "callsToBingo" | "markedAtBingo">,
-  dict: AppDictionary,
-): string {
+export function buildShareCard(result: ShareInput, dict: AppDictionary): string {
   const lines = [headlineFor(result, dict)];
 
   for (let row = 0; row < BOARD_DIM; row++) {

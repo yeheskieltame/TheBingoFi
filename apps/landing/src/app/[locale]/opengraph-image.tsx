@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
 import { brandVocabulary } from "@thebingofi/i18n";
@@ -25,28 +27,16 @@ export function generateStaticParams() {
 const GROUND = "#DADADA";
 const INK = "#000000";
 
-/** The Inter Tight Black the page sets its wordmark in (`layout.tsx`). */
-const FONT_CSS_URL = "https://fonts.googleapis.com/css2?family=Inter+Tight:wght@900&display=swap";
-
 /**
- * The card is the page's own type, so it wants the page's own face. Google
- * serves the TTF behind a CSS file, and only to a browser-ish user agent.
- *
- * This is a build-time fetch on a route that is prerendered, so a failure must
- * not take the build with it: on any error the card is drawn in Satori's
- * built-in sans instead. That is also what draws the Hangul either way — the
- * subset is fetched per glyph run by `next/og` itself, and a Latin-only base
- * font does not change that.
+ * The card is the page's own type, so it wants the page's own face: the bundled
+ * Inter Tight Black (src/fonts, OFL; TTF because Satori can't read woff2). A
+ * missing file falls back to Satori's built-in sans rather than failing the
+ * prerender. Hangul is fetched per glyph run by `next/og` itself either way.
  */
 async function loadDisplayFont(): Promise<ArrayBuffer | undefined> {
   try {
-    const css = await fetch(FONT_CSS_URL, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; TheBingoFi build)" },
-    }).then((response) => (response.ok ? response.text() : ""));
-    const url = /src: url\((https:\/\/[^)]+\.ttf)\)/.exec(css)?.[1];
-    if (!url) return undefined;
-    const font = await fetch(url);
-    return font.ok ? await font.arrayBuffer() : undefined;
+    const file = await readFile(join(process.cwd(), "src/fonts/inter-tight-900.ttf"));
+    return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
   } catch (error) {
     console.warn("[opengraph-image] Inter Tight unavailable, falling back to the built-in sans", error);
     return undefined;

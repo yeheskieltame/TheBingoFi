@@ -17,6 +17,7 @@ import { adoptLinkedWallet, ensureIdentity } from "@/lib/identity";
 import { deriveRoomPhase, type RoomUiPhase } from "@/lib/roomPhase";
 import { getSocket } from "@/lib/socket";
 import { setStoredPlayerId } from "@/lib/storage";
+import { proveWallet } from "@/lib/walletAuth";
 
 /**
  * Client-only staging state for a skill whose args need extra board clicks
@@ -42,7 +43,7 @@ export interface SkillSelectionState {
  * needing a server change - both players in a Quick Match room always get
  * there via their OWN `room:quick` call, so this is reliable per-client.
  */
-export type RoomEntryKind = "create" | "join" | "quick" | "bot";
+export type RoomEntryKind = "create" | "join" | "quick" | "bot" | "resume";
 
 export interface RoomState {
   readonly code: string | null;
@@ -162,9 +163,39 @@ function reducer(state: RoomState, action: Action): RoomState {
 export function useRoom() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const socketRef = useRef(getSocket());
+  const codeRef = useRef<string | null>(null);
+  useEffect(() => {
+    codeRef.current = state.code;
+  }, [state.code]);
+
+  /** Re-attaches to the seat this account still holds (server keeps it through a reconnect grace). */
+  const resumeRoom = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        ensureIdentity(socketRef.current)
+          .catch(() => undefined)
+          .then(() => {
+            socketRef.current.emit("room:resume", {}, (res) => {
+              if (!res.ok) {
+                resolve(false);
+                return;
+              }
+              setStoredPlayerId(res.playerId);
+              dispatch({ type: "joined", code: res.code, playerId: res.playerId, view: res.view, entryKind: "resume" });
+              resolve(true);
+            });
+          });
+      }),
+    [],
+  );
 
   useEffect(() => {
     const socket = socketRef.current;
+    // A dropped connection reconnects on its own; take the seat back when it does.
+    const onReconnect = () => {
+      if (codeRef.current) void resumeRoom();
+    };
+    socket.on("connect", onReconnect);
     socket.connect();
 
     socket.on("room:state", (view) => dispatch({ type: "lobby", view }));
@@ -179,9 +210,10 @@ export function useRoom() {
       socket.off("match:ended");
       socket.off("quest:completed");
       socket.off("skill:resolved");
+      socket.off("connect", onReconnect);
       socket.disconnect();
     };
-  }, []);
+  }, [resumeRoom]);
 
   /**
    * Best-effort identity handshake (lib/identity.ts's `ensureIdentity`) run
@@ -241,7 +273,7 @@ export function useRoom() {
     [withIdentity],
   );
 
-  /** Quick Match (CONCEPT.md §2b): join a matching public casual room or create one - see server/API.md's "Quick Match & Room Browser". */
+  /** Quick Match (docs/gameplay.mdx): join a matching public casual room or create one - see server/API.md's "Quick Match & Room Browser". */
   const quickMatch = useCallback(
     (nickname: string, size: number) => {
       dispatch({ type: "pending", value: true });
@@ -259,7 +291,7 @@ export function useRoom() {
     [withIdentity],
   );
 
-  /** VS Bot (CONCEPT.md §2b): private casual room against a bot, jumps straight to draft - see server/API.md's "VS Bot". */
+  /** VS Bot (docs/gameplay.mdx): private casual room against a bot, jumps straight to draft - see server/API.md's "VS Bot". */
   const createBotRoom = useCallback(
     (nickname: string, level: number) => {
       dispatch({ type: "pending", value: true });
@@ -278,7 +310,7 @@ export function useRoom() {
   );
 
   /**
-   * Room Browser (CONCEPT.md §2b): one-shot room:list fetch. Returns a
+   * Room Browser (docs/gameplay.mdx): one-shot room:list fetch. Returns a
    * Promise instead of folding into this hook's reducer - callers outside a
    * room session (the landing page browsing for a room to join) want their
    * own loading/error/poll state, not this hook's room-session state.
@@ -359,40 +391,33 @@ export function useRoom() {
   }, []);
 
   /**
-   * Wallet link (server/API.md's "Wallet link"): wallet:nonce -> sign the
-   * returned message -> wallet:link, over the SAME room socket (so a
-   * successful link, if already in a room, triggers the server's
-   * room:state re-broadcast with `players[].wallet` filled in - handled by
-   * the existing "room:state" listener above, no extra action needed here).
-   * `signMessage` is injected (rather than importing wagmi into this hook)
-   * so useRoom stays wallet-library-agnostic - see hooks/useWallet.ts's
-   * `signMessage`, built from wagmi's useSignMessage.
+   * Wallet link (server/API.md's "Wallet link"): a SIWE "link" challenge
+   * signed verbatim (lib/walletAuth.ts) -> wallet:link, over the SAME room
+   * socket (so a successful link, if already in a room, triggers the
+   * server's room:state re-broadcast with `players[].wallet` filled in -
+   * handled by the existing "room:state" listener above). `signMessage` is
+   * injected (rather than importing wagmi into this hook) so useRoom stays
+   * wallet-library-agnostic - see hooks/useWallet.ts's `signMessage`.
    */
   const linkWallet = useCallback((address: string, signMessage: (message: string) => Promise<string>) => {
     dispatch({ type: "pending", value: true });
-    socketRef.current.emit("wallet:nonce", {}, (nonceRes) => {
-      if (!nonceRes.ok) {
-        dispatch({ type: "error", message: nonceRes.error, code: nonceRes.code });
+    void proveWallet(socketRef.current, address, "link", signMessage).then((proof) => {
+      if (!proof.ok) {
+        dispatch({ type: "error", message: proof.error, code: proof.stage === "challenge" ? proof.code : undefined });
         return;
       }
-      signMessage(nonceRes.message)
-        .then((signature) => {
-          socketRef.current.emit("wallet:link", { address, signature }, (linkRes) => {
-            if (!linkRes.ok) {
-              dispatch({ type: "error", message: linkRes.error, code: linkRes.code });
-              return;
-            }
-            // Phase 17 (user ruling 2026-09-05): the account is wallet-bound
-            // from THIS moment, so its presentation becomes wallet-gated now
-            // - the guest slot moves under the linked address immediately
-            // rather than waiting for the next connection's hello migration.
-            adoptLinkedWallet(linkRes.address);
-            dispatch({ type: "pending", value: false });
-          });
-        })
-        .catch((err: unknown) => {
-          dispatch({ type: "error", message: err instanceof Error ? err.message : "Wallet signature failed" });
-        });
+      socketRef.current.emit("wallet:link", { message: proof.message, signature: proof.signature }, (linkRes) => {
+        if (!linkRes.ok) {
+          dispatch({ type: "error", message: linkRes.error, code: linkRes.code });
+          return;
+        }
+        // Phase 17 (user ruling 2026-09-05): the account is wallet-bound
+        // from THIS moment, so its presentation becomes wallet-gated now
+        // - the guest slot moves under the linked address immediately
+        // rather than waiting for the next connection's hello migration.
+        adoptLinkedWallet(linkRes.address);
+        dispatch({ type: "pending", value: false });
+      });
     });
   }, []);
 
@@ -444,6 +469,7 @@ export function useRoom() {
   return {
     state,
     phase,
+    resumeRoom,
     createRoom,
     joinRoom,
     quickMatch,

@@ -46,3 +46,6 @@ docs/export/
 # local dev scripts (player bots) — do not push
 .local/
 
+
+# agent worktrees
+.claude/worktrees/

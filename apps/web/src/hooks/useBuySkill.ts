@@ -1,72 +1,84 @@
 "use client";
 
-import { useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 
-import { contractAddresses, marketplaceAbi, publicClient } from "@/lib/chain";
+import { SKILL_OWNERSHIP_QUERY_KEY } from "@/hooks/useSkillOwnership";
+import { buyErrorKind } from "@/lib/buyError";
+import { contractAddresses, giwaSepolia, marketplaceAbi, publicClient } from "@/lib/chain";
+import { buyValueWei, type SalePricing } from "@/lib/skillPurchase";
+
+const marketplace = { address: contractAddresses.marketplace, abi: marketplaceAbi } as const;
 
 /**
- * Buffer sent on top of the quoted unit price. The contract computes the
- * real `unitPrice` once from on-chain state at execution and auto-refunds
- * whatever of `msg.value` wasn't needed (CEI, see contracts/README.md's
- * "Purchase flow (user)"), so overpaying here is always safe, never lost.
- *
- * 10% and not 2%: the dominant source of drift is NOT the scarcity ramp
- * (which moves a fraction of a percent per unit on a 1000-supply drop) but
- * the demand-decay discount RESETTING. A sale sitting at a 10% discount
- * jumps straight back to full price the moment anyone buys, so the next
- * buyer's quote is instantly ~11% stale and a 2% buffer reverts. Observed
- * live on GIWA Sepolia: 0.00045045 -> 0.000501 right after one purchase.
- * The refetch below removes most of this window; the buffer covers the rest.
+ * Re-reads the live quote and the pricing inputs right before sending: the
+ * price on screen can be 30s old, and one purchase in between resets the
+ * discount. A failed read yields null and the caller falls back.
  */
-const BUY_BUFFER_BPS = 11_000n;
-const BPS_DENOMINATOR = 10_000n;
+async function readLivePricing(skillId: bigint): Promise<{ unitPrice: bigint | null; pricing: SalePricing | null }> {
+  const [price, sale, params] = await Promise.allSettled([
+    publicClient.readContract({ ...marketplace, functionName: "priceOf", args: [skillId] }),
+    publicClient.readContract({ ...marketplace, functionName: "sales", args: [skillId] }),
+    publicClient.readContract({ ...marketplace, functionName: "pricingParams" }),
+  ]);
+  const unitPrice = price.status === "fulfilled" ? (price.value as bigint) : null;
+  if (sale.status !== "fulfilled" || params.status !== "fulfilled") return { unitPrice, pricing: null };
+  const [basePrice, maxSupply, minted] = sale.value as readonly [bigint, bigint, bigint, boolean, bigint];
+  const [scarcityBps] = params.value as readonly [bigint, bigint, bigint, bigint];
+  return { unitPrice, pricing: { basePrice, maxSupply, minted, scarcityBps } };
+}
 
 /**
- * Wraps Marketplace.buy(skillId, amount) - payable, `msg.value` should be
- * `priceOf(skillId) * amount` plus a small buffer (see BUY_BUFFER_BPS
- * above); `priceWei` here MUST come from `priceOf`, never `sales().basePrice`
- * (contracts/README.md's "Functions the Frontend Calls"). Exposes the
- * wagmi write + receipt-wait lifecycle as one simple status so /market
- * doesn't need to juggle two hooks' worth of pending/success/error state.
+ * Wraps Marketplace.buy(skillId, amount) - payable, `msg.value` sized by
+ * lib/skillPurchase.ts's `buyValueWei` (enough to survive a discount reset;
+ * the contract refunds the excess in the same tx). Exposes the wagmi write +
+ * receipt-wait lifecycle as one simple status, with failures reduced to a
+ * `BuyErrorKind` the UI localizes.
+ *
+ * The write is pinned to GIWA Sepolia: a wallet on any other chain gets a
+ * ChainMismatchError instead of sending ETH there. `buy` resets the previous
+ * attempt itself and ignores calls while one is in flight.
  */
 export function useBuySkill() {
-  const { writeContractAsync, data: hash, error: writeError, isPending: isSubmitting, reset } = useWriteContract();
+  const queryClient = useQueryClient();
+  const { writeContractAsync, data: hash, error: writeError, isPending, reset } = useWriteContract();
   const {
     isLoading: isConfirming,
     isSuccess: isConfirmed,
     error: receiptError,
-  } = useWaitForTransactionReceipt({ hash });
+  } = useWaitForTransactionReceipt({ hash, chainId: giwaSepolia.id });
+
+  // The ref blocks a second click synchronously; the state disables the button
+  // while the pre-send reads run (wagmi's isPending only starts at the write).
+  const inFlight = useRef(false);
+  const [preparing, setPreparing] = useState(false);
+
+  useEffect(() => {
+    if (isConfirmed) void queryClient.invalidateQueries({ queryKey: SKILL_OWNERSHIP_QUERY_KEY });
+  }, [isConfirmed, queryClient]);
 
   const buy = useCallback(
     async (skillId: number, amount: number, quotedUnitPriceWei: bigint) => {
-      // Re-quote right before sending. The price on screen can be up to
-      // 30 seconds old (useSkillPrices refetch), and one other purchase in
-      // that gap is already enough to make it stale (see the buffer note above).
-      // If the read fails, fall back to the price on screen: the buffer still
-      // covers the common case, and failing the purchase because one RPC call
-      // misfired is worse than just trying.
-      let unitPrice = quotedUnitPriceWei;
+      if (inFlight.current) return;
+      inFlight.current = true;
+      setPreparing(true);
+      reset();
       try {
-        unitPrice = (await publicClient.readContract({
-          address: contractAddresses.marketplace,
-          abi: marketplaceAbi,
-          functionName: "priceOf",
-          args: [BigInt(skillId)],
-        })) as bigint;
-      } catch {
-        // fall back to the quote already on screen
+        const live = await readLivePricing(BigInt(skillId));
+        await writeContractAsync({
+          ...marketplace,
+          chainId: giwaSepolia.id,
+          functionName: "buy",
+          args: [BigInt(skillId), BigInt(amount)],
+          value: buyValueWei(live.unitPrice ?? quotedUnitPriceWei, BigInt(amount), live.pricing),
+        });
+      } finally {
+        inFlight.current = false;
+        setPreparing(false);
       }
-      const value = (unitPrice * BigInt(amount) * BUY_BUFFER_BPS) / BPS_DENOMINATOR;
-      await writeContractAsync({
-        address: contractAddresses.marketplace,
-        abi: marketplaceAbi,
-        functionName: "buy",
-        args: [BigInt(skillId), BigInt(amount)],
-        value,
-      });
     },
-    [writeContractAsync],
+    [reset, writeContractAsync],
   );
 
   const error = writeError ?? receiptError;
@@ -74,10 +86,9 @@ export function useBuySkill() {
   return {
     buy,
     hash,
-    isSubmitting,
+    isSubmitting: preparing || isPending,
     isConfirming,
     isConfirmed,
-    error: error ? error.message : null,
-    reset,
+    errorKind: error ? buyErrorKind(error) : null,
   };
 }

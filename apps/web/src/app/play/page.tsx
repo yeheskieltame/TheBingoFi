@@ -18,7 +18,7 @@ import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n";
 import { legacyMatchQuery } from "@/lib/playHub";
 
-/** Player-count choices for Quick Match / Create Room segmented buttons - CONCEPT.md §2b's "pick the player count (2–5)". */
+/** Player-count choices for Quick Match / Create Room segmented buttons - docs/gameplay.mdx's "pick the player count (2–5)". */
 const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i);
 /** Bot difficulty ladder, 1 (near-random) to 10 (always optimal) - server's bot/bot.ts MIN_BOT_LEVEL/MAX_BOT_LEVEL, mirrored here since that module isn't exported to the client. */
 const BOT_LEVELS = Array.from({ length: 10 }, (_, i) => i + 1);

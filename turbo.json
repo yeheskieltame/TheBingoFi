@@ -19,6 +19,7 @@
         "RPC_URL",
         "DATABASE_URL",
         "ASSET_BASE_URL",
+        "DAILY_SALT",
         "REGISTRY_ADDRESS",
         "COLLECTION_ADDRESS",
         "MARKETPLACE_ADDRESS"

@@ -33,7 +33,7 @@ const CARD_LIFT_PX = 10;
 /**
  * The viewer's own loadout as a hand of cards along the board's bottom edge.
  *
- * A skill is the strategic heart of the match (CONCEPT.md: the "modern chess"
+ * A skill is the strategic heart of the match (the "modern chess"
  * model - you buy abilities, never bets), so playing one has to feel like
  * putting a card down, not like ticking a checkbox. The cards therefore
  * overlap, fan out by a few degrees (lib/handFan.ts), and lift out of the fan

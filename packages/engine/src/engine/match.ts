@@ -92,6 +92,8 @@ export interface MatchPlayer {
   /** Numbers marked via Ghost Call - counted for this player's lines only,
    *  not added to the match-wide calledNumbers. Defaults to []. */
   readonly ghostNumbers?: readonly number[];
+  /** Left or timed out (see forfeit.ts): skipped in turn order, can't win, can't respond to a Nullify window. */
+  readonly forfeited?: boolean;
 }
 
 export interface MatchState {
@@ -122,6 +124,8 @@ export interface CreateMatchOptions {
    *  (or when the map itself is omitted) start with an empty loadout, i.e.
    *  casual/no-skills - unchanged behavior from before the skill system. */
   readonly loadouts?: Readonly<Record<string, readonly SkillInstance[]>>;
+  /** Index into `players` of who calls first. Defaults to 0; the server randomizes it so the host has no first-move edge. */
+  readonly firstTurnIndex?: number;
 }
 
 /**
@@ -161,13 +165,28 @@ export function createMatch(players: readonly MatchPlayer[], opts: CreateMatchOp
     ghostNumbers: [],
   }));
 
+  const firstTurnIndex = opts.firstTurnIndex ?? 0;
+  if (!Number.isInteger(firstTurnIndex) || firstTurnIndex < 0 || firstTurnIndex >= players.length) {
+    throw engineError("INVALID_PLAYER_COUNT", `firstTurnIndex must be within 0..${players.length - 1}`);
+  }
+
   return {
     players: matchPlayers,
     calledNumbers: [],
-    currentTurnIndex: 0,
+    currentTurnIndex: firstTurnIndex,
     status: "in_progress",
     skillUsedThisTurn: false,
   };
+}
+
+/** Index of the next non-forfeited player after `fromIndex`, wrapping around. */
+export function nextActiveTurnIndex(state: MatchState, fromIndex: number): number {
+  const total = state.players.length;
+  for (let offset = 1; offset <= total; offset++) {
+    const index = (fromIndex + offset) % total;
+    if (!state.players[index]!.forfeited) return index;
+  }
+  return fromIndex;
 }
 
 /**
@@ -185,6 +204,7 @@ function winners(state: MatchState, calledSet: ReadonlySet<number>, actingIndex:
   const result: string[] = [];
   for (let offset = 0; offset < total; offset++) {
     const player = state.players[(actingIndex + offset) % total]!;
+    if (player.forfeited) continue;
     const ghostSet = new Set(player.ghostNumbers ?? []);
     const daubedCells = player.daubedCells ?? [];
     if (countCompletedLinesForPlayer(player.board, calledSet, ghostSet, daubedCells) >= LINES_TO_WIN) {
@@ -270,7 +290,6 @@ export function callNumber(state: MatchState, playerId: string, calledNumber: nu
   }
 
   const armed = state.armed?.playerId === playerId ? state.armed : undefined;
-  const total = state.players.length;
 
   if (armed?.ghost) {
     const player = state.players[callerIndex]!;
@@ -291,7 +310,7 @@ export function callNumber(state: MatchState, playerId: string, calledNumber: nu
     }
     return {
       ...resolved,
-      currentTurnIndex: (callerIndex + 1) % total,
+      currentTurnIndex: nextActiveTurnIndex(resolved, callerIndex),
       armed: undefined,
       skillUsedThisTurn: false,
     };
@@ -313,7 +332,7 @@ export function callNumber(state: MatchState, playerId: string, calledNumber: nu
 
   return {
     ...resolved,
-    currentTurnIndex: (callerIndex + 1) % total,
+    currentTurnIndex: nextActiveTurnIndex(resolved, callerIndex),
     armed: undefined,
     skillUsedThisTurn: false,
   };

@@ -19,7 +19,7 @@ export interface LobbyPlayerView {
    * contents stay secret.
    */
   readonly loadout?: readonly number[];
-  /** True for the VS Bot seat (CONCEPT.md §2b) - lets FE style/icon the entry. */
+  /** True for the VS Bot seat (docs/gameplay.mdx) - lets FE style/icon the entry. */
   readonly isBot: boolean;
   /** Set ONLY for the bot seat (1-10, see bot/bot.ts) - lets FE render a localized "Bot Lv{level}" label instead of relying on the server's English nickname. Absent for every human seat. */
   readonly botLevel?: number;
@@ -35,6 +35,8 @@ export interface LobbyView {
   /** "public" rooms are discoverable via room:list/room:quick; "private" are code-only. */
   readonly visibility: RoomVisibility;
   readonly players: readonly LobbyPlayerView[];
+  /** Epoch ms when missing boards get auto-arranged; set during "draft". */
+  readonly draftDeadline?: number;
 }
 
 export interface RoomSummary {
@@ -50,10 +52,12 @@ export interface MatchPlayerPublicView {
   readonly nickname: string;
   readonly connected: boolean;
   readonly lineCount: number;
-  /** True for the VS Bot seat (CONCEPT.md §2b) - see LobbyPlayerView.isBot. */
+  /** True for the VS Bot seat (docs/gameplay.mdx) - see LobbyPlayerView.isBot. */
   readonly isBot: boolean;
   /** Set ONLY for the bot seat (1-10) - see LobbyPlayerView.botLevel. */
   readonly botLevel?: number;
+  /** Out of the match (left or timed out); still listed for the result. */
+  readonly forfeited?: boolean;
 }
 
 /** Public: which skill use is currently awaiting Nullify decisions, and from whom - see skill:pending/skill:respond. Never carries `args` (e.g. WILD_DAUB's cellIndex), only what CLAUDE.md's socket spec lists. */
@@ -88,4 +92,6 @@ export interface MatchView {
   readonly pendingSkill?: PendingSkillView;
   /** Double/Ghost Call armed for the viewer's own turn, if any - see MyTurnArmedView. */
   readonly myTurnArmed?: MyTurnArmedView;
+  /** Epoch ms when the current turn auto-calls (absent on a bot's turn or while a Nullify window is open). */
+  readonly turnDeadline?: number;
 }

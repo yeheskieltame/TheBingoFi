@@ -7,7 +7,7 @@
 
 /**
  * Structured attachment a Plaza message can carry, in place of (or alongside)
- * the legacy `skillId` field - CONCEPT.md §7.4b's "showcase" use case, now
+ * the legacy `skillId` field - docs/social-growth.mdx's "showcase" use case, now
  * covering three shapes: a skill card, a match result card, and a board
  * snapshot. Exact shape mandated by the FE contract (apps/server/API.md's
  * "Plaza chat" section) - do not rename/reshape fields here without also
@@ -24,7 +24,7 @@ export interface PlazaMessage {
   readonly id: string;
   readonly nickname: string;
   readonly text: string;
-  /** Skill token id the sender is showing off, if any - see CONCEPT.md §7.4b. Legacy field, superseded by `attachment` - see apps/server/src/plaza/plaza.ts's module doc. */
+  /** Skill token id the sender is showing off, if any - see docs/social-growth.mdx. Legacy field, superseded by `attachment` - see apps/server/src/plaza/plaza.ts's module doc. */
   readonly skillId?: number;
   /** Id of the parent message this replies to, absent for a top-level post - see apps/server/src/plaza/plaza.ts's module doc. */
   readonly replyTo?: string;

@@ -153,7 +153,7 @@ export const en = {
     playNow: "Play Now",
     /** a11y label for the row of mode cards (radiogroup). */
     modePickerLabel: "Pick a game mode",
-    /** Quick Match (VS Player) card - CONCEPT.md §2b. */
+    /** Quick Match (VS Player) card - docs/gameplay.mdx. */
     quickMatch: {
       ...modesVocabulary.en.quickMatch,
       sizeLabel: "Player count",
@@ -242,6 +242,9 @@ export const en = {
       loadoutNoneOwned: "You don't own any skill NFTs yet. Buy some on the Marketplace, or play without skills.",
       loadoutCatalogLoading: "Loading skill catalog...",
       loadoutCatalogError: "Failed to load skill catalog",
+      loadoutOwnershipLoading: "Checking which skills you own...",
+      loadoutOwnershipError: "Couldn't check which skill NFTs you own.",
+      loadoutRetry: "Retry",
       loadoutPlayersTitle: "Everyone's Loadout",
       loadoutNone: "no skills",
       roomCodeCopy: "Copy Code",
@@ -262,6 +265,7 @@ export const en = {
       shuffle: "Shuffle",
       lockBoard: "Lock Board",
       locked: "Board locked, waiting for other players...",
+      autoArrange: "Auto-arranged in {seconds}s",
       skinLabel: "Skin",
     },
     match: {
@@ -275,13 +279,14 @@ export const en = {
       playersTitle: "Players",
       lines: "Lines",
       skinLabel: "Skin",
+      secondsLeft: "{seconds}s",
+      forfeited: "Out",
     },
     result: {
       title: "Finished",
       winner: "Winner",
       noWinner: "No winner",
-      reasonPlayerLeft: "A player left the room",
-      reasonPlayerDisconnected: "A player disconnected",
+      reasonForfeit: "Won by forfeit",
       playAgain: "Play Again",
       shareToPlaza: "Share to Clubhouse",
       sharingToPlaza: "Sharing...",
@@ -335,6 +340,8 @@ export const en = {
       shareX: "Share on X",
       shareTelegram: "Telegram",
       copyText: "Copy text",
+      // Shown over the card when the server returned the day's first (and only scored) play.
+      alreadyPlayed: "You already played today's challenge - here is the result that counts.",
       // Template for lib/dailyShare.ts's buildShareCard(): {n} and {calls}
       // are replaced with the challenge number and callsToBingo.
       shareHeadline: "TheBingoFi #{n} — 5 lines in {calls} calls",
@@ -390,6 +397,18 @@ export const en = {
     confirming: "Waiting for tx confirmation...",
     buySuccess: "Purchase successful",
     buyError: "Purchase failed",
+    /** Keyed by lib/buyError.ts's BuyErrorKind. */
+    buyErrors: {
+      rejected: "You cancelled the request in your wallet.",
+      wrongChain: "Your wallet is on another network. Switch to GIWA Sepolia and try again.",
+      insufficientFunds: "Not enough ETH on GIWA Sepolia to cover the price and gas.",
+      soldOut: "Not enough stock left for that amount.",
+      priceChanged: "The price went up before your purchase landed. Nothing was bought, please try again.",
+      saleClosed: "This skill isn't on sale right now.",
+      network: "Couldn't reach the GIWA network. Check your connection and try again.",
+      unknown: "Something went wrong sending the transaction. Please try again.",
+    },
+    wrongNetworkPrompt: "Your wallet is on another network. Switch to GIWA Sepolia to buy.",
     viewTx: "View transaction",
     soldOut: "Sold out",
     inactive: "Not for sale",
@@ -397,7 +416,8 @@ export const en = {
     charges: "Charges/match",
     maxPerLoadout: "Max per loadout",
     cooldown: "Cooldown",
-    refundNote: "Sends a bit extra (2% buffer), any overpayment is auto-refunded by the contract.",
+    refundNote:
+      "Your wallet may show more than the price, in case it moves before your purchase lands. Any unused ETH is refunded in the same transaction.",
     tierCommon: "Common",
     tierUncommon: "Uncommon",
     tierRare: "Rare",
@@ -638,6 +658,7 @@ export const en = {
     ROOM_ALREADY_STARTED: "That match has already started.",
     ROOM_MODE_UNAVAILABLE: "That game mode isn't available right now.",
     NOT_IN_ROOM: "You're not in a room.",
+    ALREADY_IN_ROOM: "You're still seated in another match.",
     NOT_HOST: "Only the host can do that.",
     NOT_ENOUGH_PLAYERS: "You need at least 2 players to start.",
     WRONG_PHASE: "You can't do that at this point in the match.",
@@ -646,12 +667,15 @@ export const en = {
     INVALID_ROOM_CODE: "That room code doesn't look right.",
     INVALID_BOT_LEVEL: "Pick a bot difficulty from 1 to 10.",
     INVALID_PAYLOAD: "Something went wrong - please try again.",
+    // -- http auth ---------------------------------------------------------
+    UNAUTHORIZED: "We couldn't confirm your session. Reload the page and try again.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "Link your wallet first.",
     WALLET_NONCE_MISSING: "No signing request is open. Start the wallet link again.",
     WALLET_NONCE_EXPIRED: "That signing request expired. Try linking your wallet again.",
     WALLET_SIGNATURE_INVALID: "That signature doesn't match your wallet address.",
     WALLET_ALREADY_LINKED: "That wallet is already linked to another account.",
+    ACCOUNT_ALREADY_LINKED: "This account is already linked to a different wallet.",
     // -- wallet login (sessions) --------------------------------------------
     WALLET_NO_ACCOUNT: "No account is linked to this wallet yet.",
     WALLET_LOGIN_IN_ROOM: "Leave the room before signing in with a wallet.",
@@ -667,5 +691,6 @@ export const en = {
     REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",
+    ORIGIN_NOT_ALLOWED: "This site isn't allowed to connect to the game server.",
   },
 } as const;

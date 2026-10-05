@@ -27,7 +27,7 @@ const SLICE_X = ["6.1%", "27.9%", "49.6%", "71.4%", "93.2%"] as const;
 
 /**
  * The five live-ops surfaces that keep players coming back between matches
- * (CLAUDE.md's Social & Live-Ops section, CONCEPT.md §7). Every row deep links
+ * (CLAUDE.md's Social & Live-Ops section, docs/social-growth.mdx). Every row deep links
  * into the app; the profiles row showcases the platform treasury's own public
  * profile, since there is no individual player to point at from here.
  *

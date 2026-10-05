@@ -240,7 +240,7 @@ export function migrateLegacyNicknameTo(accountId: string): void {
 /**
  * The player's own board from their most recently FINISHED match (numbers,
  * row-major, plus which of those numbers were marked) - purely a cache so
- * /clubhouse's composer can offer "Attach board" (CONCEPT.md §7.4b) even
+ * /clubhouse's composer can offer "Attach board" (docs/social-growth.mdx) even
  * though Clubhouse (née Plaza) itself never sees room/match state. Written by /play/match (see
  * lib/matchShare.ts's `boardAttachmentFrom`) once a match reaches
  * `MatchView.status === "finished"`; read by app/clubhouse/page.tsx. Not
@@ -275,7 +275,7 @@ export function setStoredLastBoard(board: StoredBoard): void {
  * server accepts a play, read by the Home dashboard's Daily card.
  *
  * Local on purpose - the server keeps daily SCORES but not streaks yet
- * (CONCEPT.md §7.1), so this is what this browser itself watched happen, not
+ * (docs/social-growth.mdx), so this is what this browser itself watched happen, not
  * an invented server figure. Same single-browser caveat as the nickname
  * above; it moves server-side the moment streaks do.
  */

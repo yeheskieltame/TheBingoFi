@@ -39,11 +39,12 @@ export function lobbyView(room: Room): LobbyView {
       isBot: room.bot?.playerId === player.playerId,
       botLevel: room.bot?.playerId === player.playerId ? room.bot.level : undefined,
     })),
+    draftDeadline: room.draftDeadline,
   };
 }
 
 /**
- * Room Browser entry (CONCEPT.md §2b, `room:list`) - deliberately minimal:
+ * Room Browser entry (docs/gameplay.mdx, `room:list`) - deliberately minimal:
  * no player list, no board/match state, nothing that would help anyone
  * infer what's inside before joining. Only ever called on rooms
  * rooms.ts's listJoinableRooms already filtered to "public" - this
@@ -89,6 +90,7 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
       lineCount: countCompletedLinesForPlayer(matchPlayer.board, calledSet, ghostSet, matchPlayer.daubedCells ?? []),
       isBot,
       botLevel: isBot ? room.bot!.level : undefined,
+      forfeited: matchPlayer.forfeited,
     };
   });
 
@@ -116,5 +118,6 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
     ghostNumbers: viewerMatchPlayer?.ghostNumbers,
     pendingSkill,
     myTurnArmed,
+    turnDeadline: room.turnDeadline,
   };
 }

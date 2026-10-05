@@ -23,6 +23,7 @@ import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import { contractAddresses, explorerAddressUrl, explorerTxUrl } from "@/lib/chain";
+import { buyGate } from "@/lib/skillPurchase";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
 /** Every section of the codex is one card, in the launcher's shared card language (spec 2026-09-04 §1). */
@@ -73,8 +74,8 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
   const [amount, setAmount] = useState(1);
 
   useEffect(() => {
+    // Ownership refreshes itself: useBuySkill invalidates it on confirmation.
     if (buy.isConfirmed) {
-      ownership.reload();
       sales.reload();
       prices.reload();
     }
@@ -166,10 +167,17 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
   const ownedBalance = ownership.balances.get(skillId) ?? 0n;
   const remaining = sale ? sale.maxSupply - sale.minted : 0n;
   const soldOut = sale ? remaining <= 0n : false;
-  const canBuy = wallet.isConnected && sale?.active === true && !soldOut && entry.active && currentPrice !== undefined;
+  const gate = buyGate({
+    walletConnected: wallet.isConnected,
+    wrongNetwork: wallet.wrongNetwork,
+    saleActive: sale?.active,
+    remaining: sale ? remaining : undefined,
+    entryActive: entry.active,
+    priceKnown: currentPrice !== undefined,
+  });
   const tier = sale ? tierForMaxSupply(sale.maxSupply) : undefined;
   const buyInFlight = buy.isSubmitting || buy.isConfirming;
-  const buyStatus: BuyStatus = buy.error
+  const buyStatus: BuyStatus = buy.errorKind
     ? "error"
     : buy.isConfirmed
       ? "success"
@@ -188,10 +196,9 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
 
   function handleBuy() {
     // priceOf() is the ONLY correct quote source (contracts/README.md's Dynamic Pricing) - never sale.basePrice.
-    if (currentPrice === undefined) return;
-    buy.reset();
+    if (currentPrice === undefined || buyInFlight) return;
     buy.buy(skillId, amount, currentPrice).catch(() => {
-      // Surfaced via buy.error / buyStatus above - avoid an unhandled rejection.
+      // Surfaced via buy.errorKind / buyStatus above - avoid an unhandled rejection.
     });
   }
 
@@ -371,7 +378,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
               label={t.amountLabel}
               value={amount}
               max={Number(remaining > 0n ? remaining : 1n)}
-              disabled={!canBuy}
+              disabled={gate !== "ready"}
               onChange={setAmount}
             />
             {/* THE action of this page, so it is the plaque (spec
@@ -379,18 +386,35 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
                 dialog's buy button carries. Unlike the dialog's, it does NOT
                 grow to fill the row: this card is page-wide, and a plaque
                 stretched across it reads as a banner rather than a button. */}
-            <GiltButton type="button" onClick={handleBuy} disabled={!canBuy || buyInFlight} className="min-w-40">
-              {soldOut
-                ? t.soldOut
-                : buyStatus === "submitting"
-                  ? t.buying
-                  : buyStatus === "confirming"
-                    ? t.confirming
-                    : t.buy}
-            </GiltButton>
+            {gate === "wrongNetwork" ? (
+              <GiltButton
+                type="button"
+                onClick={wallet.switchToGiwaSepolia}
+                disabled={wallet.isSwitchingNetwork}
+                className="min-w-40"
+              >
+                {wallet.isSwitchingNetwork ? strings[locale].shell.switching : strings[locale].shell.switchNetwork}
+              </GiltButton>
+            ) : (
+              <GiltButton
+                type="button"
+                onClick={handleBuy}
+                disabled={gate !== "ready" || buyInFlight}
+                className="min-w-40"
+              >
+                {soldOut
+                  ? t.soldOut
+                  : buyStatus === "submitting"
+                    ? t.buying
+                    : buyStatus === "confirming"
+                      ? t.confirming
+                      : t.buy}
+              </GiltButton>
+            )}
           </div>
 
           {!wallet.isConnected && <p className="text-xs text-gold">{t.connectPrompt}</p>}
+          {gate === "wrongNetwork" && <p className="text-xs text-gold">{t.wrongNetworkPrompt}</p>}
           <p className="text-[0.7rem] text-cream-muted">{t.refundNote}</p>
 
           {buyStatus === "success" && buy.hash && (
@@ -401,9 +425,9 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
               </a>
             </p>
           )}
-          {buyStatus === "error" && buy.error && (
+          {buyStatus === "error" && buy.errorKind && (
             <p role="alert" className="text-xs text-gold">
-              {t.buyError}: {buy.error}
+              {t.buyError}: {t.buyErrors[buy.errorKind]}
             </p>
           )}
         </div>

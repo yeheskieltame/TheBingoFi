@@ -41,10 +41,10 @@ export default function DailyPage() {
     daily.play(trimmed, draft.numbers);
   }
 
-  // The server only ever returns the raw ChallengeResult now (Phase 2 i18n
-  // Task 6) - the share card is built here, from the ACTIVE dictionary, so
-  // it always matches whatever locale the viewer has selected. Recomputed
-  // on every render, so switching locale re-renders the card too.
+  // The server returns only the card's fields (never the day's call order) - the
+  // share card is built here, from the ACTIVE dictionary, so it always matches
+  // whatever locale the viewer has selected. Recomputed on every render, so
+  // switching locale re-renders the card too.
   const shareCard = daily.result ? buildShareCard(daily.result, strings[locale]) : "";
 
   function handleCopy() {
@@ -160,6 +160,11 @@ export default function DailyPage() {
                   </GiltButton>
                 </div>
               </form>
+            )}
+
+            {/* The first play of the day is final: say so when the card is that earlier play. */}
+            {daily.result?.alreadyPlayed && (
+              <p className="mx-auto max-w-xs text-xs text-cream-muted">{t.result.alreadyPlayed}</p>
             )}
 
             {daily.result && (

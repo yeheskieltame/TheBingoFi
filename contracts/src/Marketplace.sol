@@ -6,7 +6,7 @@ import {SkillCollection} from "./SkillCollection.sol";
 
 /// @title Marketplace
 /// @notice Primary sale for Skill/Skin NFTs — mint on purchase, never any
-/// betting/staking mechanic. Price per skillId is dynamic (see CONCEPT.md §4):
+/// betting/staking mechanic. Price per skillId is dynamic (see docs/economy.mdx):
 /// a scarcity premium ramps the price up as a sale approaches sold-out, and a
 /// demand-decay discount grows during purchase droughts and resets on every
 /// purchase. Revenue goes to the platform treasury.
@@ -78,7 +78,7 @@ contract Marketplace is AccessControl {
         collection = collection_;
         treasury = treasury_;
 
-        // Defaults per CONCEPT.md §4: scarcity ramps up to +100% near
+        // Defaults per docs/economy.mdx: scarcity ramps up to +100% near
         // sold-out; a full day without a purchase adds a 5% discount, capped
         // at 50%.
         uint256 scarcityBps = 10000;

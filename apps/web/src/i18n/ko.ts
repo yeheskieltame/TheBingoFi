@@ -164,6 +164,9 @@ export const ko: AppDictionary = {
       loadoutNoneOwned: "아직 보유한 스킬 NFT가 없습니다. 마켓플레이스에서 구매하거나 스킬 없이 플레이하세요.",
       loadoutCatalogLoading: "스킬 카탈로그를 불러오는 중...",
       loadoutCatalogError: "스킬 카탈로그를 불러오지 못했습니다",
+      loadoutOwnershipLoading: "보유한 스킬을 확인하는 중...",
+      loadoutOwnershipError: "보유한 스킬 NFT를 확인하지 못했습니다.",
+      loadoutRetry: "다시 시도",
       loadoutPlayersTitle: "전체 플레이어 로드아웃",
       loadoutNone: "스킬 없음",
       roomCodeCopy: "코드 복사",
@@ -181,6 +184,7 @@ export const ko: AppDictionary = {
       shuffle: "섞기",
       lockBoard: "보드 확정",
       locked: "보드를 확정했습니다. 다른 플레이어를 기다리는 중...",
+      autoArrange: "{seconds}초 후 자동 배치",
       skinLabel: "스킨",
     },
     match: {
@@ -194,13 +198,14 @@ export const ko: AppDictionary = {
       playersTitle: "플레이어",
       lines: "라인",
       skinLabel: "스킨",
+      secondsLeft: "{seconds}초",
+      forfeited: "기권",
     },
     result: {
       title: "종료",
       winner: "승자",
       noWinner: "승자 없음",
-      reasonPlayerLeft: "플레이어가 방을 나갔습니다",
-      reasonPlayerDisconnected: "플레이어의 연결이 끊겼습니다",
+      reasonForfeit: "기권승",
       playAgain: "다시 플레이",
       shareToPlaza: "클럽하우스에 공유",
       sharingToPlaza: "공유하는 중...",
@@ -250,6 +255,7 @@ export const ko: AppDictionary = {
       shareX: "X에 공유",
       shareTelegram: "텔레그램",
       copyText: "텍스트 복사",
+      alreadyPlayed: "오늘의 챌린지는 이미 플레이했습니다. 아래가 기록된 결과입니다.",
       shareHeadline: "TheBingoFi #{n} — {calls}번 만에 5라인",
     },
     leaderboard: {
@@ -301,6 +307,17 @@ export const ko: AppDictionary = {
     confirming: "트랜잭션 확정을 기다리는 중...",
     buySuccess: "구매가 완료되었습니다",
     buyError: "구매에 실패했습니다",
+    buyErrors: {
+      rejected: "지갑에서 요청을 취소했습니다.",
+      wrongChain: "지갑이 다른 네트워크에 연결되어 있습니다. GIWA Sepolia로 전환한 뒤 다시 시도하세요.",
+      insufficientFunds: "가격과 가스비를 지불할 GIWA Sepolia ETH가 부족합니다.",
+      soldOut: "해당 수량만큼 남은 재고가 없습니다.",
+      priceChanged: "구매가 확정되기 전에 가격이 올랐습니다. 구매되지 않았으니 다시 시도하세요.",
+      saleClosed: "이 스킬은 지금 판매 중이 아닙니다.",
+      network: "GIWA 네트워크에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.",
+      unknown: "트랜잭션을 보내는 중 문제가 발생했습니다. 다시 시도하세요.",
+    },
+    wrongNetworkPrompt: "지갑이 다른 네트워크에 연결되어 있습니다. 구매하려면 GIWA Sepolia로 전환하세요.",
     viewTx: "트랜잭션 보기",
     soldOut: "품절",
     inactive: "판매하지 않음",
@@ -308,7 +325,8 @@ export const ko: AppDictionary = {
     charges: "매치당 차지",
     maxPerLoadout: "로드아웃당 최대",
     cooldown: "쿨다운",
-    refundNote: "여유분 2%를 더해 전송하며, 초과 지불한 금액은 컨트랙트가 자동으로 환불합니다.",
+    refundNote:
+      "구매가 확정되기 전에 가격이 바뀔 수 있어 지갑에 가격보다 큰 금액이 표시될 수 있습니다. 사용되지 않은 ETH는 같은 트랜잭션에서 환불됩니다.",
     tierCommon: "커먼",
     tierUncommon: "언커먼",
     tierRare: "레어",
@@ -506,6 +524,7 @@ export const ko: AppDictionary = {
     ROOM_ALREADY_STARTED: "이미 시작된 매치입니다.",
     ROOM_MODE_UNAVAILABLE: "지금은 사용할 수 없는 게임 모드입니다.",
     NOT_IN_ROOM: "방에 입장해 있지 않습니다.",
+    ALREADY_IN_ROOM: "아직 다른 매치에 참여 중입니다.",
     NOT_HOST: "방장만 할 수 있습니다.",
     NOT_ENOUGH_PLAYERS: "시작하려면 최소 2명이 필요합니다.",
     WRONG_PHASE: "지금 단계에서는 할 수 없습니다.",
@@ -514,12 +533,15 @@ export const ko: AppDictionary = {
     INVALID_ROOM_CODE: "방 코드 형식이 올바르지 않습니다.",
     INVALID_BOT_LEVEL: "봇 난이도는 1~10 중에서 고르세요.",
     INVALID_PAYLOAD: "문제가 발생했습니다. 다시 시도해 주세요.",
+    // -- http auth ---------------------------------------------------------
+    UNAUTHORIZED: "세션을 확인할 수 없습니다. 페이지를 새로고침한 후 다시 시도해 주세요.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "먼저 지갑을 연결하세요.",
     WALLET_NONCE_MISSING: "진행 중인 서명 요청이 없습니다. 지갑 연결을 다시 시작하세요.",
     WALLET_NONCE_EXPIRED: "서명 요청이 만료되었습니다. 지갑 연결을 다시 시도하세요.",
     WALLET_SIGNATURE_INVALID: "서명이 지갑 주소와 일치하지 않습니다.",
     WALLET_ALREADY_LINKED: "이미 다른 계정에 연결된 지갑입니다.",
+    ACCOUNT_ALREADY_LINKED: "이 계정은 이미 다른 지갑에 연결되어 있습니다.",
     // -- wallet login (sessions) --------------------------------------------
     WALLET_NO_ACCOUNT: "이 지갑에 연결된 계정이 아직 없습니다.",
     WALLET_LOGIN_IN_ROOM: "지갑으로 로그인하려면 먼저 룸에서 나가세요.",
@@ -535,6 +557,7 @@ export const ko: AppDictionary = {
     REPLY_DEPTH_EXCEEDED: "답장에는 답장할 수 없습니다.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "지금은 온체인 데이터를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+    ORIGIN_NOT_ALLOWED: "이 사이트에서는 게임 서버에 연결할 수 없습니다.",
   },
 };
 

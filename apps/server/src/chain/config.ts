@@ -8,9 +8,21 @@
  */
 
 import { giwaSepolia } from "@thebingofi/chain";
-import { createPublicClient, http, type Address, type PublicClient } from "viem";
+import { createPublicClient, http, type Address, type Chain, type PublicClient } from "viem";
 
 export { giwaSepolia };
+
+/** Canonical Multicall3, deployed on GIWA Sepolia (viem's own giwaSepolia lists it, blockCreated 0). */
+export const MULTICALL3_ADDRESS: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
+
+/** RPC reads fail fast so a down or rate-limited RPC can't stall loadout:set or match start for long. */
+const RPC_TIMEOUT_MS = 5_000;
+const RPC_RETRY_COUNT = 2;
+
+const serverChain: Chain = {
+  ...giwaSepolia,
+  contracts: { multicall3: { address: MULTICALL3_ADDRESS, blockCreated: 0 } },
+};
 
 const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
 
@@ -43,7 +55,16 @@ export function loadChainConfig(env: NodeJS.ProcessEnv = process.env): ChainConf
   };
 }
 
-/** A read-only viem PublicClient pointed at `cfg.rpcUrl` on GIWA Sepolia. */
+/**
+ * A read-only viem PublicClient pointed at `cfg.rpcUrl` on GIWA Sepolia.
+ * `batch.multicall` folds concurrent reads (getCatalog's N getSkill calls)
+ * into one Multicall3 eth_call, so `cfg.rpcUrl` must serve a chain that has
+ * Multicall3 at MULTICALL3_ADDRESS.
+ */
 export function createChainClient(cfg: Pick<ChainConfig, "rpcUrl">): PublicClient {
-  return createPublicClient({ chain: giwaSepolia, transport: http(cfg.rpcUrl) });
+  return createPublicClient({
+    chain: serverChain,
+    transport: http(cfg.rpcUrl, { timeout: RPC_TIMEOUT_MS, retryCount: RPC_RETRY_COUNT }),
+    batch: { multicall: true },
+  });
 }

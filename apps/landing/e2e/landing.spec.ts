@@ -498,7 +498,10 @@ test.describe("scroll video hero", () => {
       const state = await page.evaluate(() => ({
         currentTime: document.querySelector("video")?.currentTime ?? -1,
         preload: document.querySelector("video")?.preload ?? "",
-        canvasOpacities: [...document.querySelectorAll("canvas")].map((canvas) => getComputedStyle(canvas).opacity),
+        // The hero's frame-bank canvas only: the carousels further down draw on canvases of their own.
+        canvasOpacities: [
+          ...(document.querySelector("video")?.parentElement?.querySelectorAll(":scope > canvas") ?? []),
+        ].map((canvas) => getComputedStyle(canvas).opacity),
       }));
       expect(state.currentTime).toBe(0);
       expect(state.canvasOpacities).not.toContain("1");

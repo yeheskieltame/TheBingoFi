@@ -1,0 +1,16 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+**/test-results
+.git
+.env*
+!.env.example
+.wallets
+.local
+contracts
+docs
+assets
+apps/web
+apps/landing

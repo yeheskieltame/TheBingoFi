@@ -18,3 +18,4 @@ docs
 *.webp
 *.png
 *.svg
+.claude/

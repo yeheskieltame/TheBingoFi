@@ -5,8 +5,7 @@ import type { DailyStreakResponse } from "@thebingofi/protocol";
  * merged from two sources - the server's per-account record (`GET
  * /daily/streak/:playerId`, see server/API.md) and this browser's local
  * record (`lib/homeDashboard.ts`'s `dailyStreakStatus`, backed by
- * `lib/storage.ts`'s `getStoredDailyRecord`). See engineering/specs/
- * 2026-09-04-backend-integrity-design.md §1.
+ * `lib/storage.ts`'s `getStoredDailyRecord`).
  */
 export interface ResolvedDailyStreak {
   readonly playedToday: boolean;

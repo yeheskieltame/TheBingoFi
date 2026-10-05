@@ -10,7 +10,7 @@ interface ProfilePageProps {
 }
 
 /**
- * Public shareable profile (CONCEPT.md §7.4b: "/profile/<address> — on-chain
+ * Public shareable profile (docs/social-growth.mdx: "/profile/<address> — on-chain
  * skill collection ... every share is free acquisition (K-factor)"). Kept as
  * a Server Component (async, awaits `params`) so `generateMetadata` can run -
  * the Metadata API only works from Server Components (see Next's

@@ -31,6 +31,11 @@ const socket = io("http://localhost:3001", {
 }) as import("socket.io-client").Socket<ServerToClientEvents, ClientToServerEvents>;
 ```
 
+A browser connection is accepted only from an `Origin` in `ALLOWED_ORIGINS`
+(§3); the handshake of any other origin is refused. A client without an
+`Origin` header (non-browser) may connect, but cannot request a wallet
+challenge.
+
 > Type note: the `Socket<ListenEvents, EmitEvents>` generic from
 > `socket.io-client` has the **opposite** order from the server-side
 > `socket.io` one (`Server<ClientToServerEvents, ServerToClientEvents>`) —
@@ -98,9 +103,9 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `draft:start` | `{}` | `{ view: LobbyView }` | Host only, only from the `lobby` phase, at least 2 players. |
 | `draft:submit` | `{ numbers: number[] }` | `{ view: LobbyView }` | `numbers` = a 5x5 board (25 numbers 1-25, row-major, no duplicates). The room moves to `playing` as soon as ALL players have submitted (including the bot, which already submitted automatically in `room:createBot`). |
 | `match:call` | `{ number: number }` | `{ view: MatchView }` | Only valid when it is the caller's turn (`match.currentTurnPlayerId`) and the number 1-25 has not been called yet. In a VS Bot room the bot's turn is played automatically by the server (see "VS Bot" below) — the client never sends `match:call` for the bot. |
-| `wallet:nonce` | `{}` | `{ nonce: string, message: string }` | Request a fresh nonce to sign (see "Wallet link" below). May be called before or after joining a room. |
-| `wallet:link` | `{ address: string, signature: string }` | `{ address: string }` | Verify the signature against the last nonce this socket requested, then link the wallet (see "Wallet link" below). |
-| `wallet:login` | `{ address: string, signature: string }` | `{ playerId, token, wallet }` | Sign IN to the account already linked to `address` — same nonce/signature flow as `wallet:link`, but it RECOVERS an account instead of attaching one, and the `token` it acks is a freshly rotated one. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket is in a room (see "Wallet login (sessions)" below). |
+| `wallet:nonce` | `{ address: string, purpose: "link" \| "login" }` | `{ nonce: string, message: string }` | Issue a single-use EIP-4361 (SIWE) challenge for `address`, bound to this socket and `purpose` (see "Wallet link" below). Needs an allowlisted `Origin` (`ORIGIN_NOT_ALLOWED` otherwise). |
+| `wallet:link` | `{ message: string, signature: string }` | `{ address: string }` | Verify a signed `"link"` challenge, then link its address to this socket's account (see "Wallet link" below). |
+| `wallet:login` | `{ message: string, signature: string }` | `{ playerId, token, wallet }` | Verify a signed `"login"` challenge and RECOVER the account already linked to its address; the acked `token` is freshly rotated and other sockets still on the old token are disconnected. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket is in a room (see "Wallet login (sessions)" below). |
 | `loadout:set` | `{ skillIds: number[] }` | `{ view: LobbyView }` | Set the loadout (0-2 unique skill ids) — only in a `mode: "standard"` room, phase `lobby`/`draft`, requires `wallet:link` first (see "Room mode & Loadout" below). |
 | `skill:use` | `{ effectType: string, args?: { cellIndex?: number, a?: number, b?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn. See "Skill in-match" below. |
 | `skill:respond` | `{ nullify: boolean }` | `{ view: MatchView }` | Answer a Nullify window (`true` = cancel the opponent's skill, `false` = let it through). See "Skill in-match" below. |
@@ -300,7 +305,26 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
 });
 ```
 
-### Quick Match & Room Browser (CONCEPT.md §2b)
+### Clocks, disconnects and forfeits
+
+- **One live seat per account.** `room:create/join/quick/createBot` answer `ALREADY_IN_ROOM` while the account still
+  holds an unfinished, non-forfeited seat (any socket, any tab). A finished room is released automatically.
+- **Turn clock (25 s).** `MatchView.turnDeadline` (epoch ms) counts down the current human turn; at zero the server
+  calls a random open number for that player. Three auto-called turns in a row forfeit the seat. No clock on a bot's
+  turn or while a Nullify window is open.
+- **Draft clock (60 s).** `LobbyView.draftDeadline`; at zero every missing board is auto-arranged and the match starts.
+- **Reconnect grace (60 s).** A dropped socket keeps its draft/playing seat (`connected: false`). The client calls
+  `room:resume` after `identity:hello` on the new socket to take it back (acks like `room:join`, then `room:state` and
+  `match:state` follow). Grace expiry drops a draft seat or forfeits a playing one.
+- **Forfeit.** `room:leave` mid-match, an expired grace, or three idle turns take the seat out
+  (`MatchPlayerPublicView.forfeited`). The forfeiter gets a played loss; once one player is left they win and
+  `match:ended` carries `reason: "forfeit"`. A match never ends without a result anymore.
+- **Who starts.** The first turn is random.
+- **Rate limit.** Every client event spends from a per-socket token bucket (30, refilling 10/s); past it the ack is
+  `RATE_LIMITED`.
+- Room codes are 8 characters.
+
+### Quick Match & Room Browser (docs/gameplay.mdx)
 
 Three ways into a match WITHOUT waiting around in an empty lobby, all built
 on top of the existing `room:create`/`room:join` — no new mechanism at the
@@ -349,7 +373,7 @@ socket.emit("room:quick", { nickname: "Alice", size: 2 }, (res) => {
 });
 ```
 
-### VS Bot (CONCEPT.md §2b)
+### VS Bot (docs/gameplay.mdx)
 
 Play solo against a bot, 10 difficulty levels, the match starts INSTANTLY
 (no lobby at all) — a good fit for onboarding new players before they go
@@ -399,41 +423,54 @@ socket.emit("room:createBot", { nickname: "Solo", level: 5 }, (res) => {
 });
 ```
 
-### Wallet link (nonce → sign → link)
+### Wallet link (challenge → sign → link)
 
 Guest play still works with no wallet at all (CLAUDE.md). A wallet only
 needs to be linked when a player wants to use a skill NFT loadout in a
 `mode: "standard"` room. Trust boundary: the server NEVER simply trusts an
-`address` the client claims — it has to be proven with a signature over a
-nonce the server generated itself, single-use.
+`address` the client claims — it has to be proven by signing an
+[EIP-4361](https://eips.ethereum.org/EIPS/eip-4361) (Sign-In with Ethereum)
+message the server built itself.
 
-1. **`wallet:nonce`** — the client asks for a nonce. The server generates a
-   `nonce` (`crypto.randomUUID()`), stores it on the socket (expiry ~5
-   minutes), and replies `{ nonce, message }` where:
+1. **`wallet:nonce { address, purpose }`** — `purpose` is `"link"` or
+   `"login"`. The server builds the whole SIWE message and replies
+   `{ nonce, message }`:
+   - `domain`/`URI`: the socket's handshake `Origin` (only an allowlisted
+     one, see `ALLOWED_ORIGINS` in §3 — a phishing page never gets a
+     message naming it, and the user's wallet flags a domain that is not
+     the page it is on),
+   - the claimed `address` (EIP-55), `Chain ID: 91342` (GIWA Sepolia),
+   - a statement per purpose (`Link this wallet to your TheBingoFi
+     account.` / `Sign in to TheBingoFi with this wallet.`),
+   - a random nonce, `Issued At`, and `Expiration Time` (~5 minutes).
 
-   ```
-   message = `TheBingoFi wallet link\nnonce: ${nonce}`
-   ```
-
-2. The client **signs `message`** with the wallet (e.g. viem
-   `account.signMessage({ message })`, or `wagmi`'s `useSignMessage` on the
-   FE) → it gets a `signature`.
-
-3. **`wallet:link { address, signature }`** — the server verifies via viem
-   `verifyMessage({ address, message, signature })` against the `message`
-   from the LAST nonce this socket requested. On success →
-   - the `address` is stored lowercase in the player state (on the socket,
-     and on the `RoomPlayer` when the socket is in a room),
-   - the nonce is deleted immediately (**single use** — a replay with the
-     same nonce/signature is rejected on the next attempt),
+   The challenge is stored server-side keyed by its nonce, bound to this
+   socket and purpose. A socket may hold a few at once (an automatic login
+   and a lobby link never clobber each other).
+2. The client **signs `message` verbatim** (wagmi `signMessage({ message })`)
+   — it never builds or edits the message.
+3. **`wallet:link { message, signature }`** — the server finds the
+   challenge by the message's nonce (must be this socket's), consumes it
+   (**single use**, whatever the outcome), and checks the message is
+   byte-for-byte the one it issued, not expired, issued for `"link"`, and
+   field by field (domain, URI, chain id, address, statement, expiry). The
+   signature is then verified through a GIWA public client: EOA signatures
+   locally, smart-contract wallets via ERC-1271/ERC-6492. On success →
+   - the address is stored lowercase on the account (`players.wallet`),
+     on the socket, and on the `RoomPlayer` when the socket is in a room,
    - ack `{ address }` (lowercase),
    - when the socket is in a room, `room:state` (LobbyView, with
      `players[].wallet` filled in) is re-broadcast to the whole room.
 
-   On failure (the signature does not match, a different address, no nonce
-   was requested, or the nonce already expired/was used) → an error ack;
-   the nonce is NOT deleted on a mere verification failure (you may retry
-   while it has not expired) — it is only deleted on success or on expiry.
+**Links are permanent.** An account that already has a wallet is never
+re-bound to another one (`ACCOUNT_ALREADY_LINKED`), and a wallet belongs to
+one account only (`WALLET_ALREADY_LINKED`) — a stolen token can neither
+swap the owner's wallet out nor rotate one wallet through many accounts.
+
+**The socket's wallet is always the account's.** `identity:hello` sets it
+from the account row (a wallet-bound account gets its wallet back on
+reconnect with no new signature; re-helloing as another account drops it),
+and every room action re-reads it from the store before seating it.
 
 `wallet:link` may be called at any time — before `room:create`/`room:join`
 (the wallet is attached as soon as the room is created/joined), or once
@@ -441,12 +478,12 @@ already in a room (it updates the active `RoomPlayer` immediately +
 broadcasts).
 
 ```ts
-// FE-side sketch (viem)
-socket.emit("wallet:nonce", {}, async (res) => {
+// FE-side sketch (see apps/web/src/lib/walletAuth.ts)
+socket.emit("wallet:nonce", { address, purpose: "link" }, async (res) => {
   if (!res.ok) return;
-  const signature = await walletClient.signMessage({ account, message: res.message });
-  socket.emit("wallet:link", { address: account.address, signature }, (linkRes) => {
-    if (!linkRes.ok) return console.error(linkRes.error);
+  const signature = await signMessage({ message: res.message });
+  socket.emit("wallet:link", { message: res.message, signature }, (linkRes) => {
+    if (!linkRes.ok) return console.error(linkRes.code, linkRes.error);
     console.log("linked:", linkRes.address);
   });
 });
@@ -461,7 +498,8 @@ new browser, cleared storage) could never reach their linked account again
 `WALLET_ALREADY_LINKED`, forever. `wallet:login` makes the wallet a real
 **credential**: a signature is enough to get the account back.
 
-Same nonce flow, same message, same verification as `wallet:link` above —
+Same challenge flow and verification as `wallet:link` above, with
+`purpose: "login"` (a `"link"` challenge never logs in, and vice versa) —
 the two differ only in what happens AFTER the signature checks out:
 
 | | `wallet:link` | `wallet:login` |
@@ -471,16 +509,17 @@ the two differ only in what happens AFTER the signature checks out:
 | Token | untouched | **rotated** (a new one is acked) |
 | Allowed in a room | yes | no — `WALLET_LOGIN_IN_ROOM` |
 
-1. **`wallet:nonce`** — exactly as above (the message text is unchanged;
-   there is deliberately no separate "login" message format).
-2. The client **signs `message`** with the wallet.
-3. **`wallet:login { address, signature }`** — the server verifies the
-   signature against the last nonce this socket requested, then:
+1. **`wallet:nonce { address, purpose: "login" }`** — as above.
+2. The client **signs `message`** verbatim.
+3. **`wallet:login { message, signature }`** — the server verifies the
+   challenge and signature exactly as for `wallet:link`, then:
    - looks up the account whose `players.wallet` is that address
      (lowercased). None → `WALLET_NO_ACCOUNT` (nothing is created; the
      client stays a guest, and may offer `wallet:link` instead),
    - **rotates the account token**: a fresh 32-byte token is generated and
      its hash REPLACES `players.token_hash`,
+   - **disconnects every other socket still bound to that account** (they
+     hold the token just rotated away — another device, or a thief),
    - attaches the account to this socket exactly like `identity:hello`
      does (the socket's previous, guest account is dropped),
    - acks `{ playerId, token, wallet }` — `playerId` is the stable
@@ -497,8 +536,8 @@ time the real owner signs in.
 **Why it is refused in a room** (`WALLET_LOGIN_IN_ROOM`): quest,
 progression and daily-streak events are attributed to the socket's
 account. Swapping that mid-room would credit one account's match to
-another. Leave the room first — the nonce is consumed on success only, so
-the very same signature still works right after `room:leave`.
+another. Leave the room first — this check runs before the challenge is
+consumed, so the very same signature still works right after `room:leave`.
 
 **The client-side session rule (presentation, not server-enforced)**: the
 server cannot see whether a wallet is "connected" — that is a browser-side
@@ -515,10 +554,10 @@ session is eligible again with no new signature. See
 // FE-side sketch (viem) — recovering an account on a fresh device
 const { linked } = await fetch(`${API}/wallet/${address}`).then((r) => r.json()).then((e) => e.data);
 if (!linked) return; // nothing to sign in to - stay a guest, offer wallet:link instead
-socket.emit("wallet:nonce", {}, async (res) => {
+socket.emit("wallet:nonce", { address, purpose: "login" }, async (res) => {
   if (!res.ok) return;
-  const signature = await walletClient.signMessage({ account, message: res.message });
-  socket.emit("wallet:login", { address: account.address, signature }, (loginRes) => {
+  const signature = await signMessage({ message: res.message });
+  socket.emit("wallet:login", { message: res.message, signature }, (loginRes) => {
     if (!loginRes.ok) return console.error(loginRes.code, loginRes.error);
     saveSession(loginRes.wallet, { accountId: loginRes.playerId, token: loginRes.token });
   });
@@ -536,14 +575,19 @@ socket.emit("wallet:nonce", {}, async (res) => {
   Requirements: the room has to be `mode: "standard"`, in phase `lobby` or
   `draft` (the loadout is **frozen** once the room moves to `playing` —
   setting it after that is rejected), and the socket has to have done
-  `wallet:link` already. The server calls `chain/reader.ts`'s
-  `verifyLoadout(walletAddress, skillIds)` (ownership + `active` +
-  on-chain `maxPerLoadout`) — when it is valid, the loadout is stored on
-  the `RoomPlayer` and `room:state` is broadcast; otherwise the ack is an
+  `wallet:link` already. The server calls `chain/skillService.ts`'s
+  `verifyLoadout(walletAddress, skillIds)` (registered + `active` + an
+  effectType the engine implements + `maxPerLoadout` counted per
+  effectType, then a fresh ownership read; an empty loadout needs no chain
+  read at all) — when it is valid AND the room is still in `lobby`/`draft`
+  once the chain has answered, the loadout is stored on the `RoomPlayer` and
+  `room:state` is broadcast (a match that started meanwhile turns the ack
+  into `WRONG_PHASE`); otherwise the ack is an
   error whose `code` AND `reason` BOTH come from the verifier itself:
   `code` is `LOADOUT_NOT_OWNED` (the wallet does not hold that skill) or
-  `LOADOUT_INVALID` (any other rule: the skill is unregistered or not
-  `active`, `maxPerLoadout` exceeded), and `reason` is the raw English
+  `LOADOUT_INVALID` (any other rule: the skill is unregistered, not
+  `active` or has an unsupported effectType, `maxPerLoadout` exceeded). An
+  unreachable chain RPC is `CHAIN_UNAVAILABLE`. `reason` is the raw English
   diagnostic (e.g. "Skill 3 is not owned by this address"). As everywhere in
   this API, `reason`/`error` is NOT a stable API — clients always branch on
   `code`, and the server never parses the sentence.
@@ -554,8 +598,13 @@ socket.emit("wallet:nonce", {}, async (res) => {
   `playing`), the server resolves each stored on-chain `skillIds` into real
   charges for that match: `chargesLeft` is set from each skill's own
   registry entry, not from `loadout:set` (see "Skill in-match" below for
-  the loadout shape used during a match). A player who set no loadout
-  starts the match with no skills at all, exactly like a `casual` room.
+  the loadout shape used during a match). Ownership is re-checked right
+  then against the seat's wallet (a fresh `balanceOfBatch`), together with
+  the catalog's `active` flag: a skill transferred away or disabled since
+  `loadout:set` is dropped. If the chain is unreachable at that moment the
+  match still starts, without skills for that player. A player who set no
+  loadout starts the match with no skills at all, exactly like a `casual`
+  room.
 
 ```ts
 // Condensed standard-room flow (assumes wallet:link is already done)
@@ -579,7 +628,7 @@ Once the match is `playing`, every player with a loadout (see "Room mode &
 Loadout" above) can use their skills through `skill:use` — executed
 entirely in the server engine (CLAUDE.md: "skill effects are executed on the
 GAME SERVER, not on-chain"), never guessed by the client. 5 skills
-(CONCEPT.md §3):
+(docs/skill-system.mdx):
 
 | effectType | args | Effect | Opens a Nullify window? |
 |---|---|---|---|
@@ -655,7 +704,7 @@ socket.on("skill:resolved", ({ playerId, effectType, nullified, nullifiedBy }) =
 
 ### Plaza chat
 
-A **global** discussion/showcase space (CONCEPT.md §7.4b) — not a per-match
+A **global** discussion/showcase space (docs/social-growth.mdx) — not a per-match
 room chat. It needs no `room:create`/`room:join`/`wallet:link` at all, full
 guest play (CLAUDE.md): anyone with a connected socket can
 `plaza:send`/`plaza:history` right away.
@@ -685,7 +734,7 @@ type PlazaAttachment =
   - `skillId` (optional, **LEGACY** — see "Structured attachments" below):
     an integer ≥ 1. Ownership is **not** verified server-side at the
     moment — it is purely a "show off / promote a skill card" signal
-    (CONCEPT.md §7.4b: "selling a rare Wild Daub, check my profile"), the
+    (docs/social-growth.mdx: "selling a rare Wild Daub, check my profile"), the
     FE renders the card; real ownership verification comes later together
     with the P2P marketplace.
   - `attachment` (optional — see "Structured attachments" below for the
@@ -726,7 +775,7 @@ type PlazaAttachment =
 
 `attachment` (optional, `PlazaAttachment` — see the type above) is the
 richer successor to the plain `skillId`, for the three "showcase" cases of
-CONCEPT.md §7.4b: showing off a skill card, showing off a match result, and
+docs/social-growth.mdx: showing off a skill card, showing off a match result, and
 showing off a board. This is user input (a chat message) — it is validated
 STRICTLY per `kind`, and it fails entirely (rather than being stored
 half-valid) when a single field does not pass:
@@ -824,7 +873,7 @@ socket.emit("plaza:send", { nickname: "Alice", text: "selling a rare Wild Daub, 
 // ponytail: an in-memory buffer per server process (lost on restart), one
 instance per server (`createPlazaStore()`, not a module singleton) so every
 server/test has its own history & rate limit. Report/mute moderation comes
-later (CONCEPT.md §7.4b) — for now it is only the rate limit + the message
+later (docs/social-growth.mdx) — for now it is only the rate limit + the message
 length cap.
 
 ---
@@ -849,8 +898,11 @@ raw ERC-1155 metadata, WITHOUT the envelope, because it is used directly as
 `SkillCollection.uri()` by wallets/marketplaces that expect the standard
 metadata format exactly as it is.
 
-- `Access-Control-Allow-Origin: *` is always present on every response
-  (errors included), plus preflight `OPTIONS` is handled for every path.
+- CORS: `GET /metadata/:id.json` is public (`Access-Control-Allow-Origin: *`).
+  Every other path reflects an allowlisted `Origin` (`ALLOWED_ORIGINS`, §3)
+  with `Vary: Origin`, and answers any other `Origin` with `403`
+  `ORIGIN_NOT_ALLOWED`; a request without an `Origin` (curl, server-to-server)
+  is served normally. Preflight `OPTIONS` is handled for every path.
 - A bad payload → `400`. An unknown path → `404`. The server never crashes
   over a bad request.
 
@@ -864,14 +916,24 @@ curl http://localhost:3001/health
 { "ok": true, "data": { "status": "ok" } }
 ```
 
-### `GET /daily/today?date=YYYY-MM-DD`
+### Daily Challenge rules (anti-cheat)
 
-`date` is optional, defaulting to today (UTC). It **never** returns that
-day's number call sequence (anti-cheat) — only the challenge number and its
-date.
+- **The server's UTC day is the only day.** No daily route takes a date; a
+  `?date=` query or a body `date` is ignored.
+- **The call sequence never leaves the server.** It is a Fisher–Yates shuffle
+  driven by HMAC-SHA256(`DAILY_SALT`, `"<date>:<counter>"`)
+  (`api/dailySequence.ts`); no response carries it or any per-call data.
+  `DAILY_SALT` is required in production (the server refuses to boot
+  without it).
+- **Writes are authenticated, one play per account per day.** See
+  `POST /daily/play`.
+
+### `GET /daily/today`
+
+Today's challenge number and date — never the call sequence.
 
 ```bash
-curl "http://localhost:3001/daily/today?date=2026-08-01"
+curl "http://localhost:3001/daily/today"
 ```
 
 ```json
@@ -880,35 +942,32 @@ curl "http://localhost:3001/daily/today?date=2026-08-01"
 
 ### `POST /daily/play`
 
+Headers: `Authorization: Bearer <token>` — the identity token from the
+`identity:hello` / `wallet:login` ack (see "Identity (stable account)"). It
+is resolved read-only: HTTP never creates an account, so a fresh guest gets
+its token from `identity:hello` first. Missing or unknown token → **401
+`UNAUTHORIZED`**. An `accountId` in the body is ignored.
+
 Body:
 
 ```json
-{ "nickname": "Alice", "board": [1,2,3,...25 unique numbers 1-25...], "date": "2026-08-01", "accountId": "..." }
+{ "nickname": "Alice", "board": [1,2,3,...25 unique numbers 1-25...] }
 ```
 
-`date` is optional (defaulting to today). The board is simulated against
-that day's deterministic call sequence, stopping as soon as 5 lines are
-complete. The score is also submitted automatically to that date's daily
-leaderboard.
+The board is simulated against today's call sequence, stopping as soon as 5
+lines are complete, and recorded on today's leaderboard. **The first play of
+the day is final**: a repeat from the same account is not scored again — it
+gets the stored first result back with `alreadyPlayed: true` (its new
+nickname and board are ignored).
 
-`accountId` is **optional** — `accountId` (a.k.a. the `playerId` from the
-`identity:hello` ack, see "Identity (stable account)" above) is the ONLY way
-this HTTP endpoint knows who is playing, because an HTTP request has no
-socket/session. Guest play still works 100% without this field (CLAUDE.md) —
-the only effect is on the leaderboard: see "Persistence" (§5) below for the
-full explanation of why sending `accountId` matters for per-account score
-deduplication in the Postgres mode.
-
-The response is the raw `ChallengeResult`, WITHOUT a share card. The share
-card (headline + 5x5 emoji grid) is deliberately NOT built on the server —
-the server could only pick one language up front, so the card is rendered on
-the client from the active locale dictionary (see
-`apps/web/src/lib/dailyShare.ts`), so it always matches the player's choice,
-including when the locale is switched after the result arrives.
+The response carries only what the result and share cards need. The share
+card itself (headline + 5x5 emoji grid) is rendered client-side from the
+active locale (`apps/web/src/lib/dailyShare.ts`).
 
 ```bash
 curl -X POST http://localhost:3001/daily/play \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"nickname":"Alice","board":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25]}'
 ```
 
@@ -917,21 +976,24 @@ curl -X POST http://localhost:3001/daily/play \
   "ok": true,
   "data": {
     "number": 1,
-    "callsToBingo": 18,
-    "linesPerCall": [0,0,0,...],
     "score": 800,
-    "markedAtBingo": [true,false,...25 bools...]
+    "callsToBingo": 18,
+    "markedAtBingo": [true,false,...25 bools...],
+    "alreadyPlayed": false
   }
 }
 ```
 
-### `GET /daily/leaderboard?date=YYYY-MM-DD`
+Nicknames are 1–24 characters after trimming, with no control or invisible
+bidi/zero-width characters (`INVALID_NICKNAME`).
 
-The top 50 scores for that date, sorted by `score` desc. One nickname
-appears only once (its best score only).
+### `GET /daily/leaderboard`
+
+Today's top 50, one row per account (two accounts may share a nickname),
+sorted by `score` desc; on a tie the earlier submission ranks first.
 
 ```bash
-curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
+curl "http://localhost:3001/daily/leaderboard"
 ```
 
 ```json
@@ -941,27 +1003,20 @@ curl "http://localhost:3001/daily/leaderboard?date=2026-08-01"
 ### `GET /daily/streak/:playerId`
 
 That account's Daily Challenge streak — `{ playedToday, streak }` — derived
-server-side from the days it actually submitted a score, so it survives a
-cleared browser and follows the player across devices. `:playerId` is the
+server-side from the days it actually played, so it survives a cleared
+browser and follows the player across devices. `:playerId` is the
 `accountId` from `identity:hello`, the same convention as
 `/quests/progress/:playerId` and `/progression/:playerId`.
 
 `streak` counts consecutive UTC days ending today, or ending yesterday when
 today has not been played yet (a grace day — yesterday's play keeps a streak
 alive; a full missed day resets it to 0). The rule lives in
-`packages/engine/src/daily/streak.ts`, so client and server can never
-disagree about what a streak is.
-
-`date` (optional, `YYYY-MM-DD`) overrides which day counts as "today",
-resolving exactly like `/daily/today`'s and `/daily/leaderboard`'s.
+`packages/engine/src/daily/streak.ts`. "Today" is always the server's day,
+and every played day was recorded under the server's day too, so a streak
+cannot be backdated.
 
 An account that never played is **not** a 404 — it gets
-`{ "playedToday": false, "streak": 0 }`, since "no rows" and "a brand-new
-player" are the same thing here.
-
-Only submissions that carried an `accountId` count (see `POST /daily/play`):
-a guest play belongs to no identity on the server, so it contributes nothing
-here — guests keep their own per-browser streak client-side.
+`{ "playedToday": false, "streak": 0 }`.
 
 ```bash
 curl "http://localhost:3001/daily/streak/<accountId>"
@@ -983,7 +1038,7 @@ curl http://localhost:3001/quests
 { "ok": true, "data": [ { "id": "daily_win_1_match", "title": { "en": "Win a match", "ko": "매치 1회 승리" }, "eventType": "match_won", "target": 1, "window": "daily", "reward": { "xp": 100, "seasonPoints": 20 } }, ... ] }
 ```
 
-**Quest bot ladder** (CONCEPT.md §2b) — 5 extra seasonal quests
+**Quest bot ladder** (docs/gameplay.mdx) — 5 extra seasonal quests
 (`window: "season"`) in the catalog above:
 `season_beat_bot_lv1`/`lv3`/`lv5`/`lv7`/`lv10` ("Beat Bot Lv1/3/5/7/10"),
 each with `eventType: "match_won"` + `filter: { minBotLevel: N }`. A
@@ -994,7 +1049,7 @@ beating a high-level bot automatically completes every milestone below it at
 the same time (beating Lv5 → Lv1 + Lv3 + Lv5 all complete together). A win
 against a fellow human never carries a `botLevel`, so it never touches these
 quests. The XP reward scales up per level; Lv10 additionally grants a
-`cosmeticId` (a profile badge, CONCEPT.md: "the highest level you have
+`cosmeticId` (a profile badge, "the highest level you have
 beaten becomes a profile badge").
 
 ### `GET /quests/progress/:playerId`
@@ -1095,7 +1150,7 @@ curl "http://localhost:3001/wallet/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
 ### `GET /metadata/:id.json`
 
 Standard ERC-1155 metadata for one skill/skin — used directly as the
-on-chain `SkillCollection.uri()` (CONCEPT.md §3 "premium identity"). `:id`
+on-chain `SkillCollection.uri()` (docs/skill-system.mdx "premium identity"). `:id`
 accepts TWO formats, both resolving to the same skillId:
 
 - **Plain decimal**: `/metadata/7.json`
@@ -1103,11 +1158,13 @@ accepts TWO formats, both resolving to the same skillId:
   substitution:
   `/metadata/0000000000000000000000000000000000000000000000000000000000000007.json`
 
-Data source: `SkillRegistry.getSkill` (via `chain/reader.ts`'s
-`getSkillById`); the registry address is resolved the SAME way as for
-`loadout:set` (see §4 below — an env var or the deployment committed in
-`@thebingofi/chain`).
-The result is cached in memory per skillId, TTL 5 minutes
+Data source: the shared SkillRegistry catalog cache (`chain/catalogCache.ts`,
+the same one `loadout:set` and match start use); the registry address is
+resolved the SAME way as for `loadout:set` (see §4 below — an env var or
+the deployment committed in `@thebingofi/chain`). An unknown id is answered
+`404` from a catalog snapshot younger than 10 s, so random ids cannot drive
+RPC traffic; an unreachable chain RPC is `503` `CHAIN_UNAVAILABLE`.
+The built metadata is also cached in memory per skillId, TTL 5 minutes
 (`Cache-Control: public, max-age=300` is sent to the client/CDN too).
 
 **The response is NOT the `{ok,data}` envelope** — raw metadata JSON
@@ -1138,9 +1195,8 @@ Note: `animation_url` appears only when a video asset exists (there are none yet
 `name` is derived generically from `effectType` (`WILD_DAUB` →
 `"Wild Daub"`, which works for future skills too without a lookup table);
 `description` is one English sentence per effect (the 5 starter skills,
-CLAUDE.md/CONCEPT.md §3). `image`/`animation_url` ARE placeholders — URL
-slots for the visual team to drop the real assets into later (CONCEPT.md
-§3), without having to change the contract/server.
+CLAUDE.md/docs/skill-system.mdx). `image`/`animation_url` ARE placeholders — URL
+slots for the visual team to drop the real assets into later (docs/skill-system.mdx), without having to change the contract/server.
 
 Errors (still the ordinary `{ok:false,error}` envelope, not raw):
 - An invalid id (neither decimal nor 64-digit hex) → `400`.
@@ -1164,6 +1220,7 @@ curl http://localhost:3001/metadata/999.json    # -> 404 { "ok": false, "error":
 | `MARKETPLACE_ADDRESS` | chain reader | zero address |
 | `DATABASE_URL` | `apps/server/src/db/pool.ts` | empty → in-memory mode (see §5 "Persistence" below) |
 | `ASSET_BASE_URL` | `GET /metadata/:id.json` (`apps/server/src/api/http.ts`) | `https://thebingofi.vercel.app/assets/skills` |
+| `ALLOWED_ORIGINS` | Socket.IO handshake, HTTP CORS, SIWE domain (`apps/server/src/origins.ts`) | `http://localhost:3000` outside production; none when `NODE_ENV=production` (`deploy/compose.yml` sets `https://app.thebingofi.xyz`) |
 
 `REGISTRY_ADDRESS` and `COLLECTION_ADDRESS` are an all-or-nothing pair: the
 env override is only used when BOTH are set. Setting just one of them =
@@ -1189,79 +1246,79 @@ progress/leaderboard/plaza to really survive across restarts, see §5.
 
 Verifies skill ownership at matchmaking time (CLAUDE.md: "verify skill
 ownership at matchmaking via a read-only RPC/indexer") + reads the catalog
-for NFT metadata. It is wired into `loadout:set` and
+for NFT metadata. It is wired into `loadout:set`, match start and
 `GET /metadata/:id.json` through dependency injection — neither the realtime
 layer (`apps/server/src/realtime/`) nor the HTTP layer
 (`apps/server/src/api/http.ts`) ever builds a viem client itself; each only
 receives functions through
-`createRealtimeServer(httpServer, { verifyLoadout })` /
+`createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout })` /
 `createHttpHandler({ resolveSkill })`, so they can be tested without a real
 chain.
 
 - `config.ts` — `giwaSepolia` (chain id `91342`), `loadChainConfig(env)`,
-  `createChainClient(cfg)` (a viem `PublicClient`).
+  `createChainClient(cfg)` (a viem `PublicClient` with `batch.multicall`:
+  concurrent reads such as the catalog's N `getSkill` calls go out as one
+  Multicall3 `eth_call`; 5 s timeout, 2 retries, so a down RPC fails fast).
 - ABIs: imported from `@thebingofi/chain` (`abi/*.ts`, generated as-const
   modules produced by `contracts/export-artifacts.sh`) — `reader.ts` uses
-  `skillRegistryAbi` (`getSkill`/`nextSkillId`/`exists`) and
-  `skillCollectionAbi` (`balanceOfBatch`/`uri`). There is no hand-written ABI
+  `skillRegistryAbi` (`getSkill`/`nextSkillId`) and
+  `skillCollectionAbi` (`balanceOfBatch`). There is no hand-written ABI
   module in the server any more.
-- `reader.ts`:
-  - `getCatalog(client, registryAddress)` → every registered `SkillDef`.
-  - `getSkillById(client, registryAddress, skillId)` → `SkillDef | undefined`
-    for ONE id (it checks `exists` first, so an unregistered id yields
-    `undefined` instead of a throw) — used by `GET /metadata/:id.json` so a
-    single skill does not require pulling the whole catalog.
+- `reader.ts` (raw reads + pure rules):
+  - `getCatalog(client, registryAddress)` → every registered `SkillDef`
+    (effectType kept as the raw bytes32).
   - `getOwnedSkillIds(client, collectionAddress, owner, skillIds)` → the
     subset with `balance > 0`.
-  - `verifyLoadout(client, cfg, owner, loadout)` → `{ valid: true }` or
-    `{ valid: false, code, reason }` (`code` = `LOADOUT_NOT_OWNED` |
-    `LOADOUT_INVALID`): 2 skills at most, all owned, all `active` in the
-    registry, respecting each skill's `maxPerLoadout`.
-  - `verifyLoadoutPure(...)` — pure logic with no network, used underneath
-    `verifyLoadout`, easy to test.
+  - `verifyCatalogRules(catalogById, loadout)` / `verifyLoadoutPure(catalogById,
+    ownedIds, loadout)` → `{ valid: true }` or `{ valid: false, code, reason }`
+    (`code` = `LOADOUT_NOT_OWNED` | `LOADOUT_INVALID`): 2 skills at most, all
+    registered and `active`, effectType in `IMPLEMENTED_EFFECT_TYPES` (the
+    engine's five constants), `maxPerLoadout` counted per effectType, and
+    (pure only) all owned. No network.
+- `catalogCache.ts` — `createCatalogCache({ fetchCatalog, ttlMs?,
+  unknownIdTtlMs?, now?, log? })` → `{ lookup(ids) }`, the ONE catalog cache
+  per process: 60 s TTL, single-flight, failures never cached (the last good
+  snapshot keeps being served; with none, `CHAIN_UNAVAILABLE`), a lookup
+  that misses refreshes once the snapshot is older than 10 s. Snapshots hold
+  the decoded effectType.
+- `skillService.ts` — `createSkillService({ client, addresses, catalog?, log? })`
+  → `{ verifyLoadout, resolveLoadout, getSkill }`, all over that cache:
+  - `verifyLoadout(owner, skillIds)` — `loadout:set`. Empty → valid with no
+    reads; catalog rules first, then a fresh `balanceOfBatch`; RPC failure →
+    throws `CHAIN_UNAVAILABLE`.
+  - `resolveLoadout(wallet, skillIds)` → `SkillInstance[]` — match start.
+    Fresh `balanceOfBatch` (never cached) plus the catalog's `active` flag;
+    keeps only skills still owned, active and implemented. Never throws:
+    unreachable chain → `[]` (logged).
+  - `getSkill(skillId)` — `GET /metadata/:id.json`.
 - `defaultVerifier.ts` — the ONLY place in `apps/server/` that builds a real
   viem client (`realtime/`/`api/` never import it themselves):
   - `resolveChainAddresses(env?, deployment?)` → `{ registryAddress,
     collectionAddress } | undefined`. The second parameter is typed
     `Deployment | null` (default `DEFAULT_DEPLOYMENT`, i.e. the deployment
     committed in `@thebingofi/chain`); tests pass `null` to simulate
-    "no deployment". Resolution order (used by BOTH functions below, so
-    `loadout:set` and `GET /metadata/:id.json` always agree on the
-    address): (1) `REGISTRY_ADDRESS` + `COLLECTION_ADDRESS` from the env
-    when BOTH are present, then (2) fall back to `deployment` when there is
-    one, then (3) `undefined` when there is neither.
-  - `createDefaultLoadoutVerifier(env?, deployment?)` — the production
-    resolution of the `LoadoutVerifier` that `apps/server/src/index.ts` wires
-    into `createRealtimeServer`. `undefined` → `room:create` with `mode:
-    "standard"` is rejected with the message "Chain not configured".
-  - `createDefaultSkillMetadataReader(env?, deployment?)` — the production
-    resolution of the `GET /metadata/:id.json` resolver that
-    `apps/server/src/index.ts` wires into `createHttpHandler`. `undefined` →
-    the endpoint replies `503`.
+    "no deployment". Resolution order: (1) `REGISTRY_ADDRESS` +
+    `COLLECTION_ADDRESS` from the env when BOTH are present, then (2) fall
+    back to `deployment` when there is one, then (3) `undefined` when there
+    is neither.
+  - `createDefaultSkillService(env?, deployment?)` — the production
+    `SkillService` that `apps/server/src/index.ts` wires into
+    `createRealtimeServer` (`verifyLoadout`, `resolveLoadout`) and
+    `createHttpHandler` (`resolveSkill`). `undefined` → `room:create` with
+    `mode: "standard"` is rejected with "Chain not configured" and the
+    metadata endpoint replies `503`.
 
-The `client` in every `reader.ts` function is a thin interface
-(`ChainReadClient`, it only needs `readContract`) — a real viem
+The `client` in every `reader.ts`/`skillService.ts` function is a thin
+interface (`ChainReadClient`, it only needs `readContract`) — a real viem
 `PublicClient` (`createChainClient`) satisfies it, and so does a mock in a
-unit test. The same goes for `realtime/server.ts`'s `LoadoutVerifier` — a
-thin interface
-`(owner, skillIds) => Promise<{ valid: true } | { valid: false, code, reason }>`
-that structurally matches `verifyLoadout`, so it can be fully mocked in
-tests without touching a chain at all (see
+unit test. The same goes for `realtime/server.ts`'s `LoadoutVerifier`
+(`(owner, skillIds) => Promise<{ valid: true } | { valid: false, code, reason }>`)
+and `LoadoutResolver` (`(wallet, skillIds) => Promise<SkillInstance[]>`),
+so both can be fully mocked in tests without touching a chain at all (see
 `realtime.test.ts`/`http.test.ts`).
 
-**`resolveLoadout`** (skillIds → real charges when the match starts, see
-"Skill in-match" above) is a separate DI with the same pattern:
-`createRealtimeServer(httpServer, { verifyLoadout, resolveLoadout })`.
-Its production version is built directly in `apps/server/src/index.ts`
-(`createDefaultLoadoutResolver`, not in `chain/`) — it reads
-`SkillRegistry.getSkill` per skill id via `chain/reader.ts`'s `getCatalog`,
-cached at module level (a Map) once per server process so that
-`draft:submit` does not need repeated RPC round-trips. Its absence (the
-chain is not configured, or the player simply set no loadout) means that
-player starts the match with no skills at all — not that the match fails to
-start.
-
-Tests: `apps/server/src/chain/reader.test.ts` (unit, plain `node --test`) +
+Tests: `apps/server/src/chain/reader.test.ts`, `catalogCache.test.ts`,
+`skillService.test.ts` (unit, plain `node --test`, fake clients) +
 `apps/server/src/chain/defaultVerifier.test.ts` (unit, env/deployment
 resolution without a real RPC) + `apps/server/src/chain/chain.integration.test.ts`
 (optional, really spawns anvil + forge — run it with `pnpm test:chain`,
@@ -1288,7 +1345,7 @@ behaviour identical to before this task — every old test passes without
 | Plaza chat history | Yes | `plaza_messages` |
 | Rooms & matches in progress | **NO** | in-memory only, see below |
 | Plaza rate limit (per socket) | **NO** | in-memory only, deliberately (see `plaza/plaza.ts`) |
-| Wallet nonce (`wallet:nonce`) | **NO** | in-memory per socket, it only lives ~5 minutes |
+| Wallet challenge (`wallet:nonce`) | **NO** | in-memory, bound to its socket, it only lives ~5 minutes |
 
 **Rooms/matches stay in memory, deliberately** (see the `// ponytail:`
 comment in `apps/server/src/realtime/rooms.ts`): one match lasts minutes and
@@ -1306,12 +1363,12 @@ leaderboard entries, and the Plaza history — only in-match state is lost.
 - `apps/server/src/db/pool.ts` — reads `DATABASE_URL` once when the module is
   imported; empty/absent → `pool` is `undefined` (in-memory mode). SSL: it
   is detected simply from the hostname — `localhost`/`127.0.0.1`/
-  `*.railway.internal` (Railway's private network) → no SSL; any other host
+  a dotless Compose service name (`postgres`) → no SSL; any other host
   (e.g. a managed Postgres public endpoint) → `ssl: { rejectUnauthorized:
   false }`.
-- `apps/server/src/db/schema.sql` + `migrate.ts` — `CREATE TABLE IF NOT EXISTS`
-  + indexes, run once at boot (`index.ts`, when `pool` exists).
-  Idempotent, with no migration framework (4 tables, plain SQL is enough).
+- `apps/server/src/db/migrate.ts` — versioned `migrations/NNN_name.sql`,
+  each applied once (tracked in `schema_migrations`, one transaction per
+  file, advisory-locked) at boot (`index.ts`, when `pool` exists).
 - Four stores (`identity/identity.ts`, `api/questStore.ts`,
   `api/dailyLeaderboard.ts`, `plaza/plaza.ts`) each have TWO async
   implementations behind one interface (`create*Store(pool?)`), picked
@@ -1330,28 +1387,27 @@ quest_progress (player_id uuid REFERENCES players(id), quest_id text,
                  period_key text, count int, completed bool,
                  PRIMARY KEY (player_id, quest_id, period_key))
 daily_scores (date text, player_id uuid, nickname text, score int,
-              calls_to_bingo int, PRIMARY KEY (date, player_id))
+              calls_to_bingo int, board int[] NULL, submitted_at timestamptz,
+              PRIMARY KEY (date, player_id))
 plaza_messages (id uuid PK, player_id uuid NULL, nickname text, text text,
                  skill_id int NULL, reply_to uuid NULL, attachment jsonb NULL,
                  created_at timestamptz, index (created_at DESC))
 ```
 
-The full detail + comments live in `apps/server/src/db/schema.sql`.
+The full detail + comments live in `apps/server/src/db/migrations/`.
 Important notes per table:
 
 - `quest_progress.player_id` **references** `players(id)` — progress is only
   ever recorded for an account that really exists (see "Identity" in §1:
   even an automatic anonymous identity still creates a real `players` row,
   its token is just never sent to the client — so this FK is always valid).
-- `daily_scores.player_id` is **NOT** a reference to `players` — a `POST
-  /daily/play` without an `accountId` (an HTTP guest) gets a new random uuid
-  on EVERY submission (it is never deduplicated against itself in the
-  Postgres mode — unlike the in-memory mode, which still dedupes per
-  nickname exactly as before, see the comment in `dailyLeaderboard.ts`).
-  Send the `accountId` from `identity:hello` when you want your best score
-  to really be tracked across days. It is also what `GET
-  /daily/streak/:playerId` reads (`SELECT DISTINCT date ... WHERE player_id
-  = $1`), so an accountId-less play cannot build a server-side streak either.
+- `daily_scores` holds one row per (server day, account): the
+  bearer-authenticated `POST /daily/play` inserts with `ON CONFLICT DO
+  NOTHING`, so the first play is final. `board` lets a repeat get the stored
+  result back (NULL on rows from before migration 002); `submitted_at` breaks
+  leaderboard ties. `player_id` has no FK to `players` only because rows
+  written before 002 may hold anonymous ids. `GET /daily/streak/:playerId`
+  reads `SELECT DISTINCT date ... WHERE player_id = $1`.
 - `plaza_messages.player_id` is nullable, with NO FK — the Plaza never
   forces an identity to be created just for chatting (full guest play,
   CLAUDE.md); `player_id` is only filled in when that socket HAPPENS to
@@ -1359,7 +1415,7 @@ Important notes per table:
   having joined a room earlier in the same session).
 - `plaza_messages.reply_to` is nullable, with NO FK — the parent message id
   for the reply feature (see "Replies" in §1's "Plaza chat"). It was added
-  through `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` in `schema.sql` (not as
+  through `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` (now part of `migrations/001_baseline.sql`) (not as
   part of the original `CREATE TABLE`) so that it is idempotent AND safe to
   run against a database that already holds real data — it never
   drops/recreates any table, you just reboot the server and the migration
@@ -1431,7 +1487,8 @@ wire with exactly the code the engine threw.
 | `ROOM_FULL` | The room is already at `maxPlayers`. |
 | `ROOM_ALREADY_STARTED` | Can't join: the match is already in progress. |
 | `ROOM_MODE_UNAVAILABLE` | Action needs a `"standard"` room (e.g. `loadout:set` in a casual room). |
-| `NOT_IN_ROOM` | This socket never joined a room. |
+| `NOT_IN_ROOM` | This socket never joined a room, or `room:resume` found no seat to take back. |
+| `ALREADY_IN_ROOM` | The account still holds an unfinished seat; resume or leave it first. |
 | `NOT_HOST` | Host-only action (`draft:start`) attempted by a non-host. |
 | `NOT_ENOUGH_PLAYERS` | Draft needs at least 2 players. |
 | `WRONG_PHASE` | Action isn't legal in the room's current phase. |
@@ -1440,20 +1497,27 @@ wire with exactly the code the engine threw.
 
 | Code | Meaning |
 | --- | --- |
-| `INVALID_NICKNAME` | Nickname missing, empty, not a string, or over 24 chars. |
+| `INVALID_NICKNAME` | Nickname missing, empty, not a string, or over 24 chars (daily play also rejects control/invisible characters). |
 | `INVALID_ROOM_CODE` | Room code missing, not a string, or malformed. |
 | `INVALID_BOT_LEVEL` | Bot level outside 1-10. |
-| `INVALID_PAYLOAD` | Any other shape/type violation (`maxPlayers`, `size`, `mode`, `args.*`, `skillIds`, body size, malformed JSON, bad date, ...). |
+| `INVALID_PAYLOAD` | Any other shape/type violation (`maxPlayers`, `size`, `mode`, `args.*`, `skillIds`, body size, malformed JSON, ...). |
+
+### HTTP auth
+
+| Code | Meaning |
+| --- | --- |
+| `UNAUTHORIZED` | HTTP write without a valid `Authorization: Bearer <identity token>` (`POST /daily/play`). HTTP 401. |
 
 ### Wallet link
 
 | Code | Meaning |
 | --- | --- |
 | `WALLET_NOT_LINKED` | Action needs `wallet:link` first. |
-| `WALLET_NONCE_MISSING` | No nonce issued yet (or it was already consumed) — call `wallet:nonce`. |
-| `WALLET_NONCE_EXPIRED` | Nonce older than ~5 minutes — request a new one. |
-| `WALLET_SIGNATURE_INVALID` | Signature doesn't verify against the address for the issued nonce (malformed signatures land here too). |
+| `WALLET_NONCE_MISSING` | The message's nonce is not an open challenge of this socket (never issued, issued to another socket, or already consumed) — call `wallet:nonce`. |
+| `WALLET_NONCE_EXPIRED` | Challenge older than ~5 minutes — request a new one. |
+| `WALLET_SIGNATURE_INVALID` | The message differs from the issued challenge (any field, or the other purpose), or the signature doesn't verify for its address (malformed signatures land here too). |
 | `WALLET_ALREADY_LINKED` | That address already belongs to a different account ("one wallet = one account"). |
+| `ACCOUNT_ALREADY_LINKED` | This account is already linked to a different wallet — links are permanent. |
 
 ### Wallet login (sessions)
 
@@ -1467,7 +1531,7 @@ wire with exactly the code the engine threw.
 | Code | Meaning |
 | --- | --- |
 | `LOADOUT_NOT_OWNED` | The wallet doesn't own one of the requested skills. |
-| `LOADOUT_INVALID` | On-chain verification rejected the loadout for another reason (unknown/inactive skill, `maxPerLoadout` exceeded). |
+| `LOADOUT_INVALID` | On-chain verification rejected the loadout for another reason (unknown/inactive skill, unsupported effectType, `maxPerLoadout` exceeded). |
 
 ### Plaza chat
 
@@ -1484,4 +1548,5 @@ wire with exactly the code the engine threw.
 
 | Code | Meaning |
 | --- | --- |
-| `CHAIN_UNAVAILABLE` | The server has no chain configured, so `"standard"` mode / skill metadata are unavailable. |
+| `CHAIN_UNAVAILABLE` | The server has no chain configured, or the chain RPC is unreachable right now, so `"standard"` mode / `loadout:set` / skill metadata are unavailable. |
+| `ORIGIN_NOT_ALLOWED` | The request's `Origin` is not in `ALLOWED_ORIGINS` (HTTP `403`), or `wallet:nonce` came from a socket without an allowlisted one. |

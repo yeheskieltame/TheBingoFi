@@ -13,10 +13,9 @@
  * everything.
  */
 
-import { randomUUID } from "node:crypto";
 import type { Server as NodeHttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
-import { verifyMessage, type Address, type Hex } from "viem";
+import { getAddress, type Address, type Hex } from "viem";
 
 import type {
   Ack,
@@ -49,6 +48,8 @@ import type {
   WalletLoginAckData,
   WalletLoginPayload,
   WalletNonceAckData,
+  WalletNoncePayload,
+  WalletPurpose,
 } from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
 import { recordProgressionEvent } from "../api/progressionStore.ts";
@@ -56,58 +57,86 @@ import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
 import {
   EngineError,
   MIN_PLAYERS,
+  NULLIFY,
   type MatchState,
   type PendingSkill,
   type SkillArgs,
   type SkillInstance,
 } from "@thebingofi/engine";
+import { createChainClient, loadChainConfig } from "../chain/config.ts";
 import { serverError } from "../errors.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { createSiweChallenges, type SignatureVerifier } from "../identity/siwe.ts";
+import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
 import {
   assertCanSetLoadout,
+  autoArrangeMissingBoards,
   callNumberInRoom,
   createBotRoom,
   createRoom,
+  deleteRoom,
+  dropDraftSeat,
+  type ExitKind,
+  type ExitResult,
   exitRoom,
+  forfeitSeat,
   getRoom,
+  hasConnectedHuman,
+  isBotSeat,
   joinRoom,
   listJoinableRooms,
   MAX_LOADOUT_SIZE,
   MAX_PLAYERS,
+  maybeStartMatch,
   quickMatch,
   respondToSkillInRoom,
+  resumeSeat,
   type Room,
   type RoomMode,
   setPlayerLoadout,
   setPlayerWallet,
   startDraft,
   submitBoard,
+  sweepRooms,
   useSkillInRoom,
 } from "./rooms.ts";
 import { lobbyView, matchViewFor, roomSummaryView } from "./views.ts";
 
 const MAX_NICKNAME_LENGTH = 24;
 const MAX_ROOM_CODE_LENGTH = 12;
-/** ~5 minutes - long enough for a wallet popup, short enough to bound replay risk. */
-const WALLET_NONCE_TTL_MS = 5 * 60 * 1000;
+/** A SIWE message is ~500 chars; anything far past that is not one we issued. */
+const MAX_SIGNED_MESSAGE_LENGTH = 2048;
 /** How long a Nullify window stays open before every still-`awaiting` opponent auto-passes - see armNullifyTimer. Override via opts.nullifyTimeoutMs (tests use a much smaller value). */
 const DEFAULT_NULLIFY_TIMEOUT_MS = 15_000;
-/** How long the server waits before playing a VS Bot's turn (CONCEPT.md §2b) - just enough to feel like a "thinking" opponent rather than instant. Override via opts.botDelayMs (tests use 0). */
+/** How long the server waits before playing a VS Bot's turn (docs/gameplay.mdx) - just enough to feel like a "thinking" opponent rather than instant. Override via opts.botDelayMs (tests use 0). */
 const DEFAULT_BOT_DELAY_MS = 700;
+/** A turn auto-calls a random number after this long. */
+const DEFAULT_TURN_TIMEOUT_MS = 25_000;
+/** Missing boards are auto-arranged after this long in draft. */
+const DEFAULT_DRAFT_TIMEOUT_MS = 60_000;
+/** A disconnected seat can be resumed for this long before it forfeits (playing) or is dropped (draft). */
+const DEFAULT_RECONNECT_GRACE_MS = 60_000;
+/** Consecutive auto-called turns before an idle player forfeits. */
+const MAX_IDLE_TURNS = 3;
+const SWEEP_INTERVAL_MS = 60_000;
+/** Per-socket token bucket over every client event. */
+const RATE_BUCKET_SIZE = 30;
+const RATE_REFILL_PER_SEC = 10;
 
 /**
- * A thin, injectable stand-in for chain/reader.ts's `verifyLoadout` -
+ * A thin, injectable stand-in for chain/skillService.ts's `verifyLoadout` -
  * deliberately NOT importing viem's PublicClient or anything chain-specific
  * here so the realtime layer never hard-wires a real chain connection (unit
  * tests inject a mock; production wiring - reading env/deployments and
  * building a real viem client - lives in chain/defaultVerifier.ts and is
- * wired in from index.ts). Structurally compatible with chain/reader.ts's
- * `verifyLoadout` return shape, so a real one can be passed in as-is - which
+ * wired in from index.ts). Structurally compatible with chain/skillService.ts's
+ * `verifyLoadout`, so the real one can be passed in as-is - which
  * is also why the failure branch carries the ack's `code` itself: the
  * verifier, not its caller, knows whether a loadout was rejected for
- * ownership or for another rule.
+ * ownership or for another rule. An unreachable chain is a thrown
+ * CHAIN_UNAVAILABLE, which safeHandler forwards as-is.
  */
 export type LoadoutVerifier = (
   owner: string,
@@ -115,6 +144,14 @@ export type LoadoutVerifier = (
 ) => Promise<
   { readonly valid: true } | { readonly valid: false; readonly code: LoadoutFailureCode; readonly reason: string }
 >;
+
+/**
+ * Resolves a seat's loadout into fresh SkillInstance[] at match start (see
+ * rooms.ts's submitBoard). The production one (chain/skillService.ts)
+ * re-checks ownership against `wallet` and never throws: an unreachable
+ * chain means the player starts without skills.
+ */
+export type LoadoutResolver = (wallet: Address | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
 
 export interface RealtimeServerOptions {
   /**
@@ -125,13 +162,11 @@ export interface RealtimeServerOptions {
    */
   readonly verifyLoadout?: LoadoutVerifier;
   /**
-   * Resolves a player's verified loadout (skillIds) into fresh
-   * SkillInstance[] (effectType + starting chargesLeft) once a match is
-   * about to start - see rooms.ts's submitBoard/SubmitBoardOptions. Absent
-   * (or a player who never set a loadout) means that player simply starts
-   * with no skills - see index.ts for the production default.
+   * See LoadoutResolver. Absent (or a player who never set a loadout) means
+   * that player simply starts with no skills - see index.ts for the
+   * production default.
    */
-  readonly resolveLoadout?: (skillIds: readonly number[]) => Promise<SkillInstance[]>;
+  readonly resolveLoadout?: LoadoutResolver;
   /**
    * How long a Nullify window (see skill:pending) stays open before every
    * still-`awaiting` opponent auto-passes - default DEFAULT_NULLIFY_TIMEOUT_MS
@@ -141,11 +176,21 @@ export interface RealtimeServerOptions {
   readonly nullifyTimeoutMs?: number;
   /**
    * How long the server waits after it becomes a VS Bot's turn before it
-   * actually plays (CONCEPT.md §2b) - default DEFAULT_BOT_DELAY_MS (700ms).
+   * actually plays (docs/gameplay.mdx) - default DEFAULT_BOT_DELAY_MS (700ms).
    * Override to 0 for tests that need a bot match to run to completion
    * without waiting in real time.
    */
   readonly botDelayMs?: number;
+  /** Turn clock; default DEFAULT_TURN_TIMEOUT_MS. */
+  readonly turnTimeoutMs?: number;
+  /** Draft clock; default DEFAULT_DRAFT_TIMEOUT_MS. */
+  readonly draftTimeoutMs?: number;
+  /** Reconnect grace; default DEFAULT_RECONNECT_GRACE_MS. */
+  readonly reconnectGraceMs?: number;
+  /** Who calls first and auto-arranged boards; default Math.random (tests pin it). */
+  readonly rng?: () => number;
+  /** Per-socket token bucket over every client event; `false` disables it (tests). */
+  readonly rateLimit?: { readonly burst: number; readonly perSecond: number } | false;
   /**
    * Stable player identity store (see ../identity/identity.ts) backing
    * `identity:hello` and every place a persisted, cross-match identity is
@@ -167,6 +212,14 @@ export interface RealtimeServerOptions {
    * Overridable for tests needing isolated or shared store configurations.
    */
   readonly plazaStore?: PlazaStore;
+  /**
+   * Verifies wallet:link/wallet:login signatures (EOA locally, ERC-1271/6492
+   * via eth_call). Defaults to a GIWA Sepolia public client from
+   * chain/config.ts; tests inject one that never touches an RPC.
+   */
+  readonly signatureVerifier?: SignatureVerifier;
+  /** Browser origins allowed to connect (and to be a SIWE domain). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
+  readonly allowedOrigins?: readonly string[];
 }
 
 // -- wire types ---------------------------------------------------------
@@ -178,19 +231,11 @@ export interface RealtimeServerOptions {
 // protocol package declares is a compile error here, not a runtime surprise
 // for FE.
 
-interface PendingWalletNonce {
-  readonly nonce: string;
-  readonly message: string;
-  readonly issuedAt: number;
-}
-
 interface SocketData {
   roomCode?: string;
   playerId?: string;
-  /** Linked wallet address (lowercased) - may be set before joining a room. */
+  /** The wallet linked to `accountId` (lowercased), mirrored from the identity store - never trusted on its own. */
   walletAddress?: string;
-  /** Last-issued, not-yet-consumed nonce for this socket - see wallet:nonce/wallet:link/wallet:login. */
-  walletNonce?: PendingWalletNonce;
   /**
    * Stable account id (../identity/identity.ts) - set on the FIRST
    * identity:hello call, REPLACED wholesale by a successful wallet:login,
@@ -289,11 +334,24 @@ function validateBotLevel(value: unknown): number {
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HEX_RE = /^0x[0-9a-fA-F]+$/;
 
+/** Returns the EIP-55 checksummed form - the one an EIP-4361 message must carry. */
 function validateWalletAddress(value: unknown): Address {
   if (typeof value !== "string" || !ADDRESS_RE.test(value)) {
     throw serverError("INVALID_PAYLOAD", "address must be a 0x-prefixed 20-byte hex address");
   }
-  return value as Address;
+  return getAddress(value);
+}
+
+function validateWalletPurpose(value: unknown): WalletPurpose {
+  if (value === "link" || value === "login") return value;
+  throw serverError("INVALID_PAYLOAD", 'purpose must be "link" or "login"');
+}
+
+function validateSignedMessage(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_SIGNED_MESSAGE_LENGTH) {
+    throw serverError("INVALID_PAYLOAD", "message must be the message wallet:nonce returned");
+  }
+  return value;
 }
 
 function validateSignature(value: unknown): Hex {
@@ -409,11 +467,20 @@ function accountChannel(accountId: string): string {
  * server/API.md's "Identity" section ("a guest who never calls identity:hello
  * at all"). Joins the socket to its account channel (see accountChannel)
  * exactly once, the first time an accountId is established for it.
+ *
+ * Also re-reads the account's wallet from the store into
+ * socket.data.walletAddress, so the room actions that seat that wallet never
+ * use a stale or foreign one (it may have been linked from another socket).
  */
 async function ensureAccountId(socket: RealtimeSocket, identity: IdentityStore): Promise<string> {
-  if (socket.data.accountId) return socket.data.accountId;
+  const known = socket.data.accountId;
+  if (known) {
+    socket.data.walletAddress = (await identity.walletOf(known)) ?? undefined;
+    return known;
+  }
   const { playerId } = await identity.hello();
   socket.data.accountId = playerId;
+  socket.data.walletAddress = undefined;
   socket.join(accountChannel(playerId));
   return playerId;
 }
@@ -442,11 +509,13 @@ function requireSocketRoom(socket: RealtimeSocket): { roomCode: string; playerId
 // -- broadcasts ---------------------------------------------------------
 
 function broadcastLobby(io: RealtimeServer, room: Room): void {
+  syncClocks(io, room);
   io.to(roomChannel(room.code)).emit("room:state", lobbyView(room));
 }
 
 /** match:state is per-viewer (own board only), so it can't be a single room-wide emit. */
 function broadcastMatchState(io: RealtimeServer, room: Room): void {
+  syncClocks(io, room);
   const socketIds = io.sockets.adapter.rooms.get(roomChannel(room.code));
   if (!socketIds) return;
 
@@ -460,22 +529,20 @@ function broadcastMatchState(io: RealtimeServer, room: Room): void {
   }
 }
 
-/**
- * Shared tail end of "a player is gone from this room", used by both
- * room:leave (deliberate) and the socket disconnect handler - exitRoom
- * already unifies the state-transition rule for both (see rooms.ts), this
- * just turns that into the matching broadcasts.
- */
-function applyExitResult(
-  io: RealtimeServer,
-  roomCode: string,
-  result: { room: Room | undefined; matchAborted: boolean },
-  reason: MatchEndReason,
-): void {
-  if (result.matchAborted) {
-    io.to(roomChannel(roomCode)).emit("match:ended", { winnerId: null, reason });
-  }
-  if (result.room) broadcastLobby(io, result.room);
+// -- clocks ------------------------------------------------------------
+//
+// Turn, draft and reconnect-grace timers. broadcastLobby/broadcastMatchState
+// sync them on every state change, so no handler can forget to; the expiry
+// actions live in createRealtimeServer (they need its options).
+
+interface Clocks {
+  sync(room: Room): void;
+}
+
+const clocksByServer = new WeakMap<RealtimeServer, Clocks>();
+
+function syncClocks(io: RealtimeServer, room: Room): void {
+  clocksByServer.get(io)?.sync(room);
 }
 
 // -- quest progress -----------------------------------------------------
@@ -518,7 +585,7 @@ async function emitQuestEvent(io: RealtimeServer, event: GameEvent, dateISO: str
 /**
  * eventsFromCall (../quest/events.ts) derives events from raw MatchState -
  * it has no idea a bot was even involved. `match_won` events therefore get
- * augmented HERE, once, with the room's bot difficulty (CONCEPT.md §2b's
+ * augmented HERE, once, with the room's bot difficulty (docs/gameplay.mdx's
  * bot ladder quests, QuestFilter.minBotLevel) whenever `room.bot` is set
  * AND the winner is the human (a bot "winning" against itself is
  * meaningless - there's exactly one human per bot room, so this is really
@@ -550,7 +617,12 @@ async function processQuestEvents(
     // bot's ephemeral seat id (see accountIdFor's doc).
     const accountId = accountIdFor(room, event.playerId);
     if (!accountId) continue;
-    await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
+    try {
+      await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
+    } catch (err) {
+      // A store hiccup must not skip the other players' events or match:ended.
+      console.error(`[realtime] quest event ${event.type} failed for ${accountId}:`, err);
+    }
   }
 }
 
@@ -571,6 +643,10 @@ async function processQuestEvents(
 
 const nullifyTimers = new Map<string, NodeJS.Timeout>();
 
+function logTimerError(err: unknown): void {
+  console.error("[realtime] timer callback failed:", err);
+}
+
 function clearNullifyTimer(code: string): void {
   const timer = nullifyTimers.get(code);
   if (timer) {
@@ -581,7 +657,7 @@ function clearNullifyTimer(code: string): void {
 
 function armNullifyTimer(io: RealtimeServer, code: string, timeoutMs: number): void {
   clearNullifyTimer(code);
-  const timer = setTimeout(() => autoPassNullify(io, code), timeoutMs);
+  const timer = setTimeout(() => void autoPassNullify(io, code).catch(logTimerError), timeoutMs);
   timer.unref?.(); // never keep the process alive just for a pending Nullify window
   nullifyTimers.set(code, timer);
 }
@@ -605,7 +681,11 @@ async function announceSkillResolved(
   // same as processQuestEvents (see accountIdFor's doc).
   const accountId = accountIdFor(room, pending.playerId);
   if (accountId) {
-    await emitQuestEvent(io, { type: "skill_used", playerId: accountId, effectType: pending.effectType }, dateISO);
+    await emitQuestEvent(
+      io,
+      { type: "skill_used", playerId: accountId, effectType: pending.effectType },
+      dateISO,
+    ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
   }
   await processQuestEvents(io, room, prevMatch, nextMatch);
   if (nextMatch.status === "finished") {
@@ -633,7 +713,7 @@ async function autoPassNullify(io: RealtimeServer, code: string): Promise<void> 
   await announceSkillResolved(io, updatedRoom, prevMatch, updatedRoom.match!, pending);
 }
 
-// -- bot (VS Bot turns, CONCEPT.md §2b) ----------------------------------
+// -- bot (VS Bot turns, docs/gameplay.mdx) ----------------------------------
 //
 // A VS Bot room (room.bot set, see rooms.ts's createBotRoom) is casual-only
 // (no skills), so the bot only ever needs to play match:call - never
@@ -666,7 +746,7 @@ function isBotsTurn(room: Room): boolean {
 function maybeScheduleBotTurn(io: RealtimeServer, room: Room, delayMs: number): void {
   if (!isBotsTurn(room)) return;
   clearBotTimer(room.code);
-  const timer = setTimeout(() => playBotTurn(io, room.code, delayMs), delayMs);
+  const timer = setTimeout(() => void playBotTurn(io, room.code, delayMs).catch(logTimerError), delayMs);
   timer.unref?.(); // never keep the process alive just for a scheduled bot turn
   botTimers.set(room.code, timer);
 }
@@ -710,9 +790,18 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
 // -- server ---------------------------------------------------------
 
 export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeServerOptions = {}): RealtimeServer {
+  const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
   const io: RealtimeServer = new Server(httpServer, {
-    cors: { origin: "*" },
+    cors: { origin: [...allowedOrigins] },
+    // CORS alone does not cover WebSocket upgrades. A browser always sends
+    // Origin; a request without one is a non-browser client, which no
+    // phishing page can drive.
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      callback(null, origin === undefined || isAllowedOrigin(origin, allowedOrigins));
+    },
   });
+  const challenges = createSiweChallenges(opts.signatureVerifier ?? createChainClient(loadChainConfig()));
   const verifyLoadout = opts.verifyLoadout;
   const resolveLoadout = opts.resolveLoadout;
   const nullifyTimeoutMs = opts.nullifyTimeoutMs ?? DEFAULT_NULLIFY_TIMEOUT_MS;
@@ -728,8 +817,238 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   // tests), a fresh per-instance store keeps rate-limit state isolated - see
   // plaza/plaza.ts's createPlazaStore doc.
   const plaza = opts.plazaStore ?? createPlazaStore();
+  const turnTimeoutMs = opts.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
+  const draftTimeoutMs = opts.draftTimeoutMs ?? DEFAULT_DRAFT_TIMEOUT_MS;
+  const reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
+  const rng = opts.rng ?? Math.random;
+  const rateLimit = opts.rateLimit ?? { burst: RATE_BUCKET_SIZE, perSecond: RATE_REFILL_PER_SEC };
+  const startOpts = { resolveLoadout, rng };
+
+  // -- clocks (see the Clocks section above) --------------------------------
+
+  const turnTimers = new Map<string, { readonly key: string; readonly timer: NodeJS.Timeout }>();
+  const draftTimers = new Map<string, NodeJS.Timeout>();
+  /** Keyed `${code}:${playerId}`, like idleStrikes. */
+  const graceTimers = new Map<string, NodeJS.Timeout>();
+  const idleStrikes = new Map<string, number>();
+
+  const later = (ms: number, fn: () => Promise<void>): NodeJS.Timeout => {
+    const timer = setTimeout(() => void fn().catch(logTimerError), ms);
+    timer.unref?.();
+    return timer;
+  };
+
+  /** Changes whenever the turn moves on or the current player calls (Double Call gets a fresh clock). */
+  function turnKey(match: MatchState): string {
+    const ghosts = match.players.reduce((n, p) => n + (p.ghostNumbers?.length ?? 0), 0);
+    return `${match.currentTurnIndex}:${match.calledNumbers.length}:${ghosts}`;
+  }
+
+  function clearTurnClock(room: Room): void {
+    const entry = turnTimers.get(room.code);
+    if (entry) clearTimeout(entry.timer);
+    turnTimers.delete(room.code);
+    room.turnDeadline = undefined;
+  }
+
+  function clearDraftClock(room: Room): void {
+    const timer = draftTimers.get(room.code);
+    if (timer) clearTimeout(timer);
+    draftTimers.delete(room.code);
+    room.draftDeadline = undefined;
+  }
+
+  function clearGrace(code: string, playerId: string): void {
+    const key = `${code}:${playerId}`;
+    const timer = graceTimers.get(key);
+    if (timer) clearTimeout(timer);
+    graceTimers.delete(key);
+  }
+
+  /** Every timer a room code may own, on deletion. */
+  function clearRoomClocks(code: string): void {
+    const turn = turnTimers.get(code);
+    if (turn) clearTimeout(turn.timer);
+    turnTimers.delete(code);
+    const draft = draftTimers.get(code);
+    if (draft) clearTimeout(draft);
+    draftTimers.delete(code);
+    for (const [key, timer] of graceTimers) {
+      if (key.startsWith(`${code}:`)) {
+        clearTimeout(timer);
+        graceTimers.delete(key);
+      }
+    }
+    for (const key of idleStrikes.keys()) if (key.startsWith(`${code}:`)) idleStrikes.delete(key);
+    clearNullifyTimer(code);
+    clearBotTimer(code);
+  }
+
+  clocksByServer.set(io, {
+    sync(room) {
+      if (room.phase === "draft") {
+        if (!draftTimers.has(room.code)) {
+          room.draftDeadline = Date.now() + draftTimeoutMs;
+          draftTimers.set(
+            room.code,
+            later(draftTimeoutMs, () => onDraftTimeout(room.code)),
+          );
+        }
+      } else {
+        clearDraftClock(room);
+      }
+
+      const match = room.match;
+      const live = room.phase === "playing" && match?.status === "in_progress" && !match.pendingSkill;
+      const current = live ? match.players[match.currentTurnIndex] : undefined;
+      if (!match || !current || isBotSeat(room, current.id)) {
+        clearTurnClock(room);
+        return;
+      }
+      const key = turnKey(match);
+      if (turnTimers.get(room.code)?.key === key) return;
+      clearTurnClock(room);
+      room.turnDeadline = Date.now() + turnTimeoutMs;
+      turnTimers.set(room.code, { key, timer: later(turnTimeoutMs, () => onTurnTimeout(room.code, key)) });
+    },
+  });
+
+  function onMatchStarted(room: Room): void {
+    broadcastMatchState(io, room);
+    maybeScheduleBotTurn(io, room, botDelayMs);
+  }
+
+  /** Broadcast, quest events, and match:ended after any server-driven match change. */
+  async function afterTransition(room: Room, prevMatch: MatchState, reason?: MatchEndReason): Promise<void> {
+    broadcastMatchState(io, room);
+    if (room.match) await processQuestEvents(io, room, prevMatch, room.match);
+    if (room.match?.status === "finished" && prevMatch.status !== "finished") {
+      io.to(roomChannel(room.code)).emit("match:ended", { winnerId: room.match.winnerId ?? null, reason });
+      clearRoomClocks(room.code);
+      if (!hasConnectedHuman(room)) deleteRoom(room.code);
+      return;
+    }
+    maybeScheduleBotTurn(io, room, botDelayMs);
+  }
+
+  async function onDraftTimeout(code: string): Promise<void> {
+    draftTimers.delete(code);
+    const room = getRoom(code);
+    if (!room || room.phase !== "draft") return;
+    autoArrangeMissingBoards(room, rng);
+    const started = await maybeStartMatch(room, startOpts);
+    broadcastLobby(io, room);
+    if (started) onMatchStarted(room);
+  }
+
+  async function onTurnTimeout(code: string, key: string): Promise<void> {
+    turnTimers.delete(code);
+    const room = getRoom(code);
+    const match = room?.match;
+    if (!room || !match || room.phase !== "playing" || match.status !== "in_progress" || match.pendingSkill) return;
+    if (turnKey(match) !== key) return;
+    room.turnDeadline = undefined;
+
+    const current = match.players[match.currentTurnIndex]!;
+    const strikeKey = `${code}:${current.id}`;
+    const strikes = (idleStrikes.get(strikeKey) ?? 0) + 1;
+    idleStrikes.set(strikeKey, strikes);
+    if (strikes >= MAX_IDLE_TURNS) {
+      const forfeit = forfeitSeat(code, current.id);
+      if (forfeit) await afterTransition(forfeit.room, forfeit.prevMatch, "forfeit");
+      return;
+    }
+
+    const taken = new Set([...match.calledNumbers, ...(current.ghostNumbers ?? [])]);
+    const open = Array.from({ length: 25 }, (_, i) => i + 1).filter((n) => !taken.has(n));
+    const result = callNumberInRoom(code, current.id, open[Math.floor(rng() * open.length)]!);
+    if (result.ok && result.room) await afterTransition(result.room, match);
+  }
+
+  function armGrace(code: string, playerId: string): void {
+    clearGrace(code, playerId);
+    graceTimers.set(
+      `${code}:${playerId}`,
+      later(reconnectGraceMs, () => onGraceExpired(code, playerId)),
+    );
+  }
+
+  async function onGraceExpired(code: string, playerId: string): Promise<void> {
+    graceTimers.delete(`${code}:${playerId}`);
+    const room = getRoom(code);
+    const seat = room?.players.find((p) => p.playerId === playerId);
+    if (!room || !seat || seat.connected) return;
+    if (room.phase === "draft") {
+      await applyExit(code, playerId, dropDraftSeat(code, playerId));
+      return;
+    }
+    const forfeit = forfeitSeat(code, playerId);
+    if (forfeit) await afterTransition(forfeit.room, forfeit.prevMatch, "forfeit");
+  }
+
+  async function applyExit(code: string, playerId: string, result: ExitResult): Promise<void> {
+    const room = result.room;
+    if (!room) {
+      clearRoomClocks(code);
+      return;
+    }
+    if (result.awaitingReconnect) armGrace(code, playerId);
+    if (result.prevMatch) {
+      await afterTransition(room, result.prevMatch, "forfeit");
+    } else if (room.match) {
+      broadcastMatchState(io, room);
+    }
+    broadcastLobby(io, room);
+    if (result.draftChanged && (await maybeStartMatch(room, startOpts))) {
+      broadcastLobby(io, room);
+      onMatchStarted(room);
+    }
+  }
+
+  async function handleExit(code: string, playerId: string, kind: ExitKind): Promise<void> {
+    await applyExit(code, playerId, exitRoom(code, playerId, kind));
+  }
+
+  /**
+   * Before taking a new seat: a socket still seated in an unfinished room must
+   * resume or leave it first; a finished room is released automatically.
+   */
+  async function releaseFinishedRoom(socket: RealtimeSocket): Promise<void> {
+    const { roomCode, playerId } = socket.data;
+    if (!roomCode || !playerId) return;
+    const room = getRoom(roomCode);
+    const seated = room?.players.some((p) => p.playerId === playerId);
+    const forfeited = room?.match?.players.find((p) => p.id === playerId)?.forfeited === true;
+    if (room && room.phase !== "finished" && seated && !forfeited) {
+      throw serverError("ALREADY_IN_ROOM", `Already seated in room ${roomCode}`);
+    }
+    clearSocketRoom(socket);
+    if (room && seated) await handleExit(roomCode, playerId, "leave");
+  }
+
+  const sweeper = setInterval(() => {
+    for (const code of sweepRooms()) clearRoomClocks(code);
+  }, SWEEP_INTERVAL_MS);
+  sweeper.unref?.();
+  httpServer.on("close", () => clearInterval(sweeper));
 
   io.on("connection", (socket) => {
+    if (rateLimit) {
+      const bucket = { tokens: rateLimit.burst, at: Date.now() };
+      socket.use((packet, next) => {
+        const now = Date.now();
+        bucket.tokens = Math.min(rateLimit.burst, bucket.tokens + ((now - bucket.at) / 1000) * rateLimit.perSecond);
+        bucket.at = now;
+        if (bucket.tokens >= 1) {
+          bucket.tokens -= 1;
+          next();
+          return;
+        }
+        const ack: unknown = packet[packet.length - 1];
+        if (typeof ack === "function") ack({ ok: false, error: "Too many requests", code: "RATE_LIMITED" });
+      });
+    }
+
     socket.on(
       "identity:hello",
       safeHandler<IdentityHelloPayload, IdentityHelloAckData>(async (payload, ack) => {
@@ -746,13 +1065,16 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           socket.leave(accountChannel(previousAccountId));
         }
         socket.data.accountId = playerId;
+        // The socket's wallet is the account's, always: a re-hello as another
+        // account must not keep the previous wallet (its NFTs would serve
+        // both), and a wallet-bound reconnect gets its wallet back unsigned.
+        socket.data.walletAddress = wallet ?? undefined;
         socket.join(accountChannel(playerId));
         // `wallet` is additive (Phase 17): the client needs to know whether
         // the token it just presented belongs to a guest or to a
         // wallet-bound account, since a wallet-bound one may only be
         // PRESENTED while that wallet is connected - something only the
-        // client can see. Nothing else about this handler changed; a client
-        // that ignores the field behaves exactly as before.
+        // client can see.
         ack({ ok: true, playerId, token: resolvedToken, wallet });
       }),
     );
@@ -767,6 +1089,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
         const maxPlayers = validateOptionalMaxPlayers(payload?.maxPlayers);
         const visibility = validateIsPublicFlag(payload?.isPublic) ? "public" : "private";
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = createRoom(nickname, accountId, {
           mode,
@@ -775,6 +1098,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           wallet: socket.data.walletAddress,
         });
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
       }),
     );
@@ -784,11 +1108,34 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomJoinPayload, RoomJoinedAckData>(async (payload, ack) => {
         const code = validateRoomCode(payload?.code);
         const nickname = validateNickname(payload?.nickname);
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = joinRoom(code, nickname, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
+      }),
+    );
+
+    socket.on(
+      "room:resume",
+      safeHandler<EmptyAckData, RoomJoinedAckData>(async (_payload, ack) => {
+        const accountId = socket.data.accountId;
+        const seat = accountId ? resumeSeat(accountId) : undefined;
+        if (!seat) throw serverError("NOT_IN_ROOM", "No match to resume");
+        const { room, playerId } = seat;
+        // Another socket (an old tab, a not-yet-timed-out connection) loses the seat.
+        for (const id of io.sockets.adapter.rooms.get(playerChannel(playerId)) ?? []) {
+          const other = io.sockets.sockets.get(id);
+          if (other && other.id !== socket.id) clearSocketRoom(other);
+        }
+        clearGrace(room.code, playerId);
+        joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
+        ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
+        broadcastLobby(io, room);
+        if (room.match) broadcastMatchState(io, room);
       }),
     );
 
@@ -804,9 +1151,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomQuickPayload, RoomJoinedAckData>(async (payload, ack) => {
         const nickname = validateNickname(payload?.nickname);
         const size = validateRoomSize(payload?.size);
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = quickMatch(nickname, size, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         // Only broadcast when this call actually JOINED an existing room
         // (mirrors room:join) - quickMatch's other branch just created a
@@ -821,66 +1170,44 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomCreateBotPayload, RoomJoinedAckData>(async (payload, ack) => {
         const nickname = validateNickname(payload?.nickname);
         const level = validateBotLevel(payload?.level);
+        await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = await createBotRoom(nickname, level, accountId);
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
       }),
     );
 
+    // -- wallet (EIP-4361 challenges, see ../identity/siwe.ts) ------------
+
     socket.on(
       "wallet:nonce",
-      safeHandler<EmptyAckData, WalletNonceAckData>((_payload, ack) => {
-        const nonce = randomUUID();
-        const message = `TheBingoFi wallet link\nnonce: ${nonce}`;
-        socket.data.walletNonce = { nonce, message, issuedAt: Date.now() };
-        ack({ ok: true, nonce, message });
+      safeHandler<WalletNoncePayload, WalletNonceAckData>((payload, ack) => {
+        const address = validateWalletAddress(payload?.address);
+        const purpose = validateWalletPurpose(payload?.purpose);
+        // The SIWE domain is the page the user is on; only an allowlisted
+        // one may be named, so a phishing origin can never get a message.
+        const origin = socket.handshake.headers.origin;
+        if (!isAllowedOrigin(origin, allowedOrigins)) {
+          throw serverError("ORIGIN_NOT_ALLOWED", "Wallet sign-in needs an allowlisted Origin");
+        }
+        ack({ ok: true, ...challenges.issue({ owner: socket.id, purpose, address, origin }) });
       }),
     );
 
     socket.on(
       "wallet:link",
       safeHandler<WalletLinkPayload, WalletLinkAckData>(async (payload, ack) => {
-        const address = validateWalletAddress(payload?.address);
+        const message = validateSignedMessage(payload?.message);
         const signature = validateSignature(payload?.signature);
+        const linkedAddress = await challenges.verify({ owner: socket.id, purpose: "link", message, signature });
 
-        const pending = socket.data.walletNonce;
-        if (!pending) throw serverError("WALLET_NONCE_MISSING", "No nonce requested yet - call wallet:nonce first");
-        if (Date.now() - pending.issuedAt > WALLET_NONCE_TTL_MS) {
-          socket.data.walletNonce = undefined;
-          throw serverError("WALLET_NONCE_EXPIRED", "Nonce expired - call wallet:nonce again");
-        }
-
-        // viem's `verifyMessage` (the pure utility, no RPC) answers `false`
-        // for a well-formed signature that recovers to a different address,
-        // but THROWS for a malformed one (e.g. "Invalid yParityOrV value" on
-        // a corrupted byte). Both are the same thing to a caller - the
-        // signature didn't verify - so a throw is folded into `false` here
-        // rather than escaping to safeHandler, which would report the
-        // client a bare INTERNAL and leak a viem-internal message. It is
-        // still logged: a viem upgrade that starts throwing on signatures it
-        // used to accept would otherwise look exactly like users mistyping.
-        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch((err: unknown) => {
-          console.error("[realtime] verifyMessage threw:", err);
-          return false;
-        });
-        if (!isValid) {
-          throw serverError("WALLET_SIGNATURE_INVALID", "Signature does not match address for the issued nonce");
-        }
-
-        // Single-use: only consumed on success, so a failed attempt (e.g. a
-        // typo'd signature) can be retried against the same nonce - see
-        // server/API.md's "Wallet link" section.
-        socket.data.walletNonce = undefined;
-        const linkedAddress = address.toLowerCase();
-
-        // Persist the link to the stable account (../identity/identity.ts),
-        // not just this socket - throws if `linkedAddress` is already
-        // linked to a DIFFERENT account ("one wallet = one account"), which
-        // safeHandler turns into an ack error below. wallet:link may be
-        // called before ever joining a room, so this may be the first thing
-        // that establishes an accountId for this socket at all.
+        // Persist the link to the stable account (../identity/identity.ts):
+        // throws WALLET_ALREADY_LINKED (wallet on another account) or
+        // ACCOUNT_ALREADY_LINKED (account on another wallet). wallet:link may
+        // come before any room, so this may create the socket's account.
         const accountId = await ensureAccountId(socket, identity);
         await identity.linkWallet(accountId, linkedAddress);
 
@@ -901,68 +1228,34 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "wallet:login",
       safeHandler<WalletLoginPayload, WalletLoginAckData>(async (payload, ack) => {
-        // Deliberately the same shape as wallet:link above (same nonce,
-        // same message, same verification) - the two differ only in what
-        // they do AFTER the signature checks out: wallet:link attaches the
-        // address to the account this socket already has, wallet:login
-        // takes over the account that address is ALREADY linked to. See
-        // server/API.md's "Wallet login (sessions)" section.
-        const address = validateWalletAddress(payload?.address);
+        const message = validateSignedMessage(payload?.message);
         const signature = validateSignature(payload?.signature);
 
-        const pending = socket.data.walletNonce;
-        if (!pending) throw serverError("WALLET_NONCE_MISSING", "No nonce requested yet - call wallet:nonce first");
-        if (Date.now() - pending.issuedAt > WALLET_NONCE_TTL_MS) {
-          socket.data.walletNonce = undefined;
-          throw serverError("WALLET_NONCE_EXPIRED", "Nonce expired - call wallet:nonce again");
-        }
+        // Switching accounts mid-room would misattribute the rest of the
+        // match (quests, progression, streak). Checked before the challenge
+        // is consumed, so the same signature works after room:leave; and
+        // again after, in case a room was joined while verifying.
+        const refuseInRoom = (): void => {
+          if (socket.data.roomCode) {
+            throw serverError("WALLET_LOGIN_IN_ROOM", "Leave the room before signing in with a wallet");
+          }
+        };
+        refuseInRoom();
+        const address = await challenges.verify({ owner: socket.id, purpose: "login", message, signature });
+        refuseInRoom();
 
-        // Same throw-folding as wallet:link: viem's `verifyMessage` answers
-        // `false` for a well-formed signature that recovers to a different
-        // address but THROWS for a malformed one, and both mean exactly
-        // "the signature didn't verify" to a caller - so the throw becomes
-        // `false` here instead of escaping to safeHandler as a bare
-        // INTERNAL carrying a viem-internal message. Still logged, for the
-        // same reason: a viem upgrade that starts throwing on signatures it
-        // used to accept must not look like users mistyping.
-        const isValid = await verifyMessage({ address, message: pending.message, signature }).catch((err: unknown) => {
-          console.error("[realtime] verifyMessage threw:", err);
-          return false;
-        });
-        if (!isValid) {
-          throw serverError("WALLET_SIGNATURE_INVALID", "Signature does not match address for the issued nonce");
-        }
-
-        // Switching accounts mid-room would misattribute everything the
-        // rest of the match records (quests, progression, the daily
-        // streak) to whichever account happened to be attached when the
-        // event fired - so a signed-in-and-seated socket is refused rather
-        // than half-migrated. The nonce is still unconsumed here: leave the
-        // room, then retry the same signature.
-        if (socket.data.roomCode) {
-          throw serverError("WALLET_LOGIN_IN_ROOM", "Leave the room before signing in with a wallet");
-        }
-
-        // Single-use, and only on success - identical to wallet:link, so a
-        // failed attempt can be retried against the same nonce.
-        socket.data.walletNonce = undefined;
-
-        // Throws WALLET_NO_ACCOUNT when nothing is linked to this address
-        // (safeHandler turns it into an ack error): signing in never
-        // CREATES an account, since the caller asked for a specific
-        // existing one - a client that gets it falls back to guest play or
-        // offers wallet:link instead. The token in the ack is a rotated
-        // one; whatever this account had before is now dead.
-        const result = await identity.loginByWallet(address.toLowerCase());
-        // Non-null by construction: loginByWallet only ever resolves for an
-        // address that IS linked. The shared IdentityHelloResult has to
-        // allow null for hello()'s guest accounts.
+        // Throws WALLET_NO_ACCOUNT when nothing is linked (login never
+        // creates an account). The acked token is rotated; the old one is dead.
+        const result = await identity.loginByWallet(address);
+        // Non-null by construction: loginByWallet only resolves for a linked address.
         const wallet = result.wallet!;
 
-        // Drop the previous account's channel: quest:completed and anything
-        // else targeted per account (see accountChannel) is delivered
-        // there, and this socket is no longer that account - it must not
-        // keep receiving the abandoned guest's events.
+        // Sockets still bound to this account hold the token just rotated
+        // away (another device, or whoever stole it) - they go too.
+        io.in(accountChannel(result.playerId)).except(socket.id).disconnectSockets(true);
+
+        // Drop the previous account's channel: this socket is no longer that
+        // account and must not keep receiving its quest:completed events.
         const previousAccountId = socket.data.accountId;
         if (previousAccountId && previousAccountId !== result.playerId) {
           socket.leave(accountChannel(previousAccountId));
@@ -973,6 +1266,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         ack({ ok: true, playerId: result.playerId, token: result.token, wallet });
       }),
     );
+
+    socket.on("disconnect", () => challenges.drop(socket.id));
 
     socket.on(
       "loadout:set",
@@ -989,6 +1284,9 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
 
         const verification = await verifyLoadout(player.wallet!, skillIds);
+        // The room may have moved on while the chain answered (e.g. the match started).
+        if (getRoom(ctx.roomCode) !== room) throw serverError("ROOM_NOT_FOUND", `Room ${ctx.roomCode} not found`);
+        assertCanSetLoadout(room, ctx.playerId);
         if (!verification.valid) {
           ack({ ok: false, error: verification.reason, code: verification.code });
           return;
@@ -1002,14 +1300,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
     socket.on(
       "room:leave",
-      safeHandler<EmptyAckData, EmptyAckData>((_payload, ack) => {
+      safeHandler<EmptyAckData, EmptyAckData>(async (_payload, ack) => {
         const ctx = requireSocketRoom(socket);
-        clearNullifyTimer(ctx.roomCode);
-        if (getRoom(ctx.roomCode)?.bot) clearBotTimer(ctx.roomCode);
-        const result = exitRoom(ctx.roomCode, ctx.playerId);
         clearSocketRoom(socket);
         ack({ ok: true });
-        applyExitResult(io, ctx.roomCode, result, "player_left");
+        await handleExit(ctx.roomCode, ctx.playerId, "leave");
       }),
     );
 
@@ -1028,13 +1323,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<DraftSubmitPayload, LobbyAckData>(async (payload, ack) => {
         const ctx = requireSocketRoom(socket);
         const numbers = validateNumbersArray(payload?.numbers);
-        const room = await submitBoard(ctx.roomCode, ctx.playerId, numbers, { resolveLoadout });
+        const wasPlaying = getRoom(ctx.roomCode)?.phase === "playing";
+        const room = await submitBoard(ctx.roomCode, ctx.playerId, numbers, startOpts);
         ack({ ok: true, view: lobbyView(room) });
         broadcastLobby(io, room);
-        if (room.phase === "playing") {
-          broadcastMatchState(io, room);
-          maybeScheduleBotTurn(io, room, botDelayMs);
-        }
+        if (room.phase === "playing" && !wasPlaying) onMatchStarted(room);
       }),
     );
 
@@ -1049,6 +1342,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const prevMatch = room.match;
 
         const result = callNumberInRoom(ctx.roomCode, ctx.playerId, number);
+        idleStrikes.delete(`${ctx.roomCode}:${ctx.playerId}`);
         if (!result.ok || !result.room) {
           ack({ ok: false, error: result.error ?? "Unknown error", code: result.code ?? "INTERNAL" });
           return;
@@ -1090,6 +1384,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const prevMatch = room.match;
 
         const result = useSkillInRoom(ctx.roomCode, ctx.playerId, effectType, args);
+        idleStrikes.delete(`${ctx.roomCode}:${ctx.playerId}`);
         if (!result.ok || !result.room) {
           ack({ ok: false, error: result.error ?? "Unknown error", code: result.code ?? "INTERNAL" });
           return;
@@ -1170,6 +1465,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
             nullified: true,
             nullifiedBy: ctx.playerId,
           });
+          const accountId = accountIdFor(updatedRoom, ctx.playerId);
+          if (accountId) {
+            await emitQuestEvent(io, { type: "skill_used", playerId: accountId, effectType: NULLIFY }, today()).catch(
+              (err: unknown) => console.error("[realtime] skill_used quest event failed:", err),
+            );
+          }
           return;
         }
 
@@ -1181,7 +1482,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     //
     // Deliberately NOT room-scoped: plaza:send broadcasts to every
     // connected socket via io.emit, never io.to(roomChannel(...)) - see
-    // CONCEPT.md §7.4b. Validation, trimming, rate limiting, and reply
+    // docs/social-growth.mdx. Validation, trimming, rate limiting, and reply
     // rules (optional `replyTo`, max depth 1) all live in plaza.ts's
     // addMessage; this handler only forwards the raw payload in and the
     // resulting message (post or reply, same shape either way) out. History
@@ -1210,11 +1511,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on("disconnect", () => {
       const { roomCode, playerId } = socket.data;
       if (!roomCode || !playerId) return;
-      clearNullifyTimer(roomCode);
-      if (getRoom(roomCode)?.bot) clearBotTimer(roomCode);
-
-      const result = exitRoom(roomCode, playerId);
-      applyExitResult(io, roomCode, result, "player_disconnected");
+      void handleExit(roomCode, playerId, "disconnect").catch(logTimerError);
     });
   });
 

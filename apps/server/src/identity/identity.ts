@@ -16,7 +16,7 @@
  * api/dailyLeaderboard.ts, and plaza/plaza.ts:
  *  - in-memory: Maps, resets on restart - fine, since it's only ever
  *    selected when there's no Postgres to persist to anyway.
- *  - Postgres: the `players` table (db/schema.sql).
+ *  - Postgres: the `players` table (db/migrations).
  *
  * The plaintext token is NEVER stored anywhere, only its sha256 hash
  * (`token_hash`) - see hashToken. A caller who only has the hash (e.g. by
@@ -55,10 +55,11 @@ export interface IdentityStore {
   hello(token?: string): Promise<IdentityHelloResult>;
   /**
    * Links `wallet` (already-lowercased, see realtime/server.ts's
-   * `wallet:link`) to `playerId`. Throws a human-readable Error if `wallet`
-   * is already linked to a DIFFERENT player - "one wallet = one account"
-   * (server/API.md's WALLET_ALREADY_LINKED). Re-linking the SAME wallet to
-   * the SAME player is a no-op success (idempotent).
+   * `wallet:link`) to `playerId`. Throws WALLET_ALREADY_LINKED if `wallet`
+   * belongs to a DIFFERENT player ("one wallet = one account") and
+   * ACCOUNT_ALREADY_LINKED if `playerId` already has a DIFFERENT wallet - a
+   * link is permanent, so a stolen token can never re-bind the account.
+   * Re-linking the SAME pair is a no-op success (idempotent).
    */
   linkWallet(playerId: string, wallet: string): Promise<void>;
   /**
@@ -74,6 +75,8 @@ export interface IdentityStore {
    * SPECIFIC existing account.
    */
   loginByWallet(wallet: string): Promise<IdentityHelloResult>;
+  /** The wallet linked to `playerId` (lowercase), or null for a guest or unknown id. Read-only. */
+  walletOf(playerId: string): Promise<string | null>;
   /**
    * Whether ANY account is linked to `wallet` (already-lowercased). A pure
    * probe with no side effects - it exists so a client can decide whether
@@ -82,6 +85,12 @@ export interface IdentityStore {
    * reveals WHICH account.
    */
   isWalletLinked(wallet: string): Promise<boolean>;
+  /**
+   * The account `token` belongs to, or undefined. Read-only: unlike hello() it
+   * never creates an account or touches last_seen_at (HTTP bearer auth, see
+   * api/http.ts's daily routes).
+   */
+  resolveToken(token: string): Promise<{ readonly playerId: string; readonly wallet: string | null } | undefined>;
 }
 
 function hashToken(token: string): string {
@@ -129,12 +138,14 @@ function createInMemoryIdentityStore(): IdentityStore {
       const record = byId.get(playerId);
       if (!record) throw serverError("UNKNOWN_PLAYER", `Unknown player ${playerId}`);
 
+      if (record.wallet && record.wallet !== wallet) {
+        throw serverError("ACCOUNT_ALREADY_LINKED", "Account is already linked to a different wallet");
+      }
       const owner = playerIdByWallet.get(wallet);
       if (owner && owner !== playerId) {
         throw serverError("WALLET_ALREADY_LINKED", "Wallet is already linked to another account");
       }
 
-      if (record.wallet && record.wallet !== wallet) playerIdByWallet.delete(record.wallet);
       record.wallet = wallet;
       playerIdByWallet.set(wallet, playerId);
     },
@@ -156,8 +167,17 @@ function createInMemoryIdentityStore(): IdentityStore {
       return { playerId: record.id, token: newToken, wallet };
     },
 
+    async walletOf(playerId) {
+      return byId.get(playerId)?.wallet ?? null;
+    },
+
     async isWalletLinked(wallet) {
       return playerIdByWallet.has(wallet);
+    },
+
+    async resolveToken(token) {
+      const record = byTokenHash.get(hashToken(token));
+      return record ? { playerId: record.id, wallet: record.wallet ?? null } : undefined;
     },
   };
 }
@@ -190,20 +210,29 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
     },
 
     async linkWallet(playerId, wallet) {
+      let linked: boolean;
       try {
-        const result = await pg.query(`UPDATE players SET wallet = $1 WHERE id = $2`, [wallet, playerId]);
-        if (result.rowCount === 0) throw serverError("UNKNOWN_PLAYER", `Unknown player ${playerId}`);
+        // The guard makes a link permanent: an account with a different wallet matches no row.
+        const result = await pg.query(
+          `UPDATE players SET wallet = $1 WHERE id = $2 AND (wallet IS NULL OR wallet = $1)`,
+          [wallet, playerId],
+        );
+        linked = (result.rowCount ?? 0) > 0;
       } catch (err) {
         if (isUniqueViolation(err))
           throw serverError("WALLET_ALREADY_LINKED", "Wallet is already linked to another account");
         throw err;
       }
+      if (linked) return;
+      const exists = await pg.query(`SELECT 1 FROM players WHERE id = $1`, [playerId]);
+      if (exists.rows.length === 0) throw serverError("UNKNOWN_PLAYER", `Unknown player ${playerId}`);
+      throw serverError("ACCOUNT_ALREADY_LINKED", "Account is already linked to a different wallet");
     },
 
     async loginByWallet(wallet) {
       const newToken = generateToken();
       // One statement does the whole rotation: `players.wallet` is UNIQUE
-      // (db/schema.sql), so this matches at most one row, and overwriting
+      // (db/migrations), so this matches at most one row, and overwriting
       // token_hash in the same UPDATE means there is never a window where
       // the account has two live tokens.
       const rotated = await pg.query<{ id: string }>(
@@ -214,9 +243,23 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
       return { playerId: rotated.rows[0]!.id, token: newToken, wallet };
     },
 
+    async walletOf(playerId) {
+      const found = await pg.query<{ wallet: string | null }>(`SELECT wallet FROM players WHERE id = $1`, [playerId]);
+      return found.rows[0]?.wallet ?? null;
+    },
+
     async isWalletLinked(wallet) {
       const found = await pg.query(`SELECT 1 FROM players WHERE wallet = $1`, [wallet]);
       return found.rows.length > 0;
+    },
+
+    async resolveToken(token) {
+      const found = await pg.query<{ id: string; wallet: string | null }>(
+        `SELECT id, wallet FROM players WHERE token_hash = $1`,
+        [hashToken(token)],
+      );
+      const row = found.rows[0];
+      return row ? { playerId: row.id, wallet: row.wallet } : undefined;
     },
   };
 }

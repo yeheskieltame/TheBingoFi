@@ -23,7 +23,7 @@ export interface ProfileViewProps {
 }
 
 /**
- * Public shareable collection profile (CONCEPT.md §7.4b: "/profile/<address>
+ * Public shareable collection profile (docs/social-growth.mdx: "/profile/<address>
  * — on-chain skill collection ... every share is free acquisition
  * (K-factor)"). Read-only and works for ANY address, connected wallet or not -
  * this is someone else's public page as often as it's your own.
@@ -112,7 +112,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
             {copied ? <LuCheck aria-hidden className="size-4" /> : <LuCopy aria-hidden className="size-4" />}
             {copied ? t.linkCopied : t.copyLink}
           </button>
-          {/* Sharing IS this page's purpose (CONCEPT.md §7.4b: "every share is
+          {/* Sharing IS this page's purpose (docs/social-growth.mdx: "every share is
               free acquisition"), so the primary share becomes the plaque -
               same `onClick`, same label and icon. Copy-link and Telegram stay
               quiet card-raised pills: three plaques in a row would make the

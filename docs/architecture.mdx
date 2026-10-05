@@ -21,7 +21,7 @@ flowchart LR
         UI --> Wallet
     end
 
-    subgraph BE["apps/server/ (Node.js, Railway)"]
+    subgraph BE["apps/server/ (Node.js, Docker on a VPS)"]
         RT["realtime/ Socket.IO<br/><i>2-5 player rooms, Quick Match, draft,<br/>match, skills, Plaza chat, board redaction</i>"]
         HTTP["api/ HTTP JSON + CORS<br/><i>daily challenge, leaderboard, quests, NFT metadata</i>"]
         Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, lines, turns, win detection, 5 skills + Nullify</i>"]

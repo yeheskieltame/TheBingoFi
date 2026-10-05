@@ -66,11 +66,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<ApiResult<T
   }
 }
 
+// The daily routes take no date: the server's own UTC day is the only one (server/API.md).
+
 // -- GET /daily/today ---------------------------------------------------
 
-export function getDailyToday(date?: string): Promise<ApiResult<DailyTodayResponse>> {
-  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
-  return request<DailyTodayResponse>(`/daily/today${qs}`);
+export function getDailyToday(): Promise<ApiResult<DailyTodayResponse>> {
+  return request<DailyTodayResponse>("/daily/today");
 }
 
 // -- POST /daily/play ----------------------------------------------------
@@ -78,32 +79,28 @@ export function getDailyToday(date?: string): Promise<ApiResult<DailyTodayRespon
 export interface DailyPlayPayload {
   readonly nickname: string;
   readonly board: readonly number[];
-  readonly date?: string;
-  /**
-   * Stable accountId from a prior `identity:hello` handshake (see
-   * lib/identity.ts's `ensureIdentity`) - optional, guest play works fully
-   * without it (CLAUDE.md). Not part of `@thebingofi/protocol`
-   * (server/src/api/http.ts validates the request body inline, with no
-   * exported request type to import), so it's declared here directly rather
-   * than duplicating a type that doesn't exist. See server/API.md's
-   * "POST /daily/play" section - sending this dedupes leaderboard scores
-   * per account instead of per nickname in Postgres mode.
-   */
-  readonly accountId?: string;
 }
 
-export function postDailyPlay(payload: DailyPlayPayload): Promise<ApiResult<DailyPlayResponse>> {
+/**
+ * Submits the day's board as the account `token` belongs to (the identity token from
+ * lib/identity.ts's `ensureIdentity`). The first play of the day is final; a repeat
+ * gets that result back with `alreadyPlayed: true`. No token: 401 UNAUTHORIZED.
+ */
+export function postDailyPlay(
+  payload: DailyPlayPayload,
+  token: string | undefined,
+): Promise<ApiResult<DailyPlayResponse>> {
   return request<DailyPlayResponse>("/daily/play", {
     method: "POST",
+    headers: token === undefined ? undefined : { Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
   });
 }
 
 // -- GET /daily/leaderboard ----------------------------------------------
 
-export function getDailyLeaderboard(date?: string): Promise<ApiResult<DailyLeaderboardResponse>> {
-  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
-  return request<DailyLeaderboardResponse>(`/daily/leaderboard${qs}`);
+export function getDailyLeaderboard(): Promise<ApiResult<DailyLeaderboardResponse>> {
+  return request<DailyLeaderboardResponse>("/daily/leaderboard");
 }
 
 // -- GET /daily/streak/:playerId -----------------------------------------
@@ -117,9 +114,8 @@ export function getDailyLeaderboard(date?: string): Promise<ApiResult<DailyLeade
  * lib/dailyStreakSource.ts's `resolveStreak` for why that zero still beats
  * a local guess.
  */
-export function getDailyStreak(playerId: string, date?: string): Promise<ApiResult<DailyStreakResponse>> {
-  const qs = date ? `?date=${encodeURIComponent(date)}` : "";
-  return request<DailyStreakResponse>(`/daily/streak/${encodeURIComponent(playerId)}${qs}`);
+export function getDailyStreak(playerId: string): Promise<ApiResult<DailyStreakResponse>> {
+  return request<DailyStreakResponse>(`/daily/streak/${encodeURIComponent(playerId)}`);
 }
 
 // -- GET /quests -----------------------------------------------------

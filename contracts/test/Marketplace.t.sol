@@ -12,7 +12,7 @@ contract MarketplaceTest is BaseTest {
     uint256 internal constant BASE_PRICE = 0.01 ether;
     uint256 internal constant MAX_SUPPLY = 10;
 
-    // Default PricingParams (see Marketplace constructor / CONCEPT.md §4).
+    // Default PricingParams (see Marketplace constructor / docs/economy.mdx).
     uint256 internal constant SCARCITY_BPS = 10000;
     uint256 internal constant DECAY_INTERVAL = 1 days;
     uint256 internal constant DECAY_STEP_BPS = 500;
@@ -96,7 +96,7 @@ contract MarketplaceTest is BaseTest {
         assertEq(marketplace.priceOf(SKILL_ID), 0.015 ether);
 
         // minted 5 -> 10 (100% of supply, sold out): premium = basePrice * 10 / 10
-        // = basePrice -> price doubles (+100%), matching CONCEPT.md §4.
+        // = basePrice -> price doubles (+100%), matching docs/economy.mdx.
         vm.prank(buyer);
         marketplace.buy{value: 0.015 ether * 5}(SKILL_ID, 5);
         assertEq(marketplace.priceOf(SKILL_ID), 0.02 ether);

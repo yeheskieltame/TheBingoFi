@@ -13,7 +13,7 @@ export interface ProfileSkillCardProps {
 }
 
 /**
- * Dumb: one skill owned by a public profile (CONCEPT.md §7.4b "shareable
+ * Dumb: one skill owned by a public profile (docs/social-growth.mdx "shareable
  * public profile ... on-chain skill collection") - art, name, tier, amount owned.
  *
  * Rendered as an art card (not a text row) because this page gets shared

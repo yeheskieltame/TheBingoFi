@@ -6,14 +6,14 @@
  *
  * Every response is JSON `{ ok: true, data }` / `{ ok: false, error }`
  * EXCEPT `GET /metadata/:id.json`, which returns the raw ERC-1155 metadata
- * object directly (see below) - every response still carries
- * `Access-Control-Allow-Origin: *` (FE dev server runs on a different
- * origin/port) - see sendJson/sendMetadata. OPTIONS requests get a bare
- * CORS preflight response.
+ * object directly (see below). CORS: the metadata route is public (`*`);
+ * every other route reflects only an allowlisted Origin and answers any
+ * other Origin 403 - see applyCors. OPTIONS requests get a bare preflight
+ * response.
  *
- * Anti-cheat: GET /daily/today NEVER includes the day's call sequence, only
- * `{ number, date }` - see daily/challenge.ts's callSequence, which this
- * file deliberately never imports.
+ * Daily anti-cheat: the server's UTC date is the only date, writes need the
+ * caller's identity token, and the call sequence (./dailySequence.ts) never
+ * leaves this process - responses carry only the result card's fields.
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -21,10 +21,20 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { SkillDef } from "../chain/reader.ts";
 import { decodeEffectType } from "../chain/effectType.ts";
 import { challengeNumber, playChallenge, streakFromDates } from "@thebingofi/engine/daily";
-import { CELL_SWAP, DOUBLE_CALL, EngineError, GHOST_CALL, NULLIFY, WILD_DAUB, type Board } from "@thebingofi/engine";
+import {
+  BOARD_SIZE,
+  CELL_SWAP,
+  DOUBLE_CALL,
+  EngineError,
+  GHOST_CALL,
+  NULLIFY,
+  WILD_DAUB,
+  type Board,
+} from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { levelForXp } from "@thebingofi/engine/progression";
-import { getLeaderboard, getPlayedDates, submitScore } from "./dailyLeaderboard.ts";
+import { sharedLeaderboardStore, type DailyPlay, type LeaderboardStore } from "./dailyLeaderboard.ts";
+import { dailyCallSequence, resolveDailySalt } from "./dailySequence.ts";
 import type {
   DailyPlayResponse,
   DailyStreakResponse,
@@ -38,11 +48,14 @@ import type {
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
 const MAX_NICKNAME_LENGTH = 24;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Control and invisible bidi/zero-width characters - they let one leaderboard name pose as another. */
+const HIDDEN_CHARS_RE = /[\p{Cc}\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
+const BEARER_RE = /^Bearer\s+(\S+)$/i;
 
 /** Every :playerId route keys stores by the uuid accountId (players.id) - reject garbage before it can 500 the Postgres path (uuid column comparison). */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,7 +91,7 @@ function requireWalletAddress(pathname: string, prefix: string): string {
 // -- metadata (GET /metadata/:id.json) -----------------------------------
 
 /**
- * Where skill artwork lives: the web app's /public (CONCEPT.md §3's "A
+ * Where skill artwork lives: the web app's /public (docs/skill-system.mdx's "A
  * premium identity per skill" slots). Override with ASSET_BASE_URL when the
  * web app moves to another domain - the on-chain metadataURI never has to
  * change.
@@ -105,7 +118,7 @@ const EFFECT_FEATURED_NUMBER: Readonly<Record<string, number>> = {
   [NULLIFY]: 25,
 };
 
-/** One sentence per effectType (CLAUDE.md/CONCEPT.md §3's 5 starter skills) - English, no fallback data available on-chain to derive this from. */
+/** One sentence per effectType (CLAUDE.md/docs/skill-system.mdx's 5 starter skills) - English, no fallback data available on-chain to derive this from. */
 const EFFECT_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [WILD_DAUB]: "Marks one cell on your own board without that number being called.",
   [DOUBLE_CALL]: "Lets you call two numbers in a single turn instead of one.",
@@ -129,7 +142,7 @@ function slugifyEffectType(effectType: string): string {
   return effectType.toLowerCase().replace(/_/g, "-");
 }
 
-/** Builds the ERC-1155 metadata JSON for one skill (CONCEPT.md §3's "A premium identity per skill" metadata slots). */
+/** Builds the ERC-1155 metadata JSON for one skill (docs/skill-system.mdx's "A premium identity per skill" metadata slots). */
 function skillMetadata(def: SkillDef): SkillMetadataResponse {
   const effectType = decodeEffectType(def.effectType);
   const slug = slugifyEffectType(effectType);
@@ -194,17 +207,26 @@ class HttpError extends Error {
   }
 }
 
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+/** The calling account, from `Authorization: Bearer <identity token>` - a read-only lookup that never mints an account. */
+async function requireAccount(req: IncomingMessage, identityStore: IdentityStore): Promise<string> {
+  const token = BEARER_RE.exec(req.headers.authorization ?? "")?.[1];
+  const account = token === undefined ? undefined : await identityStore.resolveToken(token);
+  if (!account) {
+    throw new HttpError(401, "A valid identity token is required (Authorization: Bearer <token>)", "UNAUTHORIZED");
+  }
+  return account.playerId;
 }
 
-/** Parses an optional "YYYY-MM-DD" date string, defaulting to today (UTC) when absent. */
-function parseDateParam(value: string | null): string {
-  if (value === null || value === "") return todayISO();
-  if (!DATE_RE.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
-    throw new HttpError(400, `Invalid date "${value}", expected YYYY-MM-DD`, "INVALID_PAYLOAD");
-  }
-  return value;
+/** A repeat play's response: rebuilt from the stored first play, never from the new board. */
+function storedResult(play: DailyPlay, date: string, sequence: readonly number[]) {
+  if (play.board !== null) return playChallenge(play.board, date, sequence);
+  // Pre-002 rows carry no board, so the grid can't be rebuilt.
+  return {
+    number: challengeNumber(date),
+    score: play.score,
+    callsToBingo: play.callsToBingo,
+    markedAtBingo: new Array<boolean>(BOARD_SIZE).fill(false),
+  };
 }
 
 function validateNickname(value: unknown): string {
@@ -213,6 +235,9 @@ function validateNickname(value: unknown): string {
   if (trimmed.length === 0) throw new HttpError(400, "nickname must not be empty", "INVALID_NICKNAME");
   if (trimmed.length > MAX_NICKNAME_LENGTH) {
     throw new HttpError(400, `nickname must be at most ${MAX_NICKNAME_LENGTH} characters`, "INVALID_NICKNAME");
+  }
+  if (HIDDEN_CHARS_RE.test(trimmed)) {
+    throw new HttpError(400, "nickname must not contain control or invisible characters", "INVALID_NICKNAME");
   }
   return trimmed;
 }
@@ -283,7 +308,6 @@ function sendJson(res: ServerResponse, status: number, body: unknown, cacheContr
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(payload),
-    "Access-Control-Allow-Origin": "*",
     ...(cacheControl === undefined ? {} : { "Cache-Control": cacheControl }),
   });
   res.end(payload);
@@ -305,10 +329,37 @@ function sendMetadata(res: ServerResponse, body: unknown, cacheControl: string):
   res.writeHead(200, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(payload),
-    "Access-Control-Allow-Origin": "*",
     "Cache-Control": cacheControl,
   });
   res.end(payload);
+}
+
+/**
+ * Sets the request's CORS headers (writeHead merges them in later). Token
+ * metadata is public - wallets and explorers fetch it from anywhere. Every
+ * other route only serves an allowlisted Origin; a request without one is
+ * not a cross-origin browser request. Returns false after answering 403.
+ */
+function applyCors(req: IncomingMessage, res: ServerResponse, allowedOrigins: readonly string[]): boolean {
+  let pathname = "";
+  try {
+    pathname = new URL(req.url ?? "/", "http://internal").pathname;
+  } catch {
+    // Unparseable: not the metadata route; the router answers it.
+  }
+  if (pathname.startsWith("/metadata/")) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    return true;
+  }
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  if (!isAllowedOrigin(origin, allowedOrigins)) {
+    fail(res, 403, "Origin not allowed", "ORIGIN_NOT_ALLOWED");
+    return false;
+  }
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  return true;
 }
 
 interface CachedMetadata {
@@ -322,7 +373,7 @@ export interface HttpHandlerOptions {
    * undefined resolves to "not registered" (404). Absent (default) means
    * chain isn't wired in for this handler - the route responds 503 rather
    * than touching a real client. Production default is built in index.ts
-   * via chain/defaultVerifier.ts's createDefaultSkillMetadataReader (this
+   * via chain/defaultVerifier.ts's createDefaultSkillService (this
    * file never builds a real chain client itself - same DI boundary as
    * realtime/server.ts's `verifyLoadout`). Tests inject a mock/stub here
    * instead (see http.test.ts).
@@ -345,6 +396,21 @@ export interface HttpHandlerOptions {
    * created; tests inject a stub.
    */
   readonly identityStore?: IdentityStore;
+  /** Secret behind the daily call sequence. Default: resolveDailySalt(), which throws in production without DAILY_SALT. */
+  readonly dailySalt?: string;
+  /** The server clock the daily routes read "today" (UTC) from - tests pin it. */
+  readonly now?: () => Date;
+  /** Default: the process-wide store (./dailyLeaderboard.ts); tests inject a fresh one. */
+  readonly leaderboardStore?: LeaderboardStore;
+  /** Browser origins served (see applyCors). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
+  readonly allowedOrigins?: readonly string[];
+}
+
+/** Everything the daily routes need, resolved once per handler. */
+interface DailyDeps {
+  readonly salt: string;
+  readonly today: () => string;
+  readonly store: LeaderboardStore;
 }
 
 // -- router ---------------------------------------------------------
@@ -363,6 +429,7 @@ async function handleRequest(
   metadataCache: Map<number, CachedMetadata>,
   plazaStore: PlazaStore,
   identityStore: IdentityStore,
+  daily: DailyDeps,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const url = new URL(req.url ?? "/", "http://internal");
@@ -370,9 +437,8 @@ async function handleRequest(
 
   if (method === "OPTIONS") {
     res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
     });
     res.end();
     return;
@@ -384,13 +450,15 @@ async function handleRequest(
       return;
     }
 
+    // Every daily route reads the server's own UTC day; a client `date` (query or body) is ignored.
     if (method === "GET" && pathname === "/daily/today") {
-      const date = parseDateParam(url.searchParams.get("date"));
+      const date = daily.today();
       ok(res, { number: challengeNumber(date), date } satisfies DailyTodayResponse);
       return;
     }
 
     if (method === "POST" && pathname === "/daily/play") {
+      const accountId = await requireAccount(req, identityStore);
       const body = await readJsonBody(req);
       if (typeof body !== "object" || body === null) {
         throw new HttpError(400, "Body must be a JSON object", "INVALID_PAYLOAD");
@@ -398,21 +466,13 @@ async function handleRequest(
       const record = body as Record<string, unknown>;
 
       const nickname = validateNickname(record.nickname);
-      const boardNumbers = validateBoardNumbers(record.board);
-      const date = parseDateParam(typeof record.date === "string" ? record.date : null);
-      // Optional: the stable accountId from a prior socket identity:hello
-      // handshake (see server/API.md's "Identity" section) - HTTP play
-      // works fine without one (guest play), it just won't be deduped
-      // against itself in the Postgres-backed leaderboard (see
-      // dailyLeaderboard.ts's doc).
-      const accountId =
-        typeof record.accountId === "string" && record.accountId.trim().length > 0
-          ? record.accountId.trim()
-          : undefined;
+      const board = validateBoardNumbers(record.board) as Board;
+      const date = daily.today();
+      const sequence = dailyCallSequence(daily.salt, date);
 
       let result;
       try {
-        result = playChallenge(boardNumbers as Board, date);
+        result = playChallenge(board, date, sequence);
       } catch (err) {
         // The code is the ENGINE's to choose, not ours to hardcode: it
         // throws INVALID_BOARD today, but a future validation split (say,
@@ -424,18 +484,30 @@ async function handleRequest(
         throw new HttpError(400, err instanceof Error ? err.message : "Invalid board", code);
       }
 
-      await submitScore(date, { nickname, score: result.score, callsToBingo: result.callsToBingo, accountId });
+      const { inserted, play } = await daily.store.submitScore(date, {
+        accountId,
+        nickname,
+        score: result.score,
+        callsToBingo: result.callsToBingo,
+        board,
+      });
+      // The first play of the day is final: a repeat gets that play's result back.
+      const counted = inserted ? result : storedResult(play, date, sequence);
 
-      // DailyPlayResponse = ChallengeResult (Phase 2 i18n Task 6): the
-      // share card is no longer built here - it renders client-side, from
-      // the viewer's active locale, in apps/web/src/lib/dailyShare.ts.
-      ok(res, result satisfies DailyPlayResponse);
+      // Fields picked one by one so nothing order-revealing can ride along.
+      const response: DailyPlayResponse = {
+        number: counted.number,
+        score: counted.score,
+        callsToBingo: counted.callsToBingo,
+        markedAtBingo: counted.markedAtBingo,
+        alreadyPlayed: !inserted,
+      };
+      ok(res, response);
       return;
     }
 
     if (method === "GET" && pathname === "/daily/leaderboard") {
-      const date = parseDateParam(url.searchParams.get("date"));
-      ok(res, await getLeaderboard(date));
+      ok(res, await daily.store.getLeaderboard(daily.today()));
       return;
     }
 
@@ -445,12 +517,8 @@ async function handleRequest(
       // played is NOT a 404 - "no played dates" and "a brand-new player"
       // are the same thing, and both mean a zero streak.
       const playerId = requirePlayerId(pathname, "/daily/streak/");
-      // `date` resolves exactly like /daily/today's and
-      // /daily/leaderboard's: the caller's day (UTC) unless overridden, so
-      // "today" means one thing across every daily endpoint.
-      const date = parseDateParam(url.searchParams.get("date"));
-      const dates = await getPlayedDates(playerId);
-      ok(res, streakFromDates(dates, date) satisfies DailyStreakResponse);
+      const dates = await daily.store.getPlayedDates(playerId);
+      ok(res, streakFromDates(dates, daily.today()) satisfies DailyStreakResponse);
       return;
     }
 
@@ -531,7 +599,14 @@ async function handleRequest(
         return;
       }
 
-      const def = await resolveSkill(skillId);
+      // The production resolver is the shared catalog cache (chain/skillService.ts):
+      // unknown ids are answered from a recent snapshot, an RPC failure is CHAIN_UNAVAILABLE.
+      const def = await resolveSkill(skillId).catch((err: unknown) => {
+        if (err instanceof EngineError && err.code === "CHAIN_UNAVAILABLE") {
+          throw new HttpError(503, err.message, "CHAIN_UNAVAILABLE");
+        }
+        throw err;
+      });
       if (!def) throw new HttpError(404, `Skill ${skillId} not found`);
 
       const metadata = skillMetadata(def);
@@ -577,9 +652,19 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   // Same "inject the shared instance in production" rule as plazaStore
   // above - see HttpHandlerOptions.identityStore.
   const identityStore = opts.identityStore ?? createIdentityStore();
+  // Resolved at construction, so index.ts's boot fails fast on a missing production salt.
+  const now = opts.now ?? (() => new Date());
+  const daily: DailyDeps = {
+    salt: opts.dailySalt ?? resolveDailySalt(),
+    today: () => now().toISOString().slice(0, 10),
+    store: opts.leaderboardStore ?? sharedLeaderboardStore,
+  };
+
+  const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
 
   return (req, res) => {
-    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore).catch((err: unknown) => {
+    if (!applyCors(req, res, allowedOrigins)) return;
+    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore, daily).catch((err: unknown) => {
       try {
         console.error("[http] unhandled error:", err);
         if (!res.headersSent) {
