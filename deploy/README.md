@@ -62,11 +62,5 @@ Railway is gone and its data was discarded (2026-10-04): the VPS starts with an 
    `curl https://api.thebingofi.xyz/health` → 200.
 4. ◆ Vercel project `thebingofi`: `NEXT_PUBLIC_SERVER_URL=https://api.thebingofi.xyz`, redeploy production.
    Play one VS Bot match and one daily on `app.thebingofi.xyz`.
-5. ◆ NFT metadata: `SkillCollection.uri()` still points at the dead Railway host. From an account with
-   `DEFAULT_ADMIN_ROLE`:
-   ```sh
-   cast send 0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077 "setURI(string)" \
-     "https://api.thebingofi.xyz/metadata/{id}.json" --rpc-url https://sepolia-rpc.giwa.io/ --private-key "$PRIVATE_KEY"
-   ```
-   Skip this if the contracts are redeployed first — the new deploy sets the URI.
+5. NFT metadata: contracts v2 were deployed with `COLLECTION_URI=https://api.thebingofi.xyz/metadata/{id}.json`; no `setURI` needed.
 6. ◆ Delete the Railway project.
