@@ -987,6 +987,10 @@ curl -X POST http://localhost:3001/daily/play \
 Nicknames are 1–24 characters after trimming, with no control or invisible
 bidi/zero-width characters (`INVALID_NICKNAME`).
 
+The day's first play pays `floor(score / 100)` Bingo Points, at most 10 (see
+"Bingo Points" below); a repeat pays nothing. A banned account gets **403
+`BANNED`** and nothing is recorded.
+
 ### `GET /daily/leaderboard`
 
 Today's top 50, one row per account (two accounts may share a nickname),
@@ -1085,9 +1089,11 @@ above.
 Written by the SAME code path that records quest progress (see
 `apps/server/src/api/progressionStore.ts`), so XP earned in a match shows up
 here immediately: `match_played` grants 20 XP, `match_won` a further 60, and
-every quest completed by an event adds that quest's `reward.xp` /
-`reward.seasonPoints` on top. Rewards are XP / season points / cosmetics
-only — never money or tokens.
+every quest completed by an event adds that quest's `reward.xp` on top.
+`seasonPoints` is the account's Bingo Points balance in the current season
+(see "Bingo Points" below; the old `progression.season_points` column is no
+longer written). Rewards are XP / season points / cosmetics only — never
+money or tokens.
 
 `level`/`xpIntoLevel`/`xpForNextLevel` are derived server-side from `xp`
 (linear curve, 150 XP per level — see `packages/engine/src/progression/progression.ts`)
@@ -1102,6 +1108,57 @@ curl http://localhost:3001/progression/<accountId>
 
 ```json
 { "ok": true, "data": { "xp": 80, "level": 1, "xpIntoLevel": 80, "xpForNextLevel": 150, "seasonPoints": 0, "wins": 1, "matchesPlayed": 1 } }
+```
+
+### Bingo Points (BP)
+
+The season score: a ledger of awards, never money, never staked, pooled, won
+from another player, or transferred. Rules and amounts are data in
+`packages/engine/src/points/points.ts` (`POINTS_CONFIG`); the ledger, match
+records and review flags live in `apps/server/src/points/`.
+
+- **Eligibility.** Only an account with a linked wallet, and not banned,
+  earns BP. Guests still get XP and levels.
+- **Awards.** Match played +2; a win against humans +10; a win against a bot
+  by level 1–10: 1, 1, 2, 2, 3, 3, 4, 4, 5, 5. A completed quest pays its
+  `reward.seasonPoints` (once per quest period). The day's first daily
+  challenge pays `floor(score / 100)`, at most 10 (the best possible score,
+  1000, maps to 10).
+- **Caps (UTC day).** 300 BP a day from all sources; at most 50 of them from
+  bot matches. Admin adjustments don't count toward either cap.
+- **Anti-collusion.** No match BP for a match under 8 calls, for a forfeited
+  seat, or — between humans — for a pair that already played 3 matches
+  together in the last 24h. Review flags are raised (one open flag per kind
+  per account) for 30+ bot wins, 10+ forfeits, or a pair reaching 10 matches
+  together, each within 24h.
+- **Recording.** Every finished match (BINGO or forfeit) is recorded once, in
+  one transaction: `match_results`, `match_participants` (human seats only),
+  ledger rows (`source_id` `match:<matchId>:<kind>:<accountId>`, so a replay
+  is a no-op), balances and flags. Awards go to the running season (no
+  `ends_at`); none while it is frozen (`snapshot_at`) or none runs.
+- **Bans.** A banned account still completes `identity:hello`, but
+  `room:create`/`join`/`quick`/`createBot`/`resume`, `plaza:send` and
+  `POST /daily/play` answer `BANNED`.
+
+### `GET /points/me`
+
+Headers: `Authorization: Bearer <token>` (as for `POST /daily/play`; 401
+`UNAUTHORIZED` without one). The caller's `PointsSummaryResponse` for the
+current season; `rank` (competition ranking among wallet-linked, unbanned
+accounts) is present only while `balance > 0`. `Cache-Control: no-store`.
+
+```json
+{ "ok": true, "data": { "seasonId": "S1", "seasonName": "Season 1", "balance": 42, "rank": 7, "eligible": true, "earnedToday": 12, "dailyCap": 300 } }
+```
+
+### `GET /points/leaderboard`
+
+The current season's top 50 positive balances of wallet-linked, unbanned
+accounts (`PointsLeaderboardResponse`). `nickname` is the first one the
+account played a match under, or a shortened wallet before that.
+
+```json
+{ "ok": true, "data": { "seasonId": "S1", "seasonName": "Season 1", "entries": [ { "rank": 1, "nickname": "Alice", "wallet": "0xabc...", "balance": 120 } ] } }
 ```
 
 ### `GET /plaza/recent?limit=N`
@@ -1343,6 +1400,7 @@ behaviour identical to before this task — every old test passes without
 | Quest progress | Yes | `quest_progress` |
 | Daily Challenge scores | Yes | `daily_scores` |
 | Plaza chat history | Yes | `plaza_messages` |
+| Bingo Points, match records, review flags, activity days | Yes | `points_ledger`, `points_balances`, `match_results`, `match_participants`, `account_flags`, `activity_days` (migration 003) |
 | Rooms & matches in progress | **NO** | in-memory only, see below |
 | Plaza rate limit (per socket) | **NO** | in-memory only, deliberately (see `plaza/plaza.ts`) |
 | Wallet challenge (`wallet:nonce`) | **NO** | in-memory, bound to its socket, it only lives ~5 minutes |
@@ -1506,7 +1564,8 @@ wire with exactly the code the engine threw.
 
 | Code | Meaning |
 | --- | --- |
-| `UNAUTHORIZED` | HTTP write without a valid `Authorization: Bearer <identity token>` (`POST /daily/play`). HTTP 401. |
+| `UNAUTHORIZED` | HTTP call without a valid `Authorization: Bearer <identity token>` (`POST /daily/play`, `GET /points/me`). HTTP 401. |
+| `BANNED` | The account is banned: room actions, `plaza:send` and `POST /daily/play` (HTTP 403). `identity:hello` still succeeds. |
 
 ### Wallet link
 
