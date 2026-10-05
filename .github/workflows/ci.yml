@@ -48,6 +48,36 @@ jobs:
       - run: pnpm test:scripts
       - run: pnpm lang:check
 
+  postgres:
+    name: postgres tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: t
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      RUN_DB_TESTS: "1"
+      DATABASE_URL: postgres://postgres:t@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # One file at a time: the Postgres suites share one database and truncate it.
+      - run: node --test --test-concurrency=1
+        working-directory: apps/server
+
   server-image:
     name: server image
     runs-on: ubuntu-latest
