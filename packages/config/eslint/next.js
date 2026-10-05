@@ -22,5 +22,5 @@ export const nextConfig = defineConfig([
       "import-x/no-named-as-default-member": "off",
     },
   },
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "playwright-report/**", "test-results/**"]),
 ]);
