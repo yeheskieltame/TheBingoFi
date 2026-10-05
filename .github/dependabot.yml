@@ -23,8 +23,5 @@ updates:
     schedule:
       interval: weekly
       day: monday
-  - package-ecosystem: gitsubmodule
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
+# Contract libraries (contracts/lib) are git submodules pinned by hand to tagged releases;
+# tracking their default branches only proposed unreleased commits.
