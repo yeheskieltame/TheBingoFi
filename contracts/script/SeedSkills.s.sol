@@ -5,52 +5,51 @@ import {Script, console} from "forge-std/Script.sol";
 import {SkillRegistry} from "../src/SkillRegistry.sol";
 import {SkillFactory} from "../src/SkillFactory.sol";
 
-/// @notice Seeds the 5 starter skills via SkillFactory.createSkill.
-/// Reads the factory address from `deployments/<chainId>.json` (written by
-/// Deploy.s.sol), so run Deploy first. Caller must hold CREATOR_ROLE.
-///
-/// Supply & basePrice are intentionally staggered across skills to demo the
-/// dynamic pricing scarcity tiers from docs/economy.mdx (Marketplace.priceOf):
-/// the smaller the maxSupply, the higher the basePrice and the faster it
-/// ramps toward +100% as the drop sells out — Nullify (supply 10) is the
-/// "super rare" tier priced accordingly from launch.
+/// @notice Releases the five starter skills (ids 1-5) through SkillFactory.createSkill.
+/// Reads the factory from deployments/<chainId>.json; the caller needs CREATOR_ROLE.
 contract SeedSkills is Script {
-    function run() external {
-        uint256 pk = vm.envUint("PRIVATE_KEY");
-
-        string memory json = vm.readFile(string.concat("deployments/", vm.toString(block.chainid), ".json"));
-        SkillFactory factory = SkillFactory(vm.parseJsonAddress(json, ".contracts.SkillFactory"));
-
-        vm.startBroadcast(pk);
-        _create(factory, "WILD_DAUB", "wild-daub", 1000, 0.0005 ether);
-        _create(factory, "DOUBLE_CALL", "double-call", 500, 0.0008 ether);
-        _create(factory, "GHOST_CALL", "ghost-call", 250, 0.001 ether);
-        _create(factory, "CELL_SWAP", "cell-swap", 100, 0.002 ether);
-        _create(factory, "NULLIFY", "nullify", 10, 0.01 ether);
-        vm.stopBroadcast();
+    struct Starter {
+        bytes32 effectType;
+        uint256 maxSupply;
+        uint128 basePrice;
+        uint32 maxPerTx;
+        uint32 maxPerWallet; // 0 = unlimited
     }
 
-    /// @dev All launch skills share the same power profile by design
-    /// (1 charge/match, no cooldown, max 1 per loadout, common rarity) —
-    /// power is kept flat so rarity/scarcity tiers sell flavor & prestige,
-    /// not strength.
-    function _create(SkillFactory factory, bytes32 effectType, string memory slug, uint256 maxSupply, uint256 basePrice)
-        internal
-    {
-        uint256 skillId = factory.createSkill(
-            SkillRegistry.SkillDef({
-                skillId: 0, // assigned by the registry
-                effectType: effectType,
-                charges: 1,
-                cooldown: 0,
-                maxPerLoadout: 1,
-                rarity: 1,
-                active: true,
-                metadataURI: string.concat("https://api.thebingofi.xyz/skills/", slug, ".json")
-            }),
-            maxSupply,
-            basePrice
-        );
-        console.log(slug, skillId);
+    function run() external {
+        uint256 pk = vm.envUint("PRIVATE_KEY");
+        string memory json = vm.readFile(string.concat("deployments/", vm.toString(block.chainid), ".json"));
+        seed(pk, SkillFactory(vm.parseJsonAddress(json, ".contracts.SkillFactory")));
+    }
+
+    /// @notice Smaller supply pairs with a higher base price and tighter purchase caps.
+    function starters() public pure returns (Starter[5] memory) {
+        return [
+            Starter("WILD_DAUB", 1000, 0.0005 ether, 5, 0),
+            Starter("DOUBLE_CALL", 500, 0.0008 ether, 5, 0),
+            Starter("GHOST_CALL", 250, 0.001 ether, 5, 0),
+            Starter("CELL_SWAP", 100, 0.002 ether, 2, 3),
+            Starter("NULLIFY", 10, 0.01 ether, 1, 1)
+        ];
+    }
+
+    function seed(uint256 pk, SkillFactory factory) public returns (uint256[5] memory ids) {
+        Starter[5] memory list = starters();
+        vm.startBroadcast(pk);
+        for (uint256 i = 0; i < list.length; ++i) {
+            // Power stays flat (1 charge, 1 per loadout): scarcity sells prestige, not strength.
+            ids[i] = factory.createSkill(
+                SkillRegistry.SkillDef({
+                    effectType: list[i].effectType, kind: 0, charges: 1, maxPerLoadout: 1, rarity: 1, active: true
+                }),
+                list[i].maxSupply,
+                false,
+                list[i].basePrice,
+                list[i].maxPerTx,
+                list[i].maxPerWallet
+            );
+            console.log("released skill id", ids[i]);
+        }
+        vm.stopBroadcast();
     }
 }
