@@ -1098,6 +1098,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           wallet: socket.data.walletAddress,
         });
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
       }),
     );
@@ -1111,6 +1112,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = joinRoom(code, nickname, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
       }),
@@ -1130,6 +1132,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
         clearGrace(room.code, playerId);
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
         if (room.match) broadcastMatchState(io, room);
@@ -1152,6 +1155,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = quickMatch(nickname, size, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         // Only broadcast when this call actually JOINED an existing room
         // (mirrors room:join) - quickMatch's other branch just created a
@@ -1170,6 +1174,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const accountId = await ensureAccountId(socket, identity);
         const { room, playerId } = await createBotRoom(nickname, level, accountId);
         joinSocketToRoom(socket, room.code, playerId);
+        syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
       }),

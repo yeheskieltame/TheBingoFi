@@ -719,6 +719,7 @@ test("a VS Bot room whose human disconnects mid-draft is gone once the reconnect
     if (!created.ok) throw new Error("unreachable");
     const code = created.code as string;
     assert.equal((created.view as { phase: string }).phase, "draft");
+    assert.equal(typeof (created.view as { draftDeadline?: number }).draftDeadline, "number");
 
     human.disconnect();
     await new Promise((resolve) => setTimeout(resolve, 120));
