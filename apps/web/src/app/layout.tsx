@@ -1,21 +1,23 @@
 import type { Metadata } from "next";
-import { Baloo_2, Cinzel, Geist_Mono, Nunito } from "next/font/google";
+// Fonts are bundled (src/fonts, OFL) so builds never depend on reaching Google Fonts.
+import localFont from "next/font/local";
 import "./globals.css";
 
 import GameShell from "@/components/shell/GameShell";
 import Providers from "@/components/Providers";
 
 /** Display: rounded & chunky, casual-game feel - headings, buttons, nav, chips (utility `font-display`). */
-const baloo = Baloo_2({
+const baloo = localFont({
+  src: "../fonts/baloo-2-latin-wght.woff2",
   variable: "--font-baloo",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  weight: "400 800",
 });
 
 /** Body: also rounded (not a neutral grotesk) so small text still shares a family feel with the display font. */
-const nunito = Nunito({
+const nunito = localFont({
+  src: "../fonts/nunito-latin-wght.woff2",
   variable: "--font-nunito",
-  subsets: ["latin"],
+  weight: "200 1000",
 });
 
 /**
@@ -26,16 +28,17 @@ const nunito = Nunito({
  * ships no Hangul - Korean falls through to the platform serif named in the
  * `--font-regal` stack (packages/ui/styles/theme.css).
  */
-const cinzel = Cinzel({
+const cinzel = localFont({
+  src: "../fonts/cinzel-latin-wght.woff2",
   variable: "--font-cinzel",
-  subsets: ["latin"],
-  weight: ["400", "700"],
+  weight: "400 900",
 });
 
 /** Mono is kept for what genuinely must be monospace: room codes, wallet addresses. */
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "../fonts/geist-mono-latin-wght.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
 });
 
 export const metadata: Metadata = {

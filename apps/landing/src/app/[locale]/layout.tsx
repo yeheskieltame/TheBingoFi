@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Inter_Tight } from "next/font/google";
+// Bundled (src/fonts, OFL) so builds never depend on reaching Google Fonts.
+import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import { isLocale, LOCALES } from "@thebingofi/i18n/locale";
 
@@ -26,10 +27,10 @@ export function generateStaticParams() {
  * CDN at runtime. Korean glyphs fall through to the system Hangul face, as
  * they do everywhere else in the product.
  */
-const interTight = Inter_Tight({
+const interTight = localFont({
+  src: "../../fonts/inter-tight-latin-wght.woff2",
   variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "900"],
+  weight: "100 900",
 });
 
 export async function generateMetadata({ params }: LocaleParams): Promise<Metadata> {
