@@ -107,6 +107,17 @@ export const en = {
    * mode-picking word lives in `landing`/`playHub` instead: Home never picks
    * a mode, it links to /play.
    */
+  points: {
+    title: "Bingo Points",
+    rank: "#{rank} this season",
+    today: "{earned}/{cap} BP today",
+    linkWallet: "Link a wallet to earn Bingo Points. Guest play still earns XP and levels.",
+    disclaimer: "Bingo Points are an in-game score. They have no cash value and can't be traded.",
+    leaderboardTitle: "Season leaderboard",
+  },
+  announcement: {
+    close: "Close announcement",
+  },
   home: {
     // Home's greeting row (app/page.tsx): one of the three is picked from
     // the player's LOCAL hour by lib/greeting.ts's `greetingKeyFor`.
@@ -117,7 +128,7 @@ export const en = {
     greetingEvening: "Good evening, {name}",
     /** The line under the greeting - what the dashboard below it is for. */
     greetingSub: "Here's what's worth doing right now",
-    seasonPoints: "Season points",
+    seasonPoints: "Bingo Points",
     record: "Record",
     /** Wins and matches played, straight off GET /progression - never a computed win rate. */
     recordValue: "W {wins} · P {played}",
@@ -376,6 +387,8 @@ export const en = {
   market: {
     title: "Marketplace",
     subtitle: "Buy Skill & Skin NFTs. Cosmetics & in-match actions, not pay-to-win.",
+    creditSoon:
+      "Coming soon: Credit, to buy skills and skins without holding ETH. Credit is only ever spent on items, never wagered.",
     heroTitle: "Collect skill, not luck",
     heroCta: "Browse collection",
     spotlightLabel: "Spotlight",

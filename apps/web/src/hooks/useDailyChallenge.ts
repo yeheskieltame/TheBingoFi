@@ -16,27 +16,8 @@ import type { UiError } from "@/i18n/errors";
 import { useSession } from "@/components/SessionProvider";
 import { advanceDailyStreak, dailyStreakStatus } from "@/lib/homeDashboard";
 import { resolveStreak, type ResolvedDailyStreak } from "@/lib/dailyStreakSource";
-import { ensureIdentity } from "@/lib/identity";
-import { getSessionSnapshot } from "@/lib/sessionStore";
-import { getSocket } from "@/lib/socket";
+import { activeSessionToken } from "@/lib/sessionToken";
 import { getStoredDailyRecord, setStoredDailyRecord } from "@/lib/storage";
-
-/** How long `play` waits for the identity handshake before falling back to the stored token. */
-const IDENTITY_TIMEOUT_MS = 8_000;
-
-/**
- * The bearer token for POST /daily/play. The socket handshake validates the active
- * session's token, or mints a guest one for a fresh browser (HTTP never creates
- * accounts), so a rotated or dead token is replaced before it can 401. The socket is
- * left open, like SessionProvider's sign-in.
- */
-async function dailyToken(): Promise<string | undefined> {
-  const socket = getSocket();
-  if (!socket.connected) socket.connect();
-  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), IDENTITY_TIMEOUT_MS));
-  const identity = await Promise.race([ensureIdentity(socket), timeout]).catch(() => null);
-  return identity?.token ?? getSessionSnapshot().active.slot?.token;
-}
 
 /** localStorage has no same-tab change event; this browser's own writes (below, in `play`) trigger a re-render some other way (`setResult`), so a no-op subscribe is enough. */
 function subscribeNoop(): () => void {
@@ -57,7 +38,7 @@ function getServerDailyRecordSnapshot(): null {
  *
  * `play` authenticates as the ACTIVE session (components/SessionProvider.tsx -
  * Phase 17): the guest slot's, or the connected wallet's, via its identity
- * token (see `dailyToken`). A fresh guest gets one from the socket handshake,
+ * token (see lib/sessionToken.ts). A fresh guest gets one from the socket handshake,
  * so guest play still works fully (CLAUDE.md). One scored play per account
  * per day: a repeat returns the first result with `alreadyPlayed`.
  *
@@ -143,7 +124,7 @@ export function useDailyChallenge() {
     async (nickname: string, board: readonly number[]) => {
       setPending(true);
       setError(null);
-      const res = await postDailyPlay({ nickname, board }, await dailyToken());
+      const res = await postDailyPlay({ nickname, board }, await activeSessionToken());
       setPending(false);
       if (!res.ok) {
         setError({ message: res.error, code: res.code });

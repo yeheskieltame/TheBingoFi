@@ -14,6 +14,7 @@ import EmberField from "@/components/ornament/EmberField";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
 import PlayerChip from "@/components/shell/PlayerChip";
+import AnnouncementBanner from "@/components/AnnouncementBanner";
 import RightRail from "@/components/shell/RightRail";
 import { strings } from "@/i18n";
 import { isImmersive, isNavActive, SHELL_NAV_ITEMS, type ShellNavKey } from "@/lib/shellNav";
@@ -270,6 +271,7 @@ export default function GameShell({ children }: { readonly children: React.React
       {/* pb clears the tab bar (plus its safe-area inset), pt clears the floating chip. */}
       <div className="flex-1 lg:pl-[4.5rem] xl:pr-72">
         <div className="mx-auto w-full max-w-7xl px-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-16 sm:px-6 lg:px-8 lg:pb-8 xl:pt-6">
+          <AnnouncementBanner />
           {children}
         </div>
       </div>

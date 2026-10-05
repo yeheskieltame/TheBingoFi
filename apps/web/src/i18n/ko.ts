@@ -58,12 +58,23 @@ export const ko: AppDictionary = {
     clubhouseLatest: "최근 글",
     viewAll: "전체 보기",
   },
+  points: {
+    title: "빙고 포인트",
+    rank: "이번 시즌 {rank}위",
+    today: "오늘 {earned}/{cap} BP",
+    linkWallet: "지갑을 연결하면 빙고 포인트를 받을 수 있습니다. 게스트 플레이도 XP와 레벨은 그대로 쌓입니다.",
+    disclaimer: "빙고 포인트는 게임 내 점수입니다. 현금 가치가 없으며 거래할 수 없습니다.",
+    leaderboardTitle: "시즌 리더보드",
+  },
+  announcement: {
+    close: "공지 닫기",
+  },
   home: {
     greetingMorning: "{name}님, 좋은 아침이에요",
     greetingAfternoon: "{name}님, 좋은 오후예요",
     greetingEvening: "{name}님, 좋은 저녁이에요",
     greetingSub: "지금 하기 좋은 것들이에요",
-    seasonPoints: "시즌 포인트",
+    seasonPoints: "빙고 포인트",
     record: "전적",
     recordValue: "{wins}승 · {played}판",
     playCta: "바로 대전 시작",
@@ -286,6 +297,8 @@ export const ko: AppDictionary = {
   market: {
     title: "마켓플레이스",
     subtitle: "스킬 & 스킨 NFT를 구매하세요. 매치에서 쓰는 액션과 코스메틱이며, 페이투윈이 아닙니다.",
+    creditSoon:
+      "곧 출시: ETH 없이도 스킬과 스킨을 구매할 수 있는 크레딧. 크레딧은 아이템 구매에만 쓰이며 베팅에는 절대 쓰이지 않습니다.",
     heroTitle: "운이 아니라 스킬을 모으세요",
     heroCta: "컬렉션 둘러보기",
     spotlightLabel: "스포트라이트",

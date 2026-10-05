@@ -18,6 +18,7 @@
  */
 
 import type {
+  AnnouncementResponse,
   ApiEnvelope,
   DailyLeaderboardResponse,
   DailyPlayResponse,
@@ -25,6 +26,8 @@ import type {
   DailyTodayResponse,
   LeaderboardEntry,
   PlazaRecentItem,
+  PointsLeaderboardResponse,
+  PointsSummaryResponse,
   ProgressionView,
   QuestDef,
   QuestProgress,
@@ -166,4 +169,21 @@ export function getWalletLinked(address: string): Promise<ApiResult<WalletLinked
 export function getPlazaRecent(limit?: number): Promise<ApiResult<readonly PlazaRecentItem[]>> {
   const qs = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit))}`;
   return request<readonly PlazaRecentItem[]>(`/plaza/recent${qs}`);
+}
+
+// -- Bingo Points ----------------------------------------------------------
+
+/** GET /points/me: the session's season balance, rank and daily progress. */
+export function getPointsMe(token: string): Promise<ApiResult<PointsSummaryResponse>> {
+  return request<PointsSummaryResponse>("/points/me", { headers: { Authorization: `Bearer ${token}` } });
+}
+
+/** GET /points/leaderboard: the running season's top balances. */
+export function getPointsLeaderboard(): Promise<ApiResult<PointsLeaderboardResponse>> {
+  return request<PointsLeaderboardResponse>("/points/leaderboard");
+}
+
+/** GET /announcement: the one active game announcement, if any. */
+export function getAnnouncement(): Promise<ApiResult<AnnouncementResponse>> {
+  return request<AnnouncementResponse>("/announcement");
 }
