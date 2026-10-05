@@ -188,7 +188,7 @@ export function createAdminApi(options: AdminApiOptions) {
     // -- writes (admin) --
     banPlayer: (id: string, reason: string) => post(`/admin/players/${seg(id)}/ban`, { reason }),
     /** Not in the contract yet: DELETE mirrors the announcement's POST/DELETE pair. */
-    unbanPlayer: (id: string) => del(`/admin/players/${seg(id)}/ban`),
+    unbanPlayer: (id: string) => post(`/admin/players/${seg(id)}/unban`),
     adjustPoints: (id: string, body: AdminPointsAdjustRequest) => post(`/admin/players/${seg(id)}/points`, body),
     renamePlayer: (id: string, nickname: string) => post(`/admin/players/${seg(id)}/rename`, { nickname }),
     resolveFlag: (id: string, status: AdminFlagResolveRequest["status"]) =>

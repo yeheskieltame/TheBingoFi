@@ -100,7 +100,7 @@ describe("createAdminApi: success", () => {
         "GET /admin/admins",
         "GET /admin/me",
         "POST /admin/players/p1/ban",
-        "DELETE /admin/players/p1/ban",
+        "POST /admin/players/p1/unban",
         "POST /admin/players/p1/rename",
         "POST /admin/flags/7",
         "DELETE /admin/plaza/m1",
