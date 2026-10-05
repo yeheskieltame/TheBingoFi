@@ -43,7 +43,7 @@ test("db.test.ts setup", { skip }, async (t) => {
   });
 
   await t.test("migrate() records 001 over a database the old boot-time schema.sql created", async () => {
-    await pool!.query(`DELETE FROM schema_migrations`); // tables exist, history does not: a pre-migrations database
+    await pool!.query(`DELETE FROM schema_migrations WHERE version = '001'`); // baseline tables exist without its history row: a pre-migrations database
     await migrate(pool);
     const { rows } = await pool!.query<{ version: string }>(`SELECT version FROM schema_migrations`);
     assert.ok(rows.some((r) => r.version === "001"));

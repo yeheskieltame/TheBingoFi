@@ -670,6 +670,10 @@ export const en = {
     INVALID_PAYLOAD: "Something went wrong - please try again.",
     // -- http auth ---------------------------------------------------------
     UNAUTHORIZED: "We couldn't confirm your session. Reload the page and try again.",
+    FORBIDDEN: "You don't have permission to do that.",
+    BANNED: "This account has been suspended.",
+    NOT_FOUND: "That couldn't be found.",
+    CREDIT_CLOSED: "Credit isn't available yet.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "Link your wallet first.",
     WALLET_NONCE_MISSING: "No signing request is open. Start the wallet link again.",

@@ -1,0 +1,220 @@
+/**
+ * Back office HTTP API (apps/server, mounted under /admin; client apps/admin).
+ * Every route but the two auth routes needs `Authorization: Bearer <admin token>`.
+ * Reads need any role; player, flag, plaza and announcement actions need admin;
+ * admins and seasons need owner. Every write lands in the audit log.
+ */
+import type { PlazaMessage } from "./plaza.ts";
+import type { PointsLedgerEntryView } from "./points.ts";
+import type { ProgressionView } from "./progression.ts";
+
+export type AdminRole = "owner" | "admin" | "viewer";
+
+/** POST /admin/auth/nonce. */
+export interface AdminNonceRequest {
+  readonly address: string;
+}
+export interface AdminNonceResponse {
+  /** The EIP-4361 message to sign verbatim. */
+  readonly message: string;
+}
+
+/** POST /admin/auth/login. */
+export interface AdminLoginRequest {
+  readonly message: string;
+  readonly signature: string;
+}
+export interface AdminSessionResponse {
+  readonly token: string;
+  readonly wallet: string;
+  readonly role: AdminRole;
+  /** ISO 8601. */
+  readonly expiresAt: string;
+}
+
+/** GET /admin/me. */
+export interface AdminMeResponse {
+  readonly wallet: string;
+  readonly role: AdminRole;
+}
+
+/** GET /admin/overview. Ratios are 0..1, null when there is no cohort yet. */
+export interface AdminOverviewResponse {
+  readonly dau: number;
+  readonly wau: number;
+  readonly mau: number;
+  readonly newAccounts24h: number;
+  readonly walletLinkedAccounts: number;
+  readonly totalAccounts: number;
+  readonly matches24h: number;
+  readonly botMatches24h: number;
+  readonly liveRooms: number;
+  readonly livePlayers: number;
+  readonly seasonId: string;
+  readonly bpIssuedSeason: number;
+  readonly d1Retention: number | null;
+  readonly d7Retention: number | null;
+  readonly openFlags: number;
+}
+
+export interface AdminPlayerRow {
+  readonly id: string;
+  readonly nickname: string | null;
+  readonly wallet: string | null;
+  /** ISO 8601. */
+  readonly createdAt: string;
+  /** ISO 8601. */
+  readonly lastSeenAt: string;
+  readonly banned: boolean;
+  readonly banReason: string | null;
+  readonly seasonBalance: number;
+  readonly matchesPlayed: number;
+  readonly wins: number;
+}
+
+/** GET /admin/players?q=&cursor= (q matches nickname, wallet or id). */
+export interface AdminPlayerListResponse {
+  readonly players: readonly AdminPlayerRow[];
+  readonly nextCursor: string | null;
+}
+
+export interface AdminMatchParticipant {
+  readonly accountId: string;
+  readonly nickname: string | null;
+  readonly won: boolean;
+  readonly forfeited: boolean;
+}
+
+export interface AdminMatchRow {
+  readonly id: string;
+  readonly roomCode: string;
+  readonly mode: "casual" | "standard";
+  readonly botLevel: number | null;
+  readonly calls: number;
+  readonly endReason: "bingo" | "forfeit";
+  /** ISO 8601. */
+  readonly endedAt: string;
+  readonly durationMs: number;
+  readonly participants: readonly AdminMatchParticipant[];
+}
+
+/** GET /admin/matches?account=&cursor=. */
+export interface AdminMatchListResponse {
+  readonly matches: readonly AdminMatchRow[];
+  readonly nextCursor: string | null;
+}
+
+export type AdminFlagStatus = "open" | "dismissed" | "actioned";
+
+export interface AdminFlagRow {
+  readonly id: string;
+  readonly accountId: string;
+  readonly nickname: string | null;
+  readonly kind: string;
+  readonly detail: Readonly<Record<string, unknown>>;
+  readonly status: AdminFlagStatus;
+  /** ISO 8601. */
+  readonly createdAt: string;
+  readonly resolvedAt: string | null;
+  readonly resolvedBy: string | null;
+}
+
+/** GET /admin/flags?status=&cursor=. */
+export interface AdminFlagListResponse {
+  readonly flags: readonly AdminFlagRow[];
+  readonly nextCursor: string | null;
+}
+
+/** GET /admin/players/:id. */
+export interface AdminPlayerDetailResponse {
+  readonly player: AdminPlayerRow;
+  readonly progression: ProgressionView;
+  readonly ledger: readonly PointsLedgerEntryView[];
+  readonly matches: readonly AdminMatchRow[];
+  readonly flags: readonly AdminFlagRow[];
+}
+
+/** POST /admin/players/:id/ban. */
+export interface AdminBanRequest {
+  readonly reason: string;
+}
+/** POST /admin/players/:id/points: a signed adjustment, never zero. */
+export interface AdminPointsAdjustRequest {
+  readonly delta: number;
+  readonly reason: string;
+}
+/** POST /admin/players/:id/rename. */
+export interface AdminRenameRequest {
+  readonly nickname: string;
+}
+/** POST /admin/flags/:id. */
+export interface AdminFlagResolveRequest {
+  readonly status: "dismissed" | "actioned";
+}
+
+/** GET /admin/plaza?cursor= (newest first); DELETE /admin/plaza/:id removes one. */
+export interface AdminPlazaListResponse {
+  readonly messages: readonly PlazaMessage[];
+  readonly nextCursor: string | null;
+}
+
+export interface AdminSeasonRow {
+  readonly id: string;
+  readonly name: string;
+  /** ISO 8601. */
+  readonly startsAt: string;
+  readonly endsAt: string | null;
+  readonly snapshotAt: string | null;
+  readonly bpIssued: number;
+}
+
+/** GET /admin/seasons. */
+export interface AdminSeasonListResponse {
+  readonly seasons: readonly AdminSeasonRow[];
+}
+/** POST /admin/seasons: closes the running season (snapshot) and opens this one. */
+export interface AdminSeasonCreateRequest {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface AdminAuditRow {
+  readonly id: string;
+  readonly adminWallet: string;
+  readonly action: string;
+  readonly target: string | null;
+  readonly detail: Readonly<Record<string, unknown>>;
+  /** ISO 8601. */
+  readonly createdAt: string;
+}
+
+/** GET /admin/audit?cursor=. */
+export interface AdminAuditListResponse {
+  readonly entries: readonly AdminAuditRow[];
+  readonly nextCursor: string | null;
+}
+
+export interface AdminAdminRow {
+  readonly wallet: string;
+  readonly role: AdminRole;
+  readonly addedBy: string | null;
+  /** ISO 8601. */
+  readonly createdAt: string;
+  /** Owners listed in ADMIN_WALLETS can't be removed from the back office. */
+  readonly fromEnv: boolean;
+}
+
+/** GET /admin/admins; POST /admin/admins {wallet, role}; DELETE /admin/admins/:wallet. */
+export interface AdminAdminListResponse {
+  readonly admins: readonly AdminAdminRow[];
+}
+export interface AdminAdminAddRequest {
+  readonly wallet: string;
+  readonly role: Exclude<AdminRole, "owner">;
+}
+
+/** POST /admin/announcement replaces the active one; DELETE clears it. */
+export interface AdminAnnouncementRequest {
+  readonly textEn: string;
+  readonly textKo: string;
+}

@@ -15,3 +15,5 @@ export type * from "./plaza.ts";
 export type * from "./leaderboard.ts";
 export type * from "./room.ts";
 export type * from "./progression.ts";
+export type * from "./points.ts";
+export type * from "./admin.ts";

@@ -42,6 +42,10 @@ export type ErrorCode =
   | "INVALID_PAYLOAD"
   // -- http auth ------------------------------------------------------
   | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "BANNED"
+  | "NOT_FOUND"
+  | "CREDIT_CLOSED"
   // -- wallet link ----------------------------------------------------
   | "WALLET_NOT_LINKED"
   | "WALLET_NONCE_MISSING"
@@ -125,6 +129,10 @@ export const ALL_ERROR_CODES = [
   "INVALID_PAYLOAD",
   // -- http auth ------------------------------------------------------
   "UNAUTHORIZED",
+  "FORBIDDEN",
+  "BANNED",
+  "NOT_FOUND",
+  "CREDIT_CLOSED",
   // -- wallet link ----------------------------------------------------
   "WALLET_NOT_LINKED",
   "WALLET_NONCE_MISSING",
