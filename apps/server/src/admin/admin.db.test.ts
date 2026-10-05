@@ -1,0 +1,898 @@
+/**
+ * Opt-in back office tests against a REAL Postgres, end to end over HTTP:
+ * sign-in, sessions, role gates, every write and its audit row, the
+ * overview numbers, search, season rollover and the announcement.
+ *
+ * SKIPPED BY DEFAULT. Needs RUN_DB_TESTS=1 and DATABASE_URL pointing at a
+ * scratch database; everything runs in its own `admin_test` schema (dropped
+ * and recreated), so it never touches db.test.ts's tables:
+ *
+ *   RUN_DB_TESTS=1 DATABASE_URL=postgres://postgres:t@localhost:55441/postgres \
+ *     node --test src/admin/admin.db.test.ts
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { verifyMessage } from "viem";
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import type {
+  AdminAdminListResponse,
+  AdminAuditListResponse,
+  AdminFlagListResponse,
+  AdminFlagRow,
+  AdminMatchListResponse,
+  AdminOverviewResponse,
+  AdminPlayerDetailResponse,
+  AdminPlayerListResponse,
+  AdminPlayerRow,
+  AdminPlazaListResponse,
+  AdminSeasonListResponse,
+  AdminSeasonRow,
+  AdminSessionResponse,
+  AnnouncementResponse,
+  AnnouncementView,
+} from "@thebingofi/protocol";
+
+import { createHttpHandler } from "../api/http.ts";
+import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
+import { migrate } from "../db/migrate.ts";
+import { createIdentityStore } from "../identity/identity.ts";
+import type { SignatureVerifier } from "../identity/siwe.ts";
+import { hashSessionToken } from "./auth.ts";
+
+const DATABASE_URL = process.env.DATABASE_URL;
+const RUN = process.env.RUN_DB_TESTS === "1" && !!DATABASE_URL;
+const skip = RUN ? false : "set RUN_DB_TESTS=1 and DATABASE_URL to a scratch Postgres database to run these";
+
+const SCHEMA = "admin_test";
+const ADMIN_ORIGIN = "https://admin.thebingofi.xyz";
+const NOW = new Date("2026-10-06T12:00:00.000Z");
+const HOUR = 3_600_000;
+
+type Envelope<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
+
+const eoaVerifier: SignatureVerifier = {
+  verifyMessage: ({ address, message, signature }) => verifyMessage({ address, message, signature }),
+};
+
+test("admin.db.test.ts", { skip }, async (t) => {
+  const pool = new Pool({ connectionString: DATABASE_URL, options: `-c search_path=${SCHEMA}` });
+  await pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+  await pool.query(`CREATE SCHEMA ${SCHEMA}`);
+  await migrate(pool);
+
+  let clock = NOW;
+  const owner = privateKeyToAccount(generatePrivateKey());
+  const adminAccount = privateKeyToAccount(generatePrivateKey());
+  const viewerAccount = privateKeyToAccount(generatePrivateKey());
+  const stranger = privateKeyToAccount(generatePrivateKey());
+
+  const server = createServer(
+    createHttpHandler({
+      identityStore: createIdentityStore(undefined),
+      leaderboardStore: createLeaderboardStore(undefined),
+      dailySalt: "admin-db-test",
+      allowedOrigins: [ADMIN_ORIGIN],
+      admin: {
+        pool,
+        signatureVerifier: eoaVerifier,
+        adminWallets: owner.address.toUpperCase().replace("0X", "0x"),
+        now: () => clock,
+        liveRoomStats: () => ({ rooms: 3, players: 5 }),
+      },
+    }),
+  );
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  t.after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+    await pool.end();
+  });
+
+  async function call<T>(
+    method: string,
+    path: string,
+    opts: { token?: string; body?: unknown; origin?: string | null } = {},
+  ): Promise<{ status: number; body: Envelope<T>; headers: Headers }> {
+    const origin = opts.origin === undefined ? ADMIN_ORIGIN : opts.origin;
+    const res = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        ...(origin === null ? {} : { origin }),
+        ...(opts.token === undefined ? {} : { authorization: `Bearer ${opts.token}` }),
+        ...(opts.body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+    return { status: res.status, body: (await res.json()) as Envelope<T>, headers: res.headers };
+  }
+
+  async function data<T>(
+    method: string,
+    path: string,
+    opts: { token?: string; body?: unknown; origin?: string | null } = {},
+  ): Promise<T> {
+    const res = await call<T>(method, path, opts);
+    assert.equal(res.body.ok, true, `${method} ${path}: ${JSON.stringify(res.body)}`);
+    assert.equal(res.status, 200);
+    return (res.body as { data: T }).data;
+  }
+
+  async function expectError(
+    res: Promise<{ status: number; body: Envelope<unknown> }>,
+    status: number,
+    code: string,
+  ): Promise<void> {
+    const { status: actual, body } = await res;
+    assert.equal(body.ok, false, JSON.stringify(body));
+    assert.equal(actual, status, JSON.stringify(body));
+    if (!body.ok) assert.equal(body.code, code);
+  }
+
+  async function login(account: PrivateKeyAccount): Promise<AdminSessionResponse> {
+    const { message } = await data<{ message: string }>("POST", "/admin/auth/nonce", {
+      body: { address: account.address },
+    });
+    const signature = await account.signMessage({ message });
+    return data<AdminSessionResponse>("POST", "/admin/auth/login", { body: { message, signature } });
+  }
+
+  async function auditCount(action?: string): Promise<number> {
+    const { rows } = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM admin_audit WHERE $1::text IS NULL OR action = $1`,
+      [action ?? null],
+    );
+    return rows[0]!.n;
+  }
+
+  async function lastAudit(): Promise<{
+    admin_wallet: string;
+    action: string;
+    target: string | null;
+    detail: Record<string, unknown>;
+  }> {
+    const { rows } = await pool.query(
+      `SELECT admin_wallet, action, target, detail FROM admin_audit ORDER BY id DESC LIMIT 1`,
+    );
+    return rows[0];
+  }
+
+  /** Runs `fn` and asserts it added exactly one audit row with this action and target. */
+  async function audited<T>(action: string, target: string | null, by: string, fn: () => Promise<T>): Promise<T> {
+    const before = await auditCount();
+    const result = await fn();
+    assert.equal(await auditCount(), before + 1, `${action}: exactly one audit row`);
+    const row = await lastAudit();
+    assert.equal(row.action, action);
+    assert.equal(row.admin_wallet, by);
+    if (target !== null) assert.equal(row.target, target);
+    return result;
+  }
+
+  async function noAudit(fn: () => Promise<unknown>): Promise<void> {
+    const before = await auditCount();
+    await fn();
+    assert.equal(await auditCount(), before, "a refused write leaves no audit row");
+  }
+
+  async function insertPlayer(p: {
+    nickname?: string | null;
+    wallet?: string | null;
+    createdAt: string | Date;
+    id?: string;
+  }): Promise<string> {
+    const id = p.id ?? randomUUID();
+    await pool.query(
+      `INSERT INTO players (id, token_hash, nickname, wallet, created_at, last_seen_at) VALUES ($1, $2, $3, $4, $5, $5)`,
+      [id, `hash-${id}`, p.nickname ?? null, p.wallet ?? null, p.createdAt],
+    );
+    return id;
+  }
+
+  async function activity(accountId: string, ...days: string[]): Promise<void> {
+    for (const day of days)
+      await pool.query(`INSERT INTO activity_days (account_id, day) VALUES ($1, $2)`, [accountId, day]);
+  }
+
+  async function insertMatch(m: {
+    endedAt: string;
+    botLevel?: number;
+    participants: readonly { id: string; won: boolean }[];
+  }): Promise<string> {
+    const id = randomUUID();
+    const ended = new Date(m.endedAt);
+    await pool.query(
+      `INSERT INTO match_results (id, room_code, mode, bot_level, calls, end_reason, started_at, ended_at)
+       VALUES ($1, 'ROOMCODE', 'casual', $2, 14, 'bingo', $3, $4)`,
+      [id, m.botLevel ?? null, new Date(ended.getTime() - 90_000), ended],
+    );
+    for (const p of m.participants) {
+      await pool.query(
+        `INSERT INTO match_participants (match_id, account_id, won, forfeited) VALUES ($1, $2, $3, false)`,
+        [id, p.id, p.won],
+      );
+    }
+    return id;
+  }
+
+  async function award(accountId: string, seasonId: string, delta: number): Promise<void> {
+    await pool.query(
+      `INSERT INTO points_ledger (account_id, season_id, delta, kind, source_id) VALUES ($1, $2, $3, 'match_won', $4)`,
+      [accountId, seasonId, delta, `test:${randomUUID()}`],
+    );
+    await pool.query(
+      `INSERT INTO points_balances (account_id, season_id, balance) VALUES ($1, $2, $3)
+       ON CONFLICT (account_id, season_id) DO UPDATE SET balance = points_balances.balance + EXCLUDED.balance`,
+      [accountId, seasonId, delta],
+    );
+  }
+
+  async function balance(accountId: string, seasonId: string): Promise<number> {
+    const { rows } = await pool.query<{ balance: number }>(
+      `SELECT balance FROM points_balances WHERE account_id = $1 AND season_id = $2`,
+      [accountId, seasonId],
+    );
+    return rows[0]?.balance ?? 0;
+  }
+
+  const ownerWallet = owner.address.toLowerCase();
+  const adminWallet = adminAccount.address.toLowerCase();
+  const viewerWallet = viewerAccount.address.toLowerCase();
+  let ownerToken = "";
+  let adminToken = "";
+  let viewerToken = "";
+
+  // -- auth ---------------------------------------------------------------------
+
+  await t.test(
+    "owner from ADMIN_WALLETS signs in: 12h session, only the token hash stored, login audited",
+    async () => {
+      const session = await audited("auth.login", ownerWallet, ownerWallet, () => login(owner));
+      assert.equal(session.wallet, ownerWallet);
+      assert.equal(session.role, "owner");
+      assert.equal(session.expiresAt, new Date(NOW.getTime() + 12 * HOUR).toISOString());
+      ownerToken = session.token;
+
+      const { rows } = await pool.query(`SELECT token_hash, wallet FROM admin_sessions`);
+      assert.deepEqual(rows, [{ token_hash: hashSessionToken(session.token), wallet: ownerWallet }]);
+      assert.deepEqual(await data("GET", "/admin/me", { token: ownerToken }), { wallet: ownerWallet, role: "owner" });
+    },
+  );
+
+  await t.test("nonce needs an allowlisted Origin and a valid address", async () => {
+    await expectError(
+      call("POST", "/admin/auth/nonce", { body: { address: owner.address }, origin: null }),
+      403,
+      "ORIGIN_NOT_ALLOWED",
+    );
+    await expectError(call("POST", "/admin/auth/nonce", { body: { address: "0x12" } }), 400, "INVALID_PAYLOAD");
+  });
+
+  await t.test("a wrong signature is 401 WALLET_SIGNATURE_INVALID; the nonce is then spent", async () => {
+    const { message } = await data<{ message: string }>("POST", "/admin/auth/nonce", {
+      body: { address: owner.address },
+    });
+    const signature = await stranger.signMessage({ message });
+    await expectError(
+      call("POST", "/admin/auth/login", { body: { message, signature } }),
+      401,
+      "WALLET_SIGNATURE_INVALID",
+    );
+    const good = await owner.signMessage({ message });
+    await expectError(
+      call("POST", "/admin/auth/login", { body: { message, signature: good } }),
+      401,
+      "WALLET_NONCE_MISSING",
+    );
+  });
+
+  await t.test("a wallet that is not an admin is 403 FORBIDDEN and gets no session", async () => {
+    const before = (await pool.query(`SELECT count(*)::int AS n FROM admin_sessions`)).rows[0].n;
+    const { message } = await data<{ message: string }>("POST", "/admin/auth/nonce", {
+      body: { address: stranger.address },
+    });
+    const signature = await stranger.signMessage({ message });
+    await noAudit(() =>
+      expectError(call("POST", "/admin/auth/login", { body: { message, signature } }), 403, "FORBIDDEN"),
+    );
+    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM admin_sessions`)).rows[0].n, before);
+  });
+
+  await t.test("missing, unknown and expired sessions are 401 UNAUTHORIZED", async () => {
+    await expectError(call("GET", "/admin/overview"), 401, "UNAUTHORIZED");
+    await expectError(call("GET", "/admin/overview", { token: "nope" }), 401, "UNAUTHORIZED");
+    const expired = "expired-token";
+    await pool.query(`INSERT INTO admin_sessions (token_hash, wallet, expires_at) VALUES ($1, $2, $3)`, [
+      hashSessionToken(expired),
+      ownerWallet,
+      new Date(NOW.getTime() - 1000),
+    ]);
+    await expectError(call("GET", "/admin/me", { token: expired }), 401, "UNAUTHORIZED");
+  });
+
+  await t.test("owner adds an admin and a viewer (audited); both sign in with their role", async () => {
+    const added = await audited("admin.add", adminWallet, ownerWallet, () =>
+      data<{ wallet: string; role: string; fromEnv: boolean }>("POST", "/admin/admins", {
+        token: ownerToken,
+        body: { wallet: adminAccount.address, role: "admin" },
+      }),
+    );
+    assert.deepEqual([added.wallet, added.role, added.fromEnv], [adminWallet, "admin", false]);
+    await audited("admin.add", viewerWallet, ownerWallet, () =>
+      data("POST", "/admin/admins", { token: ownerToken, body: { wallet: viewerAccount.address, role: "viewer" } }),
+    );
+    await noAudit(() =>
+      expectError(
+        call("POST", "/admin/admins", { token: ownerToken, body: { wallet: owner.address, role: "admin" } }),
+        409,
+        "INVALID_PAYLOAD",
+      ),
+    );
+
+    adminToken = (await login(adminAccount)).token;
+    const viewer = await login(viewerAccount);
+    assert.equal(viewer.role, "viewer");
+    viewerToken = viewer.token;
+  });
+
+  await t.test("role gates: viewer reads only; admin can't touch admins or seasons", async () => {
+    const someone = await insertPlayer({ nickname: "gate", createdAt: NOW });
+    await data("GET", "/admin/overview", { token: viewerToken });
+    await noAudit(async () => {
+      await expectError(
+        call("POST", `/admin/players/${someone}/ban`, { token: viewerToken, body: { reason: "x" } }),
+        403,
+        "FORBIDDEN",
+      );
+      await expectError(
+        call("POST", "/admin/announcement", { token: viewerToken, body: { textEn: "a", textKo: "b" } }),
+        403,
+        "FORBIDDEN",
+      );
+      await expectError(
+        call("POST", "/admin/admins", { token: adminToken, body: { wallet: stranger.address, role: "viewer" } }),
+        403,
+        "FORBIDDEN",
+      );
+      await expectError(
+        call("POST", "/admin/seasons", { token: adminToken, body: { id: "S9", name: "x" } }),
+        403,
+        "FORBIDDEN",
+      );
+      await expectError(call("POST", "/admin/seasons/S1/close", { token: adminToken }), 403, "FORBIDDEN");
+    });
+    await pool.query(`DELETE FROM players WHERE id = $1`, [someone]);
+  });
+
+  // -- overview -------------------------------------------------------------------
+
+  await t.test("overview: zeros and null retention on an empty database", async () => {
+    const o = await data<AdminOverviewResponse>("GET", "/admin/overview", { token: viewerToken });
+    assert.equal(o.totalAccounts, 0);
+    assert.equal(o.dau, 0);
+    assert.equal(o.d1Retention, null);
+    assert.equal(o.d7Retention, null);
+    assert.equal(o.seasonId, "S1");
+    assert.equal(o.liveRooms, 3);
+    assert.equal(o.livePlayers, 5);
+  });
+
+  const ids: Record<string, string> = {};
+
+  await t.test("overview: every KPI on seeded rows", async () => {
+    ids.a = await insertPlayer({ nickname: "Alpha", wallet: `0x${"a".repeat(40)}`, createdAt: "2026-10-05T08:00:00Z" });
+    ids.b = await insertPlayer({ nickname: "Bravo", createdAt: "2026-10-05T20:00:00Z" });
+    ids.c = await insertPlayer({ nickname: "Charlie", createdAt: "2026-09-29T10:00:00Z" });
+    ids.d = await insertPlayer({ nickname: "Delta", wallet: `0x${"d".repeat(40)}`, createdAt: "2026-10-06T06:00:00Z" });
+    ids.e = await insertPlayer({ nickname: "Echo 50%", createdAt: "2026-08-01T00:00:00Z" });
+    ids.f = await insertPlayer({ nickname: "Foxtrot", createdAt: "2026-07-01T00:00:00Z" });
+    await activity(ids.a!, "2026-10-06", "2026-10-05");
+    await activity(ids.b!, "2026-10-05");
+    await activity(ids.c!, "2026-10-06");
+    await activity(ids.d!, "2026-10-06");
+    await activity(ids.e!, "2026-10-01", "2026-09-10");
+    await activity(ids.f!, "2026-09-08", "2026-09-01");
+
+    ids.m1 = await insertMatch({
+      endedAt: "2026-10-06T10:00:00Z",
+      participants: [
+        { id: ids.a!, won: true },
+        { id: ids.b!, won: false },
+      ],
+    });
+    ids.m2 = await insertMatch({
+      endedAt: "2026-10-06T11:00:00Z",
+      botLevel: 3,
+      participants: [{ id: ids.a!, won: false }],
+    });
+    ids.m3 = await insertMatch({ endedAt: "2026-10-04T11:00:00Z", participants: [{ id: ids.c!, won: true }] });
+
+    await award(ids.a!, "S1", 10);
+    await award(ids.d!, "S1", 5);
+    await pool.query(
+      `INSERT INTO points_ledger (account_id, season_id, delta, kind, source_id, reason) VALUES ($1, 'S1', -3, 'admin_adjust', 'seed:neg', 'seed')`,
+      [ids.a],
+    );
+    await pool.query(`UPDATE points_balances SET balance = balance - 3 WHERE account_id = $1`, [ids.a]);
+
+    await pool.query(
+      `INSERT INTO account_flags (account_id, kind, detail, status) VALUES ($1, 'win_trading', '{"matches":3}', 'open'),
+       ($2, 'speed', '{}', 'open'), ($3, 'speed', '{}', 'dismissed')`,
+      [ids.a, ids.b, ids.c],
+    );
+
+    const o = await data<AdminOverviewResponse>("GET", "/admin/overview", { token: viewerToken });
+    assert.deepEqual(o, {
+      dau: 3,
+      wau: 5,
+      mau: 6,
+      newAccounts24h: 2,
+      walletLinkedAccounts: 2,
+      totalAccounts: 6,
+      matches24h: 2,
+      botMatches24h: 1,
+      liveRooms: 3,
+      livePlayers: 5,
+      seasonId: "S1",
+      bpIssuedSeason: 15,
+      d1Retention: 0.5,
+      d7Retention: 1,
+      openFlags: 2,
+    });
+  });
+
+  // -- players ----------------------------------------------------------------------
+
+  await t.test(
+    "player search: nickname (case-insensitive), wallet prefix, exact id; wildcards are literal",
+    async () => {
+      const search = async (q: string): Promise<string[]> =>
+        (
+          await data<AdminPlayerListResponse>("GET", `/admin/players?q=${encodeURIComponent(q)}`, {
+            token: viewerToken,
+          })
+        ).players.map((p) => p.nickname ?? "");
+      assert.deepEqual(await search("alp"), ["Alpha"]);
+      assert.deepEqual(await search(`0X${"D".repeat(10)}`), ["Delta"]);
+      assert.deepEqual(await search(ids.c!.toUpperCase()), ["Charlie"]);
+      assert.deepEqual(await search("50%"), ["Echo 50%"]);
+      assert.deepEqual(await search("%"), ["Echo 50%"]);
+      assert.deepEqual(await search("zzz"), []);
+
+      const all = await data<AdminPlayerListResponse>("GET", "/admin/players", { token: viewerToken });
+      assert.deepEqual(
+        all.players.map((p) => p.nickname),
+        ["Delta", "Bravo", "Alpha", "Charlie", "Echo 50%", "Foxtrot"],
+      );
+      assert.equal(all.nextCursor, null);
+      const alpha = all.players.find((p) => p.id === ids.a)!;
+      assert.equal(alpha.seasonBalance, 7);
+      assert.equal(alpha.wallet, `0x${"a".repeat(40)}`);
+      assert.equal(alpha.banned, false);
+    },
+  );
+
+  await t.test("player list pages by created_at then id, without gaps or repeats", async () => {
+    // 60 players sharing one timestamp: only the id tiebreak orders them.
+    const tied = new Date("2026-06-01T00:00:00.123456Z");
+    const extra: string[] = [];
+    for (let i = 0; i < 60; i++) extra.push(await insertPlayer({ nickname: `bulk${i}`, createdAt: tied }));
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const path: string = `/admin/players${cursor === null ? "" : `?cursor=${encodeURIComponent(cursor)}`}`;
+      const res: AdminPlayerListResponse = await data<AdminPlayerListResponse>("GET", path, { token: viewerToken });
+      seen.push(...res.players.map((p) => p.id));
+      cursor = res.nextCursor;
+      pages += 1;
+    } while (cursor !== null);
+    assert.equal(pages, 2);
+    assert.equal(seen.length, 66);
+    assert.equal(new Set(seen).size, 66);
+    await expectError(call("GET", "/admin/players?cursor=garbage", { token: viewerToken }), 400, "INVALID_PAYLOAD");
+    await pool.query(`DELETE FROM players WHERE id = ANY($1::uuid[])`, [extra]);
+  });
+
+  await t.test(
+    "player detail: progression with the season balance, ledger, matches with participants, flags",
+    async () => {
+      await pool.query(
+        `INSERT INTO progression (player_id, xp, season_points, wins, matches_played) VALUES ($1, 250, 999, 4, 9)`,
+        [ids.a],
+      );
+      const detail = await data<AdminPlayerDetailResponse>("GET", `/admin/players/${ids.a}`, { token: viewerToken });
+      assert.equal(detail.player.nickname, "Alpha");
+      assert.equal(detail.player.matchesPlayed, 9);
+      assert.equal(detail.player.wins, 4);
+      assert.equal(detail.progression.xp, 250);
+      assert.equal(detail.progression.seasonPoints, 7, "the running season balance, not progression.season_points");
+      assert.equal(typeof detail.progression.level, "number");
+      assert.deepEqual(
+        detail.ledger.map((row) => [row.delta, row.kind, row.reason]),
+        [
+          [-3, "admin_adjust", "seed"],
+          [10, "match_won", undefined],
+        ],
+      );
+      assert.deepEqual(
+        detail.matches.map((m) => m.id),
+        [ids.m2, ids.m1],
+      );
+      const m1 = detail.matches.find((m) => m.id === ids.m1)!;
+      assert.equal(m1.durationMs, 90_000);
+      assert.deepEqual(
+        m1.participants.map((p) => [p.nickname, p.won]),
+        [
+          ["Alpha", true],
+          ["Bravo", false],
+        ],
+      );
+      assert.equal(detail.matches.find((m) => m.id === ids.m2)!.botLevel, 3);
+      assert.deepEqual(
+        detail.flags.map((f) => [f.kind, f.detail]),
+        [["win_trading", { matches: 3 }]],
+      );
+
+      await expectError(call("GET", `/admin/players/${randomUUID()}`, { token: viewerToken }), 404, "NOT_FOUND");
+      await expectError(call("GET", "/admin/players/not-a-uuid", { token: viewerToken }), 400, "INVALID_PAYLOAD");
+    },
+  );
+
+  await t.test("ban and unban: audited, reason required, unknown player 404", async () => {
+    const banned = await audited("player.ban", ids.b!, adminWallet, () =>
+      data<AdminPlayerRow>("POST", `/admin/players/${ids.b}/ban`, {
+        token: adminToken,
+        body: { reason: "  win trading " },
+      }),
+    );
+    assert.equal(banned.banned, true);
+    assert.equal(banned.banReason, "win trading");
+    const row = await pool.query(`SELECT banned_at FROM players WHERE id = $1`, [ids.b]);
+    assert.deepEqual(row.rows[0].banned_at, NOW);
+    assert.deepEqual((await lastAudit()).detail, { reason: "win trading" });
+
+    await noAudit(async () => {
+      await expectError(
+        call("POST", `/admin/players/${ids.b}/ban`, { token: adminToken, body: { reason: "" } }),
+        400,
+        "INVALID_PAYLOAD",
+      );
+      await expectError(
+        call("POST", `/admin/players/${randomUUID()}/ban`, { token: adminToken, body: { reason: "x" } }),
+        404,
+        "NOT_FOUND",
+      );
+    });
+
+    const unbanned = await audited("player.unban", ids.b!, adminWallet, () =>
+      data<AdminPlayerRow>("POST", `/admin/players/${ids.b}/unban`, { token: adminToken }),
+    );
+    assert.equal(unbanned.banned, false);
+    assert.equal(unbanned.banReason, null);
+  });
+
+  await t.test("points adjust: wallet-linked only, never below 0, ledger + balance + audit together", async () => {
+    await noAudit(async () => {
+      await expectError(
+        call("POST", `/admin/players/${ids.b}/points`, { token: adminToken, body: { delta: 5, reason: "gift" } }),
+        409,
+        "WALLET_NOT_LINKED",
+      );
+      await expectError(
+        call("POST", `/admin/players/${ids.a}/points`, { token: adminToken, body: { delta: -8, reason: "fix" } }),
+        409,
+        "INVALID_PAYLOAD",
+      );
+      await expectError(
+        call("POST", `/admin/players/${ids.a}/points`, { token: adminToken, body: { delta: 0, reason: "fix" } }),
+        400,
+        "INVALID_PAYLOAD",
+      );
+    });
+    assert.equal(await balance(ids.a!, "S1"), 7, "a refused adjust changes nothing");
+
+    const up = await audited("player.points", ids.a!, adminWallet, () =>
+      data<AdminPlayerRow>("POST", `/admin/players/${ids.a}/points`, {
+        token: adminToken,
+        body: { delta: 13, reason: "event prize" },
+      }),
+    );
+    assert.equal(up.seasonBalance, 20);
+    const audit = await lastAudit();
+    assert.equal(audit.detail.delta, 13);
+    const sourceId = String(audit.detail.sourceId);
+    assert.match(sourceId, /^admin:[0-9a-f-]{36}$/);
+
+    const ledger = await pool.query(`SELECT delta, kind, source_id, reason FROM points_ledger WHERE source_id = $1`, [
+      sourceId,
+    ]);
+    assert.deepEqual(ledger.rows, [{ delta: 13, kind: "admin_adjust", source_id: sourceId, reason: "event prize" }]);
+
+    const down = await data<AdminPlayerRow>("POST", `/admin/players/${ids.a}/points`, {
+      token: adminToken,
+      body: { delta: -20, reason: "clawback" },
+    });
+    assert.equal(down.seasonBalance, 0, "exactly 0 is allowed");
+    assert.equal(await balance(ids.a!, "S1"), 0);
+
+    // A wallet account with no balance row yet starts from 0.
+    ids.g = await insertPlayer({ nickname: "Golf", wallet: `0x${"6".repeat(40)}`, createdAt: NOW });
+    const fresh = await data<AdminPlayerRow>("POST", `/admin/players/${ids.g}/points`, {
+      token: adminToken,
+      body: { delta: 2, reason: "welcome" },
+    });
+    assert.equal(fresh.seasonBalance, 2);
+  });
+
+  await t.test("rename: the game's nickname rule, audited with from/to", async () => {
+    const renamed = await audited("player.rename", ids.f!, adminWallet, () =>
+      data<AdminPlayerRow>("POST", `/admin/players/${ids.f}/rename`, {
+        token: adminToken,
+        body: { nickname: " Fox " },
+      }),
+    );
+    assert.equal(renamed.nickname, "Fox");
+    assert.deepEqual((await lastAudit()).detail, { from: "Foxtrot", to: "Fox" });
+    await noAudit(() =>
+      expectError(
+        call("POST", `/admin/players/${ids.f}/rename`, { token: adminToken, body: { nickname: "a\u202Eb" } }),
+        400,
+        "INVALID_NICKNAME",
+      ),
+    );
+  });
+
+  // -- matches, flags, plaza --------------------------------------------------------
+
+  await t.test("matches: newest first, filtered by account", async () => {
+    const all = await data<AdminMatchListResponse>("GET", "/admin/matches", { token: viewerToken });
+    assert.deepEqual(
+      all.matches.map((m) => m.id),
+      [ids.m2, ids.m1, ids.m3],
+    );
+    const forC = await data<AdminMatchListResponse>("GET", `/admin/matches?account=${ids.c}`, { token: viewerToken });
+    assert.deepEqual(
+      forC.matches.map((m) => m.id),
+      [ids.m3],
+    );
+    await expectError(call("GET", "/admin/matches?account=nope", { token: viewerToken }), 400, "INVALID_PAYLOAD");
+  });
+
+  await t.test("flags: status filter, resolve is audited with the resolver, unknown 404", async () => {
+    const open = await data<AdminFlagListResponse>("GET", "/admin/flags?status=open", { token: viewerToken });
+    assert.equal(open.flags.length, 2);
+    assert.ok(open.flags.every((f) => f.status === "open"));
+    const target = open.flags.find((f) => f.accountId === ids.a)!;
+    assert.equal(target.nickname, "Alpha");
+
+    const resolved = await audited("flag.resolve", target.id, adminWallet, () =>
+      data<AdminFlagRow>("POST", `/admin/flags/${target.id}`, { token: adminToken, body: { status: "actioned" } }),
+    );
+    assert.equal(resolved.status, "actioned");
+    assert.equal(resolved.resolvedBy, adminWallet);
+    assert.equal(resolved.resolvedAt, NOW.toISOString());
+    assert.equal(
+      (await data<AdminFlagListResponse>("GET", "/admin/flags?status=open", { token: viewerToken })).flags.length,
+      1,
+    );
+    assert.equal((await data<AdminFlagListResponse>("GET", "/admin/flags", { token: viewerToken })).flags.length, 3);
+    await expectError(
+      call("POST", "/admin/flags/999999", { token: adminToken, body: { status: "dismissed" } }),
+      404,
+      "NOT_FOUND",
+    );
+    await expectError(
+      call("POST", `/admin/flags/${target.id}`, { token: adminToken, body: { status: "open" } }),
+      400,
+      "INVALID_PAYLOAD",
+    );
+  });
+
+  await t.test("plaza: newest first; delete takes the replies with it, audited", async () => {
+    const post = randomUUID();
+    const reply = randomUUID();
+    const other = randomUUID();
+    await pool.query(
+      `INSERT INTO plaza_messages (id, player_id, nickname, text, skill_id, created_at, reply_to) VALUES
+       ($1, NULL, 'Alpha', 'buy cheap gold', 3, '2026-10-06T09:00:00Z', NULL),
+       ($2, NULL, 'Bravo', 'reply', NULL, '2026-10-06T09:01:00Z', $1),
+       ($3, NULL, 'Charlie', 'gg', NULL, '2026-10-06T09:02:00Z', NULL)`,
+      [post, reply, other],
+    );
+    const list = await data<AdminPlazaListResponse>("GET", "/admin/plaza", { token: viewerToken });
+    assert.deepEqual(
+      list.messages.map((m) => m.id),
+      [other, reply, post],
+    );
+    const first = list.messages.find((m) => m.id === post)!;
+    assert.deepEqual(first.attachment, { kind: "skill", skillId: 3 }, "legacy skillId normalized");
+    assert.equal(list.messages.find((m) => m.id === reply)!.replyTo, post);
+
+    const result = await audited("plaza.delete", post, adminWallet, () =>
+      data<{ deleted: number }>("DELETE", `/admin/plaza/${post}`, { token: adminToken }),
+    );
+    assert.deepEqual(result, { deleted: 2 });
+    assert.equal((await lastAudit()).detail.replies, 1);
+    const left = await data<AdminPlazaListResponse>("GET", "/admin/plaza", { token: viewerToken });
+    assert.deepEqual(
+      left.messages.map((m) => m.id),
+      [other],
+    );
+    await noAudit(() => expectError(call("DELETE", `/admin/plaza/${post}`, { token: adminToken }), 404, "NOT_FOUND"));
+  });
+
+  // -- seasons ----------------------------------------------------------------------
+
+  await t.test("season rollover: create closes the running one at the same instant; ids are unique", async () => {
+    clock = new Date(NOW.getTime() + HOUR);
+    const created = await audited("season.create", "S2", ownerWallet, () =>
+      data<AdminSeasonRow>("POST", "/admin/seasons", { token: ownerToken, body: { id: "S2", name: "Season 2" } }),
+    );
+    assert.deepEqual(created, {
+      id: "S2",
+      name: "Season 2",
+      startsAt: clock.toISOString(),
+      endsAt: null,
+      snapshotAt: null,
+      bpIssued: 0,
+    });
+    assert.deepEqual((await lastAudit()).detail, { name: "Season 2", closed: ["S1"] });
+
+    const { seasons } = await data<AdminSeasonListResponse>("GET", "/admin/seasons", { token: viewerToken });
+    const s1 = seasons.find((s) => s.id === "S1")!;
+    assert.equal(s1.endsAt, clock.toISOString());
+    assert.equal(s1.snapshotAt, clock.toISOString());
+    assert.equal(s1.bpIssued, 10 + 5 + 13 + 2, "positive deltas only");
+    assert.deepEqual(
+      seasons.map((s) => s.id),
+      ["S2", "S1"],
+    );
+
+    const o = await data<AdminOverviewResponse>("GET", "/admin/overview", { token: viewerToken });
+    assert.equal(o.seasonId, "S2");
+    assert.equal(o.bpIssuedSeason, 0);
+
+    await noAudit(async () => {
+      await expectError(
+        call("POST", "/admin/seasons", { token: ownerToken, body: { id: "S1", name: "again" } }),
+        409,
+        "INVALID_PAYLOAD",
+      );
+      await expectError(
+        call("POST", "/admin/seasons", { token: ownerToken, body: { id: "bad id", name: "x" } }),
+        400,
+        "INVALID_PAYLOAD",
+      );
+    });
+
+    // New season, fresh balances: the player row reads the S2 balance.
+    const detail = await data<AdminPlayerDetailResponse>("GET", `/admin/players/${ids.d}`, { token: viewerToken });
+    assert.equal(detail.player.seasonBalance, 0);
+    assert.deepEqual(detail.ledger, []);
+  });
+
+  await t.test("season close: audited; with no running season points adjust is refused", async () => {
+    const closed = await audited("season.close", "S2", ownerWallet, () =>
+      data<AdminSeasonRow>("POST", "/admin/seasons/S2/close", { token: ownerToken }),
+    );
+    assert.equal(closed.endsAt, clock.toISOString());
+    await noAudit(async () => {
+      await expectError(call("POST", "/admin/seasons/S2/close", { token: ownerToken }), 409, "INVALID_PAYLOAD");
+      await expectError(call("POST", "/admin/seasons/S404/close", { token: ownerToken }), 404, "NOT_FOUND");
+      await expectError(
+        call("POST", `/admin/players/${ids.d}/points`, { token: adminToken, body: { delta: 1, reason: "x" } }),
+        409,
+        "INVALID_PAYLOAD",
+      );
+    });
+    assert.equal((await data<AdminOverviewResponse>("GET", "/admin/overview", { token: viewerToken })).seasonId, "");
+    await data("POST", "/admin/seasons", { token: ownerToken, body: { id: "S3", name: "Season 3" } });
+  });
+
+  // -- announcement -------------------------------------------------------------------
+
+  await t.test("announcement: set replaces the active one, clear removes it, the public route follows", async () => {
+    const first = await audited("announcement.set", null, adminWallet, () =>
+      data<AnnouncementView>("POST", "/admin/announcement", {
+        token: adminToken,
+        body: { textEn: "Season 3 is live", textKo: "시즌 3 시작" },
+      }),
+    );
+    assert.equal((await lastAudit()).target, first.id);
+    const second = await data<AnnouncementView>("POST", "/admin/announcement", {
+      token: adminToken,
+      body: { textEn: "Maintenance at 10:00 UTC", textKo: "점검 안내" },
+    });
+    const active = await pool.query(`SELECT id::text AS id FROM announcements WHERE active`);
+    assert.deepEqual(active.rows, [{ id: second.id }], "only one active announcement");
+
+    const res = await fetch(`${baseUrl}/announcement`);
+    assert.equal(res.headers.get("cache-control"), "public, max-age=60");
+    const body = (await res.json()) as Envelope<AnnouncementResponse>;
+    assert.deepEqual(body, {
+      ok: true,
+      data: {
+        announcement: {
+          id: second.id,
+          text: { en: "Maintenance at 10:00 UTC", ko: "점검 안내" },
+          createdAt: clock.toISOString(),
+        },
+      },
+    });
+
+    await audited("announcement.clear", null, adminWallet, () =>
+      data("DELETE", "/admin/announcement", { token: adminToken }),
+    );
+    const cleared = (await (await fetch(`${baseUrl}/announcement`)).json()) as Envelope<AnnouncementResponse>;
+    assert.deepEqual(cleared, { ok: true, data: { announcement: null } });
+    await expectError(
+      call("POST", "/admin/announcement", { token: adminToken, body: { textEn: "only english" } }),
+      400,
+      "INVALID_PAYLOAD",
+    );
+  });
+
+  // -- audit and admins -------------------------------------------------------------------
+
+  await t.test("audit log: newest first, paged by id", async () => {
+    const first = await data<AdminAuditListResponse>("GET", "/admin/audit", { token: viewerToken });
+    assert.equal(first.entries[0]!.action, "announcement.clear");
+    const ids = first.entries.map((e) => Number(e.id));
+    assert.deepEqual(
+      ids,
+      [...ids].sort((a, b) => b - a),
+    );
+    const total = await auditCount();
+    if (total > 50) {
+      assert.notEqual(first.nextCursor, null);
+      const next = await data<AdminAuditListResponse>("GET", `/admin/audit?cursor=${first.nextCursor}`, {
+        token: viewerToken,
+      });
+      assert.equal(first.entries.length + next.entries.length, total);
+    } else {
+      assert.equal(first.entries.length, total);
+      assert.equal(first.nextCursor, null);
+    }
+  });
+
+  await t.test(
+    "admins: env owner listed fromEnv and can't be removed; removing an admin ends their session",
+    async () => {
+      const { admins } = await data<AdminAdminListResponse>("GET", "/admin/admins", { token: viewerToken });
+      // Env owners first; the rest by created_at, then wallet (both added at the pinned instant).
+      const added = [
+        [adminWallet, "admin", false],
+        [viewerWallet, "viewer", false],
+      ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+      assert.deepEqual(
+        admins.map((a) => [a.wallet, a.role, a.fromEnv]),
+        [[ownerWallet, "owner", true], ...added],
+      );
+      assert.ok(admins.slice(1).every((a) => a.addedBy === ownerWallet));
+
+      await noAudit(async () => {
+        await expectError(call("DELETE", `/admin/admins/${owner.address}`, { token: ownerToken }), 403, "FORBIDDEN");
+        await expectError(call("DELETE", `/admin/admins/${stranger.address}`, { token: ownerToken }), 404, "NOT_FOUND");
+      });
+      await audited("admin.remove", viewerWallet, ownerWallet, () =>
+        data("DELETE", `/admin/admins/${viewerAccount.address}`, { token: ownerToken }),
+      );
+      await expectError(call("GET", "/admin/me", { token: viewerToken }), 401, "UNAUTHORIZED");
+      assert.equal((await pool.query(`SELECT 1 FROM admin_sessions WHERE wallet = $1`, [viewerWallet])).rowCount, 0);
+    },
+  );
+
+  await t.test("a session ends 12h after sign-in", async () => {
+    const session = await login(adminAccount);
+    clock = new Date(clock.getTime() + 12 * HOUR - 1);
+    await data("GET", "/admin/me", { token: session.token });
+    clock = new Date(clock.getTime() + 1);
+    await expectError(call("GET", "/admin/me", { token: session.token }), 401, "UNAUTHORIZED");
+  });
+});

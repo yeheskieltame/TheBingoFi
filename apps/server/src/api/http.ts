@@ -47,6 +47,7 @@ import type {
 } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
+import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
@@ -404,6 +405,8 @@ export interface HttpHandlerOptions {
   readonly leaderboardStore?: LeaderboardStore;
   /** Browser origins served (see applyCors). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
   readonly allowedOrigins?: readonly string[];
+  /** Back office overrides (../admin/handler.ts): pool, signature verifier, owner wallets, clock. */
+  readonly admin?: Omit<AdminHandlerOptions, "allowedOrigins">;
 }
 
 /** Everything the daily routes need, resolved once per handler. */
@@ -430,6 +433,7 @@ async function handleRequest(
   plazaStore: PlazaStore,
   identityStore: IdentityStore,
   daily: DailyDeps,
+  admin: AdminHandler,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const url = new URL(req.url ?? "/", "http://internal");
@@ -437,12 +441,15 @@ async function handleRequest(
 
   if (method === "OPTIONS") {
     res.writeHead(204, {
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
     });
     res.end();
     return;
   }
+
+  // The back office and the public announcement answer for themselves.
+  if (isAdminPath(pathname)) return admin(req, res, url);
 
   try {
     if (method === "GET" && pathname === "/health") {
@@ -661,21 +668,24 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   };
 
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
+  const admin = createAdminHandler({ ...opts.admin, allowedOrigins });
 
   return (req, res) => {
     if (!applyCors(req, res, allowedOrigins)) return;
-    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore, daily).catch((err: unknown) => {
-      try {
-        console.error("[http] unhandled error:", err);
-        if (!res.headersSent) {
-          fail(res, 500, "Internal server error", "INTERNAL");
-        } else {
-          res.end();
+    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore, daily, admin).catch(
+      (err: unknown) => {
+        try {
+          console.error("[http] unhandled error:", err);
+          if (!res.headersSent) {
+            fail(res, 500, "Internal server error", "INTERNAL");
+          } else {
+            res.end();
+          }
+        } catch {
+          // Response is already broken beyond repair; nothing more we can do
+          // without crashing the process, which is the one thing we must not do.
         }
-      } catch {
-        // Response is already broken beyond repair; nothing more we can do
-        // without crashing the process, which is the one thing we must not do.
-      }
-    });
+      },
+    );
   };
 }

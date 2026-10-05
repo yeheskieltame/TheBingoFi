@@ -188,6 +188,18 @@ export function getRoom(code: string): Room | undefined {
   return rooms.get(code);
 }
 
+/** Back office counts: rooms in lobby/draft/playing and their connected human seats. Read-only. */
+export function liveRoomStats(): { rooms: number; players: number } {
+  let live = 0;
+  let players = 0;
+  for (const room of rooms.values()) {
+    if (room.phase !== "lobby" && room.phase !== "draft" && room.phase !== "playing") continue;
+    live += 1;
+    players += room.players.filter((p) => p.connected && !isBotSeat(room, p.playerId)).length;
+  }
+  return { rooms: live, players };
+}
+
 export interface CreateRoomOptions {
   /** Defaults to "casual". */
   readonly mode?: RoomMode;
