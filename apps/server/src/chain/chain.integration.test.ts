@@ -27,7 +27,6 @@ import {
   createWalletClient,
   defineChain,
   http as httpTransport,
-  padHex,
   parseAbi,
   stringToHex,
   type Address,
@@ -46,6 +45,8 @@ const ANVIL_CHAIN_ID = 31337;
 
 /** Anvil's well-known default account #0 (mnemonic "test test ... junk"). */
 const ANVIL_PRIVATE_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" as const;
+// Anvil dev account #1 (public test key), used only as the treasury.
+const ANVIL_TREASURY = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
 
 const execFileAsync = promisify(execFile);
 
@@ -93,7 +94,8 @@ test(
 
       await execFileAsync("forge", ["script", "script/Deploy.s.sol", "--rpc-url", rpcUrl, "--broadcast"], {
         cwd: CONTRACTS_DIR,
-        env: { ...process.env, PRIVATE_KEY: ANVIL_PRIVATE_KEY },
+        // v2 refuses a treasury equal to the deployer: anvil's second dev account.
+        env: { ...process.env, PRIVATE_KEY: ANVIL_PRIVATE_KEY, TREASURY_ADDRESS: ANVIL_TREASURY },
       });
 
       const deploymentsPath = path.join(CONTRACTS_DIR, "deployments", `${ANVIL_CHAIN_ID}.json`);
@@ -117,15 +119,16 @@ test(
       // Positional (unnamed) tuple here - simplest for a one-off write; the
       // named `struct SkillDef` declaration lives in ./abi.ts for the reads.
       const factoryAbi = parseAbi([
-        "function createSkill((uint256,bytes32,uint8,uint8,uint8,uint16,bool,string) def, uint256 maxSupply, uint256 price) returns (uint256)",
+        "function createSkill((bytes32,uint8,uint16,uint8,uint8,bool) def, uint256 maxSupply, bool soulbound, uint128 basePrice, uint32 maxPerTx, uint32 maxPerWallet) returns (uint256)",
       ]);
 
-      const effectType = padHex(stringToHex("WILD_DAUB"), { size: 32 });
+      // Left-aligned like Solidity bytes32("WILD_DAUB"): the registry allowlists that exact value.
+      const effectType = stringToHex("WILD_DAUB", { size: 32 });
       const hash = await walletClient.writeContract({
         address: factoryAddress,
         abi: factoryAbi,
         functionName: "createSkill",
-        args: [[0n, effectType, 1, 0, 2, 10, true, "ipfs://wild-daub"], 100n, 1_000_000_000_000_000n],
+        args: [[effectType, 0, 1, 2, 10, true], 100n, false, 1_000_000_000_000_000n, 5, 0],
       });
       await publicClient.waitForTransactionReceipt({ hash });
 
@@ -145,7 +148,7 @@ test(
       assert.equal(catalog[0]!.maxPerLoadout, 2);
       assert.equal(catalog[0]!.rarity, 10);
       assert.equal(catalog[0]!.active, true);
-      assert.equal(catalog[0]!.metadataURI, "ipfs://wild-daub");
+      assert.equal(catalog[0]!.kind, 0);
     } finally {
       anvil.kill();
       // Only this chain id's artifacts - anvil's chain id is always 31337,

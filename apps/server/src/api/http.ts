@@ -157,9 +157,9 @@ function skillMetadata(def: SkillDef): SkillMetadataResponse {
       ...(EFFECT_FEATURED_NUMBER[effectType] === undefined
         ? []
         : [{ trait_type: "Featured Number", value: EFFECT_FEATURED_NUMBER[effectType]! }]),
+      { trait_type: "Kind", value: def.kind === 0 ? "Skill" : "Skin" },
       { trait_type: "Rarity", value: def.rarity },
       { trait_type: "Charges", value: def.charges },
-      { trait_type: "Cooldown", value: def.cooldown },
       { trait_type: "Max Per Loadout", value: def.maxPerLoadout },
     ],
   };

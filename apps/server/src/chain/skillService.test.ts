@@ -45,14 +45,12 @@ function fakeChain(skills: Record<number, FakeSkill>) {
         const id = Number(args![0]);
         const skill = state.skills[id]!;
         return {
-          skillId: BigInt(id),
           effectType: bytes32Of(skill.effectType),
+          kind: 0,
           charges: skill.charges ?? 1,
-          cooldown: 0,
           maxPerLoadout: skill.maxPerLoadout ?? 1,
           rarity: 0,
           active: skill.active ?? true,
-          metadataURI: "",
         };
       }
       if (functionName === "balanceOfBatch") {

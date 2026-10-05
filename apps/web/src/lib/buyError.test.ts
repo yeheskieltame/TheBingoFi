@@ -18,13 +18,20 @@ import { buyErrorKind } from "./buyError.ts";
 /** How writeContract surfaces an inner failure: wrapped one level deep, like viem's *ExecutionError. */
 const wrapped = (cause: Error) => new BaseError("Transaction failed.", { cause });
 
-function revert(errorName: "SoldOut" | "InsufficientPayment" | "SaleInactive" | "SaleNotFound") {
-  const args = {
-    SoldOut: [1n, 2n, 0n],
-    InsufficientPayment: [2n, 1n],
-    SaleInactive: [1n],
-    SaleNotFound: [1n],
-  }[errorName];
+/** Arguments for each Marketplace custom error a buy can revert with (contracts/src/Marketplace.sol). */
+const REVERT_ARGS = {
+  SoldOut: [1n, 2n, 0n],
+  InsufficientPayment: [2n, 1n],
+  PriceAboveMax: [2n, 1n],
+  SaleClosed: [1n],
+  SaleNotFound: [1n],
+  SkillInactive: [1n],
+  WalletLimitExceeded: [1n, 2n, 0n],
+  Expired: [1n],
+} as const;
+
+function revert(errorName: keyof typeof REVERT_ARGS) {
+  const args = REVERT_ARGS[errorName];
   return encodeErrorResult({ abi: marketplaceAbi, errorName, args } as Parameters<typeof encodeErrorResult>[0]);
 }
 
@@ -48,8 +55,12 @@ test("buyErrorKind: the wallet is on another chain", () => {
 test("buyErrorKind: Marketplace custom errors decoded by viem", () => {
   assert.equal(buyErrorKind(reverted(revert("SoldOut"))), "soldOut");
   assert.equal(buyErrorKind(reverted(revert("InsufficientPayment"))), "priceChanged");
-  assert.equal(buyErrorKind(reverted(revert("SaleInactive"))), "saleClosed");
+  assert.equal(buyErrorKind(reverted(revert("PriceAboveMax"))), "priceChanged");
+  assert.equal(buyErrorKind(reverted(revert("SaleClosed"))), "saleClosed");
   assert.equal(buyErrorKind(reverted(revert("SaleNotFound"))), "saleClosed");
+  assert.equal(buyErrorKind(reverted(revert("SkillInactive"))), "saleClosed");
+  assert.equal(buyErrorKind(reverted(revert("WalletLimitExceeded"))), "walletLimit");
+  assert.equal(buyErrorKind(reverted(revert("Expired"))), "expired");
 });
 
 test("buyErrorKind: raw revert data (a reverted receipt's replayed call) is decoded with the Marketplace ABI", () => {

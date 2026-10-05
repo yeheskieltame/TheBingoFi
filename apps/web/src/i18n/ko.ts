@@ -314,6 +314,8 @@ export const ko: AppDictionary = {
       soldOut: "해당 수량만큼 남은 재고가 없습니다.",
       priceChanged: "구매가 확정되기 전에 가격이 올랐습니다. 구매되지 않았으니 다시 시도하세요.",
       saleClosed: "이 스킬은 지금 판매 중이 아닙니다.",
+      walletLimit: "이 스킬의 구매 한도에 도달했습니다.",
+      expired: "구매 확인이 너무 오래 걸렸습니다. 아무것도 구매되지 않았으니 다시 시도해 주세요.",
       network: "GIWA 네트워크에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도하세요.",
       unknown: "트랜잭션을 보내는 중 문제가 발생했습니다. 다시 시도하세요.",
     },
@@ -324,7 +326,6 @@ export const ko: AppDictionary = {
     rarity: "희귀도",
     charges: "매치당 차지",
     maxPerLoadout: "로드아웃당 최대",
-    cooldown: "쿨다운",
     refundNote:
       "구매가 확정되기 전에 가격이 바뀔 수 있어 지갑에 가격보다 큰 금액이 표시될 수 있습니다. 사용되지 않은 ETH는 같은 트랜잭션에서 환불됩니다.",
     tierCommon: "커먼",

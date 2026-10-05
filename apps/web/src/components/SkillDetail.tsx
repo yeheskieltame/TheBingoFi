@@ -14,7 +14,7 @@ import type { SaleInfo } from "@/hooks/useMarketplaceSales";
 import { strings } from "@/i18n";
 import type { BuyErrorKind } from "@/lib/buyError";
 import { explorerTxUrl } from "@/lib/chain";
-import { buyGate } from "@/lib/skillPurchase";
+import { buyGate, maxBuyAmount } from "@/lib/skillPurchase";
 import { tierForMaxSupply } from "@/lib/skillTier";
 import type { BuyStatus } from "@/components/SkillMarketCard";
 
@@ -40,7 +40,7 @@ export interface SkillDetailProps {
 
 /**
  * Dumb: contents of a single skill's detail dialog - large art + the ENTIRE
- * set of stats that the catalog card deliberately hides (cooldown, rarity,
+ * set of stats that the catalog card deliberately hides (rarity,
  * metadata description, base price vs. current price), plus the buy action
  * so the player doesn't need to close the dialog first.
  */
@@ -83,7 +83,6 @@ export default function SkillDetail({
 
   const stats: readonly (readonly [string, string])[] = [
     [t.charges, String(entry.charges)],
-    [t.cooldown, String(entry.cooldown)],
     [t.maxPerLoadout, String(entry.maxPerLoadout)],
     [t.rarity, String(entry.rarity)],
     [t.yourBalance, ownedBalance.toString()],
@@ -151,7 +150,7 @@ export default function SkillDetail({
             id={`detail-amount-${entry.skillId}`}
             label={t.amountLabel}
             value={amount}
-            max={Number(remaining > 0n ? remaining : 1n)}
+            max={maxBuyAmount(remaining, sale?.maxPerTx)}
             disabled={gate !== "ready"}
             onChange={onAmountChange}
           />

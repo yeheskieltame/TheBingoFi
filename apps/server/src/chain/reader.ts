@@ -52,43 +52,42 @@ export interface ChainReadClient {
 export interface SkillDef {
   readonly skillId: number;
   readonly effectType: string;
+  /** 0 skill (equippable), 1 skin (cosmetic, never in a loadout) - SkillRegistry.KIND_*. */
+  readonly kind: number;
   readonly charges: number;
-  readonly cooldown: number;
   readonly maxPerLoadout: number;
   readonly rarity: number;
   readonly active: boolean;
-  readonly metadataURI: string;
 }
+
+export const KIND_SKILL = 0;
 
 /** Shape decoded off-chain for `getSkill` before normalization - see toSkillDef. */
 interface RawSkillDef {
-  readonly skillId: bigint | number;
   readonly effectType: string;
+  readonly kind: bigint | number;
   readonly charges: bigint | number;
-  readonly cooldown: bigint | number;
   readonly maxPerLoadout: bigint | number;
   readonly rarity: bigint | number;
   readonly active: boolean;
-  readonly metadataURI: string;
 }
 
 /**
  * Normalizes a raw getSkill struct into SkillDef. viem's ABI decoding maps
  * Solidity uintN outputs to either `number` or `bigint` depending on width;
  * `Number(...)` handles both uniformly, which is safe here since skill ids/
- * charges/cooldowns/rarity are all small values in practice (well under
+ * charges/rarity are all small values in practice (well under
  * Number.MAX_SAFE_INTEGER).
  */
-function toSkillDef(raw: RawSkillDef): SkillDef {
+function toSkillDef(skillId: number, raw: RawSkillDef): SkillDef {
   return {
-    skillId: Number(raw.skillId),
+    skillId,
     effectType: raw.effectType,
+    kind: Number(raw.kind),
     charges: Number(raw.charges),
-    cooldown: Number(raw.cooldown),
     maxPerLoadout: Number(raw.maxPerLoadout),
     rarity: Number(raw.rarity),
     active: raw.active,
-    metadataURI: raw.metadataURI,
   };
 }
 
@@ -112,7 +111,8 @@ export async function getCatalog(client: ChainReadClient, registryAddress: Addre
         functionName: "getSkill",
         args: [BigInt(id)],
       })) as RawSkillDef;
-      return toSkillDef(raw);
+      // The v2 struct carries no id: the registry key is the id.
+      return toSkillDef(id, raw);
     }),
   );
 }
@@ -173,6 +173,7 @@ export function verifyCatalogRules(
     const def = catalogById.get(id);
     if (!def) return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} does not exist in the registry` };
     if (!def.active) return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} is not active` };
+    if (def.kind !== KIND_SKILL) return { valid: false, code: "LOADOUT_INVALID", reason: `Token ${id} is a skin` };
     const effectType = decodeEffectType(def.effectType);
     if (!IMPLEMENTED_EFFECT_TYPES.has(effectType)) {
       return { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${id} has an unsupported effect "${effectType}"` };
