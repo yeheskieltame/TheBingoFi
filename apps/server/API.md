@@ -1220,7 +1220,7 @@ curl http://localhost:3001/metadata/999.json    # -> 404 { "ok": false, "error":
 | `MARKETPLACE_ADDRESS` | chain reader | zero address |
 | `DATABASE_URL` | `apps/server/src/db/pool.ts` | empty → in-memory mode (see §5 "Persistence" below) |
 | `ASSET_BASE_URL` | `GET /metadata/:id.json` (`apps/server/src/api/http.ts`) | `https://thebingofi.vercel.app/assets/skills` |
-| `ALLOWED_ORIGINS` | Socket.IO handshake, HTTP CORS, SIWE domain (`apps/server/src/origins.ts`) | `http://localhost:3000` outside production; none when `NODE_ENV=production` (`deploy/compose.yml` sets `https://app.thebingofi.xyz`) |
+| `ALLOWED_ORIGINS` | Socket.IO handshake, HTTP CORS, SIWE domain (`apps/server/src/origins.ts`) | `http://localhost:3000` outside production; none when `NODE_ENV=production` (`deploy/compose.yml` sets `https://app.thebingofi.xyz,https://admin.thebingofi.xyz`) |
 
 `REGISTRY_ADDRESS` and `COLLECTION_ADDRESS` are an all-or-nothing pair: the
 env override is only used when BOTH are set. Setting just one of them =
@@ -1550,3 +1550,164 @@ wire with exactly the code the engine threw.
 | --- | --- |
 | `CHAIN_UNAVAILABLE` | The server has no chain configured, or the chain RPC is unreachable right now, so `"standard"` mode / `loadout:set` / skill metadata are unavailable. |
 | `ORIGIN_NOT_ALLOWED` | The request's `Origin` is not in `ALLOWED_ORIGINS` (HTTP `403`), or `wallet:nonce` came from a socket without an allowlisted one. |
+
+---
+
+## 7. Back office (`/admin`)
+
+The HTTP API behind `apps/admin` (`https://admin.thebingofi.xyz`). The
+contract is `packages/protocol/src/admin.ts`; the code is
+`apps/server/src/admin/`. Same envelope as §2, every `/admin` response is
+`Cache-Control: no-store`, and CORS is §2's allowlist (the admin origin is
+in the production default; preflight allows `GET, POST, DELETE` with
+`Authorization`).
+
+**Postgres is required.** Without `DATABASE_URL` every `/admin` route
+answers `503` `{ code: "INTERNAL", error: "The back office needs Postgres" }`
+and `GET /announcement` returns `{ announcement: null }`.
+
+### Roles
+
+| Role | Can |
+| --- | --- |
+| `viewer` | Every `GET`. |
+| `admin` | + ban/unban, points adjust, rename, flag resolve, plaza delete, announcement set/clear. |
+| `owner` | + add/remove admins, create/close seasons. |
+
+Owners are the wallets in `ADMIN_WALLETS` (comma-separated, any case) and are
+always `owner`; they can't be removed from the back office. Owners add
+`admin`s and `viewer`s, stored in the `admins` table. A role is read on every
+request, so a change applies at once; removing an admin also ends their
+sessions.
+
+### Sign-in
+
+1. `POST /admin/auth/nonce` `{ address }` → `{ message }`: an EIP-4361 message
+   for the request's `Origin` (must be in `ALLOWED_ORIGINS`, else `403
+   ORIGIN_NOT_ALLOWED`), GIWA Sepolia (`91342`), statement `Sign in to the
+   TheBingoFi back office.`, a 5-minute expiry and a single-use nonce kept
+   in server memory. Any address gets a message; access is decided at login.
+2. Sign `message` verbatim (`personal_sign`).
+3. `POST /admin/auth/login` `{ message, signature }` →
+   `AdminSessionResponse { token, wallet, role, expiresAt }`. Every field
+   must match the issued message and the signature must verify (EOA, or
+   ERC-1271/6492 through the RPC). The nonce is spent by the first attempt.
+   A 12-hour session: the token is 32 random bytes (base64url); only its
+   sha256 is stored (`admin_sessions`). Logins are audited (`auth.login`).
+4. Send `Authorization: Bearer <token>` on every other `/admin` route.
+
+| Failure | Status | Code |
+| --- | --- | --- |
+| Nonce unknown, already used, or a non-SIWE message | 401 | `WALLET_NONCE_MISSING` |
+| Message older than 5 minutes | 401 | `WALLET_NONCE_EXPIRED` |
+| Message altered, or the signature doesn't verify | 401 | `WALLET_SIGNATURE_INVALID` |
+| Wallet is neither an owner nor in `admins` | 403 | `FORBIDDEN` |
+| No, unknown or expired session (or the admin was removed) | 401 | `UNAUTHORIZED` |
+| Role too low for the route | 403 | `FORBIDDEN` |
+
+### Routes
+
+Bodies are JSON. Path ids are validated (`uuid` for players/messages, a
+positive integer for flags, `[A-Za-z0-9_-]{1,16}` for seasons, a 20-byte hex
+address for admins) → `400 INVALID_PAYLOAD`; an unknown id → `404
+NOT_FOUND`.
+
+| Method & path | Role | Body / query | `data` |
+| --- | --- | --- | --- |
+| `GET /admin/me` | viewer | | `AdminMeResponse` |
+| `GET /admin/overview` | viewer | | `AdminOverviewResponse` |
+| `GET /admin/players` | viewer | `?q=&cursor=` | `AdminPlayerListResponse` |
+| `GET /admin/players/:id` | viewer | | `AdminPlayerDetailResponse` |
+| `POST /admin/players/:id/ban` | admin | `{ reason }` | `AdminPlayerRow` |
+| `POST /admin/players/:id/unban` | admin | | `AdminPlayerRow` |
+| `POST /admin/players/:id/points` | admin | `{ delta, reason }` | `AdminPlayerRow` |
+| `POST /admin/players/:id/rename` | admin | `{ nickname }` | `AdminPlayerRow` |
+| `GET /admin/matches` | viewer | `?account=&cursor=` | `AdminMatchListResponse` |
+| `GET /admin/flags` | viewer | `?status=&cursor=` | `AdminFlagListResponse` |
+| `POST /admin/flags/:id` | admin | `{ status: "dismissed" \| "actioned" }` | `AdminFlagRow` |
+| `GET /admin/plaza` | viewer | `?cursor=` | `AdminPlazaListResponse` |
+| `DELETE /admin/plaza/:id` | admin | | `{ deleted }` (the message plus its replies) |
+| `GET /admin/seasons` | viewer | | `AdminSeasonListResponse` |
+| `POST /admin/seasons` | owner | `{ id, name }` | `AdminSeasonRow` |
+| `POST /admin/seasons/:id/close` | owner | | `AdminSeasonRow` |
+| `GET /admin/audit` | viewer | `?cursor=` | `AdminAuditListResponse` |
+| `GET /admin/admins` | viewer | | `AdminAdminListResponse` |
+| `POST /admin/admins` | owner | `{ wallet, role: "admin" \| "viewer" }` | `AdminAdminRow` |
+| `DELETE /admin/admins/:wallet` | owner | | `null` |
+| `POST /admin/announcement` | admin | `{ textEn, textKo }` | `AnnouncementView` |
+| `DELETE /admin/announcement` | admin | | `null` |
+
+- **Lists** return 50 rows, newest first, and `nextCursor` (opaque; pass it
+  back as `?cursor=`, `null` on the last page). A malformed cursor is `400`.
+- **Search** (`q`, at most 64 chars): nickname substring (case-insensitive),
+  wallet prefix (any case), or an exact account id. `%` and `_` are literal.
+- **Overview**: `dau`/`wau`/`mau` are distinct accounts in `activity_days`
+  over today / the last 7 / the last 30 UTC days; `*24h` count the last 24
+  hours; `botMatches24h` are matches with a `bot_level`; `liveRooms` /
+  `livePlayers` are the in-memory rooms in lobby/draft/playing and their
+  connected human seats; `bpIssuedSeason` sums the running season's positive
+  ledger deltas; `d1Retention` is the share of accounts created yesterday
+  (UTC) active today, `d7Retention` the share of those created 7 days ago
+  active today (`null` for an empty cohort). `seasonId` is `""` while no
+  season runs.
+- **Player detail**: `progression.seasonPoints` is the running season's
+  balance; `ledger` is that season's last 50 rows; `matches` the last 20.
+- **Text rules**: `reason` 1-200 chars; season `name` 1-48; announcement
+  texts 1-280 each, both languages required; `nickname` follows the game's
+  rule (1-24 chars, no control or invisible characters → `INVALID_NICKNAME`).
+  Everything is trimmed; control and bidi/zero-width characters are refused.
+- **Ban** keeps the first `banned_at` and replaces the reason. Enforcement
+  lives in the gameplay paths, not here.
+- **Points adjust** (`delta` a non-zero integer, at most ±1,000,000):
+  wallet-linked accounts only (`409 WALLET_NOT_LINKED`); the balance can't go
+  below 0 (`409 INVALID_PAYLOAD`); needs a running season (`409
+  INVALID_PAYLOAD`). Writes a `points_ledger` row (`kind: admin_adjust`,
+  `source_id: admin:<uuid>`, the reason) and the balance in one transaction.
+- **Seasons**: `POST /admin/seasons` closes the running season
+  (`ends_at = snapshot_at = now`) and opens the new one in one transaction;
+  a taken id is `409 INVALID_PAYLOAD`. Closing a season that already ended
+  is `409`; closing the running one leaves no season running until the next
+  create.
+- **Admins**: adding an existing admin changes their role; adding an
+  `ADMIN_WALLETS` owner is `409`, removing one `403 FORBIDDEN`. Env owners are
+  listed with `fromEnv: true` (their `createdAt` is the server start).
+- **Announcement**: setting one deactivates the previous; at most one is
+  active.
+
+### Audit log
+
+Every write, sign-ins included, adds exactly one `admin_audit` row in the
+same transaction: `auth.login`, `player.ban`, `player.unban`,
+`player.points`, `player.rename`, `flag.resolve`, `plaza.delete`,
+`season.create`, `season.close`, `admin.add`, `admin.remove`,
+`announcement.set`, `announcement.clear`. `target` is the player id, flag
+id, message id, season id, wallet or announcement id; `detail` holds the
+inputs and what changed (e.g. `{ from, to }` for a rename, `sourceId` and
+the new balance for a points adjust). A refused write leaves no row.
+
+### `GET /announcement` (public)
+
+The one active announcement for the game, or `null`. No auth;
+`Cache-Control: public, max-age=60`.
+
+```json
+{ "ok": true, "data": { "announcement": { "id": "3", "text": { "en": "...", "ko": "..." }, "createdAt": "2026-10-06T12:00:00.000Z" } } }
+```
+
+### Environment
+
+| Var | Default |
+| --- | --- |
+| `ADMIN_WALLETS` | empty: nobody can sign in until an owner is listed. A malformed entry stops the boot. |
+| `ALLOWED_ORIGINS` | must include the back office origin (`deploy/compose.yml` does). |
+
+### Tests
+
+`apps/server/src/admin/*.test.ts` run without a database (validation, sign-in
+helpers, the role table, the 503 mount). `admin.db.test.ts` is opt-in and
+runs in its own `admin_test` schema:
+
+```bash
+RUN_DB_TESTS=1 DATABASE_URL=postgres://user:pass@localhost:5432/scratch \
+  node --test src/admin/admin.db.test.ts
+```

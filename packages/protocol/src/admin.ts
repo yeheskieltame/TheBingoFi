@@ -3,6 +3,7 @@
  * Every route but the two auth routes needs `Authorization: Bearer <admin token>`.
  * Reads need any role; player, flag, plaza and announcement actions need admin;
  * admins and seasons need owner. Every write lands in the audit log.
+ * Route list and write responses: apps/server/API.md §7.
  */
 import type { PlazaMessage } from "./plaza.ts";
 import type { PointsLedgerEntryView } from "./points.ts";
@@ -50,6 +51,7 @@ export interface AdminOverviewResponse {
   readonly botMatches24h: number;
   readonly liveRooms: number;
   readonly livePlayers: number;
+  /** "" while no season is running. */
   readonly seasonId: string;
   readonly bpIssuedSeason: number;
   readonly d1Retention: number | null;
@@ -134,7 +136,7 @@ export interface AdminPlayerDetailResponse {
   readonly flags: readonly AdminFlagRow[];
 }
 
-/** POST /admin/players/:id/ban. */
+/** POST /admin/players/:id/ban; POST /admin/players/:id/unban takes no body. */
 export interface AdminBanRequest {
   readonly reason: string;
 }
@@ -172,7 +174,10 @@ export interface AdminSeasonRow {
 export interface AdminSeasonListResponse {
   readonly seasons: readonly AdminSeasonRow[];
 }
-/** POST /admin/seasons: closes the running season (snapshot) and opens this one. */
+/**
+ * POST /admin/seasons: closes the running season (snapshot) and opens this one.
+ * POST /admin/seasons/:id/close ends the running season without a successor.
+ */
 export interface AdminSeasonCreateRequest {
   readonly id: string;
   readonly name: string;
