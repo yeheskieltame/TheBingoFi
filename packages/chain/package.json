@@ -22,7 +22,7 @@
     "@thebingofi/config": "workspace:*",
     "@types/node": "^24.13.3",
     "eslint": "^9.39.5",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "viem": "^2.56.9"
   }
 }
