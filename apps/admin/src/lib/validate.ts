@@ -1,0 +1,51 @@
+/** Client-side form checks. They catch typos early; the server validates again. */
+
+export type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
+
+/** Upper bound on one manual BP adjustment, to catch an extra zero. */
+export const MAX_BP_ADJUST = 1_000_000;
+
+/** A signed, non-zero integer such as "+50", "-20" or "75". */
+export function parseBpDelta(input: string): Parsed<number> {
+  const s = input.trim();
+  if (!/^[+-]?\d+$/.test(s)) return { ok: false, error: "Enter a whole number, e.g. +50 or -20." };
+  const value = Number(s);
+  if (value === 0) return { ok: false, error: "The adjustment can't be zero." };
+  if (Math.abs(value) > MAX_BP_ADJUST)
+    return { ok: false, error: `At most ${MAX_BP_ADJUST.toLocaleString("en-US")} per adjustment.` };
+  return { ok: true, value };
+}
+
+/** Trimmed text that must not be empty. */
+export function requiredText(input: string, label: string, maxLength = 500): Parsed<string> {
+  const value = input.trim();
+  if (value === "") return { ok: false, error: `${label} is required.` };
+  if (value.length > maxLength) return { ok: false, error: `${label} is too long (max ${maxLength}).` };
+  return { ok: true, value };
+}
+
+export function isWalletAddress(input: string): boolean {
+  return /^0x[0-9a-fA-F]{40}$/.test(input.trim());
+}
+
+/** Season ids are short slugs such as "S2". */
+export function parseSeasonId(input: string, existing: readonly string[]): Parsed<string> {
+  const value = input.trim();
+  if (!/^[A-Za-z0-9._-]{1,32}$/.test(value)) {
+    return { ok: false, error: "Use 1-32 letters, digits, dots, dashes or underscores." };
+  }
+  if (existing.some((id) => id.toLowerCase() === value.toLowerCase())) {
+    return { ok: false, error: `Season ${value} already exists.` };
+  }
+  return { ok: true, value };
+}
+
+/** "S<n+1>" after the highest "S<n>" id; "S1" when there is none. */
+export function suggestNextSeasonId(ids: readonly string[]): string {
+  let max = 0;
+  for (const id of ids) {
+    const m = /^S(\d+)$/i.exec(id);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `S${max + 1}`;
+}
