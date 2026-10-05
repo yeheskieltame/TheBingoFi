@@ -19,7 +19,10 @@ Every container: read-only filesystem, all capabilities dropped, no published po
 deploy/deploy.sh root@<vps>      # git archive HEAD → /opt/thebingofi, compose up --build
 ```
 
-Once, in the shared Caddy: paste `Caddyfile.snippet`, then reload Caddy.
+Once, in the shared Caddy: paste `Caddyfile.snippet`, then reload Caddy. On the VPS (`root@201.18.211.8`) that Caddy
+is `deploy-caddy-1`, owned by the Portir project: its file is `/opt/portir/apps/portiragent/deploy/Caddyfile`
+(bind-mounted, so append in place; keep the `Caddyfile.bak-<timestamp>` habit). Validate and reload with
+`docker exec deploy-caddy-1 caddy validate --config /etc/caddy/Caddyfile` and `... caddy reload ...`.
 
 ## Check
 
