@@ -1,25 +1,30 @@
 ---
 title: "Smart Contracts"
-description: "The 4 deployed contracts, live addresses on GIWA Sepolia, frontend integration points, and events"
+description: "The four contracts, their roles and safeguards, how the app uses them, and their addresses on GIWA Sepolia"
 ---
 
-TheBingoFi's Solidity contracts (Foundry, Solidity ^0.8.24, OpenZeppelin) exist solely for **ownership and catalog**. There is no betting, pot, or stake mechanic anywhere in this code, only primary NFT sale plus standard secondary-market royalty support.
+TheBingoFi's Solidity contracts (Foundry, OpenZeppelin v5.7) exist solely for **ownership and catalog**. There is no betting, pot, or stake mechanic anywhere in this code: a primary NFT sale, signed vouchers that turn off-chain credits into items, and standard secondary-market royalty support.
 
 ## The 4 contracts
 
-| Contract | Role |
-|---|---|
-| **SkillRegistry** | The catalog of `SkillDef` records (`skillId`, `effectType`, `charges`, `cooldown`, `maxPerLoadout`, `rarity`, `active`, `metadataURI`). `effectType` (a `bytes32` identifier, e.g. `"WILD_DAUB"`) is **never executed on-chain**: it's mapped to real logic in the game server (see [Architecture](/architecture)). Only `REGISTRAR_ROLE` (held by `SkillFactory`) can call `register()`. |
-| **SkillFactory** | The platform's single entry point (`CREATOR_ROLE`) for releasing a new skill: one call to `createSkill(SkillDef, maxSupply, price)` registers it in the Registry **and** opens its sale in the Marketplace. No new contract deployment per skill. |
-| **SkillCollection** | One ERC-1155 contract for every Skill and Skin; `tokenId == skillId` from the Registry. Minting is restricted to `MINTER_ROLE` (held by the Marketplace). Implements **EIP-2981** with a default **5% (500 bps)** royalty. |
-| **Marketplace** | Primary sale with **dynamic pricing** (see [Economy & Business Model](/economy)). `buy(skillId, amount)` is payable, mints straight to the buyer, follows checks-effects-interactions, and auto-refunds overpayment. Revenue accumulates in the contract until `withdraw()` sends it to `treasury`. |
+| Contract | Upgradeable | Role |
+|---|---|---|
+| **SkillRegistry** | UUPS proxy | The catalog of `SkillDef` records (`effectType`, `kind`, `charges`, `maxPerLoadout`, `rarity`, `active`). `kind` separates **skills** (equippable, `effectType` from an allowlist such as `"WILD_DAUB"`) from **skins** (cosmetic, no effect). `effectType` is **never executed on-chain**: the game server maps it to real logic (see [Architecture](/architecture)). |
+| **SkillCollection** | no | One ERC-1155 contract for every skill and skin; `tokenId == skillId`. Each id has a **supply cap enforced at mint**, a kind, and an optional **soulbound** flag (minted and burned, never transferred) for non-tradeable cosmetics. Burnable, pausable, **EIP-2981** royalty (default 5%, hard cap 10%). |
+| **Marketplace** | UUPS proxy | Primary sale with **per-unit dynamic pricing** (see [Economy & Business Model](/economy)), slippage and deadline bounds, per-transaction and per-wallet limits, and **EIP-712 vouchers** the game server signs. Revenue goes to a separate treasury. |
+| **SkillFactory** | no | The platform's one entry point for releasing an item: `createSkill(def, maxSupply, soulbound, basePrice, maxPerTx, maxPerWallet)` registers it, configures its cap and opens its sale **in one transaction**. `basePrice` 0 means voucher-only. |
 
-Role wiring (from `script/Deploy.s.sol`): `SkillFactory` holds `REGISTRAR_ROLE` on `SkillRegistry` and `LISTER_ROLE` on `Marketplace`; `Marketplace` holds `MINTER_ROLE` on `SkillCollection`.
+### Safeguards
 
-## Live on GIWA Sepolia (chain ID 91342), verified
+- **Admin with a delay.** Every contract uses `AccessControlDefaultAdminRules`: transferring admin takes two steps and a waiting period (3 days by default). Upgrades require the admin role.
+- **No minting outside the rules.** Only the Marketplace can mint, and the collection rejects any mint past an id's cap. The deployer holds no minter role.
+- **Bounded pricing.** Pricing parameters have hard limits, so no setting can overflow a price or drop an item to near zero. A sale's base price never changes after it opens.
+- **Treasury separate from the deployer.** The deploy script refuses a treasury equal to the deploying key.
+
+## Addresses on GIWA Sepolia (chain ID 91342)
 
 <Info>
-  All 4 contracts are deployed and **verified** on Blockscout. GIWA Sepolia is a testnet; there is no GIWA mainnet yet.
+  The table lists the current deployment. GIWA Sepolia is a testnet; there is no GIWA mainnet yet. Machine-readable list: `contracts/deployments/91342.json`; the apps read ABIs and addresses from `packages/chain`.
 </Info>
 
 | Contract | Address |
@@ -29,30 +34,22 @@ Role wiring (from `script/Deploy.s.sol`): `SkillFactory` holds `REGISTRAR_ROLE` 
 | SkillCollection | [`0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077`](https://sepolia-explorer.giwa.io/address/0x58ABFFcA5C517f93B0116b5b1b1b6AF914148077) |
 | Marketplace | [`0xb3f468350c16906AA4E201CE4f7D464e0fb46D48`](https://sepolia-explorer.giwa.io/address/0xb3f468350c16906AA4E201CE4f7D464e0fb46D48) |
 
-Machine-readable address list: `contracts/deployments/91342.json`. ABIs and addresses reach the apps through `packages/chain` (`abi/*.ts` as-const modules and `deployments/91342.ts`), regenerated from source by `contracts/export-artifacts.sh` on every function/event change.
-
-The catalog is already seeded with the 5 launch skills (IDs 1-5). See the supply/price table in [Economy & Business Model](/economy).
-
-## Release flow: shipping a new skill (platform, 1 transaction)
+## Release flow: shipping a new item (platform, 1 transaction)
 
 ```mermaid
 sequenceDiagram
     actor P as Platform (CREATOR_ROLE)
     participant F as SkillFactory
     participant R as SkillRegistry
+    participant C as SkillCollection
     participant M as Marketplace
 
-    P->>F: createSkill(def, maxSupply, basePrice)
+    P->>F: createSkill(def, maxSupply, soulbound, basePrice, maxPerTx, maxPerWallet)
     F->>R: register(def) [REGISTRAR_ROLE]
-    R->>R: skillId = nextSkillId++<br/>store SkillDef
     R-->>F: skillId
-    R-->>R: emit SkillRegistered
-    F->>M: createSale(skillId, basePrice, maxSupply) [LISTER_ROLE]
-    M->>M: sales[skillId] = Sale(active, lastPurchaseAt=now)
-    M-->>M: emit SaleCreated
-    F-->>F: emit SkillCreated
+    F->>C: configure(skillId, maxSupply, soulbound, kind) [CONFIGURATOR_ROLE]
+    F->>M: createSale(...) [SALES_ROLE], only when basePrice > 0
     F-->>P: skillId
-    Note over R,M: Skill registered AND sale open<br/>in one tx, no new contract deploy
 ```
 
 ## Purchase flow
@@ -62,69 +59,58 @@ sequenceDiagram
     actor B as Buyer
     participant M as Marketplace
     participant C as SkillCollection
-    participant I as Indexer / Game Server
 
-    B->>M: priceOf(skillId): current price quote (free call)
-    B->>M: buy(skillId, amount) + msg.value >= quote * amount
-    M->>M: checks: sale exists? active? enough stock?<br/>unitPrice = priceOf() (computed once, from current state)<br/>enough msg.value? (revert if not)
-    M->>M: minted += amount, lastPurchaseAt = now<br/>(effects first, CEI)
-    M->>C: mint(buyer, skillId, amount) [MINTER_ROLE]
-    C-->>I: emit TransferSingle (mint)
-    M-->>I: emit Purchased(skillId, buyer, amount, paid, unitPrice)
-    M->>B: refund (msg.value - cost), if any<br/>(after mint; refund failure reverts the whole tx)
-    Note over I: server refreshes wallet entitlement →<br/>skill immediately usable in a loadout
-    Note over M: ETH sits in the contract until<br/>withdraw() → treasury (callable by anyone)
+    B->>M: quote(skillId, amount) (free call)
+    B->>M: buy(skillId, amount, maxTotal, deadline) + msg.value
+    M->>M: checks: deadline, sale open, skill active,<br/>per-tx and per-wallet limits, total <= maxTotal
+    M->>M: record the purchase (effects first)
+    M->>C: mint(buyer, skillId, amount) [MINTER_ROLE, cap enforced]
+    M->>B: refund msg.value - total, if any
 ```
 
-## Functions the frontend calls
+## Functions the app calls
 
 <Steps>
-  <Step title="Quote the price: required before every purchase">
-    `Marketplace.priceOf(skillId)` is a view function returning the **current** unit price, already including the scarcity premium and demand-decay discount. The frontend must always quote through `priceOf`; `basePrice` alone is stale the moment any unit sells or any time passes. See the pricing formulas in [Economy & Business Model](/economy).
+  <Step title="Quote">
+    `Marketplace.quote(skillId, amount)` returns the live total for that many units, ramp and discount included. `priceOf(skillId)` is the single-unit quote.
   </Step>
   <Step title="Buy">
-    `Marketplace.buy(skillId, amount)` is payable, `msg.value = priceOf(skillId) * amount` (quote immediately before submitting, to minimize drift from a moving price). Overpayment is automatically refunded in the same transaction; underpayment reverts with `InsufficientPayment(expected, actual)`.
+    `Marketplace.buy(skillId, amount, maxTotal, deadline)` is payable. The app sends `maxTotal` as `msg.value`, sized to survive another purchase landing first; the contract charges the live total and refunds the rest in the same transaction. Above `maxTotal` or after `deadline`, nothing is bought.
   </Step>
-  <Step title="Stock and base price">
-    `Marketplace.sales(skillId)` returns `(basePrice, maxSupply, minted, active, lastPurchaseAt)`, used for "X of Y left" stock display, rarity tier, and a discount badge (by comparing against `priceOf`). **Never** used to compute the actual purchase price.
+  <Step title="Stock and limits">
+    `SkillCollection.maxSupply(id)` and `totalSupply(id)` give "X of Y left"; `Marketplace.sales(id)` gives the base price, whether the sale is open, and `maxPerTx` / `maxPerWallet`.
   </Step>
-  <Step title="Check ownership">
-    `SkillCollection.balanceOfBatch(owners, skillIds)` is used by the server at matchmaking time to verify a loadout, and by the frontend for inventory/collection views (one call covers many IDs; single-item `balanceOf` isn't used).
+  <Step title="Ownership">
+    `SkillCollection.balanceOfBatch(owners, ids)`: the server re-checks ownership when a match starts; the app uses it for collection views.
   </Step>
-  <Step title="Read the catalog">
-    `SkillRegistry.nextSkillId()` then `getSkill(skillId)` for `1..n` returns the full `SkillDef` (charges/cooldown/maxPerLoadout/rarity) for rendering rules and the market.
+  <Step title="Catalog">
+    `SkillRegistry.nextSkillId()` then `getSkill(id)` for `1..n-1`.
   </Step>
 </Steps>
 
-### Deliberately not called by the app
+Token metadata (`SkillCollection.uri`) points at the game server's `GET /metadata/{id}.json`, which builds name, description and art from the on-chain definition. Changing the URI emits ERC-4906 `BatchMetadataUpdate` so wallets and indexers refresh.
 
-- **`SkillCollection.uri(skillId)`** and `SkillDef.metadataURI`: name, description, and asset URLs are served by the game server's `GET /metadata/{id}.json` (built from on-chain `effectType`/`rarity`) instead. The **server, not on-chain `uri()`, is the source of truth for what the app displays**, though `uri()` remains available for third-party wallets/marketplaces that expect the standard ERC-1155 metadata path.
-- **`SkillCollection.royaltyInfo(tokenId, salePrice)`**: read independently by third-party secondary marketplaces; the app has no reason to call it itself.
-- **`Marketplace.pricingParams()`**: discount/hot-item badges are computed from the difference between `priceOf` and `basePrice`; the raw parameters aren't needed client-side.
-- **All admin write functions** (`createSkill`, `setActive`, `createSale`, `setPricingParams`, `setTreasury`, `setURI`, `setDefaultRoyalty`, `mint`, role management): operated by the platform via `forge script`/the explorer, never from the app UI.
-- **`withdraw()`**: permissionless (funds can only ever flow to `treasury`), triggered manually to sweep revenue; there's no automated schedule for it yet.
-- **Secondary transfers** (`setApprovalForAll`/`safeTransferFrom`): a peer-to-peer marketplace UI isn't in scope yet (see [Roadmap & Status](/roadmap-status)).
+## Vouchers
+
+The game server holds a `VOUCHER_SIGNER_ROLE` key. For an item earned or bought with off-chain credits it signs `Voucher { to, id, amount, nonce, deadline }` (EIP-712); anyone can submit `redeem(voucher, signature)`, so the player pays no gas. Each nonce works once, the deadline is enforced, and the collection cap and the skill's `active` flag still apply.
 
 ## Events
 
-<Warning>
-  There is currently no indexer/event listener running against these contracts (see [Architecture](/architecture)); the server verifies entitlements with live reads instead. This table documents what these events would back if an indexer is added later; it does not describe something already wired up.
-</Warning>
-
 | Event | Contract | Purpose |
 |---|---|---|
-| `SkillCreated(skillId, effectType, maxSupply, price)` | SkillFactory | A new skill was released. Sync the catalog and map `effectType` to engine logic. |
-| `SkillRegistered(skillId, effectType)` | SkillRegistry | Redundant with `SkillCreated`, useful if another registration path is ever added. |
-| `SaleCreated(skillId, basePrice, maxSupply)` / `SaleActiveSet(skillId, active)` | Marketplace | Sale status for the storefront catalog. |
-| `Purchased(skillId, buyer, amount, paid, unitPrice)` | Marketplace | The main indexer trigger: a purchase happened. `unitPrice` is the per-unit price at that transaction (for price history), `paid` is the net total actually charged (excluding refund). |
-| `PricingParamsUpdated(scarcityBps, decayInterval, decayStepBps, maxDiscountBps)` | Marketplace | Admin retuned the global dynamic-pricing parameters. |
-| `TransferSingle(operator, from, to, id, value)` / `TransferBatch(...)` | SkillCollection (ERC-1155 standard) | Mint/burn/transfer: the base for any future inventory/ownership indexer, including secondary-market transfers. |
+| `SkillCreated(id, effectType, kind, maxSupply, soulbound, basePrice)` | SkillFactory | A new item was released. |
+| `SkillRegistered(id, def)` / `SkillUpdated(id, def)` / `SkillActiveSet(id, active)` | SkillRegistry | Catalog changes, with the full definition. |
+| `TokenConfigured(id, maxSupply, soulbound, kind)` | SkillCollection | An id's cap and flags (set once). |
+| `SaleCreated` / `SaleOpenSet` / `SaleLimitsSet` | Marketplace | Storefront state. |
+| `Purchased(buyer, id, amount, total)` | Marketplace | A purchase; `total` is what was charged. |
+| `VoucherRedeemed(to, id, amount, nonce, signer)` | Marketplace | A voucher mint. |
+| `PricingParamsUpdated(...)` / `TreasuryUpdated(treasury)` / `Withdrawn(treasury, amount)` | Marketplace | Admin and revenue. |
+| `BatchMetadataUpdate(from, to)` / `DefaultRoyaltyUpdated(receiver, bps)` | SkillCollection | Metadata and royalty changes. |
+| `TransferSingle` / `TransferBatch` | SkillCollection (ERC-1155) | Mints, burns and transfers. |
 
 ## Testing
 
 ```bash
-pnpm test:contracts   # forge test - 52/52 passing
-forge coverage --no-match-coverage script   # 100% lines, statements, branches, and functions
+pnpm test:contracts                                   # forge test: unit, fuzz, invariant, upgrade and deploy-script tests
+forge coverage --no-match-coverage "(script|test)/"   # 100% lines, statements, branches and functions
 ```
-
-Test coverage spans role guards (Registry), factory wiring, collection mint/royalty behavior, and the full Marketplace buy/sale lifecycle including dynamic pricing (scarcity ramp, demand decay, refunds, `setPricingParams` validation).

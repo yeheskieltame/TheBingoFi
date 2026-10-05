@@ -36,22 +36,24 @@ flowchart LR
     BP --> Final
     SP --> Final
     DB --> Final
-    Final["priceOf =<br/>(basePrice + scarcityPremium) * (10000 - discountBps) / 10000"]
+    Final["each unit: basePrice + scarcityPremium<br/>first unit only: minus discountBps"]
 ```
 
 ### Scarcity ramp
 
-As more units of a skill are minted, its price ramps up linearly, reaching the maximum premium exactly when the sale is fully sold out:
+As more units of a skill are minted, its price ramps up linearly, reaching the maximum premium exactly when the sale is fully sold out. Every unit in a purchase is priced at its own position on the ramp, so buying ten at once costs the same as buying them one by one:
 
 ```
-scarcityPremium = basePrice * scarcityBps * minted / maxSupply / 10000
+unitPrice(i) = basePrice + basePrice * scarcityBps * (minted + i) / maxSupply / 10000
 ```
+
+`minted` is the circulating supply of that id on the `SkillCollection`, where the cap is also enforced.
 
 With the default global parameter `scarcityBps = 10000`, that means **up to +100% over `basePrice`** once `minted == maxSupply`.
 
 ### Demand decay
 
-If a skill goes untouched, its price steps down over time, capped at a maximum discount, and reset to zero the instant someone buys:
+If a skill goes untouched, its price steps down over time, capped at a maximum discount, and reset to zero the instant someone buys. The discount applies to the **first unit** of a purchase only:
 
 ```
 discountBps = min(maxDiscountBps, (block.timestamp - lastPurchaseAt) / decayInterval * decayStepBps)
@@ -59,18 +61,19 @@ discountBps = min(maxDiscountBps, (block.timestamp - lastPurchaseAt) / decayInte
 
 Default parameters: `decayInterval = 1 day`, `decayStepBps = 500` (5% per full day of inactivity), `maxDiscountBps = 5000` (50% ceiling). Every purchase resets `lastPurchaseAt`, which resets the discount to 0.
 
-### Final unit price
+### Purchase total
 
 ```
-priceOf(skillId) = (basePrice + scarcityPremium) * (10000 - discountBps) / 10000
+quote(skillId, amount) = sum of unitPrice(0 .. amount-1) - unitPrice(0) * discountBps / 10000
+priceOf(skillId)       = quote(skillId, 1)
 ```
 
-`Marketplace.priceOf(skillId)` is the **only** correct source for a purchase quote: `basePrice` alone is never enough, since real price moves with every mint and with elapsed time. `buy(skillId, amount)` computes `unitPrice` once from state at execution time (not re-priced mid-multi-unit-purchase), and any `msg.value` overpayment is automatically refunded in the same transaction (checks-effects-interactions; if the refund itself fails, the whole transaction reverts, so buyer funds are never stranded).
+`quote` is the **only** correct source for a purchase total: `basePrice` alone is never enough, since the price moves with every mint and with elapsed time. `buy(skillId, amount, maxTotal, deadline)` charges the live quote, refuses anything above `maxTotal` or after `deadline`, and refunds any `msg.value` overpayment in the same transaction. Each sale can also cap units per transaction and per wallet, which keeps a new drop from being swept by one buyer.
 
-All four parameters above (`scarcityBps`, `decayInterval`, `decayStepBps`, `maxDiscountBps`) are one global set, tunable at any time via `setPricingParams(...)` (admin-only). **No redeploy required.**
+The four parameters above (`scarcityBps`, `decayInterval`, `decayStepBps`, `maxDiscountBps`) are one global set the platform can retune with `setPricingParams(...)`, within hard limits: a premium of at most +200%, a discount of at most 50%, and an interval of at least an hour. **No redeploy required.**
 
 <Note>
-  These are the contract's shipped default values. They're a single global set applied to every sale and can be retuned by the platform at any time.
+  These are the contract's shipped default values. They're a single global set applied to every sale and can be retuned by the platform within the limits above.
 </Note>
 
 ### Worked examples (default parameters)
@@ -83,7 +86,7 @@ All four parameters above (`scarcityBps`, `decayInterval`, `decayStepBps`, `maxD
     |---|---|---|
     | 0 (fresh) | +0% | 0.0005 ETH |
     | 500 (50% sold) | +50% | 0.00075 ETH |
-    | 1000 (sold out) | +100% | 0.001 ETH |
+    | 999 (last unit) | +99.9% | 0.0009995 ETH |
   </Tab>
   <Tab title="Scarcity: Nullify (id 5, super rare)">
     `basePrice = 0.01 ETH`, `maxSupply = 10`
@@ -91,8 +94,8 @@ All four parameters above (`scarcityBps`, `decayInterval`, `decayStepBps`, `maxD
     | Minted | Scarcity premium | `priceOf` |
     |---|---|---|
     | 0 (fresh) | +0% | 0.01 ETH |
-    | 9 (90% sold) | +90% | 0.019 ETH |
-    | 10 (sold out) | +100% | 0.02 ETH |
+    | 5 (half sold) | +50% | 0.015 ETH |
+    | 9 (last unit) | +90% | 0.019 ETH |
 
     Because `minted / maxSupply` moves in much bigger steps when `maxSupply` is only 10, a low-supply skill like Nullify reaches full scarcity premium far faster, unit for unit, than a high-supply skill like Wild Daub.
   </Tab>
@@ -106,7 +109,7 @@ All four parameters above (`scarcityBps`, `decayInterval`, `decayStepBps`, `maxD
 </Tabs>
 
 <Note>
-  `priceOf(skillId)` can still be queried after a sale sells out (useful for a "last price" UI reference). Only `buy()` itself reverts (`SoldOut`) once `minted == maxSupply`.
+  Once a sale sells out, `quote`, `priceOf` and `buy` all revert with `SoldOut`.
 </Note>
 
 ## Rarity tiers (seeded catalog)
@@ -129,7 +132,7 @@ Lower max supply pairs with a higher starting base price *and* a faster climb to
 
 ## Season model
 
-Each season, the platform can release a fresh batch of skills through the `SkillFactory`. **`createSkill(SkillDef, maxSupply, price)` is a single transaction** that simultaneously registers the skill's definition in the `SkillRegistry` *and* opens its sale in the `Marketplace`. No new contract deployment, no upgrade, is needed to ship new content each season. See [Smart Contracts](/smart-contracts) for the full release flow.
+Each season, the platform can release a fresh batch of skills and skins through the `SkillFactory`. **`createSkill(def, maxSupply, soulbound, basePrice, maxPerTx, maxPerWallet)` is a single transaction** that registers the definition, sets the collection cap, and opens the sale. A `basePrice` of 0 makes an item voucher-only, the path for soulbound cosmetics earned in play. No new contract deployment is needed to ship new content each season. See [Smart Contracts](/smart-contracts) for the full release flow.
 
 ## Free-to-play stays competitive
 
