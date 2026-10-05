@@ -9,12 +9,11 @@ function def(skillId: number, overrides: Partial<SkillDef> = {}): SkillDef {
   return {
     skillId,
     effectType: "WILD_DAUB",
+    kind: 0,
     charges: 1,
-    cooldown: 0,
     maxPerLoadout: 1,
     rarity: 0,
     active: true,
-    metadataURI: "",
     ...overrides,
   };
 }

@@ -1,57 +1,49 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buyGate, buyValueWei, maxUnitPriceWei, type BuyGateInput, type SalePricing } from "./skillPurchase.ts";
+import { buyGate, maxBuyAmount, maxTotalWei, type BuyGateInput, type SalePricing } from "./skillPurchase.ts";
 
 const ETH = 10n ** 18n;
 const base = ETH / 1000n; // 0.001 ETH
 
-/** Marketplace._priceOf, for checking the ceiling against the contract formula. */
-function contractPrice(pricing: SalePricing, discountBps: bigint): bigint {
-  const premium = (pricing.basePrice * pricing.scarcityBps * pricing.minted) / pricing.maxSupply / 10_000n;
-  return ((pricing.basePrice + premium) * (10_000n - discountBps)) / 10_000n;
+/** Marketplace._quote, unit by unit: the ramp per unit, the drought discount on the first unit only. */
+function contractQuote(pricing: SalePricing, amount: bigint, discountBps: bigint): bigint {
+  const scale = pricing.maxSupply * 10_000n;
+  let total = 0n;
+  for (let i = 0n; i < amount; i++) {
+    total += pricing.basePrice + (pricing.basePrice * pricing.scarcityBps * (pricing.minted + i)) / scale;
+  }
+  const first = pricing.basePrice + (pricing.basePrice * pricing.scarcityBps * pricing.minted) / scale;
+  return total - (first * discountBps) / 10_000n;
 }
 
 const common: SalePricing = { basePrice: base, maxSupply: 1000n, minted: 200n, scarcityBps: 10_000n };
 
-test("maxUnitPriceWei: a 50%-off quote is lifted back to the full price plus the race headroom", () => {
-  const quote = contractPrice(common, 5_000n);
-  const ceiling = maxUnitPriceWei(quote, 1n, common);
-  // Someone buys 5 units first: discount resets, scarcity ramps by 5 units.
-  const afterRace = contractPrice({ ...common, minted: common.minted + 5n }, 0n);
-  assert.equal(ceiling, afterRace);
-  assert.ok(ceiling >= quote * 2n, "covers the full discount reset");
-});
-
-test("maxUnitPriceWei: an undiscounted quote still gets the scarcity headroom", () => {
-  const quote = contractPrice(common, 0n);
-  const ceiling = maxUnitPriceWei(quote, 1n, common);
+test("maxTotalWei: a discounted quote is lifted to the undiscounted total after the race headroom", () => {
+  const quote = contractQuote(common, 3n, 5_000n);
+  const ceiling = maxTotalWei(quote, 3n, common);
+  // Someone buys 5 units first: the discount resets and the ramp moves by 5 units.
+  const afterRace = contractQuote({ ...common, minted: common.minted + 5n }, 3n, 0n);
+  assert.ok(ceiling >= afterRace - 3n && ceiling <= afterRace + 3n, "matches the contract within rounding");
   assert.ok(ceiling > quote);
-  assert.equal(ceiling, contractPrice({ ...common, minted: 205n }, 0n));
 });
 
-test("maxUnitPriceWei: race headroom never counts units that would leave no room for this purchase", () => {
+test("maxTotalWei: race headroom never counts units that would leave no room for this purchase", () => {
   const superRare: SalePricing = { basePrice: base, maxSupply: 10n, minted: 7n, scarcityBps: 10_000n };
   // 3 left, buying 2: only 1 unit can be minted ahead of us.
-  assert.equal(maxUnitPriceWei(0n, 2n, superRare), contractPrice({ ...superRare, minted: 8n }, 0n));
+  assert.equal(maxTotalWei(0n, 2n, superRare), contractQuote({ ...superRare, minted: 8n }, 2n, 0n));
   // 3 left, buying 3: nobody else can buy first without selling us out.
-  assert.equal(maxUnitPriceWei(0n, 3n, superRare), contractPrice(superRare, 0n));
+  assert.equal(maxTotalWei(0n, 3n, superRare), contractQuote(superRare, 3n, 0n));
 });
 
-test("maxUnitPriceWei: never goes below the live quote", () => {
-  const quote = contractPrice(common, 0n) * 3n;
-  assert.equal(maxUnitPriceWei(quote, 1n, common), quote);
+test("maxTotalWei: never goes below the live quote", () => {
+  const quote = contractQuote(common, 1n, 0n) * 3n;
+  assert.equal(maxTotalWei(quote, 1n, common), quote);
 });
 
-test("maxUnitPriceWei: falls back to quote + 10% when the pricing reads failed", () => {
-  assert.equal(maxUnitPriceWei(1_000n, 1n, null), 1_100n);
-  assert.equal(maxUnitPriceWei(1_000n, 1n, { ...common, maxSupply: 0n }), 1_100n);
-});
-
-test("buyValueWei: the ceiling times the amount", () => {
-  const quote = contractPrice(common, 2_500n);
-  assert.equal(buyValueWei(quote, 3n, common), maxUnitPriceWei(quote, 3n, common) * 3n);
-  assert.equal(buyValueWei(1_000n, 2n, null), 2_200n);
+test("maxTotalWei: falls back to quote + 10% when the pricing reads failed", () => {
+  assert.equal(maxTotalWei(1_000n, 1n, null), 1_100n);
+  assert.equal(maxTotalWei(1_000n, 1n, { ...common, maxSupply: 0n }), 1_100n);
 });
 
 const ready: BuyGateInput = {
@@ -88,4 +80,11 @@ test("buyGate: the wrong network asks to switch, even before the price loads", (
 test("buyGate: unavailable while the sale or price is still loading", () => {
   assert.equal(buyGate({ ...ready, saleActive: undefined, remaining: undefined }), "unavailable");
   assert.equal(buyGate({ ...ready, priceKnown: false }), "unavailable");
+});
+
+test("maxBuyAmount: stock left, capped by the per-transaction limit", () => {
+  assert.equal(maxBuyAmount(10n, 3), 3);
+  assert.equal(maxBuyAmount(2n, 5), 2);
+  assert.equal(maxBuyAmount(0n, 5), 1);
+  assert.equal(maxBuyAmount(7n, undefined), 7);
 });

@@ -1,5 +1,5 @@
 /**
- * Pure purchase math and gating for `Marketplace.buy` (contracts/src/Marketplace.sol).
+ * Pure purchase math and gating for `Marketplace.buy(id, amount, maxTotal, deadline)`.
  * hooks/useBuySkill.ts sends the value, SkillDetail/SkillCodexView render the gate.
  */
 
@@ -11,7 +11,10 @@ const RACE_UNITS = 5n;
 /** Used only when the sale/pricing reads failed: a flat 10% over the quote. */
 const FALLBACK_BUFFER_BPS = 11_000n;
 
-/** The slice of `sales(skillId)` + `pricingParams()` the price ceiling needs. */
+/** Seconds a signed `buy` stays valid. */
+export const BUY_DEADLINE_SECONDS = 600n;
+
+/** Sale terms + stock + `pricingParams().scarcityBps`: what the ceiling needs. */
 export interface SalePricing {
   readonly basePrice: bigint;
   readonly maxSupply: bigint;
@@ -19,27 +22,27 @@ export interface SalePricing {
   readonly scarcityBps: bigint;
 }
 
+/** Marketplace._quote without the drought discount: `amount` units starting at `minted`. */
+function undiscountedTotal(pricing: SalePricing, minted: bigint, amount: bigint): bigint {
+  const scale = pricing.maxSupply * BPS;
+  const ramp = pricing.scarcityBps * (amount * minted + (amount * (amount - 1n)) / 2n);
+  return (pricing.basePrice * (amount * scale + ramp)) / scale;
+}
+
 /**
- * The highest unit price `buy` can charge by the time this purchase lands.
- * Any other purchase resets the demand-decay discount to zero, so a 50%-off
- * quote can double; this mirrors `_priceOf` with no discount and up to
- * RACE_UNITS more units minted. Contracts v2's `maxUnitPrice` can take this
- * value as-is.
+ * `maxTotal` for `buy(id, amount, maxTotal, deadline)`, also sent as `msg.value`
+ * (the contract charges the live total and refunds the rest). Another purchase
+ * landing first resets the drought discount and moves the ramp, so this is the
+ * undiscounted price after up to RACE_UNITS more units, never below the quote.
  */
-export function maxUnitPriceWei(quotedUnitPriceWei: bigint, amount: bigint, pricing: SalePricing | null): bigint {
-  if (!pricing || pricing.maxSupply === 0n) return (quotedUnitPriceWei * FALLBACK_BUFFER_BPS) / BPS;
+export function maxTotalWei(quoteWei: bigint, amount: bigint, pricing: SalePricing | null): bigint {
+  if (!pricing || pricing.maxSupply === 0n) return (quoteWei * FALLBACK_BUFFER_BPS) / BPS;
 
   // Others can only mint what still leaves room for our own `amount`.
   const room = pricing.maxSupply - pricing.minted - amount;
   const raced = room <= 0n ? 0n : room < RACE_UNITS ? room : RACE_UNITS;
-  const minted = pricing.minted + raced;
-  const ceiling = pricing.basePrice + (pricing.basePrice * pricing.scarcityBps * minted) / pricing.maxSupply / BPS;
-  return ceiling > quotedUnitPriceWei ? ceiling : quotedUnitPriceWei;
-}
-
-/** `msg.value` for `buy(skillId, amount)`. The contract refunds whatever it does not charge in the same tx. */
-export function buyValueWei(quotedUnitPriceWei: bigint, amount: bigint, pricing: SalePricing | null): bigint {
-  return maxUnitPriceWei(quotedUnitPriceWei, amount, pricing) * amount;
+  const ceiling = undiscountedTotal(pricing, pricing.minted + raced, amount);
+  return ceiling > quoteWei ? ceiling : quoteWei;
 }
 
 /** What the buy slot shows: the Buy button, a network switch, or a disabled state. */
@@ -63,4 +66,10 @@ export function buyGate(input: BuyGateInput): BuyGate {
   if (input.wrongNetwork) return "wrongNetwork";
   if (input.saleActive !== true || !input.priceKnown) return "unavailable";
   return "ready";
+}
+
+/** Largest amount the stepper offers: stock left, capped by the sale's per-transaction limit. */
+export function maxBuyAmount(remaining: bigint, maxPerTx: number | undefined): number {
+  const stock = remaining > 0n ? Number(remaining) : 1;
+  return maxPerTx && maxPerTx > 0 ? Math.min(stock, maxPerTx) : stock;
 }

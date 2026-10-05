@@ -9,23 +9,23 @@ export interface SkillCatalogEntry {
   readonly skillId: number;
   /** Decoded from the on-chain bytes32 (see lib/chain.ts's decodeEffectType), e.g. "WILD_DAUB". */
   readonly effectType: string;
+  /** 0 skill (equippable), 1 skin (cosmetic only). */
+  readonly kind: number;
   readonly charges: number;
-  readonly cooldown: number;
   readonly maxPerLoadout: number;
   readonly rarity: number;
   readonly active: boolean;
-  readonly metadataURI: string;
 }
 
+export const KIND_SKILL = 0;
+
 interface RawSkillDef {
-  readonly skillId: bigint;
   readonly effectType: string;
+  readonly kind: number;
   readonly charges: number;
-  readonly cooldown: number;
   readonly maxPerLoadout: number;
   readonly rarity: number;
   readonly active: boolean;
-  readonly metadataURI: string;
 }
 
 /**
@@ -76,15 +76,15 @@ export function useSkillCatalog(enabled = true) {
               functionName: "getSkill",
               args: [BigInt(id)],
             })) as RawSkillDef;
+            // The struct carries no id: the registry key is the id.
             const entry: SkillCatalogEntry = {
-              skillId: Number(raw.skillId),
+              skillId: id,
               effectType: decodeEffectType(raw.effectType),
+              kind: Number(raw.kind),
               charges: Number(raw.charges),
-              cooldown: Number(raw.cooldown),
               maxPerLoadout: Number(raw.maxPerLoadout),
               rarity: Number(raw.rarity),
               active: raw.active,
-              metadataURI: raw.metadataURI,
             };
             return entry;
           }),

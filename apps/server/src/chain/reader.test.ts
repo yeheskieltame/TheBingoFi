@@ -16,26 +16,22 @@ const COLLECTION: Address = "0x2222222222222222222222222222222222222222";
 const OWNER: Address = "0x3333333333333333333333333333333333333333";
 
 interface RawSkillOverrides {
-  skillId?: number;
   effectType?: string;
+  kind?: number;
   charges?: number;
-  cooldown?: number;
   maxPerLoadout?: number;
   rarity?: number;
   active?: boolean;
-  metadataURI?: string;
 }
 
 function rawSkill(overrides: RawSkillOverrides = {}) {
   return {
-    skillId: 1,
     effectType: "0x5749",
+    kind: 0,
     charges: 1,
-    cooldown: 0,
     maxPerLoadout: 1,
     rarity: 10,
     active: true,
-    metadataURI: "ipfs://x",
     ...overrides,
   };
 }
@@ -55,12 +51,11 @@ function skillDef(overrides: Partial<SkillDef> = {}): SkillDef {
   return {
     skillId: 1,
     effectType: "WILD_DAUB",
+    kind: 0,
     charges: 1,
-    cooldown: 0,
     maxPerLoadout: 1,
     rarity: 0,
     active: true,
-    metadataURI: "",
     ...overrides,
   };
 }
@@ -76,7 +71,7 @@ test("getCatalog fetches ids 1..nextSkillId-1 via getSkill", async () => {
     nextSkillId: () => 3n,
     getSkill: (args) => {
       const id = Number(args![0]);
-      return rawSkill({ skillId: id, metadataURI: `ipfs://${id}` });
+      return rawSkill({ rarity: id });
     },
   });
 
@@ -87,8 +82,11 @@ test("getCatalog fetches ids 1..nextSkillId-1 via getSkill", async () => {
     catalog.map((def) => def.skillId),
     [1, 2],
   );
-  assert.equal(catalog[0]!.metadataURI, "ipfs://1");
-  assert.equal(catalog[1]!.metadataURI, "ipfs://2");
+  // The v2 struct has no id: each def takes the id it was fetched under.
+  assert.deepEqual(
+    catalog.map((def) => def.rarity),
+    [1, 2],
+  );
 });
 
 test("getCatalog returns an empty array when nextSkillId is 1 (no skills registered yet)", async () => {
@@ -100,13 +98,14 @@ test("getCatalog returns an empty array when nextSkillId is 1 (no skills registe
 test("getCatalog normalizes uint8/uint16 fields to plain numbers", async () => {
   const client = mockClient({
     nextSkillId: () => 2n,
-    getSkill: () => rawSkill({ charges: 1, cooldown: 0, maxPerLoadout: 2, rarity: 10 }),
+    getSkill: () => rawSkill({ kind: 0, charges: 1, maxPerLoadout: 2, rarity: 10 }),
   });
 
   const [def] = await getCatalog(client, REGISTRY);
   assert.equal(typeof def!.charges, "number");
   assert.equal(typeof def!.maxPerLoadout, "number");
   assert.equal(typeof def!.rarity, "number");
+  assert.equal(typeof def!.kind, "number");
 });
 
 // -- getOwnedSkillIds -----------------------------------------------------
@@ -223,4 +222,11 @@ test("maxPerLoadout is enforced per effectType: two skins of one effect share th
 test("verifyCatalogRules ignores ownership entirely", () => {
   const catalog = catalogOf([skillDef({ skillId: 1 })]);
   assert.equal(verifyCatalogRules(catalog, [1]).valid, true);
+});
+
+test("verifyCatalogRules rejects a skin in a loadout", () => {
+  const catalog = catalogOf([skillDef({ skillId: 7, kind: 1, effectType: "", charges: 0, maxPerLoadout: 0 })]);
+  const result = verifyCatalogRules(catalog, [7]);
+  assert.equal(result.valid, false);
+  if (!result.valid) assert.match(result.reason, /skin/);
 });

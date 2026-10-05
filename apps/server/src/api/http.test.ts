@@ -731,12 +731,11 @@ function skillDefFixture(overrides: Partial<SkillDef> = {}): SkillDef {
   return {
     skillId: 1,
     effectType: "WILD_DAUB",
+    kind: 0,
     charges: 1,
-    cooldown: 0,
     maxPerLoadout: 1,
     rarity: 10,
     active: true,
-    metadataURI: "ipfs://x",
     ...overrides,
   };
 }
@@ -776,11 +775,10 @@ test("GET /metadata/:id.json decodes bytes32 hex effectType from the real chain 
   });
 });
 
-test("GET /metadata/:id.json attributes carry Effect/Rarity/Charges/Cooldown/Max Per Loadout", async () => {
+test("GET /metadata/:id.json attributes carry Effect/Kind/Rarity/Charges/Max Per Loadout", async () => {
   await withHandler(
     {
-      resolveSkill: async () =>
-        skillDefFixture({ effectType: "DOUBLE_CALL", rarity: 5, charges: 2, cooldown: 3, maxPerLoadout: 2 }),
+      resolveSkill: async () => skillDefFixture({ effectType: "DOUBLE_CALL", rarity: 5, charges: 2, maxPerLoadout: 2 }),
     },
     async (baseUrl) => {
       const res = await fetch(`${baseUrl}/metadata/2.json`);
@@ -791,9 +789,9 @@ test("GET /metadata/:id.json attributes carry Effect/Rarity/Charges/Cooldown/Max
         // The number that's the centerpiece of this skill's artwork; used by the
         // web app to display the art in the owner's same-numbered board cell.
         { trait_type: "Featured Number", value: 2 },
+        { trait_type: "Kind", value: "Skill" },
         { trait_type: "Rarity", value: 5 },
         { trait_type: "Charges", value: 2 },
-        { trait_type: "Cooldown", value: 3 },
         { trait_type: "Max Per Loadout", value: 2 },
       ]);
     },

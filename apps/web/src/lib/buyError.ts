@@ -3,14 +3,27 @@ import { decodeErrorResult, type Hex } from "viem";
 
 /** A buy-flow failure, reduced to what the player can act on (copy: `market.buyErrors`). */
 export type BuyErrorKind =
-  "rejected" | "wrongChain" | "insufficientFunds" | "soldOut" | "priceChanged" | "saleClosed" | "network" | "unknown";
+  | "rejected"
+  | "wrongChain"
+  | "insufficientFunds"
+  | "soldOut"
+  | "priceChanged"
+  | "saleClosed"
+  | "walletLimit"
+  | "expired"
+  | "network"
+  | "unknown";
 
 /** Marketplace custom errors (contracts/src/Marketplace.sol) the player can hit. */
 const REVERT_KINDS: ReadonlyMap<string, BuyErrorKind> = new Map([
   ["SoldOut", "soldOut"],
+  ["PriceAboveMax", "priceChanged"],
   ["InsufficientPayment", "priceChanged"],
-  ["SaleInactive", "saleClosed"],
+  ["SaleClosed", "saleClosed"],
   ["SaleNotFound", "saleClosed"],
+  ["SkillInactive", "saleClosed"],
+  ["WalletLimitExceeded", "walletLimit"],
+  ["Expired", "expired"],
 ]);
 
 const WRONG_CHAIN_NAMES = new Set(["ChainMismatchError", "ChainNotConfiguredError", "ConnectorChainMismatchError"]);

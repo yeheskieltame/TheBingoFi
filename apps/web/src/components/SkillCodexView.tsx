@@ -23,7 +23,7 @@ import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import { contractAddresses, explorerAddressUrl, explorerTxUrl } from "@/lib/chain";
-import { buyGate } from "@/lib/skillPurchase";
+import { buyGate, maxBuyAmount } from "@/lib/skillPurchase";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
 /** Every section of the codex is one card, in the launcher's shared card language (spec 2026-09-04 §1). */
@@ -189,7 +189,6 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
 
   const stats: readonly (readonly [string, string])[] = [
     [t.charges, String(entry.charges)],
-    [t.cooldown, String(entry.cooldown)],
     [t.maxPerLoadout, String(entry.maxPerLoadout)],
     [t.rarity, String(entry.rarity)],
   ];
@@ -377,7 +376,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
               id={`codex-amount-${entry.skillId}`}
               label={t.amountLabel}
               value={amount}
-              max={Number(remaining > 0n ? remaining : 1n)}
+              max={maxBuyAmount(remaining, sale?.maxPerTx)}
               disabled={gate !== "ready"}
               onChange={setAmount}
             />

@@ -1,42 +1,60 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
+import {
+    AccessControlDefaultAdminRules
+} from "@openzeppelin/contracts/access/extensions/AccessControlDefaultAdminRules.sol";
 import {SkillRegistry} from "./SkillRegistry.sol";
+import {SkillCollection} from "./SkillCollection.sol";
 import {Marketplace} from "./Marketplace.sol";
 
 /// @title SkillFactory
-/// @notice The platform's single entry point for releasing new skills/skins: one
-/// `createSkill` call registers the definition in the Registry and opens the
-/// primary sale on the Marketplace. No per-skill contract deployment
-/// (modular by design).
-contract SkillFactory is AccessControl {
-    /// @notice Role allowed to release new skills (platform/creator).
+/// @notice The single release path: one createSkill call registers the definition,
+/// configures the token and (when priced) opens the sale. Not upgradeable.
+contract SkillFactory is AccessControlDefaultAdminRules {
+    /// @notice Releases new skills and skins (the platform).
     bytes32 public constant CREATOR_ROLE = keccak256("CREATOR_ROLE");
 
-    /// @notice Skill catalog registry.
     SkillRegistry public immutable registry;
-
-    /// @notice Marketplace where primary sales are opened.
+    SkillCollection public immutable collection;
     Marketplace public immutable marketplace;
 
-    event SkillCreated(uint256 indexed skillId, bytes32 indexed effectType, uint256 maxSupply, uint256 price);
+    error ZeroAddress();
 
-    constructor(address admin, SkillRegistry registry_, Marketplace marketplace_) {
-        _grantRole(DEFAULT_ADMIN_ROLE, admin);
-        _grantRole(CREATOR_ROLE, admin);
+    event SkillCreated(
+        uint256 indexed id, bytes32 indexed effectType, uint8 kind, uint256 maxSupply, bool soulbound, uint128 basePrice
+    );
+
+    constructor(
+        address admin,
+        uint48 adminDelay,
+        SkillRegistry registry_,
+        SkillCollection collection_,
+        Marketplace marketplace_
+    ) AccessControlDefaultAdminRules(adminDelay, admin) {
+        if (
+            address(registry_) == address(0) || address(collection_) == address(0)
+                || address(marketplace_) == address(0)
+        ) {
+            revert ZeroAddress();
+        }
         registry = registry_;
+        collection = collection_;
         marketplace = marketplace_;
     }
 
-    /// @notice Register a new skill in the Registry and immediately open its primary sale.
-    function createSkill(SkillRegistry.SkillDef calldata def, uint256 maxSupply, uint256 price)
-        external
-        onlyRole(CREATOR_ROLE)
-        returns (uint256 skillId)
-    {
-        skillId = registry.register(def);
-        marketplace.createSale(skillId, price, maxSupply);
-        emit SkillCreated(skillId, def.effectType, maxSupply, price);
+    /// @notice Release a skill or skin. basePrice 0 makes it voucher-only (no sale).
+    function createSkill(
+        SkillRegistry.SkillDef calldata def,
+        uint256 maxSupply,
+        bool soulbound,
+        uint128 basePrice,
+        uint32 maxPerTx,
+        uint32 maxPerWallet
+    ) external onlyRole(CREATOR_ROLE) returns (uint256 id) {
+        id = registry.register(def);
+        collection.configure(id, maxSupply, soulbound, def.kind);
+        if (basePrice > 0) marketplace.createSale(id, basePrice, maxPerTx, maxPerWallet);
+        emit SkillCreated(id, def.effectType, def.kind, maxSupply, soulbound, basePrice);
     }
 }

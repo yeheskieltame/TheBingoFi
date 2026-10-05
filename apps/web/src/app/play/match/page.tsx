@@ -21,7 +21,7 @@ import { useJuice } from "@/hooks/useJuice";
 import { useLocale } from "@thebingofi/i18n/react";
 import { usePlazaShare } from "@/hooks/usePlazaShare";
 import { useRoom } from "@/hooks/useRoom";
-import { useSkillCatalog } from "@/hooks/useSkillCatalog";
+import { useSkillCatalog, KIND_SKILL } from "@/hooks/useSkillCatalog";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
@@ -88,7 +88,9 @@ function PlayScreen() {
   const isStandard = mode === "standard";
 
   const catalog = useSkillCatalog(isStandard);
-  const catalogSkillIds = catalog.catalog?.map((entry) => entry.skillId) ?? [];
+  // Skins are cosmetic: only skills can go into a loadout.
+  const equippable = catalog.catalog?.filter((entry) => entry.kind === KIND_SKILL) ?? [];
+  const catalogSkillIds = equippable.map((entry) => entry.skillId);
   const ownership = useSkillOwnership(isStandard ? wallet.address : undefined, catalogSkillIds);
   const ownedSkillIds = new Set(
     Array.from(ownership.balances.entries())
@@ -385,7 +387,7 @@ function PlayScreen() {
               onLinkWallet={handleLinkWallet}
               loadoutPicker={
                 <LoadoutPicker
-                  catalog={catalog.catalog ?? []}
+                  catalog={equippable}
                   ownedSkillIds={ownedSkillIds}
                   selected={selectedSkillIds}
                   savedLoadout={me?.loadout}

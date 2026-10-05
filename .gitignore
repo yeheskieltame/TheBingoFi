@@ -49,3 +49,6 @@ docs/export/
 
 # agent worktrees
 .claude/worktrees/
+
+# written by turbo when it detects an AI agent; not part of the repo
+AGENTS.md

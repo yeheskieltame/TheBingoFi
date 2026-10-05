@@ -2,35 +2,34 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { contractAddresses, marketplaceAbi, publicClient } from "@/lib/chain";
+import { contractAddresses, marketplaceAbi, publicClient, skillCollectionAbi } from "@/lib/chain";
 
 /**
- * Mirrors contracts/src/Marketplace.sol's `struct Sale { basePrice;
- * maxSupply; minted; active; lastPurchaseAt }` (Marketplace v2, dynamic
- * pricing - contracts/README.md's "Dynamic Pricing"). `basePrice` here is
- * the STATIC listing price only - never the price to actually quote a
- * purchase with, see hooks/useSkillPrices.ts's `priceOf` read for that.
+ * A sale plus its stock. The sale terms come from Marketplace.sales(id); the
+ * stock (cap and circulating supply) lives on the SkillCollection. `basePrice`
+ * is the listing price only - quote purchases with `quote`/`priceOf`.
  */
 export interface SaleInfo {
   readonly basePrice: bigint;
   readonly maxSupply: bigint;
   readonly minted: bigint;
+  /** The sale is open (the registry's `active` flag is on the catalog entry). */
   readonly active: boolean;
   readonly lastPurchaseAt: bigint;
+  readonly maxPerTx: number;
+  /** 0 = unlimited. */
+  readonly maxPerWallet: number;
 }
 
-/**
- * Reads Marketplace.sales(skillId) for each id in `skillIds` - stock
- * (maxSupply/minted) + base listing price for /market (contracts/README.md's
- * "Functions the Frontend Calls"). The public getter returns a positional
- * tuple (basePrice, maxSupply, minted, active, lastPurchaseAt), not a named
- * struct - see the generated packages/chain/abi/Marketplace.ts and
- * contracts/src/Marketplace.sol.
- *
- * NOT the quote source for a purchase - `basePrice` here is static and does
- * NOT reflect scarcity ramp/demand decay. Use hooks/useSkillPrices.ts's
- * `priceOf` read for that (contracts/README.md is explicit about this).
- */
+interface RawSale {
+  readonly basePrice: bigint;
+  readonly lastPurchaseAt: bigint;
+  readonly maxPerTx: number;
+  readonly maxPerWallet: number;
+  readonly open: boolean;
+}
+
+/** Reads each id's sale terms and stock for /market. An id with no sale is left out (basePrice 0). */
 export function useMarketplaceSales(skillIds: readonly number[]) {
   const [sales, setSales] = useState<ReadonlyMap<number, SaleInfo>>(new Map());
   const [loading, setLoading] = useState(false);
@@ -54,17 +53,40 @@ export function useMarketplaceSales(skillIds: readonly number[]) {
       try {
         const entries = await Promise.all(
           skillIds.map(async (id) => {
-            const raw = (await publicClient.readContract({
-              address: contractAddresses.marketplace,
-              abi: marketplaceAbi,
-              functionName: "sales",
-              args: [BigInt(id)],
-            })) as readonly [bigint, bigint, bigint, boolean, bigint];
-            const [basePrice, maxSupply, minted, active, lastPurchaseAt] = raw;
-            return [id, { basePrice, maxSupply, minted, active, lastPurchaseAt }] as const;
+            const tokenId = BigInt(id);
+            const [sale, maxSupply, minted] = await Promise.all([
+              publicClient.readContract({
+                address: contractAddresses.marketplace,
+                abi: marketplaceAbi,
+                functionName: "sales",
+                args: [tokenId],
+              }) as Promise<RawSale>,
+              publicClient.readContract({
+                address: contractAddresses.collection,
+                abi: skillCollectionAbi,
+                functionName: "maxSupply",
+                args: [tokenId],
+              }) as Promise<bigint>,
+              publicClient.readContract({
+                address: contractAddresses.collection,
+                abi: skillCollectionAbi,
+                functionName: "totalSupply",
+                args: [tokenId],
+              }) as Promise<bigint>,
+            ]);
+            const info: SaleInfo = {
+              basePrice: sale.basePrice,
+              maxSupply,
+              minted,
+              active: sale.open,
+              lastPurchaseAt: sale.lastPurchaseAt,
+              maxPerTx: Number(sale.maxPerTx),
+              maxPerWallet: Number(sale.maxPerWallet),
+            };
+            return [id, info] as const;
           }),
         );
-        if (!cancelled) setSales(new Map(entries));
+        if (!cancelled) setSales(new Map(entries.filter(([, info]) => info.basePrice > 0n)));
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to read marketplace sales");
       } finally {

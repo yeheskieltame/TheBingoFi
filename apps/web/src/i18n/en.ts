@@ -405,6 +405,8 @@ export const en = {
       soldOut: "Not enough stock left for that amount.",
       priceChanged: "The price went up before your purchase landed. Nothing was bought, please try again.",
       saleClosed: "This skill isn't on sale right now.",
+      walletLimit: "You've reached the purchase limit for this skill.",
+      expired: "The purchase took too long to confirm. Nothing was bought, please try again.",
       network: "Couldn't reach the GIWA network. Check your connection and try again.",
       unknown: "Something went wrong sending the transaction. Please try again.",
     },
@@ -415,7 +417,6 @@ export const en = {
     rarity: "Rarity",
     charges: "Charges/match",
     maxPerLoadout: "Max per loadout",
-    cooldown: "Cooldown",
     refundNote:
       "Your wallet may show more than the price, in case it moves before your purchase lands. Any unused ETH is refunded in the same transaction.",
     tierCommon: "Common",
