@@ -119,6 +119,12 @@ export interface Room {
   turnDeadline?: number;
   /** Last state change, epoch ms - for sweepRooms. */
   updatedAt: number;
+  /** Set when the match starts: the id it is recorded under (match_results). */
+  matchId?: string;
+  /** Epoch ms the match started. */
+  matchStartedAt?: number;
+  /** Set once the realtime layer has recorded and announced the match's end. */
+  matchEnded?: boolean;
 }
 
 const rooms = new Map<string, Room>();
@@ -516,6 +522,8 @@ export async function maybeStartMatch(room: Room, opts: SubmitBoardOptions = {})
     loadouts,
     firstTurnIndex: Math.floor(rng() * matchPlayers.length),
   });
+  room.matchId = randomUUID();
+  room.matchStartedAt = Date.now();
   room.phase = "playing";
   touch(room);
   return true;

@@ -1,9 +1,10 @@
 /**
- * Shared player-progression store: lifetime XP/level, season points and
- * W/L counters. The exact mirror of ./questStore.ts - same `playerId`
- * meaning (the STABLE accountId from ../identity/identity.ts, never
- * realtime/rooms.ts's ephemeral per-room seat id), same two-backend
- * selection (db/pool.ts's `pool` presence). The fold logic lives in exactly
+ * Shared player-progression store: lifetime XP/level and W/L counters
+ * (season points are Bingo Points now - see ../points/pointsStore.ts). The
+ * exact mirror of ./questStore.ts - same `playerId` meaning (the STABLE
+ * accountId from ../identity/identity.ts, never realtime/rooms.ts's
+ * ephemeral per-room seat id), same two-backend selection (db/pool.ts's
+ * `pool` presence). The fold logic lives in exactly
  * one place - engine progression's pure `applyProgression`, never
  * reimplemented in SQL. Unlike questStore, this store's Postgres path needs
  * no read (nor a transaction): a progression event's contribution does not
@@ -49,21 +50,22 @@ function createInMemoryProgressionStore(): ProgressionStore {
 
 interface ProgressionRow {
   readonly xp: number;
-  readonly season_points: number;
   readonly wins: number;
   readonly matches_played: number;
+}
+
+function rowToState(row: ProgressionRow): ProgressionState {
+  return { xp: row.xp, wins: row.wins, matchesPlayed: row.matches_played };
 }
 
 function createPostgresProgressionStore(pg: Pool): ProgressionStore {
   async function load(playerId: string): Promise<ProgressionState> {
     const result = await pg.query<ProgressionRow>(
-      `SELECT xp, season_points, wins, matches_played FROM progression WHERE player_id = $1`,
+      `SELECT xp, wins, matches_played FROM progression WHERE player_id = $1`,
       [playerId],
     );
     const row = result.rows[0];
-    return row
-      ? { xp: row.xp, seasonPoints: row.season_points, wins: row.wins, matchesPlayed: row.matches_played }
-      : EMPTY_PROGRESSION;
+    return row ? rowToState(row) : EMPTY_PROGRESSION;
   }
 
   return {
@@ -76,19 +78,18 @@ function createPostgresProgressionStore(pg: Pool): ProgressionStore {
       // concurrent updates for the same account (spec 2026-09-04 §2). The
       // fold still lives only in the engine: SQL adds, it never decides.
       const delta = applyProgression(EMPTY_PROGRESSION, event, completedRewards);
+      // season_points is no longer accrued (Bingo Points replaced it); new rows just fill the NOT NULL column.
       const result = await pg.query<ProgressionRow>(
         `INSERT INTO progression (player_id, xp, season_points, wins, matches_played)
-         VALUES ($1, $2, $3, $4, $5)
+         VALUES ($1, $2, 0, $3, $4)
          ON CONFLICT (player_id)
          DO UPDATE SET xp = progression.xp + EXCLUDED.xp,
-                       season_points = progression.season_points + EXCLUDED.season_points,
                        wins = progression.wins + EXCLUDED.wins,
                        matches_played = progression.matches_played + EXCLUDED.matches_played
-         RETURNING xp, season_points, wins, matches_played`,
-        [event.playerId, delta.xp, delta.seasonPoints, delta.wins, delta.matchesPlayed],
+         RETURNING xp, wins, matches_played`,
+        [event.playerId, delta.xp, delta.wins, delta.matchesPlayed],
       );
-      const row = result.rows[0]!;
-      return { xp: row.xp, seasonPoints: row.season_points, wins: row.wins, matchesPlayed: row.matches_played };
+      return rowToState(result.rows[0]!);
     },
   };
 }

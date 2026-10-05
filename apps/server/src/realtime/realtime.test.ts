@@ -23,6 +23,15 @@ import { exampleQuests } from "@thebingofi/engine/quest";
 import { EMPTY_PROGRESSION, MATCH_PLAYED_XP, MATCH_WON_XP } from "@thebingofi/engine/progression";
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
 import { createSkillService } from "../chain/skillService.ts";
+import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import {
+  createPointsStore,
+  type MatchRecord,
+  type MatchRecordResult,
+  type PointsStore,
+  type PointsStoreOptions,
+} from "../points/pointsStore.ts";
+import { POINTS_CONFIG } from "@thebingofi/engine/points";
 import {
   createRealtimeServer,
   type LoadoutResolver,
@@ -628,19 +637,16 @@ test("room:createBot: a finished match folds progression into the HUMAN's accoun
     const humanWon = ended.winnerId === humanId;
 
     let rewardXp = 0;
-    let rewardSeasonPoints = 0;
     for (const completed of questsCompleted) {
       const def = exampleQuests.find((q) => q.id === completed.questId);
       assert.ok(def, `quest:completed named an unknown quest: ${completed.questId}`);
       rewardXp += def!.reward.xp;
-      rewardSeasonPoints += def!.reward.seasonPoints;
     }
 
     const progression = await getProgression(accountId);
     assert.equal(progression.matchesPlayed, 1, "exactly one match_played, however the match went");
     assert.equal(progression.wins, humanWon ? 1 : 0);
     assert.equal(progression.xp, MATCH_PLAYED_XP + (humanWon ? MATCH_WON_XP : 0) + rewardXp);
-    assert.equal(progression.seasonPoints, rewardSeasonPoints);
 
     // The synthetic VS Bot seat has no accountId at all, so nothing is ever
     // recorded under its ephemeral seat id either (see server.ts's
@@ -2305,5 +2311,158 @@ test("a finished room is released automatically when the socket starts another o
     assert.equal(guestLeft.ok, true);
     // The host forfeited and left; a fresh room must be allowed right away.
     assert.equal((await emit(host, "room:createBot", { nickname: "Host", level: 1 })).ok, true);
+  });
+});
+
+// -- Bingo Points: match recording, awards, bans ------------------------------
+
+/** A points store sharing `identity`, which also keeps every recordMatch call for the test to read. */
+function recordingPoints(identity: IdentityStore, opts: PointsStoreOptions = {}) {
+  const store = createPointsStore(identity, undefined, opts);
+  const records: { record: MatchRecord; result: MatchRecordResult }[] = [];
+  const points: PointsStore = {
+    ...store,
+    async recordMatch(record) {
+      const result = await store.recordMatch(record);
+      records.push({ record, result });
+      return result;
+    },
+  };
+  return { points, records };
+}
+
+/** Plays one VS Bot match to the end, the human always calling its lowest open number. */
+async function playBotMatch(human: ClientSocket, level: number): Promise<void> {
+  const created = await emit(human, "room:createBot", { nickname: "Farmer", level });
+  if (!created.ok) throw new Error(`room:createBot failed: ${created.error}`);
+  const humanId = created.playerId as string;
+  const nextState = eventQueue<Record<string, unknown>>(human, "match:state");
+  const ended = waitForEvent(human, "match:ended");
+  assert.equal((await emit(human, "draft:submit", { numbers: identityBoard() })).ok, true);
+
+  let state = await nextState();
+  const called = new Set<number>();
+  for (let guard = 0; state.status !== "finished" && guard < 30; guard++) {
+    if (state.currentTurnPlayerId === humanId) {
+      let n = 1;
+      while (called.has(n)) n++;
+      called.add(n);
+      assert.equal((await emit(human, "match:call", { number: n })).ok, true);
+    }
+    state = await nextState();
+    for (const n of state.calledNumbers as number[]) called.add(n);
+  }
+  await ended;
+}
+
+test("Bingo Points: a PvP win pays the wallet-linked winner; the guest opponent earns none", async () => {
+  const identity = createIdentityStore(undefined);
+  const { points, records } = recordingPoints(identity);
+  await withServer({ identity, pointsStore: points }, async ({ connect }) => {
+    const { host, guest, hostAccount, guestAccount } = await startedMatch(connect);
+    assert.equal((await linkWallet(host, privateKeyToAccount(generatePrivateKey()))).ok, true);
+    let questBp = 0;
+    host.on("quest:completed", (payload: QuestCompletedPayload) => {
+      questBp += exampleQuests.find((q) => q.id === payload.questId)!.reward.seasonPoints;
+    });
+
+    // Same script as the full 2-player game above: the host wins on call 21.
+    for (let n = 1; n <= 20; n++) {
+      assert.equal((await emit(n % 2 === 1 ? host : guest, "match:call", { number: n })).ok, true);
+    }
+    const ended = waitForEvent(host, "match:ended");
+    assert.equal((await emit(host, "match:call", { number: 21 })).ok, true);
+    await ended;
+
+    assert.equal(records.length, 1, "recorded exactly once");
+    const { record, result } = records[0]!;
+    assert.equal(record.endReason, "bingo");
+    assert.equal(record.calls, 21);
+    assert.equal(record.botLevel, null);
+    assert.deepEqual(
+      record.participants.map((p) => [p.accountId, p.nickname, p.won, p.forfeited]),
+      [
+        [hostAccount.accountId, "Host", true, false],
+        [guestAccount.accountId, "Guest", false, false],
+      ],
+    );
+    assert.deepEqual(result.awards, [
+      { accountId: hostAccount.accountId, kind: "match_played", delta: 2 },
+      { accountId: hostAccount.accountId, kind: "match_won", delta: 10 },
+    ]);
+    // Quests completed along the way pay their seasonPoints as BP too.
+    assert.equal((await points.summary(hostAccount.accountId)).balance, 12 + questBp);
+    const guestSummary = await points.summary(guestAccount.accountId);
+    assert.equal(guestSummary.balance, 0);
+    assert.equal(guestSummary.eligible, false);
+  });
+});
+
+test("Bingo Points: farming bots stops paying at the bot cap", async () => {
+  const identity = createIdentityStore(undefined);
+  const { points, records } = recordingPoints(identity, { config: { ...POINTS_CONFIG, botDailyCap: 5 } });
+  await withServer({ identity, pointsStore: points, botDelayMs: 0 }, async ({ connect }) => {
+    const human = await connect();
+    await hello(human);
+    assert.equal((await linkWallet(human, privateKeyToAccount(generatePrivateKey()))).ok, true);
+    // Every finished bot match pays at least match_played (2) until the cap, so 3 always reach 5.
+    for (let i = 0; i < 3; i++) await playBotMatch(human, 10);
+
+    assert.equal(records.length, 3);
+    assert.ok(records.every(({ record }) => record.botLevel === 10 && record.participants.length === 1));
+    const botBp = records.flatMap(({ result }) => result.awards).reduce((sum, award) => sum + award.delta, 0);
+    assert.equal(botBp, 5);
+  });
+});
+
+test("Bingo Points: a forfeit-ended match is recorded once, with the leaver marked forfeited", async () => {
+  const identity = createIdentityStore(undefined);
+  const { points, records } = recordingPoints(identity);
+  await withServer({ identity, pointsStore: points }, async ({ connect }) => {
+    const { host, guest, code, hostAccount, guestAccount } = await startedMatch(connect);
+    const ended = waitForEvent(guest, "match:ended");
+    assert.equal((await emit(host, "room:leave", {})).ok, true);
+    await ended;
+
+    assert.equal(records.length, 1);
+    const { record, result } = records[0]!;
+    assert.equal(record.endReason, "forfeit");
+    assert.equal(record.roomCode, code);
+    assert.equal(record.calls, 0);
+    assert.ok(record.startedAt <= record.endedAt);
+    assert.deepEqual(
+      record.participants.map((p) => [p.accountId, p.won, p.forfeited]),
+      [
+        [hostAccount.accountId, false, true],
+        [guestAccount.accountId, true, false],
+      ],
+    );
+    assert.deepEqual(result.awards, [], "a match under 8 calls pays nothing");
+  });
+});
+
+test("a banned account can still say hello, but can't take a seat, resume, or chat (BANNED)", async () => {
+  const base = createIdentityStore(undefined);
+  const banned = new Set<string>();
+  const identity: IdentityStore = { ...base, isBanned: async (id) => banned.has(id) };
+  await withServer({ identity }, async ({ connect }) => {
+    const socket = await connect();
+    const { accountId, token } = await hello(socket);
+    banned.add(accountId);
+    assert.equal((await emit(socket, "identity:hello", { token })).ok, true);
+
+    const refused: [string, unknown][] = [
+      ["room:create", { nickname: "X" }],
+      ["room:join", { code: "ABCDEFGH", nickname: "X" }],
+      ["room:quick", { nickname: "X", size: 2 }],
+      ["room:createBot", { nickname: "X", level: 1 }],
+      ["room:resume", {}],
+      ["plaza:send", { nickname: "X", text: "hello" }],
+    ];
+    for (const [event, payload] of refused) {
+      const res = await emit(socket, event, payload);
+      assert.equal(res.ok, false, event);
+      if (!res.ok) assert.equal(res.code, "BANNED", event);
+    }
   });
 });

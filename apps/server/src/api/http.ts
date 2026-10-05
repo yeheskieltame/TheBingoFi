@@ -40,6 +40,8 @@ import type {
   DailyStreakResponse,
   DailyTodayResponse,
   ErrorCode,
+  PointsLeaderboardResponse,
+  PointsSummaryResponse,
   ProgressionView,
   PlazaRecentItem,
   SkillMetadataResponse,
@@ -50,6 +52,7 @@ import { getProgression } from "./progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
+import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
 const MAX_NICKNAME_LENGTH = 24;
@@ -404,11 +407,18 @@ export interface HttpHandlerOptions {
   readonly leaderboardStore?: LeaderboardStore;
   /** Browser origins served (see applyCors). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
   readonly allowedOrigins?: readonly string[];
+  /**
+   * Bingo Points (../points/pointsStore.ts) for /points/*, /progression's
+   * seasonPoints and the daily award. Same "inject the shared instance in
+   * production" rule as plazaStore; defaults to one backed by identityStore.
+   */
+  readonly pointsStore?: PointsStore;
 }
 
 /** Everything the daily routes need, resolved once per handler. */
 interface DailyDeps {
   readonly salt: string;
+  readonly now: () => Date;
   readonly today: () => string;
   readonly store: LeaderboardStore;
 }
@@ -430,6 +440,7 @@ async function handleRequest(
   plazaStore: PlazaStore,
   identityStore: IdentityStore,
   daily: DailyDeps,
+  points: PointsStore,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const url = new URL(req.url ?? "/", "http://internal");
@@ -459,6 +470,7 @@ async function handleRequest(
 
     if (method === "POST" && pathname === "/daily/play") {
       const accountId = await requireAccount(req, identityStore);
+      if (await identityStore.isBanned(accountId)) throw new HttpError(403, "This account is suspended", "BANNED");
       const body = await readJsonBody(req);
       if (typeof body !== "object" || body === null) {
         throw new HttpError(400, "Body must be a JSON object", "INVALID_PAYLOAD");
@@ -493,6 +505,12 @@ async function handleRequest(
       });
       // The first play of the day is final: a repeat gets that play's result back.
       const counted = inserted ? result : storedResult(play, date, sequence);
+      if (inserted) {
+        // The play already counts; a ledger hiccup must not turn it into an error.
+        await points
+          .awardDaily({ accountId, date, score: result.score, at: daily.now() })
+          .catch((err: unknown) => console.error(`[http] daily BP for ${accountId} failed:`, err));
+      }
 
       // Fields picked one by one so nothing order-revealing can ride along.
       const response: DailyPlayResponse = {
@@ -543,11 +561,23 @@ async function handleRequest(
       // NOT a 404 - it gets the zeroed level-1 view, since "no progression
       // rows" and "a brand-new player" are the same thing here.
       const playerId = requirePlayerId(pathname, "/progression/");
-      const state = await getProgression(playerId);
+      const [state, seasonPoints] = await Promise.all([getProgression(playerId), points.seasonBalance(playerId)]);
       // Level fields are derived here, server-side, so every client renders
-      // the same curve (see engine progression's levelForXp).
-      const view: ProgressionView = { ...state, ...levelForXp(state.xp) };
+      // the same curve (see engine progression's levelForXp). Season points
+      // are the account's Bingo Points balance in the current season.
+      const view: ProgressionView = { ...state, ...levelForXp(state.xp), seasonPoints };
       ok(res, view);
+      return;
+    }
+
+    if (method === "GET" && pathname === "/points/me") {
+      const accountId = await requireAccount(req, identityStore);
+      ok(res, (await points.summary(accountId, daily.now())) satisfies PointsSummaryResponse, "no-store");
+      return;
+    }
+
+    if (method === "GET" && pathname === "/points/leaderboard") {
+      ok(res, (await points.leaderboard()) satisfies PointsLeaderboardResponse);
       return;
     }
 
@@ -656,26 +686,30 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   const now = opts.now ?? (() => new Date());
   const daily: DailyDeps = {
     salt: opts.dailySalt ?? resolveDailySalt(),
+    now,
     today: () => now().toISOString().slice(0, 10),
     store: opts.leaderboardStore ?? sharedLeaderboardStore,
   };
 
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
+  const points = opts.pointsStore ?? createPointsStore(identityStore);
 
   return (req, res) => {
     if (!applyCors(req, res, allowedOrigins)) return;
-    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore, daily).catch((err: unknown) => {
-      try {
-        console.error("[http] unhandled error:", err);
-        if (!res.headersSent) {
-          fail(res, 500, "Internal server error", "INTERNAL");
-        } else {
-          res.end();
+    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore, daily, points).catch(
+      (err: unknown) => {
+        try {
+          console.error("[http] unhandled error:", err);
+          if (!res.headersSent) {
+            fail(res, 500, "Internal server error", "INTERNAL");
+          } else {
+            res.end();
+          }
+        } catch {
+          // Response is already broken beyond repair; nothing more we can do
+          // without crashing the process, which is the one thing we must not do.
         }
-      } catch {
-        // Response is already broken beyond repair; nothing more we can do
-        // without crashing the process, which is the one thing we must not do.
-      }
-    });
+      },
+    );
   };
 }
