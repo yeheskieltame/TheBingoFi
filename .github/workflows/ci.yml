@@ -74,8 +74,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # One file at a time: the Postgres suites share one database and truncate it.
-      - run: node --test --test-concurrency=1
+      # Only the Postgres suites (the rest run in-memory in `checks`), one file at a time.
+      - run: node --test --test-concurrency=1 src/db/db.test.ts src/admin/admin.db.test.ts
         working-directory: apps/server
 
   server-image:

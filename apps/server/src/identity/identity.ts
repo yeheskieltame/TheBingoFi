@@ -91,7 +91,17 @@ export interface IdentityStore {
    * api/http.ts's daily routes).
    */
   resolveToken(token: string): Promise<{ readonly playerId: string; readonly wallet: string | null } | undefined>;
+  /**
+   * Whether the back office banned this account (players.banned_at). A banned
+   * account may still say hello, but can't play, chat or earn Bingo Points.
+   * The Postgres answer may be up to BAN_CACHE_MS stale.
+   */
+  isBanned(playerId: string): Promise<boolean>;
 }
+
+/** How long a Postgres ban lookup is reused; a ban takes effect within this window. */
+export const BAN_CACHE_MS = 30_000;
+const BAN_CACHE_MAX_ENTRIES = 10_000;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -179,6 +189,11 @@ function createInMemoryIdentityStore(): IdentityStore {
       const record = byTokenHash.get(hashToken(token));
       return record ? { playerId: record.id, wallet: record.wallet ?? null } : undefined;
     },
+
+    // Bans are written by the back office, which only runs on Postgres.
+    async isBanned() {
+      return false;
+    },
   };
 }
 
@@ -191,6 +206,8 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 function createPostgresIdentityStore(pg: Pool): IdentityStore {
+  const banCache = new Map<string, { readonly banned: boolean; readonly expiresAt: number }>();
+
   return {
     async hello(token) {
       if (token) {
@@ -260,6 +277,20 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
       );
       const row = found.rows[0];
       return row ? { playerId: row.id, wallet: row.wallet } : undefined;
+    },
+
+    async isBanned(playerId) {
+      const now = Date.now();
+      const cached = banCache.get(playerId);
+      if (cached && cached.expiresAt > now) return cached.banned;
+      const found = await pg.query<{ banned: boolean }>(
+        `SELECT banned_at IS NOT NULL AS banned FROM players WHERE id = $1`,
+        [playerId],
+      );
+      const banned = found.rows[0]?.banned ?? false;
+      if (banCache.size >= BAN_CACHE_MAX_ENTRIES) banCache.clear(); // crude bound; a miss is one cheap query
+      banCache.set(playerId, { banned, expiresAt: now + BAN_CACHE_MS });
+      return banned;
     },
   };
 }

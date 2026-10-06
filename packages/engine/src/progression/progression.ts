@@ -1,8 +1,9 @@
 /**
- * Player progression: XP, level curve, season points, W/L counters.
- * Pure math, no I/O - the server's progressionStore folds GameEvents
- * through applyProgression the same way questStore folds them through
- * quest/quest.ts's applyEvent (one source of truth for what a value means).
+ * Player progression: XP, level curve, W/L counters. Pure math, no I/O - the
+ * server's progressionStore folds GameEvents through applyProgression the
+ * same way questStore folds them through quest/quest.ts's applyEvent (one
+ * source of truth for what a value means). Season points are Bingo Points
+ * now, kept in their own ledger (see ../points/points.ts).
  *
  * Rewards are XP / season points / cosmetics ONLY - never money or tokens
  * (CLAUDE.md non-negotiables).
@@ -18,12 +19,11 @@ export const LEVEL_XP = 150;
 
 export interface ProgressionState {
   readonly xp: number;
-  readonly seasonPoints: number;
   readonly wins: number;
   readonly matchesPlayed: number;
 }
 
-export const EMPTY_PROGRESSION: ProgressionState = { xp: 0, seasonPoints: 0, wins: 0, matchesPlayed: 0 };
+export const EMPTY_PROGRESSION: ProgressionState = { xp: 0, wins: 0, matchesPlayed: 0 };
 
 export interface LevelInfo {
   readonly level: number;
@@ -40,14 +40,15 @@ export function levelForXp(xp: number): LevelInfo {
 /**
  * Folds one gameplay event (plus the rewards of any quests that event just
  * completed) into a progression state. Direct awards: match_played,
- * match_won. Everything else only contributes via quest rewards.
+ * match_won. Everything else only contributes via quest rewards (their xp;
+ * their seasonPoints go to the Bingo Points ledger instead).
  */
 export function applyProgression(
   state: ProgressionState,
   event: GameEvent,
   completedRewards: readonly QuestReward[],
 ): ProgressionState {
-  let { xp, seasonPoints, wins, matchesPlayed } = state;
+  let { xp, wins, matchesPlayed } = state;
   if (event.type === "match_played") {
     xp += MATCH_PLAYED_XP;
     matchesPlayed += 1;
@@ -57,7 +58,6 @@ export function applyProgression(
   }
   for (const reward of completedRewards) {
     xp += reward.xp;
-    seasonPoints += reward.seasonPoints;
   }
-  return { xp, seasonPoints, wins, matchesPlayed };
+  return { xp, wins, matchesPlayed };
 }
