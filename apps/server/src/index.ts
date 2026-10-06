@@ -16,6 +16,7 @@ import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
 import { createIdentityStore } from "./identity/identity.ts";
 import { createPlazaStore } from "./plaza/plaza.ts";
+import { createPointsStore } from "./points/pointsStore.ts";
 import { createRealtimeServer } from "./realtime/server.ts";
 
 // Boot only when run directly (node src/index.ts), not when imported as a library.
@@ -42,6 +43,8 @@ if (import.meta.main) {
   // the in-memory backend (no DATABASE_URL) two separate stores would never
   // see each other's accounts at all - see identity/identity.ts.
   const identityStore = createIdentityStore();
+  // And one Bingo Points store: realtime writes awards, HTTP serves /points/*.
+  const pointsStore = createPointsStore(identityStore);
   // DI wiring: neither the HTTP nor the realtime layer builds a viem client
   // itself. One SkillService (one client, one catalog cache) backs
   // GET /metadata/:id.json, loadout:set and match start. Undefined (chain
@@ -53,12 +56,15 @@ if (import.meta.main) {
       'Chain not configured (REGISTRY_ADDRESS/COLLECTION_ADDRESS env or a committed deployment in @thebingofi/chain) — "standard" mode rooms are unavailable.',
     );
   }
-  const httpServer = createServer(createHttpHandler({ resolveSkill: skills?.getSkill, plazaStore, identityStore }));
+  const httpServer = createServer(
+    createHttpHandler({ resolveSkill: skills?.getSkill, plazaStore, identityStore, pointsStore }),
+  );
   createRealtimeServer(httpServer, {
     verifyLoadout: skills?.verifyLoadout,
     resolveLoadout: skills?.resolveLoadout,
     plazaStore,
     identity: identityStore,
+    pointsStore,
   });
   httpServer.listen(PORT, () => {
     console.log(`TheBingoFi realtime server ready on :${PORT}`);

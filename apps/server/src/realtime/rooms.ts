@@ -119,6 +119,12 @@ export interface Room {
   turnDeadline?: number;
   /** Last state change, epoch ms - for sweepRooms. */
   updatedAt: number;
+  /** Set when the match starts: the id it is recorded under (match_results). */
+  matchId?: string;
+  /** Epoch ms the match started. */
+  matchStartedAt?: number;
+  /** Set once the realtime layer has recorded and announced the match's end. */
+  matchEnded?: boolean;
 }
 
 const rooms = new Map<string, Room>();
@@ -186,6 +192,18 @@ function requirePlayer(room: Room, playerId: string): RoomPlayer {
 /** Looks up a room by code without throwing. Used for read-only access (views, socket wiring). */
 export function getRoom(code: string): Room | undefined {
   return rooms.get(code);
+}
+
+/** Back office counts: rooms in lobby/draft/playing and their connected human seats. Read-only. */
+export function liveRoomStats(): { rooms: number; players: number } {
+  let live = 0;
+  let players = 0;
+  for (const room of rooms.values()) {
+    if (room.phase !== "lobby" && room.phase !== "draft" && room.phase !== "playing") continue;
+    live += 1;
+    players += room.players.filter((p) => p.connected && !isBotSeat(room, p.playerId)).length;
+  }
+  return { rooms: live, players };
 }
 
 export interface CreateRoomOptions {
@@ -516,6 +534,8 @@ export async function maybeStartMatch(room: Room, opts: SubmitBoardOptions = {})
     loadouts,
     firstTurnIndex: Math.floor(rng() * matchPlayers.length),
   });
+  room.matchId = randomUUID();
+  room.matchStartedAt = Date.now();
   room.phase = "playing";
   touch(room);
   return true;

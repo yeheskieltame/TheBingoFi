@@ -52,3 +52,7 @@ docs/export/
 
 # written by turbo when it detects an AI agent; not part of the repo
 AGENTS.md
+
+# Next dev writes agent instruction files next to each app; not part of the repo
+apps/*/CLAUDE.md
+**/AGENTS.md

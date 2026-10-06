@@ -69,7 +69,8 @@ import { createIdentityStore, type IdentityStore } from "../identity/identity.ts
 import { createSiweChallenges, type SignatureVerifier } from "../identity/siwe.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
-import { eventsFromCall, type GameEvent } from "@thebingofi/engine/quest";
+import { createPointsStore, type MatchRecord, type PointsStore } from "../points/pointsStore.ts";
+import { eventsFromCall, type GameEvent, periodKeyFor } from "@thebingofi/engine/quest";
 import {
   assertCanSetLoadout,
   autoArrangeMissingBoards,
@@ -220,6 +221,12 @@ export interface RealtimeServerOptions {
   readonly signatureVerifier?: SignatureVerifier;
   /** Browser origins allowed to connect (and to be a SIWE domain). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
   readonly allowedOrigins?: readonly string[];
+  /**
+   * Bingo Points ledger and match records (../points/pointsStore.ts). Defaults
+   * to one backed by `identity`; production passes the instance the HTTP layer
+   * also reads, so in-memory dev sees one ledger.
+   */
+  readonly pointsStore?: PointsStore;
 }
 
 // -- wire types ---------------------------------------------------------
@@ -577,7 +584,19 @@ async function emitQuestEvent(io: RealtimeServer, event: GameEvent, dateISO: str
     event,
     result.completed.map((quest) => quest.reward),
   );
+  const points = pointsByServer.get(io);
   for (const quest of result.completed) {
+    if (points && quest.reward.seasonPoints > 0) {
+      // A quest's seasonPoints are Bingo Points; the period key makes each period pay once.
+      await points
+        .awardQuest({
+          accountId: event.playerId,
+          questId: quest.id,
+          periodKey: periodKeyFor(quest.window, dateISO),
+          seasonPoints: quest.reward.seasonPoints,
+        })
+        .catch((err: unknown) => console.error(`[realtime] quest BP for ${event.playerId} failed:`, err));
+    }
     io.to(accountChannel(event.playerId)).emit("quest:completed", { questId: quest.id, title: quest.title });
   }
 }
@@ -624,6 +643,60 @@ async function processQuestEvents(
       console.error(`[realtime] quest event ${event.type} failed for ${accountId}:`, err);
     }
   }
+}
+
+// -- match end ------------------------------------------------------------
+//
+// Every way a match can finish - a winning call (human or bot), a resolved
+// skill, a forfeit - ends in finishMatch, which records the match (history,
+// Bingo Points, review flags) exactly once and then announces match:ended.
+
+const pointsByServer = new WeakMap<RealtimeServer, PointsStore>();
+
+/** What the points store records for a finished match; bot seats have no account and are left out. */
+function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt: Date): MatchRecord | undefined {
+  const match = room.match;
+  if (!match || !room.matchId) return undefined;
+  const participants: MatchRecord["participants"][number][] = [];
+  for (const player of match.players) {
+    const seat = room.players.find((p) => p.playerId === player.id);
+    if (!seat?.accountId || participants.some((p) => p.accountId === seat.accountId)) continue;
+    participants.push({
+      accountId: seat.accountId,
+      nickname: seat.nickname,
+      won: match.winnerId === player.id,
+      forfeited: player.forfeited === true,
+    });
+  }
+  return {
+    matchId: room.matchId,
+    roomCode: room.code,
+    mode: room.mode,
+    botLevel: room.bot?.level ?? null,
+    calls: match.calledNumbers.length + match.players.reduce((n, p) => n + (p.ghostNumbers?.length ?? 0), 0),
+    endReason: reason === "forfeit" ? "forfeit" : "bingo",
+    startedAt: new Date(room.matchStartedAt ?? endedAt.getTime()),
+    endedAt,
+    participants,
+  };
+}
+
+/** Records a just-finished match once, then emits match:ended. A no-op for a match still running or already ended. */
+async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReason): Promise<void> {
+  const match = room.match;
+  if (match?.status !== "finished" || room.matchEnded) return;
+  room.matchEnded = true;
+  const record = matchRecordFor(room, reason, new Date());
+  const points = pointsByServer.get(io);
+  if (record && points) {
+    try {
+      await points.recordMatch(record);
+    } catch (err) {
+      // A store failure costs this match's record, never its match:ended.
+      console.error(`[realtime] recording match ${record.matchId} failed:`, err);
+    }
+  }
+  io.to(roomChannel(room.code)).emit("match:ended", { winnerId: match.winnerId ?? null, reason });
 }
 
 // -- skills (in-match) ---------------------------------------------------
@@ -688,9 +761,7 @@ async function announceSkillResolved(
     ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
   }
   await processQuestEvents(io, room, prevMatch, nextMatch);
-  if (nextMatch.status === "finished") {
-    io.to(roomChannel(room.code)).emit("match:ended", { winnerId: nextMatch.winnerId ?? null });
-  }
+  await finishMatch(io, room);
 }
 
 /** Fires once a room's Nullify window (see armNullifyTimer) expires: every opponent still in `awaiting` auto-passes, in order - respondToSkill only needs each id to still be in the (shrinking) awaiting list, which holds regardless of order since every id here started out in it exactly once. */
@@ -780,7 +851,7 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
   await processQuestEvents(io, updatedRoom, prevMatch, updatedRoom.match!);
 
   if (updatedRoom.match?.status === "finished") {
-    io.to(roomChannel(code)).emit("match:ended", { winnerId: updatedRoom.match.winnerId ?? null });
+    await finishMatch(io, updatedRoom);
     return;
   }
 
@@ -817,12 +888,19 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   // tests), a fresh per-instance store keeps rate-limit state isolated - see
   // plaza/plaza.ts's createPlazaStore doc.
   const plaza = opts.plazaStore ?? createPlazaStore();
+  const points = opts.pointsStore ?? createPointsStore(identity);
+  pointsByServer.set(io, points);
   const turnTimeoutMs = opts.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
   const draftTimeoutMs = opts.draftTimeoutMs ?? DEFAULT_DRAFT_TIMEOUT_MS;
   const reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
   const rng = opts.rng ?? Math.random;
   const rateLimit = opts.rateLimit ?? { burst: RATE_BUCKET_SIZE, perSecond: RATE_REFILL_PER_SEC };
   const startOpts = { resolveLoadout, rng };
+
+  /** A banned account keeps its session (hello still works) but can't take a seat or chat. */
+  async function assertNotBanned(accountId: string): Promise<void> {
+    if (await identity.isBanned(accountId)) throw serverError("BANNED", "This account is suspended");
+  }
 
   // -- clocks (see the Clocks section above) --------------------------------
 
@@ -923,7 +1001,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     broadcastMatchState(io, room);
     if (room.match) await processQuestEvents(io, room, prevMatch, room.match);
     if (room.match?.status === "finished" && prevMatch.status !== "finished") {
-      io.to(roomChannel(room.code)).emit("match:ended", { winnerId: room.match.winnerId ?? null, reason });
+      await finishMatch(io, room, reason);
       clearRoomClocks(room.code);
       if (!hasConnectedHuman(room)) deleteRoom(room.code);
       return;
@@ -1070,6 +1148,9 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // both), and a wallet-bound reconnect gets its wallet back unsigned.
         socket.data.walletAddress = wallet ?? undefined;
         socket.join(accountChannel(playerId));
+        await points
+          .touchActivity(playerId)
+          .catch((err: unknown) => console.error("[realtime] activity write failed:", err));
         // `wallet` is additive (Phase 17): the client needs to know whether
         // the token it just presented belongs to a guest or to a
         // wallet-bound account, since a wallet-bound one may only be
@@ -1091,6 +1172,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const visibility = validateIsPublicFlag(payload?.isPublic) ? "public" : "private";
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
         const { room, playerId } = createRoom(nickname, accountId, {
           mode,
           maxPlayers,
@@ -1110,6 +1192,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const nickname = validateNickname(payload?.nickname);
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
         const { room, playerId } = joinRoom(code, nickname, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
@@ -1122,6 +1205,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       "room:resume",
       safeHandler<EmptyAckData, RoomJoinedAckData>(async (_payload, ack) => {
         const accountId = socket.data.accountId;
+        if (accountId) await assertNotBanned(accountId);
         const seat = accountId ? resumeSeat(accountId) : undefined;
         if (!seat) throw serverError("NOT_IN_ROOM", "No match to resume");
         const { room, playerId } = seat;
@@ -1153,6 +1237,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const size = validateRoomSize(payload?.size);
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
         const { room, playerId } = quickMatch(nickname, size, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
@@ -1172,6 +1257,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const level = validateBotLevel(payload?.level);
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
         const { room, playerId } = await createBotRoom(nickname, level, accountId);
         joinSocketToRoom(socket, room.code, playerId);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
@@ -1365,7 +1451,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
 
         if (updatedRoom.match?.status === "finished") {
-          io.to(roomChannel(ctx.roomCode)).emit("match:ended", { winnerId: updatedRoom.match.winnerId ?? null });
+          await finishMatch(io, updatedRoom);
         } else {
           maybeScheduleBotTurn(io, updatedRoom, botDelayMs);
         }
@@ -1495,6 +1581,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // accountId is attached ONLY if this socket already has one (see
         // plaza.ts's doc) - Plaza never forces identity creation just to
         // chat (guest play stays guest play).
+        if (socket.data.accountId) await assertNotBanned(socket.data.accountId);
         const message = await plaza.addMessage(socket.id, payload, undefined, socket.data.accountId);
         ack({ ok: true, message });
         io.emit("plaza:message", message);

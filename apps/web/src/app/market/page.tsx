@@ -265,6 +265,8 @@ export default function MarketPage() {
       </div>
 
       <div className="space-y-3">
+        {/* Credit is real-money backed and opens once a payment rail exists (server CREDIT_OPEN). */}
+        <p className="rounded-2xl bg-hall-deep px-4 py-2.5 text-center text-xs text-cream-muted">{t.creditSoon}</p>
         {!wallet.isConnected && (
           /* A nudge, not an alarm: a gold line in a hall-deep well, the same
              treatment NicknameField's "you still owe a nickname" hint uses. */

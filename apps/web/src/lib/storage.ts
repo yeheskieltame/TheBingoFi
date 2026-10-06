@@ -39,6 +39,7 @@ const ACCOUNT_ID_KEY = "thebingofi:accountId";
 const LAST_BOARD_KEY = "thebingofi:lastBoard";
 const DAILY_RECORD_KEY = "thebingofi:dailyRecord";
 const WALLET_SESSIONS_KEY = "thebingofi:walletSessions";
+const DISMISSED_ANNOUNCEMENT_KEY = "thebingofi:dismissedAnnouncement";
 
 function readKey(key: string): string | null {
   if (typeof window === "undefined") return null;
@@ -333,4 +334,13 @@ export function setStoredDailyRecord(record: DailyPlayRecord): void {
   // useDailyChallenge.ts's `play` triggers via setResult) returns this exact
   // object without a redundant JSON.parse round-trip.
   dailyRecordCache = { raw, parsed: record };
+}
+
+/** Id of the game announcement this browser closed; a new announcement shows again. */
+export function getDismissedAnnouncement(): string | null {
+  return readKey(DISMISSED_ANNOUNCEMENT_KEY);
+}
+
+export function setDismissedAnnouncement(id: string): void {
+  writeKey(DISMISSED_ANNOUNCEMENT_KEY, id);
 }

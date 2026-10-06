@@ -22,6 +22,8 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { truncateAddress } from "@/lib/chain";
+import { usePoints } from "@/hooks/usePoints";
+import PointsCard from "@/components/PointsCard";
 import { playerChipDisplay } from "@/lib/playerChip";
 import { questSummary } from "@/lib/profileStats";
 import { tierForMaxSupply } from "@/lib/skillTier";
@@ -62,6 +64,7 @@ export default function MyProfilePage() {
   const wallet = useWallet();
 
   const { progression, accountId, error: progressionError } = useProgression();
+  const points = usePoints(accountId);
   const quests = useQuests();
 
   // A guest owns nothing on chain, so the catalog RPC is skipped entirely
@@ -194,6 +197,8 @@ export default function MyProfilePage() {
             </div>
           )}
         </section>
+
+        <PointsCard summary={points.summary} leaderboard={points.leaderboard} error={points.error} />
 
         {/* Quests: a count, not a claim - what the fraction actually counts is
             spelled out under it, and the full list stays on /quests. */}

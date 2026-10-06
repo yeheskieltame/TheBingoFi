@@ -21,6 +21,8 @@ import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 import { recordProgressionEvent } from "./progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
+import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
+import type { PointsLeaderboardResponse, PointsSummaryResponse } from "@thebingofi/protocol";
 
 type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
 
@@ -32,14 +34,16 @@ let httpServer: NodeHttpServer;
 let baseUrl: string;
 let identityStore: IdentityStore;
 let leaderboardStore: LeaderboardStore;
+let pointsStore: PointsStore;
 let clock: Date;
 
 beforeEach(async () => {
   identityStore = createIdentityStore(undefined);
   leaderboardStore = createLeaderboardStore(undefined);
+  pointsStore = createPointsStore(identityStore, undefined);
   clock = new Date(`${SERVER_DAY}T12:00:00Z`);
   httpServer = createServer(
-    createHttpHandler({ identityStore, leaderboardStore, dailySalt: TEST_SALT, now: () => clock }),
+    createHttpHandler({ identityStore, leaderboardStore, pointsStore, dailySalt: TEST_SALT, now: () => clock }),
   );
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   const port = (httpServer.address() as AddressInfo).port;
@@ -947,4 +951,112 @@ test("POST /daily/play propagates the engine's own error code rather than a hard
     assert.equal(body.code, engineCode);
     assert.equal(body.error, engineMessage);
   }
+});
+
+// -- Bingo Points (GET /points/me, GET /points/leaderboard, daily BP) --------
+
+async function getAuthed(path: string, token: string): Promise<{ status: number; body: Envelope; headers: Headers }> {
+  const res = await fetch(`${baseUrl}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  return { status: res.status, body: (await res.json()) as Envelope, headers: res.headers };
+}
+
+/** A wallet-linked account, the only kind that earns BP. */
+async function linkedAccount(wallet: string): Promise<{ accountId: string; token: string }> {
+  const account = await newAccount();
+  await identityStore.linkWallet(account.accountId, wallet);
+  return account;
+}
+
+const WALLET_A = `0x${"a".repeat(40)}`;
+const WALLET_B = `0x${"b".repeat(40)}`;
+
+test("GET /points/me without a valid token is 401 UNAUTHORIZED", async () => {
+  for (const token of [undefined, "not-a-real-token"]) {
+    const res = await fetch(`${baseUrl}/points/me`, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    assert.equal(res.status, 401);
+    const body = (await res.json()) as Envelope;
+    if (!body.ok) assert.equal(body.code, "UNAUTHORIZED");
+  }
+});
+
+test("GET /points/me: a guest is not eligible, has no rank, and the response is never cached", async () => {
+  const { token } = await newAccount();
+  const { status, body, headers } = await getAuthed("/points/me", token);
+  assert.equal(status, 200);
+  if (!body.ok) throw new Error("unreachable");
+  assert.deepEqual(body.data, {
+    seasonId: "S1",
+    seasonName: "Season 1",
+    balance: 0,
+    eligible: false,
+    earnedToday: 0,
+    dailyCap: 300,
+  } satisfies PointsSummaryResponse);
+  assert.equal(headers.get("cache-control"), "no-store");
+});
+
+test("POST /daily/play pays floor(score / 100) BP to a wallet-linked account, once, and none to a guest", async () => {
+  const linked = await linkedAccount(WALLET_A);
+  const guest = await newAccount();
+
+  const first = await post("/daily/play", { nickname: "Linked", board: identityBoard() }, linked.token);
+  if (!first.body.ok) throw new Error("unreachable");
+  const expected = Math.min(10, Math.floor((first.body.data as { score: number }).score / 100));
+  assert.ok(expected > 0);
+  await post("/daily/play", { nickname: "Linked", board: identityBoard() }, linked.token); // repeat: alreadyPlayed
+  await post("/daily/play", { nickname: "Guest", board: identityBoard() }, guest.token);
+
+  const me = await getAuthed("/points/me", linked.token);
+  if (!me.body.ok) throw new Error("unreachable");
+  const summary = me.body.data as PointsSummaryResponse;
+  assert.equal(summary.eligible, true);
+  assert.equal(summary.balance, expected);
+  assert.equal(summary.earnedToday, expected);
+  assert.equal(summary.rank, 1);
+  assert.equal(await pointsStore.seasonBalance(guest.accountId), 0);
+
+  // GET /progression's seasonPoints is that same balance.
+  const progression = await get(`/progression/${linked.accountId}`);
+  if (!progression.body.ok) throw new Error("unreachable");
+  assert.equal((progression.body.data as { seasonPoints: number }).seasonPoints, expected);
+});
+
+test("GET /points/leaderboard ranks wallet-linked balances and leaves guests out", async () => {
+  const a = await linkedAccount(WALLET_A);
+  const b = await linkedAccount(WALLET_B);
+  const guest = await newAccount();
+  await pointsStore.awardQuest({ accountId: a.accountId, questId: "q", periodKey: SERVER_DAY, seasonPoints: 5 });
+  await pointsStore.awardQuest({ accountId: b.accountId, questId: "q", periodKey: SERVER_DAY, seasonPoints: 20 });
+  await pointsStore.awardQuest({ accountId: guest.accountId, questId: "q", periodKey: SERVER_DAY, seasonPoints: 50 });
+
+  const { status, body } = await get("/points/leaderboard");
+  assert.equal(status, 200);
+  if (!body.ok) throw new Error("unreachable");
+  const board = body.data as PointsLeaderboardResponse;
+  assert.equal(board.seasonId, "S1");
+  assert.deepEqual(
+    board.entries.map((e) => [e.rank, e.wallet, e.balance]),
+    [
+      [1, WALLET_B, 20],
+      [2, WALLET_A, 5],
+    ],
+  );
+  // Never played a match, so no nickname yet: a short wallet stands in.
+  assert.equal(board.entries[0]!.nickname, "0xbbbb...bbbb");
+});
+
+test("a banned account can't play the daily challenge (403 BANNED)", async () => {
+  const banned = await newAccount();
+  const store: typeof identityStore = { ...identityStore, isBanned: async (id) => id === banned.accountId };
+  await withHandler({ identityStore: store, leaderboardStore, dailySalt: TEST_SALT, now: () => clock }, async (url) => {
+    const res = await fetch(`${url}/daily/play`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${banned.token}` },
+      body: JSON.stringify({ nickname: "Banned", board: identityBoard() }),
+    });
+    assert.equal(res.status, 403);
+    const body = (await res.json()) as Envelope;
+    if (!body.ok) assert.equal(body.code, "BANNED");
+  });
+  assert.deepEqual(await leaderboardStore.getPlayedDates(banned.accountId), []);
 });

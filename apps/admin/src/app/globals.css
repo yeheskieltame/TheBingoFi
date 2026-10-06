@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+/* Black and white, dense. System fonts only; tables and forms carry the page. */
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@layer base {
+  html {
+    font-size: 13px;
+    color-scheme: light;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  :focus-visible {
+    outline: 2px solid #000;
+    outline-offset: 2px;
+  }
+
+  a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Tables */
+  .tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .tbl th,
+  .tbl td {
+    border-bottom: 1px solid #d4d4d4;
+    padding: 4px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .tbl th {
+    border-bottom: 1px solid #000;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .tbl td.num,
+  .tbl th.num {
+    text-align: right;
+  }
+  .tbl tbody tr:hover {
+    background: #f5f5f5;
+  }
+
+  /* Controls */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid #000;
+    background: #fff;
+    color: #000;
+    padding: 3px 10px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: #000;
+    color: #fff;
+  }
+  .btn:disabled {
+    border-color: #a3a3a3;
+    color: #a3a3a3;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: #000;
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #404040;
+  }
+  .btn-danger {
+    border-color: #b91c1c;
+    background: #b91c1c;
+    color: #fff;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: #7f1d1d;
+  }
+  .btn-primary:disabled,
+  .btn-danger:disabled {
+    border-color: #a3a3a3;
+    background: #e5e5e5;
+    color: #737373;
+  }
+  .btn-sm {
+    padding: 1px 6px;
+  }
+
+  .input {
+    border: 1px solid #737373;
+    background: #fff;
+    padding: 3px 6px;
+    min-width: 0;
+  }
+  .input:focus-visible {
+    outline-offset: 0;
+  }
+
+  .label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.4);
+  }
+}

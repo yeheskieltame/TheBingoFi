@@ -19,6 +19,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,6 +30,9 @@ import { createIdentityStore } from "../identity/identity.ts";
 import { createQuestStore } from "../api/questStore.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
+import { createPointsStore, type MatchRecord } from "../points/pointsStore.ts";
+import { createProgressionStore } from "../api/progressionStore.ts";
+import { POINTS_CONFIG } from "@thebingofi/engine/points";
 import type { GameEvent } from "@thebingofi/engine/quest";
 
 const RUN = process.env.RUN_DB_TESTS === "1" && !!pool;
@@ -37,13 +41,14 @@ const skip = RUN ? false : "set RUN_DB_TESTS=1 and DATABASE_URL to a scratch Pos
 test("db.test.ts setup", { skip }, async (t) => {
   await migrate(pool);
   await pool!.query(`TRUNCATE plaza_messages, quest_progress, daily_scores, players RESTART IDENTITY CASCADE`);
+  await pool!.query(`TRUNCATE match_results, account_flags RESTART IDENTITY CASCADE`);
 
   await t.test("migrate() is idempotent - running it twice does not error", async () => {
     await migrate(pool);
   });
 
   await t.test("migrate() records 001 over a database the old boot-time schema.sql created", async () => {
-    await pool!.query(`DELETE FROM schema_migrations`); // tables exist, history does not: a pre-migrations database
+    await pool!.query(`DELETE FROM schema_migrations WHERE version = '001'`); // baseline tables exist without its history row: a pre-migrations database
     await migrate(pool);
     const { rows } = await pool!.query<{ version: string }>(`SELECT version FROM schema_migrations`);
     assert.ok(rows.some((r) => r.version === "001"));
@@ -414,4 +419,225 @@ test("db.test.ts setup", { skip }, async (t) => {
       );
     },
   );
+
+  // -- Bingo Points (points/postgresPointsStore.ts, migration 003) ----------
+
+  const AT = new Date("2026-10-06T12:00:00Z");
+
+  /** A fresh account with a linked wallet (the only kind that earns BP). */
+  async function linkedAccount(): Promise<string> {
+    const identity = createIdentityStore(pool);
+    const { playerId } = await identity.hello();
+    await identity.linkWallet(playerId, `0x${randomBytes(20).toString("hex")}`);
+    return playerId;
+  }
+
+  function pvp(winner: string, loser: string, over: Partial<MatchRecord> = {}): MatchRecord {
+    return {
+      matchId: randomUUID(),
+      roomCode: "PGTEST01",
+      mode: "casual",
+      botLevel: null,
+      calls: 18,
+      endReason: "bingo",
+      startedAt: new Date(AT.getTime() - 300_000),
+      endedAt: AT,
+      participants: [
+        { accountId: winner, nickname: "Winner", won: true, forfeited: false },
+        { accountId: loser, nickname: "Loser", won: false, forfeited: false },
+      ],
+      ...over,
+    };
+  }
+
+  function vsBot(accountId: string, level: number): MatchRecord {
+    return {
+      ...pvp(accountId, accountId, { botLevel: level }),
+      participants: [{ accountId, nickname: "Farmer", won: true, forfeited: false }],
+    };
+  }
+
+  const points = (config = POINTS_CONFIG) => createPointsStore(createIdentityStore(pool), pool, { config });
+
+  async function ledgerSum(accountId: string): Promise<number> {
+    const { rows } = await pool!.query<{ sum: number }>(
+      `SELECT COALESCE(SUM(delta), 0)::int AS sum FROM points_ledger WHERE account_id = $1`,
+      [accountId],
+    );
+    return rows[0]!.sum;
+  }
+
+  await t.test("migration 003 applies: a running Season 1 is seeded", async () => {
+    const versions = await pool!.query<{ version: string }>(`SELECT version FROM schema_migrations`);
+    assert.ok(versions.rows.some((r) => r.version === "003"));
+    const seasons = await pool!.query(`SELECT id FROM seasons WHERE ends_at IS NULL AND snapshot_at IS NULL`);
+    assert.deepEqual(seasons.rows, [{ id: "S1" }]);
+  });
+
+  await t.test("points: the same quest source twice writes one ledger row", async () => {
+    const accountId = await linkedAccount();
+    const store = points();
+    const award = { accountId, questId: "daily_win_1_match", periodKey: "2026-10-06", seasonPoints: 20, at: AT };
+    assert.equal(await store.awardQuest(award), 20);
+    assert.equal(await store.awardQuest(award), 0);
+    const rows = await pool!.query(`SELECT 1 FROM points_ledger WHERE source_id = $1`, [
+      `quest:daily_win_1_match:2026-10-06:${accountId}`,
+    ]);
+    assert.equal(rows.rows.length, 1);
+    assert.equal(await store.seasonBalance(accountId), 20);
+  });
+
+  await t.test("points: recording a match twice is a no-op; balances equal the ledger sum", async () => {
+    const [a, b] = [await linkedAccount(), await linkedAccount()];
+    const store = points();
+    const record = pvp(a, b);
+    const first = await store.recordMatch(record);
+    assert.equal(first.recorded, true);
+    assert.equal(first.awards.length, 3);
+    assert.deepEqual(await store.recordMatch(record), { recorded: false, awards: [], flags: [] });
+
+    const participants = await pool!.query(`SELECT 1 FROM match_participants WHERE match_id = $1`, [record.matchId]);
+    assert.equal(participants.rows.length, 2);
+    assert.equal(await store.seasonBalance(a), 12);
+    assert.equal(await ledgerSum(a), 12);
+    assert.equal(await store.seasonBalance(b), 2);
+
+    const drift = await pool!.query(
+      `SELECT b.account_id FROM points_balances b
+       LEFT JOIN (SELECT account_id, season_id, SUM(delta)::int AS sum FROM points_ledger GROUP BY 1, 2) l
+         USING (account_id, season_id)
+       WHERE b.balance <> COALESCE(l.sum, 0)`,
+    );
+    assert.deepEqual(drift.rows, [], "every balance equals its ledger sum");
+
+    const activity = await pool!.query(`SELECT day::text FROM activity_days WHERE account_id = $1`, [a]);
+    assert.deepEqual(activity.rows, [{ day: "2026-10-06" }]);
+    const nickname = await pool!.query(`SELECT nickname FROM players WHERE id = $1`, [a]);
+    assert.equal(nickname.rows[0].nickname, "Winner");
+  });
+
+  await t.test("points: the bot cap and the daily cap hold under Postgres", async () => {
+    const accountId = await linkedAccount();
+    const store = points({ ...POINTS_CONFIG, dailyCap: 60 });
+    let botEarned = 0;
+    for (let i = 0; i < 12; i++) {
+      for (const award of (await store.recordMatch(vsBot(accountId, 10))).awards) botEarned += award.delta;
+    }
+    assert.equal(botEarned, POINTS_CONFIG.botDailyCap);
+    assert.equal(await store.awardQuest({ accountId, questId: "q", periodKey: "p", seasonPoints: 20, at: AT }), 10);
+    assert.equal(await store.awardDaily({ accountId, date: "2026-10-06", score: 1000, at: AT }), 0);
+    assert.equal((await store.summary(accountId, AT)).earnedToday, 60);
+    assert.equal(await ledgerSum(accountId), 60);
+  });
+
+  await t.test("points: concurrent awards for one account never overshoot the cap (advisory lock)", async () => {
+    const accountId = await linkedAccount();
+    const store = points({ ...POINTS_CONFIG, dailyCap: 30 });
+    const paid = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        store.awardQuest({ accountId, questId: `q${i}`, periodKey: "p", seasonPoints: 10, at: AT }),
+      ),
+    );
+    assert.equal(
+      paid.reduce((sum, n) => sum + n, 0),
+      30,
+    );
+    assert.equal(await ledgerSum(accountId), 30);
+  });
+
+  await t.test("points: guests and banned accounts earn nothing; isBanned reads banned_at", async () => {
+    const identity = createIdentityStore(pool);
+    const guest = (await identity.hello()).playerId;
+    const banned = await linkedAccount();
+    await pool!.query(`UPDATE players SET banned_at = now(), ban_reason = 'test' WHERE id = $1`, [banned]);
+    assert.equal(await identity.isBanned(banned), true);
+    assert.equal(await identity.isBanned(guest), false);
+
+    const store = points();
+    assert.deepEqual((await store.recordMatch(pvp(banned, guest))).awards, []);
+    assert.equal(await store.awardDaily({ accountId: guest, date: "2026-10-06", score: 1000, at: AT }), 0);
+    assert.equal((await store.summary(banned, AT)).eligible, false);
+  });
+
+  await t.test("points: a pair pays 3 matches a day, then nothing; 10 together flags both", async () => {
+    const [a, b] = [await linkedAccount(), await linkedAccount()];
+    const store = points();
+    const paid: number[] = [];
+    const flags: string[] = [];
+    for (let i = 0; i < 11; i++) {
+      const result = await store.recordMatch(pvp(a, b));
+      paid.push(result.awards.length);
+      flags.push(...result.flags.map((f) => `${f.accountId}:${f.kind}`));
+    }
+    assert.deepEqual(paid, [3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(flags.sort(), [`${a}:repeat_opponent`, `${b}:repeat_opponent`].sort());
+    const open = await pool!.query<{ account_id: string; detail: { opponent?: string } }>(
+      `SELECT account_id, detail FROM account_flags
+       WHERE kind = 'repeat_opponent' AND status = 'open' AND account_id = ANY($1::uuid[])`,
+      [[a, b]],
+    );
+    assert.equal(open.rows.length, 2, "11 matches still leave one open flag each");
+    assert.equal(open.rows.find((r) => r.account_id === a)!.detail.opponent, b);
+  });
+
+  await t.test("points: bot_farm is raised once while open, and again after a dismissal", async () => {
+    const accountId = await linkedAccount();
+    const store = points();
+    let raised = 0;
+    for (let i = 0; i < 31; i++) raised += (await store.recordMatch(vsBot(accountId, 1))).flags.length;
+    assert.equal(raised, 1);
+    await pool!.query(`UPDATE account_flags SET status = 'dismissed' WHERE account_id = $1`, [accountId]);
+    assert.equal((await store.recordMatch(vsBot(accountId, 1))).flags.length, 1);
+  });
+
+  await t.test("points: a frozen season pays nothing", async () => {
+    const accountId = await linkedAccount();
+    const store = points();
+    await pool!.query(`UPDATE seasons SET snapshot_at = now() WHERE id = 'S1'`);
+    try {
+      assert.equal(await store.awardQuest({ accountId, questId: "q", periodKey: "p", seasonPoints: 5, at: AT }), 0);
+      assert.equal((await store.recordMatch(vsBot(accountId, 5))).recorded, true);
+      assert.equal(await ledgerSum(accountId), 0);
+    } finally {
+      await pool!.query(`UPDATE seasons SET snapshot_at = NULL WHERE id = 'S1'`);
+    }
+  });
+
+  await t.test("points: summary ranks, and the leaderboard skips guests and banned accounts", async () => {
+    await pool!.query(`TRUNCATE points_ledger, points_balances`);
+    const [top, second] = [await linkedAccount(), await linkedAccount()];
+    const banned = await linkedAccount();
+    const guest = (await createIdentityStore(pool).hello()).playerId;
+    const store = points();
+    await store.recordMatch(pvp(top, second));
+    await store.awardQuest({ accountId: banned, questId: "q", periodKey: "p", seasonPoints: 50, at: AT });
+    await pool!.query(`UPDATE players SET banned_at = now() WHERE id = $1`, [banned]);
+    await pool!.query(`INSERT INTO points_balances (account_id, season_id, balance) VALUES ($1, 'S1', 99)`, [guest]);
+
+    const board = await store.leaderboard();
+    assert.deepEqual(
+      board.entries.map((e) => [e.rank, e.nickname, e.balance]),
+      [
+        [1, "Winner", 12],
+        [2, "Loser", 2],
+      ],
+    );
+    assert.equal((await store.summary(top, AT)).rank, 1);
+    assert.equal((await store.summary(second, AT)).rank, 2);
+  });
+
+  await t.test("progression no longer accrues season_points; touchActivity is idempotent", async () => {
+    const accountId = await linkedAccount();
+    await createProgressionStore(pool).recordEvent({ type: "match_won", playerId: accountId }, [
+      { xp: 10, seasonPoints: 10 },
+    ]);
+    const row = await pool!.query(`SELECT xp, season_points FROM progression WHERE player_id = $1`, [accountId]);
+    assert.deepEqual(row.rows[0], { xp: 70, season_points: 0 });
+
+    const store = points();
+    await store.touchActivity(accountId, AT);
+    await store.touchActivity(accountId, AT);
+    const days = await pool!.query(`SELECT 1 FROM activity_days WHERE account_id = $1`, [accountId]);
+    assert.equal(days.rows.length, 1);
+  });
 });
