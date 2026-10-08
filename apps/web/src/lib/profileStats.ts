@@ -43,3 +43,9 @@ export function questSummary(progress: readonly QuestProgress[] | null): QuestSu
     total: progress.length,
   };
 }
+
+/** Wins as a whole percent of matches played; null before the first match (a dash, never a fake 0%). */
+export function winRatePercent(wins: number, played: number): number | null {
+  if (played <= 0) return null;
+  return Math.round((Math.min(wins, played) / played) * 100);
+}

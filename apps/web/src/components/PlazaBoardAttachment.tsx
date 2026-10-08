@@ -1,5 +1,6 @@
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
+import Tilt3D from "@/components/Tilt3D";
 
 export interface PlazaBoardAttachmentProps {
   /** 25 numbers, row-major - same layout as engine's Board. */
@@ -29,26 +30,31 @@ export default function PlazaBoardAttachment({ numbers, marked }: PlazaBoardAtta
   const t = strings[locale].clubhouse;
   const markedSet = new Set(marked ?? []);
 
+  // The shared board on a miniature of the match's 3D tray.
   return (
-    <div className="mt-2 w-full max-w-[220px] rounded-2xl bg-hall-deep p-2">
-      <p className="mb-1.5 px-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-cream-muted">
+    <div className="mt-3 w-full max-w-[200px]">
+      <p className="mb-2 font-regal text-[10px] font-bold uppercase tracking-[0.25em] text-gold">
         {t.boardAttachmentLabel}
       </p>
-      <div className="grid grid-cols-5 gap-1">
-        {numbers.map((number, index) => {
-          const isMarked = markedSet.has(number);
-          return (
-            <span
-              key={index}
-              className={`flex aspect-square items-center justify-center rounded-md font-display text-[10px] font-bold sm:text-xs ${
-                isMarked ? "bg-gold text-hall-deep" : "bg-card-raised text-cream-muted"
-              }`}
-            >
-              {number}
-            </span>
-          );
-        })}
-      </div>
+      <Tilt3D baseX={14} maxY={10} maxX={8} depth={6} radius="rounded-xl">
+        <div className="grid grid-cols-5 gap-1 rounded-xl bg-card p-1.5 shadow-[inset_0_0_0_1px_rgb(198_160_84/0.5)]">
+          {numbers.map((number, index) => {
+            const isMarked = markedSet.has(number);
+            return (
+              <span
+                key={index}
+                className={`flex aspect-square items-center justify-center rounded-[5px] font-display text-[10px] font-bold sm:text-xs ${
+                  isMarked
+                    ? "bg-[image:var(--gradient-gilt)] text-hall-deep"
+                    : "bg-[linear-gradient(180deg,#1b1f29,#0d0f14)] text-cream-muted shadow-[inset_0_0_0_1px_rgb(198_160_84/0.2)]"
+                }`}
+              >
+                {number}
+              </span>
+            );
+          })}
+        </div>
+      </Tilt3D>
     </div>
   );
 }

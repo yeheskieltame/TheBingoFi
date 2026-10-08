@@ -189,7 +189,7 @@ export default function SkillMarketCard({
                   </div>
                   <div className="h-1 w-full overflow-hidden rounded-full bg-hall-deep" aria-hidden="true">
                     <div
-                      className={`h-full ${soldOut ? "bg-cream-muted/50" : "bg-arctic"}`}
+                      className={`h-full ${soldOut ? "bg-cream-muted/50" : "bar-gilt"}`}
                       style={{ width: `${Math.min(100, Math.max(0, stockPct))}%` }}
                     />
                   </div>

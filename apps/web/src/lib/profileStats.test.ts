@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { QuestProgress } from "@thebingofi/protocol";
 
-import { questSummary } from "./profileStats.ts";
+import { questSummary, winRatePercent } from "./profileStats.ts";
 
 /** One row of GET /quests/progress/:playerId (the segment MEANS accountId - see server/API.md). */
 function progressOf(questId: string, completed: boolean): QuestProgress {
@@ -40,5 +40,14 @@ describe("questSummary", () => {
     const summary = questSummary([{ questId: "a", playerId: "acct-1", periodKey: "p", count: 99, completed: false }]);
 
     assert.deepEqual(summary, { completed: 0, total: 1 });
+  });
+});
+
+describe("winRatePercent", () => {
+  it("is null before any match and a rounded percent after", () => {
+    assert.equal(winRatePercent(0, 0), null);
+    assert.equal(winRatePercent(1, 2), 50);
+    assert.equal(winRatePercent(2, 3), 67);
+    assert.equal(winRatePercent(5, 3), 100);
   });
 });

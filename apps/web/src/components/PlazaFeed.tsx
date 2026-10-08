@@ -55,21 +55,26 @@ export default function PlazaFeed({
     );
   }
 
+  // One gilt-edged panel, posts parted by hairlines - a framed card per post
+  // stacked down an endless scroll read as a pile of boxes.
   return (
-    <ul className="space-y-3">
-      {threads.map((thread) => (
-        <PlazaPost
-          key={thread.post.id}
-          post={thread.post}
-          replies={thread.replies}
-          skillName={skillName}
-          skillTier={skillTier}
-          skillImage={skillImage}
-          nickname={nickname}
-          sending={sending}
-          onReply={(text, attachment) => onReply(thread.post.id, text, attachment)}
-        />
-      ))}
-    </ul>
+    <div className="relative rounded-3xl bg-card card-lit">
+      <GiltFrame corners={false} className="rounded-3xl" />
+      <ul className="divide-y divide-gold/12">
+        {threads.map((thread) => (
+          <PlazaPost
+            key={thread.post.id}
+            post={thread.post}
+            replies={thread.replies}
+            skillName={skillName}
+            skillTier={skillTier}
+            skillImage={skillImage}
+            nickname={nickname}
+            sending={sending}
+            onReply={(text, attachment) => onReply(thread.post.id, text, attachment)}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }

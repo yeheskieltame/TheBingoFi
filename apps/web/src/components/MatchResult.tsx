@@ -5,7 +5,10 @@ import { useEffect, useMemo, useState } from "react";
 import { LuShare2 } from "react-icons/lu";
 
 import BingoLetters from "@/components/BingoLetters";
+import Tile3D from "@/components/match/Tile3D";
 import WinBurst from "@/components/match/WinBurst";
+import GiltButton from "@/components/ornament/GiltButton";
+import Tilt3D from "@/components/Tilt3D";
 import { useLocale } from "@thebingofi/i18n/react";
 import type { MatchEndReason } from "@thebingofi/protocol";
 import { strings } from "@/i18n";
@@ -46,6 +49,12 @@ export interface MatchResultStats {
 }
 
 /** The slice of hooks/useJuice.ts's `Juice` this component needs - same shape MatchBoard takes. */
+/** The viewer's own final board: numbers in cell order and which cells ended up daubed. */
+export interface MatchResultBoard {
+  readonly numbers: readonly number[];
+  readonly marked: readonly boolean[];
+}
+
 export interface MatchResultJuice {
   readonly events: readonly IdentifiedJuiceEvent[];
   readonly consume: (id: number) => void;
@@ -59,6 +68,8 @@ export interface MatchResultProps {
   readonly viewerPlayerId?: string | null;
   /** Real end-of-match numbers to count up. Omitted -> no stat row. */
   readonly stats?: MatchResultStats;
+  /** Omitted (no board in the finished view) -> no tray. */
+  readonly board?: MatchResultBoard;
   /**
    * The juice queue (hooks/useJuice.ts). The `match_won` event in it is what
    * STARTS the sequence; without it (a reconnect straight into a finished
@@ -88,6 +99,13 @@ const REASON_KEY: Record<MatchEndReason, "reasonForfeit"> = {
 };
 
 const NO_EVENTS: readonly IdentifiedJuiceEvent[] = [];
+
+/** Back / Share: quiet gilt-ringed pills beside the one plaque (Play Again). */
+const SECONDARY_CLASS =
+  "rounded-full px-6 py-2.5 font-display text-sm font-semibold text-cream-muted ring-1 ring-gold/30 transition-colors hover:text-cream hover:ring-gold/70";
+
+/** The tray's flip cascade waits for the card's own entrance spring to settle. */
+const BOARD_REVEAL_MS = 450;
 
 /**
  * Dumb: the match:ended screen - winner (or the reason the match was
@@ -124,6 +142,7 @@ export default function MatchResult({
   players,
   viewerPlayerId,
   stats,
+  board,
   juice,
   onBackToLanding,
   onPlayAgain,
@@ -169,6 +188,12 @@ export default function MatchResult({
   const [burst, setBurst] = useState(false);
   const [shownLines, setShownLines] = useState(stats?.lines ?? 0);
   const [shownCalls, setShownCalls] = useState(stats?.calls ?? 0);
+
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setRevealed(true), BOARD_REVEAL_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   const lines = stats?.lines ?? 0;
   const calls = stats?.calls ?? 0;
@@ -243,33 +268,19 @@ export default function MatchResult({
     });
   }, [armedFor, armed, consume]);
 
+  // The ghost word behind the result is the winner's BINGO for the winner
+  // (lighting up with the cascade) and stays dark for everyone who lost.
+  const ghostCount = winnerId && (iWon || viewerPlayerId == null) ? lit : 0;
+  const headline = !winnerId ? t.noWinner : iWon ? t.victory : viewerPlayerId != null ? t.defeat : t.title;
+
   return (
     <motion.section
-      /*
-       * The card's own rise (the plan's `result-rise`). `initial={false}`
-       * mounts it straight in its `animate` state - no transform, no spring -
-       * which is what reduced motion asks for: the phase-8 QA pass found this
-       * entrance and the BINGO row's below were the only two transforms in the
-       * match that still played with `prefers-reduced-motion: reduce`. They
-       * predate phase 8; the phase's own components all gate themselves.
-       */
-      initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 16 }}
+      initial={reduceMotion ? false : { opacity: 0, scale: 0.96, y: 16 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 320, damping: 26 }}
-      className={`relative overflow-hidden rounded-3xl border p-5 text-center backdrop-blur-md sm:p-8 ${
-        winnerId ? "border-frost/30 bg-gradient-to-b from-glacier-deep/50 to-night" : "border-white/10 bg-night/60"
-      }`}
+      className="relative pb-6 text-center"
     >
-      {winnerId && (
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-24 h-48 bg-frost/20 blur-3xl" />
-      )}
-
-      {/*
-       * The defeat's whole treatment: a night wash over the rising card that
-       * lifts in 700ms. It only darkens - the winner's name and their BINGO
-       * stay readable underneath the entire time (the plan's readability
-       * rule), which is the point: a loss should still show you what beat you.
-       */}
+      {/* The defeat's dim: one quick dip toward the night, then it fades out. */}
       {dimming && (
         <motion.div
           aria-hidden
@@ -283,99 +294,108 @@ export default function MatchResult({
 
       {burst && <WinBurst onDone={() => setBurst(false)} />}
 
-      <div className="relative space-y-5">
-        <h2 className="font-display text-xl font-bold uppercase tracking-[0.15em] text-frost/70 sm:text-2xl sm:tracking-[0.2em]">
-          {t.title}
-        </h2>
+      <div className="relative flex flex-col items-center gap-6">
+        {/* The giant BINGO is the result's centrepiece (in flow here, not a
+            backdrop): the winner's letters light up gilt with the cascade,
+            and the verdict hangs under it as a plaque - the profile's LEVEL
+            plaque, after the same Robot Battle Arena reference. */}
+        <div className="flex flex-col items-center [--ghost-size:clamp(76px,14vw,200px)]">
+          <p className="font-regal text-[10px] font-bold uppercase tracking-[0.3em] text-gold">{t.title}</p>
+          <BingoLetters count={ghostCount} ghost />
+          <motion.h2
+            initial={reduceMotion ? false : { scale: 0.7, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ delay: 0.12, type: "spring", stiffness: 300, damping: 18 }}
+            className={`-mt-1 px-5 py-1 font-regal text-xl font-bold uppercase tracking-[0.45em] sm:text-2xl ${
+              iWon ? "bg-[image:var(--gradient-gilt)] text-hall-deep" : "bg-card-raised text-cream ring-1 ring-gold/30"
+            }`}
+          >
+            {headline}
+          </motion.h2>
+          {reasonKey && <p className="mt-2 text-sm text-cream-muted">{t[reasonKey]}</p>}
+        </div>
 
-        {winnerId ? (
-          <>
-            <motion.div
-              /* See the section's comment: settled on the first frame under reduced motion. */
-              initial={reduceMotion ? false : { scale: 0.6, opacity: 0 }}
+        {winnerId && !iWon && (
+          <div className="space-y-1">
+            <p className="font-regal text-[10px] font-bold uppercase tracking-[0.3em] text-gold">{t.winner}</p>
+            <motion.p
+              initial={celebrating ? { scale: 0.7, opacity: 0 } : false}
               animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: 0.12, type: "spring", stiffness: 300, damping: 18 }}
-              className="flex justify-center"
+              transition={{ delay: WIN_NAME_DELAY_MS / 1000, type: "spring", stiffness: 260, damping: 16 }}
+              className="break-words font-regal text-2xl font-bold text-cream sm:text-3xl"
             >
-              <BingoLetters count={lit} />
-            </motion.div>
-
-            <div className="space-y-1">
-              <p className="text-xs uppercase tracking-wide text-ice/45">{t.winner}</p>
-              <motion.p
-                // The name is the biggest element on the card, so it lands
-                // last - after the letters and the burst have made room for
-                // it. Nothing to animate when there is no sequence.
-                initial={celebrating ? { scale: 0.7, opacity: 0 } : false}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ delay: WIN_NAME_DELAY_MS / 1000, type: "spring", stiffness: 260, damping: 16 }}
-                className="break-words font-display text-2xl font-bold text-frost sm:text-4xl"
-              >
-                {winner ? displayName(winner, dict) : winnerId}
-              </motion.p>
-            </div>
-
-            {stats && iWon && (
-              /*
-               * Real numbers off the finished MatchView, counting up in
-               * `tabular-nums` so the digits do not jitter as they change.
-               * See MatchResultStats for why these two and not XP.
-               *
-               * WINNER'S CARD ONLY, and not out of tact: everything else on
-               * this card - the five letters, the name - describes the
-               * WINNER, while `lines` is the VIEWER's own count. When those
-               * are the same person the card reads as one statement; on a
-               * defeat "BINGO ... Bot Lv10 ... LINES 2" reads as a claim
-               * about the bot, which would be false. A defeat gets the quiet
-               * card the plan asks for instead.
-               */
-              <dl className="flex justify-center gap-8">
-                <div className="space-y-0.5">
-                  <dt className="text-xs uppercase tracking-wide text-ice/45">{dict.play.match.lines}</dt>
-                  <dd className="font-display text-2xl font-bold tabular-nums text-frost">{shownLines}</dd>
-                </div>
-                <div className="space-y-0.5">
-                  <dt className="text-xs uppercase tracking-wide text-ice/45">{dict.play.match.calledNumbers}</dt>
-                  <dd className="font-display text-2xl font-bold tabular-nums text-frost">{shownCalls}</dd>
-                </div>
-              </dl>
-            )}
-          </>
-        ) : (
-          <p className="text-sm text-ice/60">
-            {t.noWinner}
-            {reasonKey ? ` · ${t[reasonKey]}` : ""}
-          </p>
+              {winner ? displayName(winner, dict) : winnerId}
+            </motion.p>
+          </div>
         )}
 
-        <div className="flex flex-wrap justify-center gap-2 pt-1">
+        {/* The board the match was played on, on the same 3D tray - its
+            daubed cells turn over to gold one after another. Decorative: the
+            outcome is all in the text around it. */}
+        {board && (
+          <div aria-hidden className="w-full max-w-[15rem] sm:max-w-[17rem]">
+            <Tilt3D baseX={16} maxY={8} maxX={6} depth={10} radius="rounded-[1.3rem]">
+              <div className="rounded-[1.3rem] bg-card p-2 shadow-[inset_0_1px_0_rgb(239_217_160/0.25),inset_0_0_0_1.5px_rgb(198_160_84/0.55),0_40px_60px_-30px_rgb(0_0_0/0.9)] [transform-style:preserve-3d]">
+                <div className="grid grid-cols-5 gap-1 text-sm [transform-style:preserve-3d] sm:gap-1.5">
+                  {board.numbers.map((number, index) => (
+                    <Tile3D
+                      key={index}
+                      number={number}
+                      tone="idle"
+                      marked={revealed && (board.marked[index] ?? false)}
+                      disabled
+                      tabIndex={-1}
+                      className="text-sm!"
+                      style={{ "--tile-delay": `${index * 45}ms` } as React.CSSProperties}
+                    />
+                  ))}
+                </div>
+              </div>
+            </Tilt3D>
+          </div>
+        )}
+
+        {stats && iWon && (
+          <dl className="flex items-stretch justify-center gap-8">
+            <div className="space-y-1">
+              <dt className="font-regal text-[10px] font-bold uppercase tracking-[0.3em] text-gold">
+                {dict.play.match.lines}
+              </dt>
+              <dd className="font-regal text-4xl font-bold tabular-nums text-cream">{shownLines}</dd>
+            </div>
+            <span
+              aria-hidden
+              className="w-px bg-[linear-gradient(180deg,transparent,rgb(198_160_84/0.5),transparent)]"
+            />
+            <div className="space-y-1">
+              <dt className="font-regal text-[10px] font-bold uppercase tracking-[0.3em] text-gold">
+                {dict.play.match.calledNumbers}
+              </dt>
+              <dd className="font-regal text-4xl font-bold tabular-nums text-cream">{shownCalls}</dd>
+            </div>
+          </dl>
+        )}
+
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
           {onPlayAgain && (
-            <button
-              type="button"
-              onClick={onPlayAgain}
-              className="rounded-full bg-glacier-deep px-8 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier"
-            >
+            <GiltButton type="button" onClick={onPlayAgain} className="px-7 py-3">
               {t.playAgain}
-            </button>
+            </GiltButton>
           )}
-          <button
-            type="button"
-            onClick={onBackToLanding}
-            className="rounded-full border border-white/15 px-6 py-2.5 font-display text-base font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost"
-          >
-            {strings[locale].common.back}
-          </button>
           {onShareToPlaza && (
             <button
               type="button"
               onClick={onShareToPlaza}
               disabled={sharePending}
-              className="inline-flex items-center gap-1.5 rounded-full border border-glacier/50 bg-glacier/10 px-6 py-2.5 font-display text-base font-semibold text-frost transition-colors hover:border-frost/60 hover:bg-glacier/20 disabled:cursor-not-allowed disabled:opacity-50"
+              className={`inline-flex items-center gap-2 ${SECONDARY_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
             >
               <LuShare2 aria-hidden className="size-4" />
               {sharePending ? t.sharingToPlaza : t.shareToPlaza}
             </button>
           )}
+          <button type="button" onClick={onBackToLanding} className={SECONDARY_CLASS}>
+            {strings[locale].common.back}
+          </button>
         </div>
 
         {shareError && (
