@@ -5,6 +5,7 @@ import "./globals.css";
 
 import GameShell from "@/components/shell/GameShell";
 import Providers from "@/components/Providers";
+import { OPENING_SEEN_KEY } from "@/lib/openingFilm";
 
 /** Display: rounded & chunky, casual-game feel - headings, buttons, nav, chips (utility `font-display`). */
 const baloo = localFont({
@@ -41,6 +42,13 @@ const geistMono = localFont({
   weight: "100 900",
 });
 
+/**
+ * Runs before first paint: once the opening film has played this session (or
+ * the session began inside a live match, e.g. an invite link), mark <html> so
+ * globals.css keeps `.opening-film` hidden - no flash on later loads.
+ */
+const OPENING_SCRIPT = `try{var k="${OPENING_SEEN_KEY}",s=sessionStorage;if(location.pathname.indexOf("/play/match")===0)s.setItem(k,"1");if(s.getItem(k))document.documentElement.dataset.openingSeen=""}catch(e){}`;
+
 export const metadata: Metadata = {
   title: "TheBingoFi",
   description: "Strategic multiplayer bingo. Web2 gameplay, web3 ownership.",
@@ -54,8 +62,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      // The head script below may add data-opening-seen before hydration.
+      suppressHydrationWarning
       className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} ${cinzel.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: OPENING_SCRIPT }} />
+      </head>
       {/* The launcher canvas is FLAT (spec 2026-09-04 §1): night-blue hall, no
           photography. The background art moved into GameShell's immersive
           branch, so it now paints on the live match and nowhere else. */}

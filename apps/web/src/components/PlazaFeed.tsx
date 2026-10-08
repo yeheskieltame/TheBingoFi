@@ -1,5 +1,5 @@
 import type { PlazaAttachment } from "@thebingofi/protocol";
-import { LuMessagesSquare } from "react-icons/lu";
+import Image from "next/image";
 
 import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaPost from "@/components/PlazaPost";
@@ -48,7 +48,13 @@ export default function PlazaFeed({
             populated feed below is a list, and gilds each post with the
             hairline instead (spec 2026-09-04 §2's pressure valve). */}
         <GiltFrame className="rounded-3xl" />
-        <LuMessagesSquare aria-hidden className="size-10 text-cream-muted/60" />
+        <Image
+          src="/images/mascot.webp"
+          alt=""
+          width={140}
+          height={140}
+          className="drop-shadow-[0_10px_24px_rgb(0_0_0/0.6)]"
+        />
         <p className="font-display text-base font-bold text-cream">{t.emptyFeedTitle}</p>
         <p className="max-w-xs text-sm text-cream-muted">{t.emptyHistory}</p>
       </div>

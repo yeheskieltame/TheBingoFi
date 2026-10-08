@@ -736,3 +736,14 @@
   background: var(--gradient-gilt);
   box-shadow: 0 0 8px -1px rgb(198 160 84 / 0.55);
 }
+
+/* The opening film (components/OpeningFilm.tsx): hidden once seen this session, and never under reduced motion. */
+html[data-opening-seen] .opening-film {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-film {
+    display: none;
+  }
+}

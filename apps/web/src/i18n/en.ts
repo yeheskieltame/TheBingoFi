@@ -50,6 +50,9 @@ export const en = {
    * `aria` says what pressing it does - the button itself carries
    * aria-pressed, so screen readers get the state from there.
    */
+  film: {
+    skip: "Skip",
+  },
   sound: {
     on: "Sound on",
     off: "Sound off",

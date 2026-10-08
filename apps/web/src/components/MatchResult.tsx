@@ -2,9 +2,11 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { LuShare2 } from "react-icons/lu";
 
 import BingoLetters from "@/components/BingoLetters";
+import FilmOverlay from "@/components/FilmOverlay";
 import Tile3D from "@/components/match/Tile3D";
 import WinBurst from "@/components/match/WinBurst";
 import GiltButton from "@/components/ornament/GiltButton";
@@ -189,6 +191,7 @@ export default function MatchResult({
   const [shownLines, setShownLines] = useState(stats?.lines ?? 0);
   const [shownCalls, setShownCalls] = useState(stats?.calls ?? 0);
 
+  const [filmDone, setFilmDone] = useState(false);
   const [revealed, setRevealed] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setRevealed(true), BOARD_REVEAL_MS);
@@ -293,6 +296,16 @@ export default function MatchResult({
       )}
 
       {burst && <WinBurst onDone={() => setBurst(false)} />}
+
+      {/* A win opens on the victory film, full screen over the match (a
+          portal: the phase wrapper's transform would trap a fixed overlay).
+          The cascade runs underneath, so the card is lit when it fades. */}
+      {celebrating &&
+        !filmDone &&
+        createPortal(
+          <FilmOverlay src="/video/victory.mp4" poster="/video/victory-poster.webp" onDone={() => setFilmDone(true)} />,
+          document.body,
+        )}
 
       <div className="relative flex flex-col items-center gap-6">
         {/* The giant BINGO is the result's centrepiece (in flow here, not a
