@@ -63,6 +63,8 @@ test("admin.db.test.ts", { skip }, async (t) => {
   await pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
   await pool.query(`CREATE SCHEMA ${SCHEMA}`);
   await migrate(pool);
+  // Migration 003 seeds S1 at the real now(); pin it before the fixed test clock or season ordering breaks once wall time passes NOW.
+  await pool.query(`UPDATE seasons SET starts_at = $1 WHERE id = 'S1'`, [new Date(NOW.getTime() - 24 * HOUR)]);
 
   let clock = NOW;
   const owner = privateKeyToAccount(generatePrivateKey());
