@@ -27,6 +27,9 @@ export const ko: AppDictionary = {
     dismiss: "숨기기",
     close: "닫기",
   },
+  film: {
+    skip: "건너뛰기",
+  },
   sound: {
     on: "소리 켜짐",
     off: "소리 꺼짐",

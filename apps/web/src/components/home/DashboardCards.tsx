@@ -30,8 +30,10 @@ import { homeCardState, questSnapshot } from "@/lib/homeDashboard";
  * the launcher reads as one product (spec 2026-09-04 §1).
  */
 
-/** The PLAY card reuses the Quick Match mode art; the hub is where a mode is actually picked. */
-const PLAY_ART = "/images/card/vs-player.webp";
+/** The key art: the mascot on the golden board, its left third left dark for the PLAY title. */
+const PLAY_ART = "/images/keyart.webp";
+/** The mascot cub, background cut out - fills the empty corner of a card with nothing to show yet. */
+const MASCOT = "/images/mascot.webp";
 /** How many leaderboard rows fit a dashboard peek; the full board lives on /daily. */
 const LEADERBOARD_PEEK = 5;
 /** How many owned skills the row shows before it would start scrolling. */
@@ -59,11 +61,14 @@ export function PlayHeroCard({ className = "" }: { readonly className?: string }
         fill
         priority
         sizes="(max-width: 1024px) 100vw, 640px"
-        className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
+        className="object-cover object-[70%_45%] transition-transform duration-500 group-hover:scale-105"
       />
-      {/* Art fills the card; the hall-deep scrim is what makes the copy
-          readable on top of it (spec 2026-09-04 §1). */}
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-hall-deep via-hall-deep/70 to-hall-deep/10" />
+      {/* The art keeps its own dark left side for the copy; the scrim only
+          deepens that corner so the title reads on any crop. */}
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-gradient-to-tr from-hall-deep/90 via-hall-deep/25 to-transparent"
+      />
 
       {/* GILT (spec 2026-09-04 §4): the dashboard's dominant card is the one
           that earns the full ornate treatment - frame, filigree corners, and
@@ -215,11 +220,20 @@ export function OwnedSkillsCard({
 
   return (
     <HomeCard href="/market" label={t.home.skills} className={className}>
-      {!walletConnected && <p className="text-xs text-cream-muted">{t.home.linkWalletNudge}</p>}
+      {!walletConnected && <p className="max-w-[60%] text-xs text-cream-muted">{t.home.linkWalletNudge}</p>}
       {walletConnected && state === "loading" && <CardSkeleton rows={2} />}
       {walletConnected && state === "error" && error && <CardError error={error} />}
       {walletConnected && state === "ready" && owned.length === 0 && (
-        <p className="text-xs text-cream-muted">{t.home.skillsEmpty}</p>
+        <p className="max-w-[60%] text-xs text-cream-muted">{t.home.skillsEmpty}</p>
+      )}
+      {(!walletConnected || (state === "ready" && owned.length === 0)) && (
+        <Image
+          src={MASCOT}
+          alt=""
+          width={160}
+          height={160}
+          className="pointer-events-none absolute -bottom-3 right-3 h-[78%] w-auto drop-shadow-[0_10px_24px_rgb(0_0_0/0.6)]"
+        />
       )}
       {walletConnected && state === "ready" && owned.length > 0 && (
         <ul className="grid grid-cols-4 gap-2">

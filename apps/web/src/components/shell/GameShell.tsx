@@ -14,6 +14,7 @@ import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
 import PlayerChip from "@/components/shell/PlayerChip";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
+import OpeningFilm from "@/components/OpeningFilm";
 import RightRail from "@/components/shell/RightRail";
 import { strings } from "@/i18n";
 import { isImmersive, isNavActive, SHELL_NAV_ITEMS, type ShellNavKey } from "@/lib/shellNav";
@@ -115,6 +116,7 @@ export default function GameShell({ children }: { readonly children: React.React
           ONLY here: the launcher gets ember dust and a vignette, the live
           match above keeps its own night world untouched. */}
       <EmberField />
+      <OpeningFilm />
 
       <nav
         aria-label={t.shell.navLabel}

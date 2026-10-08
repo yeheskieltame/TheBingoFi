@@ -35,10 +35,10 @@ const DEFAULT_BOT_LEVEL = 3;
  * Create Room art (whose printed title names the tab it opens on). Ranked is
  * the exception: the blank-bannered card, so the hub prints the title itself.
  */
-const QUICK_ART = "/images/card/vs-player.webp";
-const BOT_ART = "/images/card/vs-bot.webp";
-const FRIENDS_ART = "/images/card/create-room.webp";
-const RANKED_ART = "/images/card/card-marketplace.webp";
+const QUICK_ART = "/images/card/quick.webp";
+const BOT_ART = "/images/card/bot.webp";
+const FRIENDS_ART = "/images/card/friends.webp";
+const RANKED_ART = "/images/card/ranked.webp";
 
 /** Which options dialog is open; null = none. Ranked is absent on purpose - it is locked and opens nothing. */
 type ModeId = "quick" | "bot" | "friends";
@@ -200,7 +200,7 @@ function PlayHub() {
     handleJoinRoom(joinCode);
   }
 
-  /** Card art carries its own title, so these only name the cards for assistive tech and the dialog headers. */
+  /** The card titles printed over the art (the art itself carries no text), also the dialog headers. */
   const cardLabels: Record<ModeId, string> = {
     quick: t.quickMatch.title,
     bot: t.vsBot.title,
@@ -254,14 +254,13 @@ function PlayHub() {
               onClick={() => setOpenMode(card.id)}
               className={CARD_CLASS}
             >
-              <Image
-                src={card.art}
-                alt={cardLabels[card.id]}
-                fill
-                sizes="(max-width: 640px) 80vw, 320px"
-                className={CARD_ART_CLASS}
-              />
+              <Image src={card.art} alt="" fill sizes="(max-width: 640px) 80vw, 320px" className={CARD_ART_CLASS} />
               <span aria-hidden className={CARD_SCRIM_CLASS} />
+              {/* The art leaves its lower third dark for this title; the
+                  title is also the button's accessible name. */}
+              <span className="absolute inset-x-0 bottom-[9%] px-3 text-center font-regal text-2xl font-black uppercase leading-tight tracking-[0.08em] text-gilt text-gilt-bloom sm:text-3xl">
+                {cardLabels[card.id]}
+              </span>
               {/* GILT (spec 2026-09-04 §4): a pure overlay on a card that is
                 already `relative` - the button's own box, hit area and
                 handler are untouched. */}
@@ -291,7 +290,7 @@ function PlayHub() {
               alt=""
               fill
               sizes="(max-width: 640px) 80vw, 320px"
-              className="object-cover object-center opacity-25 grayscale"
+              className="object-cover object-center opacity-40 saturate-50"
             />
             <span aria-hidden className="absolute inset-0 bg-hall-deep/45" />
             {/* Ornament only: the card stays inert - no handler, no tab stop,
