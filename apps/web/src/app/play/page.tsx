@@ -13,6 +13,7 @@ import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import Sparkle from "@/components/ornament/Sparkle";
 import { useSession } from "@/components/SessionProvider";
+import Tilt3D from "@/components/Tilt3D";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n";
@@ -58,7 +59,7 @@ const OPEN_CARDS = [
  * the old blue glow.
  */
 const CARD_CLASS =
-  "group relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit transition-all duration-300 hover:-translate-y-1.5 hover:bg-card-raised";
+  "group relative block aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit transition-colors duration-300 hover:bg-card-raised";
 
 const CARD_ART_CLASS = "object-cover object-center transition-transform duration-500 group-hover:scale-105";
 
@@ -242,28 +243,31 @@ function PlayHub() {
         aria-label={t.modePickerLabel}
         className="mx-auto grid w-full max-w-xs grid-cols-1 gap-4 sm:max-w-2xl sm:grid-cols-2"
       >
+        {/* Each card is a collectible slab tilting after the pointer - the
+            Animated Cards reference's values (components/Tilt3D.tsx). */}
         {OPEN_CARDS.map((card) => (
-          <button
-            key={card.id}
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={openMode === card.id}
-            onClick={() => setOpenMode(card.id)}
-            className={CARD_CLASS}
-          >
-            <Image
-              src={card.art}
-              alt={cardLabels[card.id]}
-              fill
-              sizes="(max-width: 640px) 80vw, 320px"
-              className={CARD_ART_CLASS}
-            />
-            <span aria-hidden className={CARD_SCRIM_CLASS} />
-            {/* GILT (spec 2026-09-04 §4): a pure overlay on a card that is
+          <Tilt3D key={card.id} radius="rounded-3xl" depth={10}>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={openMode === card.id}
+              onClick={() => setOpenMode(card.id)}
+              className={CARD_CLASS}
+            >
+              <Image
+                src={card.art}
+                alt={cardLabels[card.id]}
+                fill
+                sizes="(max-width: 640px) 80vw, 320px"
+                className={CARD_ART_CLASS}
+              />
+              <span aria-hidden className={CARD_SCRIM_CLASS} />
+              {/* GILT (spec 2026-09-04 §4): a pure overlay on a card that is
                 already `relative` - the button's own box, hit area and
                 handler are untouched. */}
-            <GiltFrame className="rounded-3xl" />
-          </button>
+              <GiltFrame className="rounded-3xl" />
+            </button>
+          </Tilt3D>
         ))}
 
         {/*
@@ -276,39 +280,44 @@ function PlayHub() {
          * with `aria-label`/`aria-disabled` on the container as a hint, and
          * there is no click handler, so it can never navigate anywhere.
          */}
-        <div
-          aria-disabled="true"
-          className="relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit"
-          aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
-        >
-          <Image
-            src={RANKED_ART}
-            alt=""
-            fill
-            sizes="(max-width: 640px) 80vw, 320px"
-            className="object-cover object-center opacity-25 grayscale"
-          />
-          <span aria-hidden className="absolute inset-0 bg-hall-deep/45" />
-          {/* Ornament only: the card stays inert - no handler, no tab stop,
+        <Tilt3D radius="rounded-3xl" depth={10}>
+          <div
+            aria-disabled="true"
+            className="relative aspect-[300/520] w-full overflow-hidden rounded-3xl bg-card card-lit"
+            aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
+          >
+            <Image
+              src={RANKED_ART}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 80vw, 320px"
+              className="object-cover object-center opacity-25 grayscale"
+            />
+            <span aria-hidden className="absolute inset-0 bg-hall-deep/45" />
+            {/* Ornament only: the card stays inert - no handler, no tab stop,
               no role - and the frame is `pointer-events-none`. */}
-          <GiltFrame className="rounded-3xl" />
-          <div className="absolute inset-0 flex flex-col items-center justify-end gap-2 pb-[14%]">
-            {/* The lock is the card's emblem, so it is the one gold thing on
+            <GiltFrame className="rounded-3xl" />
+            <div className="absolute inset-0 flex flex-col items-center justify-end gap-2 pb-[14%]">
+              {/* The lock is the card's emblem, so it is the one gold thing on
                 a deliberately dimmed card: a gilt-framed disc with a gold
                 glyph (spec 2026-09-04 §4's "Ranked lock badge in gold"). The
                 hairline arrives as a `GiltFrame` OVERLAY rather than a
                 `.gilt-edge` class on the disc itself - that class's mask
                 clips the element's whole subtree, glyph included. */}
-            <span aria-hidden className="relative grid size-11 place-items-center rounded-full bg-hall-deep text-gold">
-              <GiltFrame corners={false} className="rounded-full" />
-              <LuLock className="size-5" />
-            </span>
-            <span className="font-regal text-xl font-bold uppercase tracking-[0.08em] text-gold/80">
-              {hub.rankedTitle}
-            </span>
-            <span className="px-4 text-center text-xs text-cream-muted">{hub.rankedLocked}</span>
+              <span
+                aria-hidden
+                className="relative grid size-11 place-items-center rounded-full bg-hall-deep text-gold"
+              >
+                <GiltFrame corners={false} className="rounded-full" />
+                <LuLock className="size-5" />
+              </span>
+              <span className="font-regal text-xl font-bold uppercase tracking-[0.08em] text-gold/80">
+                {hub.rankedTitle}
+              </span>
+              <span className="px-4 text-center text-xs text-cream-muted">{hub.rankedLocked}</span>
+            </div>
           </div>
-        </div>
+        </Tilt3D>
       </section>
 
       <Dialog

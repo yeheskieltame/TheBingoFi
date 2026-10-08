@@ -12,6 +12,9 @@ export interface CallTickerProps {
 /** How many calls stay on the ticker. Enough to see the run of the turn, few enough to never wrap. */
 const CALL_TICKER_SIZE = 8;
 
+/** A lit gold sphere: the highlight up-left, the metal rolling off into its own shadow. */
+const BALL = "radial-gradient(circle at 32% 28%, #fff7dc 0%, #efd9a0 18%, #c6a054 52%, #6e5418 100%)";
+
 /**
  * The recent calls, newest first, in one non-wrapping row.
  *
@@ -40,18 +43,21 @@ export default function CallTicker({ calls }: CallTickerProps) {
       ) : (
         // Fixed height + overflow-hidden: the ticker can never grow a second
         // row, so a call never moves the board.
-        <ol className="flex h-8 items-center gap-1.5 overflow-hidden">
+        <ol className="flex h-10 items-center gap-1.5 overflow-hidden">
           {recent.map((number, index) => (
             <li
               key={number}
-              // The newest chip drops in; the older ones fade back one step at
+              // The newest ball drops in; the older ones fade back one step at
               // a time, so the direction of time is readable at a glance.
-              style={{ opacity: 1 - index * 0.1 }}
-              className={`flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold tabular-nums ${
-                index === 0 ? "animate-call-drop bg-glacier text-frost ring-2 ring-frost/60" : "bg-white/8 text-ice/70"
+              style={{ opacity: 1 - index * 0.1, background: BALL }}
+              className={`grid shrink-0 place-items-center rounded-full shadow-[inset_-2px_-3px_6px_rgb(0_0_0/0.35),0_4px_8px_-2px_rgb(0_0_0/0.6)] ${
+                index === 0 ? "animate-call-drop size-10" : "size-8"
               }`}
             >
-              {number}
+              {/* A real bingo ball: the number sits on an ivory disc. */}
+              <span className="grid size-[62%] place-items-center rounded-full bg-cream font-mono text-xs font-bold tabular-nums text-hall-deep">
+                {number}
+              </span>
             </li>
           ))}
         </ol>
