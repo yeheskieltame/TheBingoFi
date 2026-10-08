@@ -137,7 +137,7 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
                 </span>
                 {/* 2px XP bar: xpIntoLevel / xpForNextLevel, where xpForNextLevel is the level's SIZE (see lib/playerChip.ts). */}
                 <span aria-hidden className="mt-1 block h-0.5 w-full overflow-hidden rounded-full bg-hall-deep">
-                  <span className="block h-full rounded-full bg-arctic" style={{ width: `${display.xpPercent}%` }} />
+                  <span className="block h-full rounded-full bar-gilt" style={{ width: `${display.xpPercent}%` }} />
                 </span>
               </>
             )}

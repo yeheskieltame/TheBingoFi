@@ -49,7 +49,8 @@ export default function BingoLetters({ count, compact = false, ghost = false }: 
       <span
         aria-hidden
         className="pointer-events-none flex select-none whitespace-nowrap font-regal font-black uppercase leading-none tracking-[-0.02em]"
-        style={{ fontSize: "clamp(84px, 19vw, 300px)" }}
+        // `--ghost-size` lets a page set its own scale (the result card runs it smaller).
+        style={{ fontSize: "var(--ghost-size, clamp(84px, 19vw, 300px))" }}
       >
         {LETTERS.map((letter, i) => (
           <span
@@ -72,8 +73,8 @@ export default function BingoLetters({ count, compact = false, ghost = false }: 
             compact ? "size-5 text-[10px]" : "size-9 text-lg sm:size-10 sm:text-xl"
           } ${
             i < lit
-              ? "bg-frost text-glacier-ink shadow-lg shadow-frost/30 ring-1 ring-frost"
-              : "bg-white/5 text-ice/25 ring-1 ring-white/10"
+              ? "bg-[image:var(--gradient-gilt)] text-hall-deep shadow-[0_0_10px_-2px_rgb(198_160_84/0.65)]"
+              : "bg-hall-deep text-cream-muted/35 ring-1 ring-gold/20"
           } ${!compact && i >= poppedFrom && i < lit ? "animate-letter" : ""}`}
         >
           {letter}

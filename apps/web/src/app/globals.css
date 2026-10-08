@@ -645,7 +645,7 @@
   inset: 0;
   transform-style: preserve-3d;
   transform: translateZ(var(--tile-lift, 0px)) rotateX(var(--tile-flip, 0deg));
-  transition: transform 650ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 650ms cubic-bezier(0.4, 0, 0.2, 1) var(--tile-delay, 0ms);
 }
 
 .tile3d[data-marked="true"] {
@@ -726,4 +726,13 @@
   .tile3d-body {
     transition: none;
   }
+}
+
+/*
+ * A progress fill: a thin bar of lit metal. Replaces the arctic fills, which
+ * read as a stock web progress bar against the hall.
+ */
+.bar-gilt {
+  background: var(--gradient-gilt);
+  box-shadow: 0 0 8px -1px rgb(198 160 84 / 0.55);
 }

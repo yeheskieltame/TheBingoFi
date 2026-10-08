@@ -101,7 +101,7 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
                 {t.shell.level.replace("{level}", String(progression.level))}
               </p>
               <div aria-hidden className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-hall-deep">
-                <div className="h-full rounded-full bg-arctic" style={{ width: `${percent}%` }} />
+                <div className="h-full rounded-full bar-gilt" style={{ width: `${percent}%` }} />
               </div>
               <p className="font-mono text-xs text-cream-muted">
                 {progression.xpIntoLevel}/{progression.xpForNextLevel} XP

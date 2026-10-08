@@ -176,7 +176,7 @@ export function QuestSnapshotCard({ quests, progress, error, className }: QuestS
                 </span>
               </div>
               <div aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-hall-deep">
-                <div className="h-full rounded-full bg-arctic" style={{ width: `${entry.percent}%` }} />
+                <div className="h-full rounded-full bar-gilt" style={{ width: `${entry.percent}%` }} />
               </div>
             </li>
           ))}

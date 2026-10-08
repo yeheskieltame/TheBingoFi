@@ -2,19 +2,18 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { LuChevronRight, LuUser, LuWallet } from "react-icons/lu";
+import { LuChevronRight, LuPlus, LuUser, LuWallet } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
+import { SkillArt } from "@thebingofi/ui";
 
 import NicknameField from "@/components/NicknameField";
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
-import ProfileSkillCard from "@/components/ProfileSkillCard";
 import { useSession } from "@/components/SessionProvider";
 import { CardError, CardSkeleton } from "@/components/home/HomeCard";
 import PageHeader from "@/components/shell/PageHeader";
-import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
 import { useProgression } from "@/hooks/useProgression";
 import { useQuests } from "@/hooks/useQuests";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
@@ -25,8 +24,9 @@ import { truncateAddress } from "@/lib/chain";
 import { usePoints } from "@/hooks/usePoints";
 import PointsCard from "@/components/PointsCard";
 import { playerChipDisplay } from "@/lib/playerChip";
-import { questSummary } from "@/lib/profileStats";
-import { tierForMaxSupply } from "@/lib/skillTier";
+import { questSummary, winRatePercent } from "@/lib/profileStats";
+import { dailyCapPercent } from "@/lib/points";
+import Tilt3D from "@/components/Tilt3D";
 
 /**
  * The player's OWN account page - "who am I here": nickname (editable in
@@ -48,12 +48,11 @@ import { tierForMaxSupply } from "@/lib/skillTier";
  * server (or the genuinely-zero guest state, see lib/progression.ts) said so.
  */
 
-/**
- * The identity disc's jewelled frame. `GiltRing` sizes in px and insets its
- * child to 78%, so 80px puts the existing `size-16` (64px) disc exactly inside
- * the band - the same medallion diameter Home's banner uses.
- */
-const AVATAR_RING_SIZE = 80;
+/** The hero medallion's diameter in px (GiltRing insets the disc to 78%). */
+const MEDALLION_SIZE = 220;
+
+/** Skill slots shown even when empty - the loadout holds two, the extra slots invite a purchase. */
+const SKILL_SLOTS = 4;
 
 /** The gold `font-regal` 10px micro-label every card on this page titles itself with (the same rank of heading `home/HomeCard` prints in gold). */
 const CARD_LABEL_CLASS = "font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold";
@@ -72,8 +71,6 @@ export default function MyProfilePage() {
   const catalog = useSkillCatalog(wallet.isConnected);
   const catalogSkillIds = useMemo(() => catalog.catalog?.map((entry) => entry.skillId) ?? [], [catalog.catalog]);
   const ownership = useSkillOwnership(wallet.address, catalogSkillIds);
-  // maxSupply -> rarity tier, the same source /market and the public profile use.
-  const sales = useMarketplaceSales(catalogSkillIds);
 
   // Session-scoped identity (Phase 17): the nickname is the ACTIVE
   // account's (components/SessionProvider.tsx) - a wallet-bound account's
@@ -93,38 +90,66 @@ export default function MyProfilePage() {
 
   // Writes into the active account's scope - see lib/storage.ts's setNicknameFor.
   const handleNicknameChange = session.setNickname;
+  const effectNames: Record<string, string> = t.play.skills.effectNames;
+
+  const winRate = progression ? winRatePercent(progression.wins, progression.matchesPlayed) : null;
+  const stats: readonly StatRow[] = progression
+    ? [
+        {
+          label: t.myProfile.xpLabel,
+          value: `${progression.xpIntoLevel} / ${progression.xpForNextLevel}`,
+          percent: display.xpPercent,
+        },
+        {
+          label: t.myProfile.winRate,
+          value: `${winRate === null ? "—" : `${winRate}%`}  ·  ${t.home.recordValue
+            .replace("{wins}", String(progression.wins))
+            .replace("{played}", String(progression.matchesPlayed))}`,
+          percent: winRate ?? 0,
+        },
+        {
+          label: t.home.quests,
+          value: summary ? `${summary.completed} / ${summary.total}` : "—",
+          percent: summary && summary.total > 0 ? (summary.completed / summary.total) * 100 : 0,
+          href: "/quests",
+        },
+        {
+          label: t.home.seasonPoints,
+          value: points.summary ? `${points.summary.balance} BP` : "—",
+          percent: points.summary?.eligible ? dailyCapPercent(points.summary) : 0,
+        },
+      ]
+    : [];
 
   return (
-    <main className="mx-auto max-w-4xl space-y-4 py-2 sm:py-4">
-      {/* The header's micro-label is the very menu item that leads here
-          (shell.myProfile), and the title is the player themself. */}
+    <main className="mx-auto max-w-5xl space-y-8 py-2 sm:py-4">
       <PageHeader label={t.shell.myProfile} title={display.name ?? t.myProfile.guestTitle}>
         {t.myProfile.subtitle}
       </PageHeader>
 
-      {/* Identity: the avatar disc plus the nickname field, editable in place
-          rather than behind a "settings" detour - the nickname is the one
-          thing a player actually owns before a wallet. The PageHeader above
-          already NAMES them, so the card deliberately does not repeat it. */}
-      <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
-        <GiltFrame className="rounded-3xl" />
-        <div className="relative flex flex-wrap items-center gap-4 sm:gap-6">
-          {/* GILT (spec 2026-09-04 §4): the tinted initial disc sits inside the
-              jewelled ring, exactly as Home's banner and the shell chip wear
-              it - the ring is `aria-hidden` decoration drawn on top, so the
-              disc keeps its own box. */}
-          <GiltRing size={AVATAR_RING_SIZE}>
-            <span
-              aria-hidden
-              className={`grid size-16 shrink-0 place-items-center rounded-full font-display text-2xl font-bold text-cream ${display.tint}`}
-            >
-              {display.initial ?? <LuUser className="size-6" />}
-            </span>
-          </GiltRing>
-
-          <div className="min-w-[12rem] flex-1 space-y-2">
-            {/* Home's reason ("every match needs one"), not the /play hub's
-                mode-picking default - this page picks no mode either. */}
+      {/*
+       * The player card, laid out after the Robot Battle Arena reference: the
+       * hero object on one side (here the jewelled medallion, under a warm
+       * lamp), and on the other a giant level numeral over its LEVEL plaque,
+       * thin stat rows, and a row of skill slots. Open stage - no box around it.
+       */}
+      <section className="relative grid items-center gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div className="relative flex flex-col items-center gap-5">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 top-[38%] size-[26rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgb(198_160_84/0.2),transparent_65%)]"
+          />
+          <Tilt3D maxY={12} maxX={10} className="relative">
+            <GiltRing size={MEDALLION_SIZE}>
+              <span
+                aria-hidden
+                className={`grid size-full place-items-center rounded-full font-regal text-7xl font-black text-gold-bright shadow-[inset_0_6px_24px_rgb(0_0_0/0.55)] ${display.tint}`}
+              >
+                {display.initial ?? <LuUser className="size-16" />}
+              </span>
+            </GiltRing>
+          </Tilt3D>
+          <div className="relative w-full max-w-xs space-y-1.5">
             <NicknameField
               id="nickname-profile"
               value={shownNickname}
@@ -132,188 +157,151 @@ export default function MyProfilePage() {
               hint={t.home.nicknameHint}
             />
             {wallet.isConnected && wallet.address && (
-              <p className="font-mono text-xs text-cream-muted" title={wallet.address}>
+              <p className="text-center font-mono text-xs text-cream-muted" title={wallet.address}>
                 {truncateAddress(wallet.address)}
               </p>
             )}
           </div>
         </div>
-      </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Progress: every number straight off GET /progression. The bar is
-            the same xpIntoLevel/xpForNextLevel fraction the shell chip's bar
-            and Home's ring fill from (lib/playerChip.ts's xpPercent) - one
-            rule, three shapes. */}
-        <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
-          <GiltFrame className="rounded-3xl" />
-          <h2 className={CARD_LABEL_CLASS}>{t.myProfile.statsTitle}</h2>
-
+        <div className="relative space-y-7">
           {progression ? (
-            <div className="mt-3 space-y-4">
-              <div className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  {/* The level is this page's display numeral (spec §3), so it
-                      takes the regal face and the gilt gradient; the XP
-                      fraction beside it stays mono cream-muted, and the bar
-                      below stays arctic - gold frames, arctic progresses. */}
-                  <span className="font-regal text-2xl font-bold text-gilt">
-                    {t.shell.level.replace("{level}", String(progression.level))}
+            <>
+              <div className="flex items-end gap-5">
+                <div className="flex flex-col items-center">
+                  <span className="font-regal text-[clamp(5rem,12vw,8.5rem)] font-black leading-[0.8] text-gilt text-gilt-bloom">
+                    {progression.level}
                   </span>
-                  <span className="font-mono text-xs text-cream-muted">
-                    {progression.xpIntoLevel}/{progression.xpForNextLevel} XP
+                  <span className="mt-2 bg-[image:var(--gradient-gilt)] px-3 py-0.5 font-regal text-xs font-bold uppercase tracking-[0.4em] text-hall-deep">
+                    {t.myProfile.levelPlaque}
                   </span>
                 </div>
-                <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-hall-deep">
-                  <div className="h-full rounded-full bg-arctic" style={{ width: `${display.xpPercent}%` }} />
+                <div className="min-w-0 pb-1">
+                  <p className="truncate font-regal text-2xl font-bold text-cream sm:text-3xl">
+                    {display.name ?? t.myProfile.guestTitle}
+                  </p>
+                  <p className="font-regal text-[10px] font-bold uppercase tracking-[0.3em] text-gold">
+                    {points.summary?.seasonName ?? t.shell.myProfile}
+                    {points.summary?.rank !== undefined && ` · #${points.summary.rank}`}
+                  </p>
                 </div>
               </div>
 
-              <dl className="flex flex-wrap gap-6">
-                {/* Gold micro-labels over cream values - the same split
-                    `home/PlayerBanner` prints these two glory stats with. */}
-                <div>
-                  <dt className={CARD_LABEL_CLASS}>{t.home.seasonPoints}</dt>
-                  <dd className="font-display text-xl font-bold text-cream">{progression.seasonPoints}</dd>
-                </div>
-                <div>
-                  <dt className={CARD_LABEL_CLASS}>{t.home.record}</dt>
-                  <dd className="font-display text-xl font-bold text-cream">
-                    {t.home.recordValue
-                      .replace("{wins}", String(progression.wins))
-                      .replace("{played}", String(progression.matchesPlayed))}
-                  </dd>
-                </div>
+              <dl className="space-y-4">
+                {stats.map((row) => (
+                  <div key={row.label} className="space-y-1.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="font-regal text-xs font-bold uppercase tracking-[0.2em] text-cream">
+                        {row.href ? (
+                          <Link href={row.href} className="inline-flex items-center gap-1 hover:text-gold-bright">
+                            {row.label}
+                            <LuChevronRight aria-hidden className="size-3.5" />
+                          </Link>
+                        ) : (
+                          row.label
+                        )}
+                      </dt>
+                      <dd className="whitespace-pre font-mono text-sm tabular-nums text-cream">{row.value}</dd>
+                    </div>
+                    <div aria-hidden className="h-[3px] w-full bg-hall-deep">
+                      <div className="bar-gilt h-full" style={{ width: `${Math.min(100, row.percent)}%` }} />
+                    </div>
+                  </div>
+                ))}
               </dl>
-            </div>
+            </>
           ) : progressionError ? (
-            <div className="mt-3">
-              <CardError error={progressionError} />
-            </div>
+            <CardError error={progressionError} />
           ) : (
-            // A known account whose fetch is still in flight: shapes only.
-            <div className="mt-3">
-              <CardSkeleton rows={3} />
-            </div>
+            <CardSkeleton rows={4} />
           )}
-        </section>
 
+          <div className="space-y-2.5">
+            <h2 className={CARD_LABEL_CLASS}>{t.myProfile.skillsTitle}</h2>
+            <ul className="flex flex-wrap gap-3">
+              {owned.map((entry) => {
+                const balance = ownership.balances.get(entry.skillId) ?? 0n;
+                const name = effectNames[entry.effectType] ?? entry.effectType;
+                return (
+                  <li key={entry.skillId}>
+                    <Link
+                      href={`/market/${entry.skillId}`}
+                      title={name}
+                      className="relative grid size-20 place-items-center overflow-hidden rounded-xl bg-card ring-1 ring-gold/45 transition hover:-translate-y-0.5 hover:ring-gold-bright"
+                    >
+                      <SkillArt effectType={entry.effectType} size={80} alt={name} className="size-full object-cover" />
+                      {balance > 1n && (
+                        <span className="absolute bottom-1 right-1 rounded-full bg-gold px-1.5 font-display text-[10px] font-bold text-hall-deep">
+                          ×{balance.toString()}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+              {Array.from({ length: Math.max(0, SKILL_SLOTS - owned.length) }, (_, index) => (
+                <li key={`empty-${index}`}>
+                  <Link
+                    href="/market"
+                    aria-label={index === 0 ? t.myProfile.addSkill : undefined}
+                    tabIndex={index === 0 ? undefined : -1}
+                    className="grid size-20 place-items-center rounded-xl border border-dashed border-gold/35 text-gold/60 transition-colors hover:border-gold hover:text-gold-bright"
+                  >
+                    <LuPlus aria-hidden className="size-6" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {chainError && <CardError error={{ message: chainError }} />}
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <PointsCard summary={points.summary} leaderboard={points.leaderboard} error={points.error} />
 
-        {/* Quests: a count, not a claim - what the fraction actually counts is
-            spelled out under it, and the full list stays on /quests. */}
         <section className="relative flex flex-col rounded-3xl bg-card p-4 card-lit sm:p-6">
-          <GiltFrame className="rounded-3xl" />
-          <h2 className={CARD_LABEL_CLASS}>{t.home.quests}</h2>
-
-          {quests.error && !summary ? (
-            <div className="mt-3">
-              <CardError error={quests.error} />
+          <GiltFrame corners={false} className="rounded-3xl" />
+          <h2 className={CARD_LABEL_CLASS}>{t.myProfile.walletTitle}</h2>
+          {wallet.isConnected ? (
+            <div className="mt-3 flex flex-1 flex-col gap-3">
+              <p className="text-sm leading-relaxed text-cream-muted">{t.myProfile.shareNote}</p>
+              {wallet.address && (
+                <Link
+                  href={`/profile/${wallet.address}`}
+                  className="mt-auto flex items-center gap-1.5 font-display text-sm font-semibold text-gold transition-colors hover:text-gold-bright"
+                >
+                  {t.myProfile.viewPublicProfile}
+                  <LuChevronRight aria-hidden className="size-4 shrink-0" />
+                </Link>
+              )}
             </div>
           ) : (
-            <div className="mt-3 space-y-1">
-              <p className="font-regal text-2xl font-bold text-gilt">
-                {summary
-                  ? t.myProfile.questsValue
-                      .replace("{completed}", String(summary.completed))
-                      .replace("{total}", String(summary.total))
-                  : // No progress rows yet (a guest, or a fetch still in
-                    // flight) - a dash, never a "0 / 0" that would read as earned.
-                    "—"}
-              </p>
-              <p className="text-xs leading-relaxed text-cream-muted">{t.myProfile.questsCaption}</p>
+            <div className="mt-3 flex flex-1 flex-col items-start gap-3">
+              <p className="font-display text-sm font-semibold text-cream">{t.home.linkWalletNudge}</p>
+              <p className="text-xs leading-relaxed text-cream-muted">{t.myProfile.walletGuestNote}</p>
+              <GiltButton
+                type="button"
+                onClick={wallet.connect}
+                disabled={wallet.isConnecting || !wallet.hasConnector}
+                title={wallet.hasConnector ? undefined : t.shell.notInstalled}
+                className="mt-auto"
+              >
+                <LuWallet aria-hidden className="size-4" />
+                {wallet.isConnecting ? t.shell.connecting : t.shell.connect}
+              </GiltButton>
             </div>
           )}
-
-          <Link
-            href="/quests"
-            className="mt-auto flex items-center gap-1.5 pt-4 font-display text-xs font-semibold text-cream-muted transition-colors hover:text-cream"
-          >
-            {t.myProfile.viewQuests}
-            <LuChevronRight aria-hidden className="size-4 shrink-0" />
-          </Link>
         </section>
       </div>
-
-      {/* Wallet: the on-chain half of the account. Linked, it shows the same
-          collection the public page does (ProfileSkillCard) and points at
-          that page for sharing - the accountId above is never part of a URL.
-          Unlinked, it is a nudge and nothing more: guest play is complete
-          without a wallet (CLAUDE.md). */}
-      <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
-        {/* Hairline only: this card holds the collection GRID, and each tile
-            already carries its own gilt edge - filigree corners around a wall
-            of framed tiles is the overdose the spec's Risks name. */}
-        <GiltFrame corners={false} className="rounded-3xl" />
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <h2 className={CARD_LABEL_CLASS}>{t.myProfile.walletTitle}</h2>
-          {wallet.isConnected && wallet.address && (
-            <Link
-              href={`/profile/${wallet.address}`}
-              className="flex items-center gap-1.5 font-display text-xs font-semibold text-cream-muted transition-colors hover:text-cream"
-            >
-              {t.myProfile.viewPublicProfile}
-              <LuChevronRight aria-hidden className="size-4 shrink-0" />
-            </Link>
-          )}
-        </div>
-
-        {wallet.isConnected ? (
-          <div className="mt-3 space-y-3">
-            <p className="text-xs leading-relaxed text-cream-muted">{t.myProfile.shareNote}</p>
-
-            {catalog.loading && !catalog.catalog && (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {Array.from({ length: 4 }, (_, index) => (
-                  <li key={index} aria-hidden className="aspect-[3/4] animate-pulse rounded-2xl bg-card-raised/40" />
-                ))}
-              </ul>
-            )}
-
-            {chainError && <CardError error={{ message: chainError }} />}
-
-            {catalog.catalog && owned.length === 0 && (
-              <p className="rounded-2xl bg-hall-deep px-4 py-6 text-center text-sm text-cream-muted">
-                {t.home.skillsEmpty}
-              </p>
-            )}
-
-            {owned.length > 0 && (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {owned.map((entry) => {
-                  const sale = sales.sales.get(entry.skillId);
-                  return (
-                    <ProfileSkillCard
-                      key={entry.skillId}
-                      entry={entry}
-                      balance={ownership.balances.get(entry.skillId) ?? 0n}
-                      tier={sale ? tierForMaxSupply(sale.maxSupply) : undefined}
-                    />
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-        ) : (
-          <div className="mt-3 space-y-3">
-            <p className="font-display text-sm font-semibold text-cream">{t.home.linkWalletNudge}</p>
-            <p className="text-xs leading-relaxed text-cream-muted">{t.myProfile.walletGuestNote}</p>
-            {/* The guest card's one action, so it becomes the plaque - same
-                `onClick`, same disabled gate and the same `title` explaining a
-                missing extension (a disabled button, never a blocker: nothing
-                on this page needs a wallet). */}
-            <GiltButton
-              type="button"
-              onClick={wallet.connect}
-              disabled={wallet.isConnecting || !wallet.hasConnector}
-              title={wallet.hasConnector ? undefined : t.shell.notInstalled}
-            >
-              <LuWallet aria-hidden className="size-4" />
-              {wallet.isConnecting ? t.shell.connecting : t.shell.connect}
-            </GiltButton>
-          </div>
-        )}
-      </section>
     </main>
   );
+}
+
+interface StatRow {
+  readonly label: string;
+  readonly value: string;
+  /** Bar fill, 0-100. */
+  readonly percent: number;
+  readonly href?: string;
 }

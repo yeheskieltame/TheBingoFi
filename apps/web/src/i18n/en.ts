@@ -297,6 +297,8 @@ export const en = {
       title: "Finished",
       winner: "Winner",
       noWinner: "No winner",
+      victory: "Victory",
+      defeat: "Defeat",
       reasonForfeit: "Won by forfeit",
       playAgain: "Play Again",
       shareToPlaza: "Share to Clubhouse",
@@ -608,16 +610,14 @@ export const en = {
   myProfile: {
     /** PageHeader title for a player who has not picked a nickname yet. */
     guestTitle: "Guest player",
+    levelPlaque: "Level",
+    xpLabel: "Experience",
+    winRate: "Win rate",
+    skillsTitle: "Skills",
+    addSkill: "Add a skill",
     /** PageHeader supporting line. */
     subtitle: "Your account at a glance - progress, quests, and the skills you own.",
-    /** Section headings (the quests one reuses `home.quests`). */
-    statsTitle: "Progress",
     walletTitle: "Wallet",
-    /** `{completed}`/`{total}` come straight off GET /quests/progress - a dash replaces the whole line when the server has said nothing yet. */
-    questsValue: "{completed} / {total}",
-    /** Says exactly what that fraction counts: progress rows this account has, NOT the whole catalog. */
-    questsCaption: "Completed, out of the quests tracked for this account",
-    viewQuests: "View all quests",
     /** The linked wallet's public, shareable collection page - /profile/<address>. An account id is private and never goes into a URL. */
     viewPublicProfile: "View public collection",
     shareNote: "Sharing happens on your public collection page - it shows your wallet address, never your account.",

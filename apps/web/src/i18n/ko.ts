@@ -216,6 +216,8 @@ export const ko: AppDictionary = {
       title: "종료",
       winner: "승자",
       noWinner: "승자 없음",
+      victory: "승리",
+      defeat: "패배",
       reasonForfeit: "기권승",
       playAgain: "다시 플레이",
       shareToPlaza: "클럽하우스에 공유",
@@ -494,12 +496,13 @@ export const ko: AppDictionary = {
   },
   myProfile: {
     guestTitle: "게스트 플레이어",
+    levelPlaque: "레벨",
+    xpLabel: "경험치",
+    winRate: "승률",
+    skillsTitle: "스킬",
+    addSkill: "스킬 추가",
     subtitle: "내 계정 한눈에 보기 - 진행도, 퀘스트, 보유 스킬입니다.",
-    statsTitle: "진행도",
     walletTitle: "지갑",
-    questsValue: "{completed} / {total}",
-    questsCaption: "이 계정에서 기록 중인 퀘스트 중 완료한 개수입니다",
-    viewQuests: "퀘스트 전체 보기",
     viewPublicProfile: "공개 컬렉션 보기",
     shareNote: "공유는 공개 컬렉션 페이지에서 합니다. 지갑 주소만 표시되며 계정 정보는 노출되지 않습니다.",
     walletGuestNote: "지갑 없이도 게스트로 모든 플레이가 가능합니다. 지갑은 스킬/스킨 NFT를 소유할 때만 필요합니다.",
@@ -599,7 +602,4 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   "play.skills.effectNames.NULLIFY",
   "daily.leaderboard.rank",
   "quests.table.reward",
-  // Two numerals and a slash - the sentence that says what they COUNT is
-  // myProfile.questsCaption, which is translated.
-  "myProfile.questsValue",
 ];

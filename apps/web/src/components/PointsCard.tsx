@@ -45,7 +45,7 @@ export default function PointsCard({ summary, leaderboard, error }: PointsCardPr
                 {t.today.replace("{earned}", String(summary.earnedToday)).replace("{cap}", String(summary.dailyCap))}
               </p>
               <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-hall-deep">
-                <div className="h-full rounded-full bg-arctic" style={{ width: `${dailyCapPercent(summary)}%` }} />
+                <div className="h-full rounded-full bar-gilt" style={{ width: `${dailyCapPercent(summary)}%` }} />
               </div>
             </div>
           ) : (

@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 import { LuMessageCircle } from "react-icons/lu";
 
-import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaAttachmentCard from "@/components/PlazaAttachmentCard";
 import PlazaAvatar from "@/components/PlazaAvatar";
 import PlazaComposer from "@/components/PlazaComposer";
@@ -67,12 +66,7 @@ export default function PlazaPost({
   }
 
   return (
-    <li className="relative rounded-3xl bg-card p-4 card-lit sm:p-5">
-      {/* A feed is dense by nature: every post gets the gilt hairline so the
-          column reads as one gilded system, and NO post gets filigree corners
-          (spec 2026-09-04 §2's pressure valve) - four flourishes per post,
-          repeated down an infinite scroll, is the mustard failure mode. */}
-      <GiltFrame corners={false} className="rounded-3xl" />
+    <li className="px-4 py-5 sm:px-6">
       <div className="flex gap-3">
         <PlazaAvatar nickname={post.nickname} className="size-9 shrink-0 text-xs sm:size-10 sm:text-sm" />
 

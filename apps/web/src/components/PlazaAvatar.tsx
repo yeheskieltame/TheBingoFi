@@ -15,7 +15,7 @@ export default function PlazaAvatar({ nickname, className = "size-9 text-xs" }: 
   return (
     <span
       aria-hidden
-      className={`grid shrink-0 place-items-center rounded-full font-display font-bold text-cream ${avatarTint(nickname)} ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full font-display font-bold text-gold-bright ring-1 ring-gold/45 ${avatarTint(nickname)} ${className}`}
     >
       {nickname.slice(0, 2).toUpperCase()}
     </span>

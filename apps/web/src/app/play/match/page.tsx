@@ -1,6 +1,6 @@
 "use client";
 
-import { CELL_SWAP, MIN_PLAYERS, WILD_DAUB } from "@thebingofi/engine";
+import { CELL_SWAP, markedCellsFor, MIN_PLAYERS, WILD_DAUB } from "@thebingofi/engine";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -287,6 +287,17 @@ function PlayScreen() {
   const finishedMe = finishedView?.players.find((player) => player.playerId === room.state.playerId);
   const finishedStats =
     finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: finishedView.calledNumbers.length } : undefined;
+  const finishedBoard = finishedView?.board
+    ? {
+        numbers: finishedView.board,
+        marked: markedCellsFor(
+          finishedView.board,
+          new Set(finishedView.calledNumbers),
+          new Set(finishedView.ghostNumbers ?? []),
+          finishedView.daubedCells ?? [],
+        ),
+      }
+    : undefined;
 
   return (
     <main className="mx-auto max-w-3xl space-y-5 py-4">
@@ -506,6 +517,7 @@ function PlayScreen() {
               // The same two real numbers handleShareToPlaza sends to the
               // Clubhouse, read straight off the finished view - never invented.
               stats={finishedStats}
+              board={finishedBoard}
               // The `match_won` event starts the win/lose sequence; the
               // win/lose NOTE comes from useJuice's own sound table, not from
               // the card.

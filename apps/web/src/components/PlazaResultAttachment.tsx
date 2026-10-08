@@ -23,28 +23,28 @@ export default function PlazaResultAttachment({ won, lines, calls, opponent }: P
   const locale = useLocale();
   const t = strings[locale].clubhouse;
 
+  // A match ticket: a gold stripe down the edge for a win, a muted one for a loss.
   return (
-    <div
-      // A win is marked by SURFACE, not by a border (spec 2026-09-04 §1): it
-      // sits one value step up on `bg-card-raised`, a loss in the hall-deep well.
-      className={`mt-2 w-full max-w-[280px] rounded-2xl p-3 ${won ? "bg-card-raised" : "bg-hall-deep"}`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={`font-display text-sm font-bold uppercase tracking-wide ${won ? "text-gold" : "text-cream-muted"}`}
-        >
-          {won ? t.resultWon : t.resultLost}
-        </span>
-        <BingoLetters count={lines} compact />
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-cream-muted">
-        <span>{t.resultCalls.replace("{count}", String(calls))}</span>
-        {opponent && (
-          <span className="truncate">
-            {t.resultOpponentPrefix}
-            {opponent}
+    <div className="mt-3 flex w-full max-w-[320px] overflow-hidden rounded-xl bg-hall-deep ring-1 ring-gold/30">
+      <span aria-hidden className={`w-1.5 shrink-0 ${won ? "bg-[image:var(--gradient-gilt)]" : "bg-cream-muted/25"}`} />
+      <div className="min-w-0 flex-1 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <span
+            className={`font-regal text-lg font-black uppercase tracking-[0.12em] ${won ? "text-gilt" : "text-cream-muted"}`}
+          >
+            {won ? t.resultWon : t.resultLost}
           </span>
-        )}
+          <BingoLetters count={lines} compact />
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-cream-muted">
+          <span>{t.resultCalls.replace("{count}", String(calls))}</span>
+          {opponent && (
+            <span className="truncate">
+              {t.resultOpponentPrefix}
+              {opponent}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
