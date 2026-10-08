@@ -4,6 +4,7 @@ import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
 import GiltFrame from "@/components/ornament/GiltFrame";
+import Tilt3D from "@/components/Tilt3D";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -88,127 +89,135 @@ export default function SkillMarketCard({
        stacked EVERYTHING on top of the art as an overlay, which forced the
        text over the illustration and left the buy row fighting the artwork
        for contrast. */
-    <li className="group relative flex flex-col overflow-hidden rounded-2xl bg-card card-lit transition hover:-translate-y-1 hover:bg-card-raised">
-      {/* GILT (spec 2026-09-04 §4): a storefront card is ART FIRST, so it gets
+    <li className="list-none">
+      {/* Tilts after the pointer like the play hub's mode cards, but gentler
+          (8 / 6 degrees against their 15 / 12): this card carries a buy row. */}
+      <Tilt3D className="h-full" radius="rounded-2xl" depth={8} maxY={8} maxX={6}>
+        <div className="group relative flex h-full flex-col overflow-hidden rounded-2xl bg-card card-lit transition hover:bg-card-raised">
+          {/* GILT (spec 2026-09-04 §4): a storefront card is ART FIRST, so it gets
           the thin gilt edge and no filigree - the corners would compete with
           the illustration they frame. `z-10` puts the hairline over the art
           block; the frame is `pointer-events-none`, so the art's overlay
           link and the buy row underneath keep their whole hit areas. */}
-      <GiltFrame corners={false} className="z-10 rounded-2xl" />
-      <div className="relative aspect-[3/4] w-full overflow-hidden">
-        <SkillMedia
-          imageUrl={artUrl}
-          animationUrl={metadata?.animation_url}
-          label={displayName}
-          className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
-        />
-        <div
-          aria-hidden
-          className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-hall-deep via-hall-deep/85 to-transparent"
-        />
+          <GiltFrame corners={false} className="z-10 rounded-2xl" />
+          <div className="relative aspect-[3/4] w-full overflow-hidden">
+            <SkillMedia
+              imageUrl={artUrl}
+              animationUrl={metadata?.animation_url}
+              label={displayName}
+              className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
+            />
+            <div
+              aria-hidden
+              className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-hall-deep via-hall-deep/85 to-transparent"
+            />
 
-        {!entry.active && (
-          <span className="absolute left-2 top-2 rounded-full bg-hall-deep/90 px-2 py-0.5 text-[0.7rem] text-cream-muted">
-            {t.inactive}
-          </span>
-        )}
+            {!entry.active && (
+              <span className="absolute left-2 top-2 rounded-full bg-hall-deep/90 px-2 py-0.5 text-[0.7rem] text-cream-muted">
+                {t.inactive}
+              </span>
+            )}
 
-        <div className="absolute inset-x-0 bottom-0 space-y-1 p-2.5">
-          <div className="flex items-center gap-1.5">
-            {tier && <SkillTierBadge tier={tier} />}
-            <span className="truncate text-[0.65rem] text-cream-muted">#{entry.skillId}</span>
-          </div>
-          <p className="truncate font-display text-sm font-bold leading-tight text-cream sm:text-base">{displayName}</p>
-          {/* Visible details affordance; the accessible one is the overlay
+            <div className="absolute inset-x-0 bottom-0 space-y-1 p-2.5">
+              <div className="flex items-center gap-1.5">
+                {tier && <SkillTierBadge tier={tier} />}
+                <span className="truncate text-[0.65rem] text-cream-muted">#{entry.skillId}</span>
+              </div>
+              <p className="truncate font-display text-sm font-bold leading-tight text-cream sm:text-base">
+                {displayName}
+              </p>
+              {/* Visible details affordance; the accessible one is the overlay
               link's own label below, so this copy is not announced twice. */}
-          <p
-            aria-hidden
-            className="text-[0.65rem] font-semibold text-cream-muted transition-colors group-hover:text-cream"
-          >
-            {t.viewDetails} →
-          </p>
-        </div>
+              <p
+                aria-hidden
+                className="text-[0.65rem] font-semibold text-cream-muted transition-colors group-hover:text-cream"
+              >
+                {t.viewDetails} →
+              </p>
+            </div>
 
-        {/* "View details": the whole art block navigates to the skill's own
+            {/* "View details": the whole art block navigates to the skill's own
             codex page. An overlay link rather than a <Link> wrapped around
             the art because SkillMedia's initials fallback renders a <div>
             layout that shouldn't be re-parented inside an anchor. */}
-        <Link
-          href={`/market/${entry.skillId}`}
-          className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
-        >
-          <span className="sr-only">
-            {t.viewDetails}: {displayName}
-          </span>
-        </Link>
-      </div>
+            <Link
+              href={`/market/${entry.skillId}`}
+              className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
+            >
+              <span className="sr-only">
+                {t.viewDetails}: {displayName}
+              </span>
+            </Link>
+          </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-2.5 sm:p-3">
-        {sale ? (
-          <>
-            {/* flex-wrap: the price pill and its discount/premium badge don't
+          <div className="flex flex-1 flex-col gap-2 p-2.5 sm:p-3">
+            {sale ? (
+              <>
+                {/* flex-wrap: the price pill and its discount/premium badge don't
                 fit on one line on phone-sized cards. */}
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              {/* The price is the card's headline FACT, and the Buy button
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  {/* The price is the card's headline FACT, and the Buy button
                   right below it is the card's ACTION - so under the GILT rule
                   (gold frames, arctic acts) the pill hands its arctic fill
                   over to that button and becomes a gold-framed well with a
                   gilt numeral instead. Gold still marks a discount, the
                   calmer muted tone a premium. */}
-              <span className="relative inline-flex items-baseline gap-1.5 rounded-full bg-hall-deep px-2.5 py-1">
-                <GiltFrame corners={false} className="rounded-full" />
-                <span className="font-regal text-sm font-bold leading-none text-gilt sm:text-base">
-                  {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
-                </span>
-                <span className="text-sm text-cream-muted">ETH</span>
-                {priceBadge === "discount" && (
-                  <span className="text-sm text-cream-muted line-through">{formatEther(sale.basePrice)}</span>
-                )}
-              </span>
-              {priceBadge === "discount" && (
-                <span className="font-display text-[0.7rem] font-bold text-gold">▼ {pricePct}%</span>
-              )}
-              {priceBadge === "premium" && (
-                <span className="font-display text-[0.7rem] font-bold text-cream-muted">▲ {pricePct}%</span>
-              )}
-            </div>
+                  <span className="relative inline-flex items-baseline gap-1.5 rounded-full bg-hall-deep px-2.5 py-1">
+                    <GiltFrame corners={false} className="rounded-full" />
+                    <span className="font-regal text-sm font-bold leading-none text-gilt sm:text-base">
+                      {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
+                    </span>
+                    <span className="text-sm text-cream-muted">ETH</span>
+                    {priceBadge === "discount" && (
+                      <span className="text-sm text-cream-muted line-through">{formatEther(sale.basePrice)}</span>
+                    )}
+                  </span>
+                  {priceBadge === "discount" && (
+                    <span className="font-display text-[0.7rem] font-bold text-gold">▼ {pricePct}%</span>
+                  )}
+                  {priceBadge === "premium" && (
+                    <span className="font-display text-[0.7rem] font-bold text-cream-muted">▲ {pricePct}%</span>
+                  )}
+                </div>
 
-            <div className="space-y-1">
-              <div className="flex items-baseline justify-between gap-2 text-[0.7rem]">
-                <span className="text-cream-muted">{t.stock}</span>
-                <span className={soldOut ? "text-gold" : "text-cream-muted"}>
-                  {soldOut ? t.soldOut : `${remaining.toString()}/${sale.maxSupply.toString()}`}
-                </span>
-              </div>
-              <div className="h-1 w-full overflow-hidden rounded-full bg-hall-deep" aria-hidden="true">
-                <div
-                  className={`h-full ${soldOut ? "bg-cream-muted/50" : "bg-arctic"}`}
-                  style={{ width: `${Math.min(100, Math.max(0, stockPct))}%` }}
-                />
-              </div>
-            </div>
-          </>
-        ) : (
-          <p className="text-xs text-cream-muted">{t.loading}</p>
-        )}
+                <div className="space-y-1">
+                  <div className="flex items-baseline justify-between gap-2 text-[0.7rem]">
+                    <span className="text-cream-muted">{t.stock}</span>
+                    <span className={soldOut ? "text-gold" : "text-cream-muted"}>
+                      {soldOut ? t.soldOut : `${remaining.toString()}/${sale.maxSupply.toString()}`}
+                    </span>
+                  </div>
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-hall-deep" aria-hidden="true">
+                    <div
+                      className={`h-full ${soldOut ? "bg-cream-muted/50" : "bg-arctic"}`}
+                      style={{ width: `${Math.min(100, Math.max(0, stockPct))}%` }}
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-cream-muted">{t.loading}</p>
+            )}
 
-        {/* mt-auto: the buy row sits on the card's bottom edge, so a card
+            {/* mt-auto: the buy row sits on the card's bottom edge, so a card
             still waiting for its sale doesn't misalign the grid's action row.
             "Buy" opens the detail dialog - it stays enabled for guests and
             for sold-out/inactive sales it dims (the dialog explains why). */}
-        <div className="mt-auto pt-1">
-          <button
-            type="button"
-            onClick={onBuy}
-            disabled={!sale}
-            className={`w-full truncate rounded-full bg-arctic px-2 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30 ${
-              buyable ? "" : "opacity-70"
-            }`}
-          >
-            {soldOut ? t.soldOut : t.buy}
-          </button>
+            <div className="mt-auto pt-1">
+              <button
+                type="button"
+                onClick={onBuy}
+                disabled={!sale}
+                className={`w-full truncate rounded-full bg-arctic px-2 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30 ${
+                  buyable ? "" : "opacity-70"
+                }`}
+              >
+                {soldOut ? t.soldOut : t.buy}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      </Tilt3D>
     </li>
   );
 }

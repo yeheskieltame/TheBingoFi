@@ -291,7 +291,7 @@ function PlayScreen() {
   return (
     <main className="mx-auto max-w-3xl space-y-5 py-4">
       <div className="flex items-center justify-center gap-3">
-        <h1 className="text-center font-display text-2xl font-bold tracking-tight text-frost">{t.title}</h1>
+        <h1 className="text-center font-regal text-2xl font-bold uppercase tracking-[0.08em] text-gilt">{t.title}</h1>
         {/*
          * Sound is on by default and only this button turns it off (reduced
          * motion deliberately does not - motion and audio are separate

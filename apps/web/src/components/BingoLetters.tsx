@@ -9,6 +9,12 @@ export interface BingoLettersProps {
   readonly count: number;
   /** Small variant for table rows / player lists. */
   readonly compact?: boolean;
+  /**
+   * The match stage's giant backdrop word (the 3D Collectible Hero reference's
+   * ghost text): unlit letters are a whisper of ivory, lit ones turn gilt.
+   * Decorative - it is aria-hidden, the player list carries the readable count.
+   */
+  readonly ghost?: boolean;
 }
 
 /**
@@ -17,7 +23,7 @@ export interface BingoLettersProps {
  * the contrast is deliberately sharp because this is a "how close to winning"
  * indicator that gets read at a glance mid-match.
  */
-export default function BingoLetters({ count, compact = false }: BingoLettersProps) {
+export default function BingoLetters({ count, compact = false, ghost = false }: BingoLettersProps) {
   const lit = Math.min(count, LETTERS.length);
 
   // "Storing information from previous renders" (react.dev, useState): the
@@ -38,6 +44,25 @@ export default function BingoLetters({ count, compact = false }: BingoLettersPro
     setPrevLit(lit);
     setPoppedFrom(Math.min(prevLit, lit));
   }
+  if (ghost)
+    return (
+      <span
+        aria-hidden
+        className="pointer-events-none flex select-none whitespace-nowrap font-regal font-black uppercase leading-none tracking-[-0.02em]"
+        style={{ fontSize: "clamp(84px, 19vw, 300px)" }}
+      >
+        {LETTERS.map((letter, i) => (
+          <span
+            key={letter}
+            className={`transition-colors duration-[650ms] ${i < lit ? "text-gilt text-gilt-bloom" : "text-cream/[0.045]"} ${
+              i >= poppedFrom && i < lit ? "animate-letter" : ""
+            }`}
+          >
+            {letter}
+          </span>
+        ))}
+      </span>
+    );
   return (
     <span className={`inline-flex ${compact ? "gap-0.5" : "gap-1.5"}`} aria-label={`${lit}/5 BINGO`}>
       {LETTERS.map((letter, i) => (

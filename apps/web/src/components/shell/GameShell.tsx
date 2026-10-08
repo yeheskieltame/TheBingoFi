@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { IconType } from "react-icons";
@@ -93,28 +92,20 @@ export default function GameShell({ children }: { readonly children: React.React
   if (isImmersive(pathname))
     return (
       <>
-        {/* The match's night world, unchanged since Phase 8. `fixed inset-0`
-            here (not in a page) because /market's full-bleed <main> uses
-            -translate-x-1/2, and a transformed element becomes the containing
-            block for `fixed` children - above the pages it always stays
-            viewport-sized. `bg-night` under the photo is what the body used to
-            paint before the canvas went flat. */}
-        <div aria-hidden className="fixed inset-0 -z-10 bg-night">
-          <Image
-            src="/images/background/bg.webp"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-top"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-night/45 via-night/80 to-night" />
+        {/* The match stage (phase 22): the launcher's black hall under one
+            warm lamp, with the 3D Collectible Hero reference's film grain.
+            `fixed inset-0` here (not in a page) because /market's full-bleed
+            <main> uses -translate-x-1/2, and a transformed element becomes
+            the containing block for `fixed` children. */}
+        <div aria-hidden className="fixed inset-0 -z-10 bg-hall-deep">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_45%_at_50%_42%,rgb(198_160_84/0.16),transparent_72%)]" />
+          <div className="stage-grain absolute inset-0" />
         </div>
 
-        {/* text-slate-100 is the body text color the match inherited before
-            the launcher body turned cream: the board is explicitly excluded
-            from the repaint. */}
-        <div className="flex-1 px-3 py-4 text-slate-100 sm:px-6 sm:py-6">{children}</div>
+        {/* `.stage` remaps the match's night/frost tokens onto the hall
+            palette (globals.css); overflow-x-clip keeps the ghost BINGO
+            from ever growing a horizontal scrollbar. */}
+        <div className="stage flex-1 overflow-x-clip px-3 py-4 text-cream sm:px-6 sm:py-6">{children}</div>
       </>
     );
 
