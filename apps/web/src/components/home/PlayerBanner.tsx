@@ -4,6 +4,7 @@ import type { ProgressionView } from "@thebingofi/protocol";
 import { useLocale } from "@thebingofi/i18n/react";
 
 import NicknameField from "@/components/NicknameField";
+import GoldCoin from "@/components/home/GoldCoin";
 import { CardError } from "@/components/home/HomeCard";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
@@ -55,83 +56,67 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
   const percent = progression ? xpPercent(progression) : 0;
 
   return (
-    // GILT (spec 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative`
-    // is the only thing that changes about this card's own box.
-    <section className="relative rounded-3xl bg-card p-4 card-lit sm:p-6">
+    <section className="game-card rise-in p-4 sm:p-5">
       <GiltFrame className="rounded-3xl" />
-      <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-        {/* Level ring: the same xpIntoLevel/xpForNextLevel fraction the shell
-            chip's bar uses (lib/playerChip.ts), drawn as a circle. Gold for
-            the ring, arctic for the bar below it - spec 2026-09-04 §1 names
-            gold as the level ring's accent and arctic as the progress fill,
-            which also keeps the bar identical to the shell chip's. */}
+      <div className="relative flex flex-wrap items-center gap-4 sm:gap-5 xl:flex-nowrap">
+        {/* The level emblem: the jewelled ring, its XP arc, and the level in the game face. */}
         <GiltRing size={MEDALLION_SIZE}>
-          <svg viewBox="0 0 72 72" aria-hidden className="size-full -rotate-90">
-            <circle
-              cx="36"
-              cy="36"
-              r={RING_RADIUS}
-              fill="none"
-              stroke="currentColor"
-              className="text-hall-deep"
-              strokeWidth="6"
-            />
-            <circle
-              cx="36"
-              cy="36"
-              r={RING_RADIUS}
-              fill="none"
-              stroke="currentColor"
-              className="text-gold transition-[stroke-dashoffset] duration-700"
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={RING_CIRCUMFERENCE}
-              strokeDashoffset={RING_CIRCUMFERENCE * (1 - percent / 100)}
-            />
-          </svg>
+          <span className="relative grid size-full place-items-center rounded-full bg-[radial-gradient(circle_at_50%_30%,#22307a,#0b1036)]">
+            <svg viewBox="0 0 72 72" aria-hidden className="absolute inset-0 size-full -rotate-90">
+              <circle cx="36" cy="36" r={RING_RADIUS} fill="none" stroke="#0a0f2e" strokeWidth="5" />
+              <circle
+                cx="36"
+                cy="36"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="#ffc947"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={RING_CIRCUMFERENCE * (1 - percent / 100)}
+                className="transition-[stroke-dashoffset] duration-700"
+              />
+            </svg>
+            <span className="relative flex flex-col items-center leading-none">
+              <span className="font-game text-[10px] uppercase tracking-[0.15em] text-[#ffe9a3]">LV</span>
+              <span className="title-game text-3xl">{progression ? progression.level : "–"}</span>
+            </span>
+          </span>
         </GiltRing>
 
-        {/* min-w keeps the level line readable at phone widths: the stats
-            below wrap onto their own line instead of squeezing it to
-            nothing. */}
-        <div className="min-w-[9rem] flex-1 space-y-1.5">
+        <div className="min-w-[7rem] flex-1 space-y-2">
           {progression ? (
             <>
-              <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">
-                {t.shell.level.replace("{level}", String(progression.level))}
-              </p>
-              <div aria-hidden className="h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-hall-deep">
-                <div className="h-full rounded-full bar-gilt" style={{ width: `${percent}%` }} />
+              <div
+                aria-hidden
+                className="h-3.5 w-full overflow-hidden rounded-full bg-[#0a0f2e] ring-1 ring-[#ffd66b]/30"
+              >
+                <div className="bar-game bar-grow h-full rounded-full" style={{ width: `${percent}%` }} />
               </div>
-              <p className="font-mono text-xs text-cream-muted">
+              <p className="font-display text-sm font-bold text-cream">
                 {progression.xpIntoLevel}/{progression.xpForNextLevel} XP
               </p>
             </>
           ) : error ? (
             <CardError error={error} />
           ) : (
-            // No level, no numbers, no bar - a shape only, until the server answers.
-            <div aria-hidden className="h-1.5 w-full max-w-xs animate-pulse rounded-full bg-card-raised/40" />
+            <div aria-hidden className="h-3.5 w-full animate-pulse rounded-full bg-[#141c48]" />
           )}
         </div>
 
-        {/* GILT (spec 2026-09-04 §3): the banner's two GLORY stats take the
-            reference's gold micro-labels - `font-regal` at the same 10px
-            tracked size the launcher's micro-labels have always used
-            (`gold` on `card` is 6.6:1). The LEVEL label above stays
-            cream-muted: gold marks the trophy line, not every caption. */}
-        <dl className="flex shrink-0 gap-4 sm:gap-6">
+        <span aria-hidden className="hidden h-12 w-px bg-[#ffd66b]/30 xl:block" />
+
+        <dl className="flex shrink-0 gap-4">
           <div>
-            <dt className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
-              {t.home.seasonPoints}
-            </dt>
-            <dd className="font-display text-xl font-bold text-cream sm:text-2xl">
+            <dt className="font-game text-[11px] uppercase tracking-[0.1em] text-[#ffd66b]">{t.home.seasonPoints}</dt>
+            <dd className="flex items-center gap-1.5 font-game text-2xl text-cream">
+              <GoldCoin className="size-6" />
               {progression ? progression.seasonPoints : "—"}
             </dd>
           </div>
           <div>
-            <dt className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{t.home.record}</dt>
-            <dd className="font-display text-xl font-bold text-cream sm:text-2xl">
+            <dt className="font-game text-[11px] uppercase tracking-[0.1em] text-[#ffd66b]">{t.home.record}</dt>
+            <dd className="font-game text-2xl text-cream">
               {progression
                 ? t.home.recordValue
                     .replace("{wins}", String(progression.wins))
@@ -142,10 +127,9 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
         </dl>
       </div>
 
-      {/* Every mode needs a nickname before a match can start, so a guest is
-          asked for one here rather than at the door of the Play hub. */}
+      {/* A player with no nickname is asked for one here rather than at the door of the Play hub. */}
       {trimmed.length === 0 && (
-        <div className="mt-4 max-w-sm">
+        <div className="relative mt-4 max-w-sm">
           <NicknameField id="nickname-home" value={nickname} onChange={onNicknameChange} hint={t.home.nicknameHint} />
         </div>
       )}

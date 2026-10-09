@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { LuChevronRight, LuPaperclip } from "react-icons/lu";
+import type { IconType } from "react-icons";
+import { LuChevronRight, LuCrown, LuMessageCircle, LuPaperclip } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
 
@@ -42,10 +43,12 @@ const RAIL_POST_COUNT = 3;
 function RailModule({
   href,
   label,
+  icon: Icon,
   children,
 }: {
   readonly href: string;
   readonly label: string;
+  readonly icon: IconType;
   readonly children: React.ReactNode;
 }) {
   const locale = useLocale();
@@ -56,16 +59,18 @@ function RailModule({
     // shadow and no rest border (spec 2026-09-04 §1) - now GILDED (spec
     // 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative` is the only
     // thing that changes about this card's own box.
-    <section className="relative rounded-2xl bg-card p-3 card-lit">
-      <GiltFrame className="rounded-2xl" />
-      {/* Gold micro-label: the rail's two module titles are the shell's own
-          section headings, which is exactly the "frame and glory" half of the
-          gold rule (#C6A054 on `card` is 7.3:1). */}
-      <h2 className="mb-2 font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{label}</h2>
-      {children}
+    <section className="game-card overflow-hidden p-4">
+      <GiltFrame className="rounded-3xl" />
+      {/* The module's emblem, large and faint in the corner, the way the lobby reference badges its rail cards. */}
+      <Icon aria-hidden className="pointer-events-none absolute -right-2 -top-2 size-16 text-[#ffd66b]/10" />
+      <h2 className="heading-game relative mb-2 flex items-center gap-2 text-sm">
+        <Icon aria-hidden className="size-4 shrink-0" />
+        {label}
+      </h2>
+      <div className="relative">{children}</div>
       <Link
         href={href}
-        className="mt-2 flex items-center justify-end gap-1 font-display text-[0.7rem] font-bold text-cream-muted transition-colors hover:text-cream"
+        className="relative mt-2 flex items-center justify-end gap-1 font-display text-[0.7rem] font-bold text-[#ffd66b]/80 transition-colors hover:text-[#ffd66b]"
       >
         {t.viewAll}
         <LuChevronRight aria-hidden className="size-3.5 shrink-0" />
@@ -99,7 +104,7 @@ function LeaderboardModule() {
   const top = (entries ?? []).slice(0, RAIL_LEADERBOARD_SIZE);
 
   return (
-    <RailModule href="/daily" label={t.shell.leaderboard}>
+    <RailModule href="/daily" label={t.shell.leaderboard} icon={LuCrown}>
       {state === "loading" && <CardSkeleton rows={3} />}
       {state === "error" && error && <CardError error={error} />}
       {state === "ready" && top.length === 0 && <p className="text-xs text-cream-muted">{t.daily.leaderboard.empty}</p>}
@@ -126,7 +131,7 @@ function ClubhouseModule() {
   const state = homeCardState(posts, error);
 
   return (
-    <RailModule href="/clubhouse" label={t.shell.clubhouseLatest}>
+    <RailModule href="/clubhouse" label={t.shell.clubhouseLatest} icon={LuMessageCircle}>
       {state === "loading" && <CardSkeleton rows={3} />}
       {state === "error" && error && <CardError error={error} />}
       {state === "ready" && posts?.length === 0 && (

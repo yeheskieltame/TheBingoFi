@@ -3,7 +3,13 @@ import { describe, it } from "node:test";
 
 import type { QuestDef, QuestProgress } from "@thebingofi/protocol";
 
-import { advanceDailyStreak, dailyStreakStatus, homeCardState, questSnapshot } from "./homeDashboard.ts";
+import {
+  advanceDailyStreak,
+  dailyStreakStatus,
+  homeCardState,
+  nextStreakGoal,
+  questSnapshot,
+} from "./homeDashboard.ts";
 
 /** A catalog entry shaped exactly like GET /quests serves it. */
 function quest(id: string, target: number): QuestDef {
@@ -154,5 +160,16 @@ describe("daily streak", () => {
 
   it("has nothing to report for a player who never played", () => {
     assert.deepEqual(dailyStreakStatus(null, "2026-09-03"), { playedToday: false, streak: 0 });
+  });
+});
+
+describe("nextStreakGoal", () => {
+  it("counts toward 3, 7 and 30 days, then every further 30", () => {
+    assert.equal(nextStreakGoal(0), 3);
+    assert.equal(nextStreakGoal(3), 7);
+    assert.equal(nextStreakGoal(6), 7);
+    assert.equal(nextStreakGoal(7), 30);
+    assert.equal(nextStreakGoal(30), 60);
+    assert.equal(nextStreakGoal(61), 90);
   });
 });

@@ -2,6 +2,8 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 
+import { LuStar } from "react-icons/lu";
+
 import { useLocale } from "@thebingofi/i18n/react";
 
 import {
@@ -12,7 +14,8 @@ import {
   QuestSnapshotCard,
 } from "@/components/home/DashboardCards";
 import PlayerBanner from "@/components/home/PlayerBanner";
-import Sparkle from "@/components/ornament/Sparkle";
+import HeroCub from "@/components/home/HeroCub";
+import WorldBackdrop from "@/components/home/WorldBackdrop";
 import { useSession } from "@/components/SessionProvider";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useProgression } from "@/hooks/useProgression";
@@ -116,60 +119,49 @@ export default function Home() {
   const chainError = catalog.error ?? ownership.error;
 
   return (
-    <main className="space-y-4 py-2 sm:py-4">
-      <header className="space-y-1">
-        {/* GILT (spec 2026-09-04 §3/§4) + LUMEN (§5): the greeting is STACKED
-            now, exactly as the reference dashboard opens - a small tracked
-            caps line in cream-muted over the huge gilt serif NAME, which is
-            the launcher's biggest display moment and now carries the bloom
-            (`.text-gilt-bloom`).
+    <main className="relative space-y-5 py-2 sm:py-4">
+      <WorldBackdrop />
 
-            The gradient still comes from `.text-gilt`, never from
-            `--gradient-gilt` directly: that gradient's dark stop is 2.8:1 on
-            `hall` and fails AA as text (globals.css). The bloom is a
-            drop-shadow around the glyphs, so it only ever ADDS separation.
-
-            Which line goes where is the TEMPLATE's decision, not this
-            component's (lib/greeting.ts's `stackedGreeting`): en's sentence
-            leads and sits above; ko's name leads, keeps "님," welded to it,
-            and drops the rest of the sentence below. Reading order - and so
-            the heading a screen reader announces - is identical to the
-            one-line version in both locales.
-
-            The Sparkle closes the NAME line, which is where the glory is; for
-            ko it follows the glued honorific, so it still never splits a word. */}
-        <h1 className="text-cream">
-          {!greeting.leadBelow && greeting.lead.length > 0 && (
-            <span className="block font-display text-xs font-bold uppercase tracking-[0.28em] text-cream-muted sm:text-sm">
-              {greeting.lead}
+      {/* The lobby's top row: the greeting with the mascot out in the world
+          beside it (left), the level card (right), after the reference. */}
+      <section className="relative grid items-end gap-4 lg:grid-cols-12">
+        <header className="relative min-h-44 lg:col-span-6 lg:min-h-56">
+          <h1 className="relative z-10 text-cream">
+            {!greeting.leadBelow && greeting.lead.length > 0 && (
+              <span className="block font-game text-sm uppercase tracking-[0.3em] text-[#9fb4ff] sm:text-base">
+                {greeting.lead}
+              </span>
+            )}
+            {/* Which line leads is the locale template's call (lib/greeting.ts's
+                stackedGreeting); ko keeps "님," welded to the name. */}
+            <span className="title-game mt-1 text-6xl uppercase leading-[1.05] sm:text-7xl">
+              {displayName}
+              {greeting.glue}
             </span>
-          )}
-          <span className="block font-regal text-5xl font-bold uppercase leading-[1.05] tracking-[0.04em] text-gilt text-gilt-bloom sm:text-6xl">
-            {displayName}
-            {greeting.glue}
-            <Sparkle className="ml-3 inline-block size-5 align-baseline sm:size-7" />
-          </span>
-          {greeting.leadBelow && greeting.lead.length > 0 && (
-            // ko's fragment is Hangul, which `uppercase` leaves untouched and
-            // which loses its shape under Latin display tracking - so this
-            // line is tracked one step tighter than the en line above it.
-            <span className="mt-1 block font-display text-xs font-bold uppercase tracking-[0.18em] text-cream-muted sm:text-sm">
-              {greeting.lead}
-            </span>
-          )}
-        </h1>
-        <p className="text-sm text-cream-muted">{t.home.greetingSub}</p>
-      </header>
+            <LuStar
+              aria-hidden
+              className="twinkle ml-2 inline-block size-8 fill-[#ffd66b] align-top text-[#ffd66b] sm:size-10"
+            />
+            {greeting.leadBelow && greeting.lead.length > 0 && (
+              <span className="mt-1 block font-game text-sm uppercase tracking-[0.2em] text-[#9fb4ff] sm:text-base">
+                {greeting.lead}
+              </span>
+            )}
+          </h1>
+          <p className="relative z-10 mt-1 font-display text-sm font-bold text-cream/90">{t.home.greetingSub}</p>
+          <HeroCub />
+        </header>
 
-      <PlayerBanner
-        progression={progression}
-        error={progressionError}
-        nickname={nickname}
-        onNicknameChange={session.setNickname}
-      />
+        <div className="lg:col-span-6">
+          <PlayerBanner
+            progression={progression}
+            error={progressionError}
+            nickname={nickname}
+            onNicknameChange={session.setNickname}
+          />
+        </div>
+      </section>
 
-      {/* Mobile stacks in reading order; from lg: a 12-column grid with the
-          PLAY card holding the dominant 7 columns. */}
       <div className="grid gap-4 lg:grid-cols-12">
         <PlayHeroCard className="lg:col-span-7" />
         <DailyCard today={daily.today} error={daily.error} status={daily.streak} className="lg:col-span-5" />
