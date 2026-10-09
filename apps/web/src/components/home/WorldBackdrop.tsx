@@ -19,10 +19,10 @@ const STARS = [
 ] as const;
 
 /**
- * Dumb: the lobby's world - the fantasy kingdom fixed behind the whole page,
- * drifting very slowly, darkened toward the bottom (where the denser cards
- * sit) and the top-left (where the greeting sits), with stars twinkling in
- * its sky. It paints over the launcher's ember field on this page only.
+ * Dumb: the lobby's world - the fantasy kingdom fixed behind every launcher
+ * page (mounted once by shell/GameShell.tsx), drifting very slowly, darkened
+ * toward the bottom (where the denser cards sit) and the top-left (where page
+ * titles sit), with stars twinkling in its sky.
  */
 export default function WorldBackdrop() {
   return (

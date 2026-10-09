@@ -15,7 +15,6 @@ import {
 } from "@/components/home/DashboardCards";
 import PlayerBanner from "@/components/home/PlayerBanner";
 import HeroCub from "@/components/home/HeroCub";
-import WorldBackdrop from "@/components/home/WorldBackdrop";
 import { useSession } from "@/components/SessionProvider";
 import { useDailyChallenge } from "@/hooks/useDailyChallenge";
 import { useProgression } from "@/hooks/useProgression";
@@ -120,8 +119,6 @@ export default function Home() {
 
   return (
     <main className="relative space-y-5 py-2 sm:py-4">
-      <WorldBackdrop />
-
       {/* The lobby's top row: the greeting with the mascot out in the world
           beside it (left), the level card (right), after the reference. */}
       <section className="relative grid items-end gap-4 lg:grid-cols-12">

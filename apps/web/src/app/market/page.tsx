@@ -135,7 +135,7 @@ export default function MarketPage() {
               SkillMedia falls back to its initials tile, the plate below
               keeps the hero from becoming a flat rectangle. */}
           <Image
-            src="/images/background/potrait-bg.webp"
+            src="/images/world.webp"
             alt=""
             fill
             priority

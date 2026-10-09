@@ -35,15 +35,9 @@ export default function PageHeader({ label, title, action, children }: PageHeade
           down the page. */}
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 space-y-1">
-          <p className="font-display text-[10px] font-bold uppercase tracking-[0.2em] text-cream-muted">{label}</p>
-          {/* GILT (spec 2026-09-04 §3): a page title is a DISPLAY moment, so
-              the shared header is where the regal face lands - every surface
-              that uses this header inherits it at once. Cream, not gold:
-              gold is reserved for the micro-label rank of heading and for
-              the emblems, or the launcher turns mustard. Cinzel has no
-              Hangul, so `font-regal`'s fallback stack (theme.css) carries a
-              ko title in the same serif register. */}
-          <h1 className="font-regal text-2xl font-bold uppercase tracking-[0.06em] text-cream sm:text-3xl">{title}</h1>
+          <p className="font-game text-sm uppercase tracking-[0.25em] text-[#9fb4ff]">{label}</p>
+          {/* Every launcher page title is a lobby game title (globals.css `.title-game`). */}
+          <h1 className="title-game text-4xl uppercase leading-[1.05] sm:text-5xl">{title}</h1>
         </div>
         {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>

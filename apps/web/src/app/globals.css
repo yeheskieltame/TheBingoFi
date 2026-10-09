@@ -555,51 +555,6 @@
 }
 
 /*
- * Ember dust (components/ornament/EmberField.tsx): ONE keyframe shared by all
- * fourteen specks, animating `transform` and `opacity` only so the layer
- * composites on the GPU and never repaints the page under it. Everything that
- * differs per speck - travel, duration, delay, peak opacity - arrives as an
- * inline custom property.
- *
- * `backwards` fill matters: without it a speck would sit at full opacity
- * during its (up to 15s) delay and then pop, which is the opposite of dust.
- */
-@keyframes ember-drift {
-  0% {
-    transform: translate3d(0, 0, 0) scale(0.6);
-    opacity: 0;
-  }
-  18% {
-    opacity: var(--ember-peak);
-  }
-  70% {
-    opacity: var(--ember-peak);
-  }
-  100% {
-    transform: translate3d(var(--ember-x), var(--ember-y), 0) scale(1);
-    opacity: 0;
-  }
-}
-
-.animate-ember {
-  /* The resting state, and what `prefers-reduced-motion` leaves on screen. */
-  opacity: var(--ember-peak);
-  animation: ember-drift var(--ember-duration) linear var(--ember-delay) infinite backwards;
-  will-change: transform, opacity;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /*
-   * Frozen, not removed: a still gold speck field is the resting state of
-   * this decoration, and the vignette behind it never moved in the first place.
-   */
-  .animate-ember {
-    animation: none;
-    will-change: auto;
-  }
-}
-
-/*
  * STAGE (phase 22) - the live match moves into the launcher's black-gold hall.
  * Every match component still speaks the old night/frost vocabulary, so the
  * repaint is a token remap scoped to the stage instead of ~200 class edits:
@@ -1023,4 +978,38 @@ html[data-opening-seen] .opening-film {
     transition: none;
     transform: none;
   }
+}
+
+/*
+ * The launcher in the lobby's colours (shell/GameShell.tsx wraps every
+ * non-match page in `.world`): one token remap instead of a repaint of every
+ * page - hall and card turn deep navy (cards translucent, over the world),
+ * gold warms up, and the regal face becomes the game face.
+ */
+.world {
+  --color-hall: #0a0e2a;
+  --color-hall-deep: #080b24;
+  --color-card: rgb(22 29 70 / 0.84);
+  --color-card-raised: rgb(32 42 98 / 0.9);
+  --color-cream-muted: #aeb8dc;
+  --color-gold: #f0b84a;
+  --color-gold-bright: #ffe7a6;
+  --color-gold-deep: #8a5a12;
+  --gradient-gilt: linear-gradient(135deg, #8a5a12 0%, #e9b546 26%, #ffe7a6 50%, #e9b546 74%, #8a5a12 100%);
+  --gradient-plaque: linear-gradient(180deg, #1f2a66, #0c1236);
+  --font-regal:
+    var(--font-lilita), var(--font-baloo), "Apple SD Gothic Neo", "Malgun Gothic", ui-sans-serif, sans-serif;
+}
+
+.world .card-lit {
+  background-image: none;
+  backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 228 160 / 0.22),
+    0 0 28px -8px rgb(255 190 80 / 0.4),
+    0 22px 44px -20px rgb(0 0 0 / 0.85);
+}
+
+.world .text-gilt {
+  background-image: linear-gradient(180deg, #fff6d0 0%, #ffd66b 40%, #f2a93b 72%, #c4740f 100%);
 }

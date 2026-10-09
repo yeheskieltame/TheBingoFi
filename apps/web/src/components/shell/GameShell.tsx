@@ -9,12 +9,12 @@ import { setLocale } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
 import { Logo } from "@thebingofi/ui";
 
-import EmberField from "@/components/ornament/EmberField";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
 import PlayerChip from "@/components/shell/PlayerChip";
 import AnnouncementBanner from "@/components/AnnouncementBanner";
 import OpeningFilm from "@/components/OpeningFilm";
+import WorldBackdrop from "@/components/home/WorldBackdrop";
 import RightRail from "@/components/shell/RightRail";
 import { strings } from "@/i18n";
 import { isImmersive, isNavActive, SHELL_NAV_ITEMS, type ShellNavKey } from "@/lib/shellNav";
@@ -111,11 +111,12 @@ export default function GameShell({ children }: { readonly children: React.React
     );
 
   return (
-    <>
-      {/* GILT ambient layer (spec 2026-09-04 §2), mounted exactly once and
-          ONLY here: the launcher gets ember dust and a vignette, the live
-          match above keeps its own night world untouched. */}
-      <EmberField />
+    // `.world` (globals.css) remaps the launcher's tokens onto the lobby
+    // palette; `contents` keeps this wrapper out of layout while its custom
+    // properties still reach every page, the rail and the tab bar.
+    <div className="world contents">
+      {/* The lobby's world behind every launcher page; the live match keeps its own stage. */}
+      <WorldBackdrop />
       <OpeningFilm />
 
       <nav
@@ -268,6 +269,6 @@ export default function GameShell({ children }: { readonly children: React.React
           {children}
         </div>
       </div>
-    </>
+    </div>
   );
 }

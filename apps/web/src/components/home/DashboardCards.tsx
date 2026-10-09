@@ -2,22 +2,17 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import type { IconType } from "react-icons";
 import {
   LuArrowRight,
   LuChevronLeft,
   LuChevronRight,
   LuCrown,
   LuFlame,
-  LuGamepad2,
-  LuGrid3X3,
   LuPlay,
   LuScrollText,
   LuStar,
-  LuSwords,
   LuTarget,
   LuTrophy,
-  LuUsers,
   LuZap,
 } from "react-icons/lu";
 
@@ -28,6 +23,7 @@ import type { SkillMetadataResponse } from "@thebingofi/protocol";
 import GoldCoin from "@/components/home/GoldCoin";
 import HomeCard, { CardError, CardSkeleton } from "@/components/home/HomeCard";
 import GiltFrame from "@/components/ornament/GiltFrame";
+import QuestBadge from "@/components/QuestBadge";
 import SkillMedia from "@/components/SkillMedia";
 import type { ResolvedDailyStreak } from "@/lib/dailyStreakSource";
 import type { SkillCatalogEntry } from "@/hooks/useSkillCatalog";
@@ -58,16 +54,6 @@ const LEADERBOARD_PEEK = 5;
 const SKILLS_PEEK = 4;
 /** Stands in for a skill whose GET /metadata/:id.json art is missing (the same webp /market's spotlight falls back to). */
 const SKILL_ART_FALLBACK = "/images/card/card-marketplace.webp";
-
-/** The quest row's badge: an icon per engine event type, in the reference's blue (play) and violet (social). */
-const QUEST_BADGES: Record<string, { readonly icon: IconType; readonly tone: string }> = {
-  match_played: { icon: LuGamepad2, tone: "from-[#4f8dff] to-[#1d3f9e]" },
-  match_won: { icon: LuSwords, tone: "from-[#4f8dff] to-[#1d3f9e]" },
-  line_completed: { icon: LuGrid3X3, tone: "from-[#38c4ff] to-[#1a5f9e]" },
-  skill_used: { icon: LuZap, tone: "from-[#38c4ff] to-[#1a5f9e]" },
-  friend_invited: { icon: LuUsers, tone: "from-[#c084fc] to-[#6b21a8]" },
-};
-const QUEST_BADGE_FALLBACK = { icon: LuStar, tone: "from-[#ffd66b] to-[#a8620c]" };
 
 /** The lobby's centrepiece: the whole card is the link to the Play hub. */
 export function PlayHeroCard({ className = "" }: { readonly className?: string }) {
@@ -200,16 +186,10 @@ export function QuestSnapshotCard({ quests, progress, error, className }: QuestS
       {state === "ready" && entries.length > 0 && (
         <ul className="space-y-3.5">
           {entries.map((entry) => {
-            const badge = QUEST_BADGES[entry.quest.eventType] ?? QUEST_BADGE_FALLBACK;
-            const Icon = badge.icon;
             const reward = entry.quest.reward.seasonPoints || entry.quest.reward.xp;
             return (
               <li key={entry.quest.id} className="flex items-center gap-3">
-                <span
-                  className={`grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-b ${badge.tone} shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_4px_10px_-3px_rgb(0_0_0/0.6)] ring-1 ring-white/15`}
-                >
-                  <Icon aria-hidden className="size-5 text-white drop-shadow" />
-                </span>
+                <QuestBadge eventType={entry.quest.eventType} />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-baseline gap-2">
                     <span className="min-w-0 flex-1 truncate font-display text-sm font-bold text-cream">

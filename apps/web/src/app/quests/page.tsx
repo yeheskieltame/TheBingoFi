@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { LuScrollText } from "react-icons/lu";
 
 import GiltFrame, { GiltGradients } from "@/components/ornament/GiltFrame";
 import QuestList from "@/components/QuestList";
@@ -52,11 +53,11 @@ export default function QuestsPage() {
           proto-ornament it always was and re-draws exactly its STROKES with
           the gilt gradient - double frame, square corner brackets and the "!"
           plate all stay, so the window still reads as a HUD and not as a card. */}
-      <section className="relative rounded-lg bg-hall-deep p-1.5 card-lit">
+      <section className="game-card rise-in p-1.5">
         {/* The outer frame line: a gilt hairline as an OVERLAY, because this
             box has content and `.gilt-edge` masks its own subtree away. */}
-        <GiltFrame corners={false} className="rounded-lg" />
-        <div className="relative rounded border border-gold/20 px-3 py-6 sm:px-10 sm:py-8">
+        <GiltFrame corners={false} className="rounded-3xl" />
+        <div className="relative rounded-[1.3rem] border border-gold/20 px-3 py-6 sm:px-10 sm:py-8">
           <svg width="0" height="0" aria-hidden focusable="false" className="absolute">
             <defs>
               <GiltGradients metalId={metalId} armId={armId} />
@@ -72,22 +73,11 @@ export default function QuestsPage() {
           ))}
 
           <header className="mb-5 space-y-3 text-center">
-            <div className="relative mx-auto flex w-fit items-stretch">
-              <GiltFrame corners={false} />
-              <span
-                aria-hidden
-                className="grid w-10 place-items-center border-r border-gold/40 font-regal text-lg font-bold text-gilt sm:w-12 sm:text-xl"
-              >
-                !
-              </span>
-              {/* Cream, not gold: a page title stays cream in this system
-                  (shell/PageHeader) and the "!" plate beside it is the emblem
-                  that carries the gold. */}
-              <h1 className="px-3 py-2.5 font-regal text-base font-bold uppercase tracking-[0.2em] text-cream sm:px-6 sm:py-3 sm:text-2xl sm:tracking-[0.3em]">
-                {t.panelTitle}
-              </h1>
-            </div>
-            <p className="text-sm text-cream-muted">{t.intro}</p>
+            <h1 className="flex items-center justify-center gap-3">
+              <LuScrollText aria-hidden className="size-9 text-[#ffd66b] drop-shadow-[0_0_10px_rgb(255_190_80/0.6)]" />
+              <span className="title-game text-4xl uppercase sm:text-5xl">{t.panelTitle}</span>
+            </h1>
+            <p className="font-display text-sm font-bold text-cream/85">{t.intro}</p>
           </header>
 
           {/* Calm state (spec §2): the window's own surface IS the hall-deep
