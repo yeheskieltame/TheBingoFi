@@ -25,9 +25,9 @@
    * back, so a gilt border or a background-clipped headline reads as a bevelled
    * edge catching light rather than as a flat yellow line. Its five stops are
    * exactly `gold-deep -> gold -> gold-bright -> gold -> gold-deep`; they are
-   * repeated as literals because `@theme inline` substitutes the colour tokens
-   * into utilities instead of emitting them as custom properties, so `var()`
-   * cannot reach them from here. Keep the two in step.
+   * repeated as literals so this ornament stays self-contained; a scope that
+   * re-skins the gold (apps/web's `.world`) redefines it alongside. Keep the
+   * two in step.
    *
    * MIDNIGHT also moved the two SHOULDER stops outward (35%/70% -> 26%/74%).
    * The shoulders decide how much of a border is lit metal and how much is
@@ -86,7 +86,13 @@
   --shadow-lift: 0 22px 44px -20px rgb(0 0 0 / 0.72), 0 6px 14px -8px rgb(0 0 0 / 0.5);
 }
 
-@theme inline {
+/*
+ * Plain `@theme`, not `@theme inline`: every token is emitted as a custom
+ * property and utilities read it through var(), so a scope can re-skin the app
+ * by redefining tokens - apps/web's `.world` (the lobby palette) and `.stage`
+ * (the live match) both do exactly that.
+ */
+@theme {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 

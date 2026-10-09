@@ -216,18 +216,13 @@ function PlayHub() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-6 py-4">
       <header className="flex flex-col items-center gap-2 text-center">
-        {/* The hub keeps its own centred header rather than `shell/PageHeader`
-            (it has no micro-label and no action slot). NOTE the rule:
-            PageHeader renders page titles in CREAM (anti-mustard) - this
-            centred ceremonial hero header is the one deliberate gilt-text
-            exception, flanked by Sparkles. Don't cite it as precedent for
-            gilding other page titles. */}
-        <h1 className="flex items-center gap-2.5 font-regal text-2xl font-bold uppercase leading-tight tracking-[0.08em] text-gilt sm:text-3xl">
-          <Sparkle className="size-3.5 shrink-0 sm:size-4" />
-          {hub.title}
-          <Sparkle className="size-3.5 shrink-0 sm:size-4" />
+        {/* The hub keeps its own centred header (no micro-label, no action slot). */}
+        <h1 className="flex items-center gap-3">
+          <Sparkle className="twinkle size-4 shrink-0 sm:size-5" />
+          <span className="title-game text-4xl uppercase leading-tight sm:text-5xl">{hub.title}</span>
+          <Sparkle className="twinkle size-4 shrink-0 sm:size-5" />
         </h1>
-        <p className="text-xs text-cream-muted">{hub.subtitle}</p>
+        <p className="font-display text-sm font-bold text-cream/90">{hub.subtitle}</p>
       </header>
 
       {/* Nickname sits above the cards: it is needed by every mode, so it is
@@ -258,8 +253,8 @@ function PlayHub() {
               <span aria-hidden className={CARD_SCRIM_CLASS} />
               {/* The art leaves its lower third dark for this title; the
                   title is also the button's accessible name. */}
-              <span className="absolute inset-x-0 bottom-[9%] px-3 text-center font-regal text-2xl font-black uppercase leading-tight tracking-[0.08em] text-gilt text-gilt-bloom sm:text-3xl">
-                {cardLabels[card.id]}
+              <span className="absolute inset-x-0 bottom-[9%] text-balance px-4 text-center">
+                <span className="title-game text-2xl uppercase leading-tight sm:text-3xl">{cardLabels[card.id]}</span>
               </span>
               {/* GILT (spec 2026-09-04 §4): a pure overlay on a card that is
                 already `relative` - the button's own box, hit area and

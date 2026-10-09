@@ -1,6 +1,9 @@
 import type { QuestDef, QuestProgress } from "@/lib/api";
 import { pickText } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
+
+import GoldCoin from "@/components/home/GoldCoin";
+import QuestBadge from "@/components/QuestBadge";
 import { strings } from "@/i18n";
 
 export interface QuestListProps {
@@ -56,55 +59,55 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                 prints in gold `font-regal` everywhere else (spec 2026-09-04
                 §3/§4: `gold` on `hall-deep` is 7.7:1). Its rule goes gold with
                 it, so the underline belongs to the letters above it. */}
-            <div className="flex items-baseline justify-center gap-2">
-              <h2 className="border-b border-gold/40 pb-1.5 font-regal text-sm font-bold uppercase tracking-[0.18em] text-gold sm:text-base sm:tracking-[0.25em]">
-                {windowLabel[window] ?? window}
-              </h2>
-              <span className="font-mono text-xs text-cream-muted">
+            <div className="flex items-center justify-center gap-2.5">
+              <h2 className="heading-game text-xl sm:text-2xl">{windowLabel[window] ?? window}</h2>
+              <span className="rounded-full bg-[#141c48] px-2.5 py-0.5 font-game text-xs text-[#ffe9a3] ring-1 ring-[#ffd66b]/40">
                 {doneCount}/{group.length}
               </span>
             </div>
 
-            <ul className="space-y-1.5">
+            <ul className="space-y-2.5">
               {group.map((quest) => {
                 const { count, completed } = progressFor(quest);
+                const percent = Math.min(100, (count / quest.target) * 100);
 
                 return (
-                  <li key={quest.id} className="flex items-center gap-2 px-1 py-2.5 sm:gap-3">
-                    <span
-                      className={`min-w-0 flex-1 truncate text-sm sm:text-base ${completed ? "text-cream" : "text-cream/75"}`}
-                    >
-                      {pickText(quest.title, locale)}
-                    </span>
-
-                    {/* Dotted connector line: keeps the numbers right-aligned
-                        regardless of how long the quest title runs. Hidden on
-                        phone - there, the space is more useful for the quest title. */}
-                    <span aria-hidden className="hidden h-px flex-1 border-b border-dotted border-cream/20 sm:block" />
-
-                    <span className="shrink-0 font-mono text-sm text-cream-muted sm:text-base">
-                      [{count}/{quest.target}]
-                    </span>
-
-                    <span
-                      aria-hidden
-                      className={`grid size-6 shrink-0 place-items-center rounded border text-sm font-bold ${
-                        completed
-                          ? // Gold, not green: `gold` is this language's
-                            // "achieved" highlight (spec 2026-09-04 §1) and the
-                            // only accent besides arctic on the night-frost palette.
-                            "border-gold/70 bg-gold/15 text-gold"
-                          : "border-cream/25 text-transparent"
-                      }`}
-                    >
-                      ✓
-                    </span>
+                  <li
+                    key={quest.id}
+                    className={`flex items-center gap-3 rounded-2xl px-3 py-3 ring-1 transition-colors sm:px-4 ${
+                      completed
+                        ? "bg-[#ffd66b]/10 ring-[#ffd66b]/45"
+                        : "bg-hall-deep/60 ring-white/5 hover:ring-[#ffd66b]/25"
+                    }`}
+                  >
+                    <QuestBadge eventType={quest.eventType} done={completed} />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-baseline gap-2">
+                        <span className="min-w-0 flex-1 truncate font-display text-sm font-bold text-cream sm:text-base">
+                          {pickText(quest.title, locale)}
+                        </span>
+                        <span className="shrink-0 font-display text-xs font-bold text-cream-muted">
+                          {count}/{quest.target}
+                        </span>
+                      </div>
+                      <div
+                        aria-hidden
+                        className="h-2 w-full overflow-hidden rounded-full bg-[#0a0f2e] ring-1 ring-[#ffd66b]/20"
+                      >
+                        <div className="bar-game bar-grow h-full rounded-full" style={{ width: `${percent}%` }} />
+                      </div>
+                    </div>
+                    <div aria-hidden className="flex shrink-0 flex-col items-end gap-0.5">
+                      {quest.reward.seasonPoints > 0 && (
+                        <span className="flex items-center gap-1 font-game text-sm text-[#ffe9a3]">
+                          <GoldCoin className="size-4" />
+                          {quest.reward.seasonPoints}
+                        </span>
+                      )}
+                      <span className="font-game text-xs text-[#9fb4ff]">+{quest.reward.xp} XP</span>
+                    </div>
                     <span className="sr-only">
                       {completed ? t.done : `${count}/${quest.target}`} · +{quest.reward.xp} {t.table.reward}
-                    </span>
-
-                    <span className="w-11 shrink-0 text-right font-mono text-[0.65rem] text-cream-muted sm:w-16 sm:text-xs">
-                      +{quest.reward.xp}xp
                     </span>
                   </li>
                 );

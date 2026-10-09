@@ -83,7 +83,7 @@ export default function DailyPage() {
           cream text wouldn't be readable over it. */}
         <section className="relative overflow-hidden rounded-3xl bg-card card-lit">
           <Image
-            src="/images/background/potrait-bg.webp"
+            src="/images/world.webp"
             alt=""
             fill
             priority
@@ -185,7 +185,7 @@ export default function DailyPage() {
       <Dialog
         open={leaderboardOpen}
         title={t.leaderboard.title}
-        artImage="/images/background/potrait-bg.webp"
+        artImage="/images/world.webp"
         onClose={() => setLeaderboardOpen(false)}
       >
         {daily.leaderboard ? (
