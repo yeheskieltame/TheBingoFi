@@ -140,6 +140,9 @@ export const en = {
     dailyDone: "Played today",
     dailyTodo: "Not played yet",
     /** `{n}` consecutive days finished, counted by THIS browser (see lib/homeDashboard.ts). */
+    freeToPlay: "Free to play",
+    goToMarket: "Go to Market",
+    viewLeaderboard: "View leaderboard",
     dailyStreak: "{n}-day streak",
     quests: "Quests",
     questsEmpty: "Nothing left to chase right now",

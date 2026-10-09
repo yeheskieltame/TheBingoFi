@@ -120,3 +120,12 @@ function previousDay(date: string): string {
   day.setUTCDate(day.getUTCDate() - 1);
   return day.toISOString().slice(0, 10);
 }
+
+/** The daily streak milestones the lobby counts toward (CONCEPT.md's 3/7/30), then every further 30 days. */
+const STREAK_MILESTONES = [3, 7, 30] as const;
+
+/** The next streak milestone strictly above `streak`. */
+export function nextStreakGoal(streak: number): number {
+  for (const goal of STREAK_MILESTONES) if (streak < goal) return goal;
+  return (Math.floor(streak / 30) + 1) * 30;
+}

@@ -36,6 +36,12 @@ const cinzel = localFont({
 });
 
 /** Mono is kept for what genuinely must be monospace: room codes, wallet addresses. */
+const lilita = localFont({
+  src: "../fonts/lilita-one-latin.woff2",
+  variable: "--font-lilita",
+  weight: "400",
+});
+
 const geistMono = localFont({
   src: "../fonts/geist-mono-latin-wght.woff2",
   variable: "--font-geist-mono",
@@ -64,7 +70,7 @@ export default function RootLayout({
       lang="en"
       // The head script below may add data-opening-seen before hydration.
       suppressHydrationWarning
-      className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} ${cinzel.variable} h-full antialiased`}
+      className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} ${cinzel.variable} ${lilita.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: OPENING_SCRIPT }} />

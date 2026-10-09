@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import type { IconType } from "react-icons";
 import { LuChevronRight } from "react-icons/lu";
 
 import { useLocale } from "@thebingofi/i18n/react";
@@ -11,14 +13,10 @@ import { errorMessage } from "@/i18n/errors";
 import type { UiError } from "@/i18n/errors";
 
 /**
- * The frame every Home dashboard card shares: a SOLID card surface whose whole
- * header is the link to the full surface (/daily, /quests, /market), titled by
- * a 10px tracked uppercase micro-label - the same card language the /play hub
- * uses, so Home and Play read as one product.
- *
- * Surface language (spec 2026-09-04 §1): `bg-card` is one value step lighter
- * than the hall canvas, so the card lifts off the page WITHOUT a hairline
- * border; the soft shadow does the rest.
+ * The frame every Home dashboard card shares: a lobby card (globals.css
+ * `.game-card`, navy glass over the world) whose header - an icon and a
+ * game-face title - links to the full surface (/daily, /quests, /market).
+ * Optional `art` paints an illustration behind the content.
  *
  * Cards are dumb: app/page.tsx owns the hooks and hands each card its OWN
  * data and its OWN error, which is what keeps them isolated - a card renders
@@ -38,28 +36,57 @@ export interface HomeCardProps {
    * corners, so rows of text never read as caged.
    */
   readonly corners?: boolean;
+  /** Gold glyph before the title. */
+  readonly icon?: IconType;
+  /** Illustration behind the content, with a scrim that keeps the copy readable. */
+  readonly art?: { readonly src: string; readonly position?: string };
+  /** Entrance stagger in ms (globals.css `.rise-in`). */
+  readonly delay?: number;
   readonly children: React.ReactNode;
 }
 
-export default function HomeCard({ href, label, className = "", corners = true, children }: HomeCardProps) {
+export default function HomeCard({
+  href,
+  label,
+  className = "",
+  corners = true,
+  icon: Icon,
+  art,
+  delay = 0,
+  children,
+}: HomeCardProps) {
   return (
-    // GILT (spec 2026-09-04 §4): `GiltFrame` is a pure overlay, so `relative`
-    // is the only thing that changes about this card's own box.
-    <section className={`relative overflow-hidden rounded-3xl bg-card card-lit ${className}`}>
+    <section
+      className={`game-card rise-in relative overflow-hidden ${className}`}
+      style={{ "--rise-delay": `${delay}ms` } as React.CSSProperties}
+    >
+      {art && (
+        <>
+          <Image
+            src={art.src}
+            alt=""
+            fill
+            sizes="(max-width: 1024px) 100vw, 720px"
+            className={`ken-burns object-cover ${art.position ?? "object-center"}`}
+          />
+          <span
+            aria-hidden
+            className="absolute inset-0 bg-gradient-to-r from-[#0c1030]/95 via-[#0c1030]/70 to-[#0c1030]/10"
+          />
+        </>
+      )}
       <GiltFrame corners={corners} className="rounded-3xl" />
       <Link
         href={href}
-        className="flex items-center justify-between gap-2 px-4 pb-2 pt-4 text-cream-muted transition-colors hover:text-cream"
+        className="relative flex items-center gap-2.5 px-5 pb-2 pt-4 text-[#ffd66b]/70 transition-colors hover:text-[#ffd66b]"
       >
-        {/* Gold micro-label: a card's title is a section heading, which is
-            exactly the "frame and glory" half of the gold rule (`gold` on
-            `card` is 6.6:1), and the same treatment the shell's right-rail
-            modules already took. The label now holds its colour on hover -
-            the chevron beside it is what still lights up. */}
-        <h2 className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{label}</h2>
-        <LuChevronRight aria-hidden className="size-4 shrink-0" />
+        {Icon && (
+          <Icon aria-hidden className="size-5 shrink-0 text-[#ffd66b] drop-shadow-[0_0_8px_rgb(255_190_80/0.6)]" />
+        )}
+        <h2 className="heading-game flex-1 text-lg">{label}</h2>
+        <LuChevronRight aria-hidden className="size-5 shrink-0" />
       </Link>
-      <div className="px-4 pb-4">{children}</div>
+      <div className="relative px-5 pb-5">{children}</div>
     </section>
   );
 }
