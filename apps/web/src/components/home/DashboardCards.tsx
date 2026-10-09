@@ -217,60 +217,83 @@ export function OwnedSkillsCard({
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const state = homeCardState(catalog, error);
   const owned = (catalog ?? []).filter((entry) => (balances.get(entry.skillId) ?? 0n) > 0n).slice(0, SKILLS_PEEK);
+  const showMascot = !walletConnected || (state === "ready" && owned.length === 0);
 
   return (
-    <HomeCard href="/market" label={t.home.skills} className={className}>
-      {!walletConnected && <p className="max-w-[60%] text-xs text-cream-muted">{t.home.linkWalletNudge}</p>}
-      {walletConnected && state === "loading" && <CardSkeleton rows={2} />}
-      {walletConnected && state === "error" && error && <CardError error={error} />}
-      {walletConnected && state === "ready" && owned.length === 0 && (
-        <p className="max-w-[60%] text-xs text-cream-muted">{t.home.skillsEmpty}</p>
-      )}
-      {(!walletConnected || (state === "ready" && owned.length === 0)) && (
+    // The wrapper, not the card, places the mascot: the card clips its
+    // content, and the cub has to stand on its floor and lean out over the top.
+    <div className={`group relative ${className ?? ""}`}>
+      <HomeCard href="/market" label={t.home.skills} className={showMascot ? "h-full min-h-40" : "h-full"}>
+        {!walletConnected && <p className="max-w-[60%] text-xs text-cream-muted">{t.home.linkWalletNudge}</p>}
+        {walletConnected && state === "loading" && <CardSkeleton rows={2} />}
+        {walletConnected && state === "error" && error && <CardError error={error} />}
+        {walletConnected && state === "ready" && owned.length === 0 && (
+          <p className="max-w-[60%] text-xs text-cream-muted">{t.home.skillsEmpty}</p>
+        )}
+        {walletConnected && state === "ready" && owned.length > 0 && (
+          <ul className="grid grid-cols-4 gap-2">
+            {owned.map((entry) => {
+              const name = effectNames[entry.effectType] ?? entry.effectType;
+              const balance = balances.get(entry.skillId) ?? 0n;
+              // Real artwork where the server has it, the marketplace webp
+              // where it does not - and SkillMedia still has its own initials
+              // fallback for a URL that resolves to nothing (the placeholder
+              // asset host is not live yet, see apps/server/API.md).
+              const art = metadata.get(entry.skillId);
+              return (
+                // The art is already ornate, so a tile gets the hairline and
+                // nothing else (spec 2026-09-04 §4): `GiltFrame` with no
+                // corners, as an OVERLAY. The `.gilt-edge` class cannot be put
+                // on the tile itself - its mask clips the element's whole
+                // subtree, which would erase the artwork it is framing.
+                <li key={entry.skillId} className="relative overflow-hidden rounded-xl bg-hall-deep">
+                  <GiltFrame corners={false} className="z-10 rounded-xl" />
+                  <SkillMedia
+                    imageUrl={art?.image ?? SKILL_ART_FALLBACK}
+                    animationUrl={art?.animation_url}
+                    label={name}
+                    className="h-16 w-full"
+                  />
+                  {balance > 1n && (
+                    <span className="absolute right-1 top-1 rounded-full bg-hall-deep/90 px-1.5 font-display text-[0.65rem] font-bold text-cream">
+                      ×{balance.toString()}
+                    </span>
+                  )}
+                  <p className="truncate px-1.5 py-1 text-center text-[0.65rem] text-cream-muted">{name}</p>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </HomeCard>
+      {showMascot && <MascotPop />}
+    </div>
+  );
+}
+
+/**
+ * The mascot breaking out of its card: feet on the card's floor, head and
+ * shoulders over the top edge, a soft contact shadow under it. It idles with
+ * a slow bob (the shadow tightens as it rises) and hops when the card is
+ * hovered (globals.css `.mascot-pop`).
+ */
+function MascotPop() {
+  return (
+    <div
+      aria-hidden
+      className="mascot-pop pointer-events-none absolute bottom-1 right-[4%] z-20 aspect-square h-[115%] max-h-80 sm:right-[12%] sm:h-[150%]"
+    >
+      <span className="mascot-shadow absolute bottom-[4%] left-1/2 h-[7%] w-[38%] -translate-x-1/2 rounded-[50%] bg-black/70 blur-md" />
+      <span className="mascot-body absolute inset-0">
         <Image
           src={MASCOT}
           alt=""
-          width={160}
-          height={160}
-          className="pointer-events-none absolute -bottom-3 right-3 h-[78%] w-auto drop-shadow-[0_10px_24px_rgb(0_0_0/0.6)]"
+          fill
+          sizes="320px"
+          className="object-contain object-bottom drop-shadow-[0_18px_28px_rgb(0_0_0/0.55)]"
         />
-      )}
-      {walletConnected && state === "ready" && owned.length > 0 && (
-        <ul className="grid grid-cols-4 gap-2">
-          {owned.map((entry) => {
-            const name = effectNames[entry.effectType] ?? entry.effectType;
-            const balance = balances.get(entry.skillId) ?? 0n;
-            // Real artwork where the server has it, the marketplace webp
-            // where it does not - and SkillMedia still has its own initials
-            // fallback for a URL that resolves to nothing (the placeholder
-            // asset host is not live yet, see apps/server/API.md).
-            const art = metadata.get(entry.skillId);
-            return (
-              // The art is already ornate, so a tile gets the hairline and
-              // nothing else (spec 2026-09-04 §4): `GiltFrame` with no
-              // corners, as an OVERLAY. The `.gilt-edge` class cannot be put
-              // on the tile itself - its mask clips the element's whole
-              // subtree, which would erase the artwork it is framing.
-              <li key={entry.skillId} className="relative overflow-hidden rounded-xl bg-hall-deep">
-                <GiltFrame corners={false} className="z-10 rounded-xl" />
-                <SkillMedia
-                  imageUrl={art?.image ?? SKILL_ART_FALLBACK}
-                  animationUrl={art?.animation_url}
-                  label={name}
-                  className="h-16 w-full"
-                />
-                {balance > 1n && (
-                  <span className="absolute right-1 top-1 rounded-full bg-hall-deep/90 px-1.5 font-display text-[0.65rem] font-bold text-cream">
-                    ×{balance.toString()}
-                  </span>
-                )}
-                <p className="truncate px-1.5 py-1 text-center text-[0.65rem] text-cream-muted">{name}</p>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </HomeCard>
+      </span>
+    </div>
   );
 }
 

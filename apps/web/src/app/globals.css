@@ -747,3 +747,62 @@ html[data-opening-seen] .opening-film {
     display: none;
   }
 }
+
+/*
+ * The mascot that stands out of its card (home/DashboardCards.tsx's
+ * MascotPop): an idle bob with its shadow breathing in counterpoint, and a
+ * hop with a little tilt while the card under it is hovered.
+ */
+@keyframes mascot-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-1.5deg);
+  }
+}
+
+@keyframes mascot-shadow {
+  0%,
+  100% {
+    scale: 1;
+    opacity: 0.75;
+  }
+  50% {
+    scale: 0.86;
+    opacity: 0.5;
+  }
+}
+
+.mascot-pop .mascot-body {
+  transform-origin: 50% 100%;
+  animation: mascot-bob 3.2s ease-in-out infinite;
+}
+
+.mascot-pop .mascot-shadow {
+  animation: mascot-shadow 3.2s ease-in-out infinite;
+}
+
+.mascot-pop {
+  transition: transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.group:hover > .mascot-pop {
+  transform: translateY(-14px) rotate(-4deg) scale(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-pop .mascot-body,
+  .mascot-pop .mascot-shadow {
+    animation: none;
+  }
+
+  .mascot-pop {
+    transition: none;
+  }
+
+  .group:hover > .mascot-pop {
+    transform: none;
+  }
+}
