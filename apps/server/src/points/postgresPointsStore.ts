@@ -137,7 +137,8 @@ async function count(q: Queryable, sql: string, accountId: string, since: Date):
   return rows[0]?.n ?? 0;
 }
 
-export function createPostgresPointsStore(pg: Pool, config: PointsConfig): PointsStore {
+/** `config` is read per award, so a back office change applies to the next match. */
+export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig): PointsStore {
   /** BEGIN, lock every account (sorted, so two transactions never wait on each other in a cycle), run, COMMIT. */
   async function inAccountTransaction<T>(accountIds: readonly string[], fn: (client: PoolClient) => Promise<T>) {
     const client = await pg.connect();
@@ -248,7 +249,7 @@ export function createPostgresPointsStore(pg: Pool, config: PointsConfig): Point
             participants.push({ ...p, ...(await standing(client, p.accountId, at)) });
           const owed = awardsForMatch(
             { participants, botLevel: record.botLevel, calls: record.calls, pairMatchesLast24h: earlierPairs },
-            config,
+            config(),
           );
           for (const award of owed) {
             const sourceId = matchSourceId(record.matchId, award.kind, award.accountId);
@@ -266,7 +267,7 @@ export function createPostgresPointsStore(pg: Pool, config: PointsConfig): Point
             forfeits24h: p.forfeited ? await count(client, FORFEITS_24H, p.accountId, since) : 0,
             maxPairMatches24h: pair.matches,
           };
-          for (const kind of flagsFor(stats, config)) {
+          for (const kind of flagsFor(stats, config())) {
             const detail = flagDetail(kind, record.matchId, stats, pair.opponent);
             // At most one OPEN flag per kind; the account lock makes the check-then-insert safe.
             const raised = await client.query(
@@ -287,13 +288,13 @@ export function createPostgresPointsStore(pg: Pool, config: PointsConfig): Point
 
     awardQuest(input) {
       return awardOne(input.accountId, input.at ?? new Date(), "quest", questSourceId(input), (s) =>
-        questAward(input.seasonPoints, s, config),
+        questAward(input.seasonPoints, s, config()),
       );
     },
 
     awardDaily(input) {
       return awardOne(input.accountId, input.at ?? new Date(), "daily", dailySourceId(input), (s) =>
-        dailyChallengeAward(input.score, s, config),
+        dailyChallengeAward(input.score, s, config()),
       );
     },
 
@@ -328,7 +329,7 @@ export function createPostgresPointsStore(pg: Pool, config: PointsConfig): Point
         ...(rank === undefined ? {} : { rank }),
         eligible: s.walletLinked && !s.banned,
         earnedToday: s.earnedToday,
-        dailyCap: config.dailyCap,
+        dailyCap: config().dailyCap,
       };
     },
 

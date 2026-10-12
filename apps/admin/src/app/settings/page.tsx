@@ -1,13 +1,14 @@
 "use client";
 
-import type { AdminAdminAddRequest, AdminAdminRow, AdminAnnouncementRequest } from "@thebingofi/protocol";
+import type { AdminAdminAddRequest, AdminAdminRow, AdminAnnouncementRequest, PointsConfig } from "@thebingofi/protocol";
 import { useState } from "react";
 
 import { AdminsTable } from "@/components/AdminsTable";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PointsForm } from "@/components/PointsForm";
 import { AddAdminForm, AnnouncementForm } from "@/components/SettingsForms";
 import { ErrorNotice, Loading, Mono, PageHeader, Section } from "@/components/ui";
-import { useAdminMutation, useAdmins, useAnnouncement } from "@/hooks/queries";
+import { useAdminMutation, useAdmins, useAnnouncement, useSettings } from "@/hooks/queries";
 import { useCan } from "@/hooks/useAdminSession";
 import { adminApi } from "@/lib/adminClient";
 
@@ -15,6 +16,8 @@ export default function SettingsPage() {
   const allowed = useCan();
   const admins = useAdmins();
   const announcement = useAnnouncement();
+  const settings = useSettings();
+  const setPoints = useAdminMutation((body: PointsConfig) => adminApi.setPointsSettings(body));
 
   const add = useAdminMutation((body: AdminAdminAddRequest) => adminApi.addAdmin(body));
   const remove = useAdminMutation((wallet: string) => adminApi.removeAdmin(wallet));
@@ -28,6 +31,20 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
+
+      <Section title="Bingo Points & daily challenge">
+        <ErrorNotice error={settings.error} />
+        {settings.isPending ? <Loading /> : null}
+        {settings.data ? (
+          <PointsForm
+            settings={settings.data}
+            canEdit={allowed("settings.points")}
+            pending={setPoints.isPending}
+            error={setPoints.error}
+            onSave={(body) => setPoints.mutateAsync(body)}
+          />
+        ) : null}
+      </Section>
 
       <Section title="Admins">
         <ErrorNotice error={admins.error} />

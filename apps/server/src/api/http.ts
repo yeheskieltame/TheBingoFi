@@ -31,7 +31,6 @@ import {
   WILD_DAUB,
   type Board,
 } from "@thebingofi/engine";
-import { exampleQuests } from "@thebingofi/engine/quest";
 import { levelForXp } from "@thebingofi/engine/progression";
 import { sharedLeaderboardStore, type DailyPlay, type LeaderboardStore } from "./dailyLeaderboard.ts";
 import { dailyCallSequence, resolveDailySalt } from "./dailySequence.ts";
@@ -49,6 +48,7 @@ import type {
 } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
+import { getActiveQuests } from "../liveops/liveOps.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
@@ -548,7 +548,7 @@ async function handleRequest(
     }
 
     if (method === "GET" && pathname === "/quests") {
-      ok(res, exampleQuests);
+      ok(res, getActiveQuests());
       return;
     }
 

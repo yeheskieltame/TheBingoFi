@@ -14,7 +14,9 @@ export type AdminAction =
   | "plaza.delete"
   | "announcement.edit"
   | "admins.manage"
-  | "season.create";
+  | "season.create"
+  | "quest.edit"
+  | "settings.points";
 
 const RANK: Readonly<Record<AdminRole, number>> = { viewer: 0, admin: 1, owner: 2 };
 
@@ -27,6 +29,8 @@ const REQUIRED: Readonly<Record<AdminAction, AdminRole>> = {
   "announcement.edit": "admin",
   "admins.manage": "owner",
   "season.create": "owner",
+  "quest.edit": "admin",
+  "settings.points": "owner",
 };
 
 export const ADMIN_ROLES: readonly AdminRole[] = ["owner", "admin", "viewer"];

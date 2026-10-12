@@ -1,6 +1,8 @@
 /** Boundary validation for the back office: no database, no server. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { POINTS_CONFIG } from "@thebingofi/engine/points";
+import { exampleQuests } from "@thebingofi/engine/quest";
 
 import {
   AdminHttpError,
@@ -16,6 +18,8 @@ import {
   requireWallet,
   validateAdminAdd,
   validateAnnouncement,
+  validatePointsConfig,
+  validateQuestSave,
   validateFlagResolve,
   validateFlagStatusFilter,
   validateLogin,
@@ -114,6 +118,28 @@ test("announcement: both languages required and capped", () => {
   assert.deepEqual(validateAnnouncement({ textEn: " Hi ", textKo: "안녕" }), { textEn: "Hi", textKo: "안녕" });
   throwsCode(() => validateAnnouncement({ textEn: "Hi" }), "INVALID_PAYLOAD");
   throwsCode(() => validateAnnouncement({ textEn: "x".repeat(281), textKo: "x" }), "INVALID_PAYLOAD");
+});
+
+test("quest save: every exampleQuest round-trips; bad ids, event types and targets are refused", () => {
+  for (const [sort, quest] of exampleQuests.entries()) {
+    assert.deepEqual(validateQuestSave({ quest, active: true, sort }), { quest, active: true, sort });
+  }
+  const base = { quest: exampleQuests[0], active: true, sort: 0 };
+  throwsCode(() => validateQuestSave({ ...base, quest: { ...exampleQuests[0], id: "Bad Id" } }), "INVALID_PAYLOAD");
+  throwsCode(() => validateQuestSave({ ...base, quest: { ...exampleQuests[0], eventType: "x" } }), "INVALID_PAYLOAD");
+  throwsCode(() => validateQuestSave({ ...base, quest: { ...exampleQuests[0], target: 0 } }), "INVALID_PAYLOAD");
+  throwsCode(
+    () => validateQuestSave({ ...base, quest: { ...exampleQuests[0], title: { en: "x" } } }),
+    "INVALID_PAYLOAD",
+  );
+  throwsCode(() => validateQuestSave({ ...base, active: "yes" }), "INVALID_PAYLOAD");
+});
+
+test("points settings: POINTS_CONFIG round-trips; winVsBot needs 10 values; divisor at least 1", () => {
+  assert.deepEqual(validatePointsConfig(POINTS_CONFIG), POINTS_CONFIG);
+  throwsCode(() => validatePointsConfig({ ...POINTS_CONFIG, winVsBot: [1, 2] }), "INVALID_PAYLOAD");
+  throwsCode(() => validatePointsConfig({ ...POINTS_CONFIG, dailyChallengeDivisor: 0 }), "INVALID_PAYLOAD");
+  throwsCode(() => validatePointsConfig({ ...POINTS_CONFIG, matchPlayed: 1.5 }), "INVALID_PAYLOAD");
 });
 
 test("login body: message and hex signature", () => {

@@ -12,6 +12,7 @@ const NAV: readonly { readonly href: string; readonly label: string }[] = [
   { href: "/players", label: "Players" },
   { href: "/matches", label: "Matches" },
   { href: "/flags", label: "Flags" },
+  { href: "/quests", label: "Quests" },
   { href: "/plaza", label: "Plaza" },
   { href: "/seasons", label: "Seasons" },
   { href: "/audit", label: "Audit log" },

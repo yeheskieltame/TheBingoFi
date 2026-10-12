@@ -1032,7 +1032,7 @@ curl "http://localhost:3001/daily/streak/<accountId>"
 
 ### `GET /quests`
 
-The catalog of active quests (`QuestDef[]`, see `packages/engine/src/quest/quest.ts`). `title` (and the optional `description`, not filled in yet in `exampleQuests`) is a `LocalizedText` (`{ en, ko }`, `@thebingofi/i18n`) — the client picks the language with `pickText(title, locale)`, it is not a single string.
+The catalog of active quests (`QuestDef[]`, see `packages/engine/src/quest/quest.ts`), in display order. The catalog lives in the `quests` table (migration 004) and is edited from the back office (`/admin/quests`); without a database it is the engine's `exampleQuests`. `title` (and the optional `description`) is a `LocalizedText` (`{ en, ko }`, `@thebingofi/i18n`) — the client picks the language with `pickText(title, locale)`, it is not a single string.
 
 ```bash
 curl http://localhost:3001/quests
@@ -1630,8 +1630,8 @@ and `GET /announcement` returns `{ announcement: null }`.
 | Role | Can |
 | --- | --- |
 | `viewer` | Every `GET`. |
-| `admin` | + ban/unban, points adjust, rename, flag resolve, plaza delete, announcement set/clear. |
-| `owner` | + add/remove admins, create/close seasons. |
+| `admin` | + ban/unban, points adjust, rename, flag resolve, plaza delete, announcement set/clear, quest save. |
+| `owner` | + add/remove admins, create/close seasons, BP settings. |
 
 Owners are the wallets in `ADMIN_WALLETS` (comma-separated, any case) and are
 always `owner`; they can't be removed from the back office. Owners add
@@ -1695,6 +1695,10 @@ NOT_FOUND`.
 | `DELETE /admin/admins/:wallet` | owner | | `null` |
 | `POST /admin/announcement` | admin | `{ textEn, textKo }` | `AnnouncementView` |
 | `DELETE /admin/announcement` | admin | | `null` |
+| `GET /admin/quests` | viewer | | `AdminQuestListResponse` (every quest, live or not) |
+| `POST /admin/quests` | admin | `AdminQuestSaveRequest` `{ quest, active, sort }` (create or replace by `quest.id`) | `AdminQuestRow` |
+| `GET /admin/settings` | viewer | | `AdminSettingsResponse` (BP values in force, defaults, overridden keys) |
+| `POST /admin/settings/points` | owner | full `PointsConfig` | `AdminSettingsResponse` |
 
 - **Lists** return 50 rows, newest first, and `nextCursor` (opaque; pass it
   back as `?cursor=`, `null` on the last page). A malformed cursor is `400`.
@@ -1739,8 +1743,9 @@ Every write, sign-ins included, adds exactly one `admin_audit` row in the
 same transaction: `auth.login`, `player.ban`, `player.unban`,
 `player.points`, `player.rename`, `flag.resolve`, `plaza.delete`,
 `season.create`, `season.close`, `admin.add`, `admin.remove`,
-`announcement.set`, `announcement.clear`. `target` is the player id, flag
-id, message id, season id, wallet or announcement id; `detail` holds the
+`announcement.set`, `announcement.clear`, `quests.save`, `settings.points`.
+`target` is the player id, flag id, message id, season id, wallet,
+announcement id, quest id or `points`; `detail` holds the
 inputs and what changed (e.g. `{ from, to }` for a rename, `sourceId` and
 the new balance for a points adjust). A refused write leaves no row.
 

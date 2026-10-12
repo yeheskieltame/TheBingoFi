@@ -1,7 +1,7 @@
 /**
  * The back office route table: method, path, and the minimum role. Reads
- * need any role; player, flag, plaza and announcement actions need admin;
- * admins and seasons writes need owner. The two auth routes are public.
+ * need any role; player, flag, plaza, announcement and quest actions need
+ * admin; admins, seasons and BP settings writes need owner. The two auth routes are public.
  */
 import type { AdminRole } from "@thebingofi/protocol";
 
@@ -29,7 +29,11 @@ export type AdminRouteName =
   | "admins.add"
   | "admins.remove"
   | "announcement.set"
-  | "announcement.clear";
+  | "announcement.clear"
+  | "quests.list"
+  | "quests.save"
+  | "settings.get"
+  | "settings.points";
 
 export interface AdminRoute {
   readonly name: AdminRouteName;
@@ -67,6 +71,10 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   { name: "admins.remove", method: "DELETE", pattern: new RegExp(`^/admins/${SEGMENT}$`), role: "owner" },
   { name: "announcement.set", method: "POST", pattern: /^\/announcement$/, role: "admin" },
   { name: "announcement.clear", method: "DELETE", pattern: /^\/announcement$/, role: "admin" },
+  { name: "quests.list", method: "GET", pattern: /^\/quests$/, role: "viewer" },
+  { name: "quests.save", method: "POST", pattern: /^\/quests$/, role: "admin" },
+  { name: "settings.get", method: "GET", pattern: /^\/settings$/, role: "viewer" },
+  { name: "settings.points", method: "POST", pattern: /^\/settings\/points$/, role: "owner" },
 ];
 
 export interface MatchedRoute {

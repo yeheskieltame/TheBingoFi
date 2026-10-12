@@ -4,6 +4,8 @@
 // name (import-x/export).
 export type { ErrorCode, LoadoutFailureCode } from "./errors.ts";
 export { ALL_ERROR_CODES } from "./errors.ts";
+// The back office quest editor's choices (runtime values, so not under `export type *`).
+export { GAME_EVENT_TYPES, QUEST_WINDOWS } from "@thebingofi/engine/quest";
 // Re-exported for client convenience: QuestCompletedPayload.title and
 // QuestDef.title (re-exported from ./protocol.ts below) are both
 // LocalizedText, so consumers (apps/web) can import the type straight from

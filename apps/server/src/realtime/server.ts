@@ -619,13 +619,25 @@ function augmentEventsForBot(room: Room, events: readonly GameEvent[]): readonly
   );
 }
 
+/**
+ * A private room's host brought everyone else in (by code or invite link), so
+ * a finished match there earns the host one `friend_invited` per other human.
+ * Public rooms and Quick Match strangers don't count, nor does the bot.
+ */
+export function withFriendInvites(room: Room, events: readonly GameEvent[]): readonly GameEvent[] {
+  if (room.bot || room.visibility !== "private") return events;
+  if (!events.some((event) => event.type === "match_played")) return events;
+  const friends = room.players.filter((p) => p.playerId !== room.hostId && p.accountId !== undefined);
+  return [...events, ...friends.map((): GameEvent => ({ type: "friend_invited", playerId: room.hostId }))];
+}
+
 async function processQuestEvents(
   io: RealtimeServer,
   room: Room,
   prevMatch: MatchState,
   nextMatch: MatchState,
 ): Promise<void> {
-  const events = augmentEventsForBot(room, eventsFromCall(prevMatch, nextMatch));
+  const events = withFriendInvites(room, augmentEventsForBot(room, eventsFromCall(prevMatch, nextMatch)));
   if (events.length === 0) return;
 
   const dateISO = today();
@@ -1585,6 +1597,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const message = await plaza.addMessage(socket.id, payload, undefined, socket.data.accountId);
         ack({ ok: true, message });
         io.emit("plaza:message", message);
+        const shared = message.attachment?.kind;
+        if (socket.data.accountId && (shared === "result" || shared === "board")) {
+          await emitQuestEvent(io, { type: "result_shared", playerId: socket.data.accountId }, today()).catch(
+            (err: unknown) => console.error("[realtime] result_shared quest event failed:", err),
+          );
+        }
       }),
     );
 
