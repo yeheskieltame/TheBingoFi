@@ -6,7 +6,7 @@
  */
 
 /** i18n key under `shell` for each destination's label; also the icon lookup key in GameShell. */
-export type ShellNavKey = "home" | "play" | "quests" | "market" | "clubhouse";
+export type ShellNavKey = "home" | "play" | "quests" | "market" | "clubhouse" | "learn";
 
 export interface ShellNavItem {
   readonly href: string;
@@ -14,13 +14,13 @@ export interface ShellNavItem {
 }
 
 /**
- * The five launcher destinations, in display order - the same list feeds the
+ * The six launcher destinations, in display order - the same list feeds the
  * desktop sidebar and the mobile tab bar, so they can never drift apart.
  *
  * `/daily` is deliberately absent: the Daily Challenge is a HOME-page card
  * (components/home/DashboardCards.tsx's `DailyCard`), not a permanent tab,
- * and five tabs is the most a phone-width bar can hold without shrinking the
- * labels to noise.
+ * and six short tabs is the most a phone-width bar can hold without
+ * shrinking the labels to noise.
  * "clubhouse" labels `/clubhouse` (née `/plaza`; the old path permanently
  * redirects, see next.config.ts) - the route and the copy now share the
  * social hub's product name.
@@ -31,6 +31,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
   { href: "/quests", key: "quests" },
   { href: "/market", key: "market" },
   { href: "/clubhouse", key: "clubhouse" },
+  { href: "/learn", key: "learn" },
 ];
 
 /**

@@ -72,6 +72,7 @@ export const en = {
     market: "Market",
     /** Labels the /clubhouse route (née /plaza; the old path permanently redirects). */
     clubhouse: "Clubhouse",
+    learn: "Learn",
     /** Shown instead of a nickname by a player who has not entered one yet. */
     guest: "Guest",
     /** `{level}` is replaced with the server-reported level (never a client guess). */
@@ -390,6 +391,74 @@ export const en = {
       empty: "No scores today yet",
       you: "You",
     },
+  },
+  learn: {
+    eyebrow: "How to play",
+    title: "Learn TheBingoFi",
+    subtitle:
+      "Bingo where you decide: you place your own numbers and you choose what gets called. Two minutes and you're ready.",
+    demoTitle: "Watch a match",
+    demoBody:
+      "Two players, two hidden boards. On each turn one player calls a number, and it is marked on every board. Each player calls what builds their own lines. Who finishes five first?",
+    you: "You",
+    rival: "Rival",
+    calls: "{name} calls {n}",
+    ready: "Ready. You call first.",
+    youWin: "BINGO! You finished 5 lines first.",
+    rivalWin: "BINGO! Your rival finished 5 lines first.",
+    replay: "Replay",
+    stepsTitle: "The rules",
+    steps: {
+      arrange: {
+        title: "Arrange your board",
+        body: "Place the numbers 1 to 25 on your 5×5 board however you like. Nobody sees it but you.",
+      },
+      call: {
+        title: "Take turns calling",
+        body: "On your turn, call any number not called yet. It gets marked on every player's board, yours and theirs.",
+      },
+      lines: {
+        title: "Make lines",
+        body: "A full row, column or diagonal is a line. Each line lights one letter of B-I-N-G-O.",
+      },
+      win: { title: "Five lines wins", body: "The first player to complete 5 lines shouts BINGO and wins the match." },
+    },
+    linesTitle: "12 ways to make a line",
+    linesBody: "5 rows, 5 columns and 2 diagonals. The centre cell sits on 4 lines, the most of any cell.",
+    rows: "Rows",
+    columns: "Columns",
+    diagonals: "Diagonals",
+    tipsTitle: "Winning moves",
+    tips: {
+      share: "Put numbers that share lines close together: a cell on a diagonal counts twice.",
+      own: "Call numbers that finish YOUR lines. Every call also helps your rivals, so pick the ones that help you most.",
+      watch: "Watch the called numbers: if a rival needs one more, think twice before calling it.",
+      secret: "Your board is secret, so spread your lines out and keep rivals guessing.",
+    },
+    skillsTitle: "Skills",
+    skillsBody:
+      "In Standard rooms you can bring up to 2 skills, each usable once per match. Casual rooms have no skills, so pure strategy decides.",
+    skills: {
+      WILD_DAUB: "Mark one cell on your board without its number being called.",
+      DOUBLE_CALL: "Call two numbers in a single turn.",
+      GHOST_CALL: "Your next call marks only your board, not your rivals'.",
+      CELL_SWAP: "Swap two numbers on your own board.",
+      NULLIFY: "Cancel a rival's skill before it lands.",
+    },
+    modesTitle: "Ways to play",
+    modes: {
+      quick: { title: "Quick Match", body: "Jump into a room with other players right away." },
+      bot: { title: "VS Bot", body: "Practise against 10 bot levels, from gentle to ruthless." },
+      friends: { title: "With Friends", body: "Create a room and share its code or invite link." },
+      daily: {
+        title: "Daily Challenge",
+        body: "One board a day, the same calls for everyone. How fast can you BINGO?",
+      },
+    },
+    rewardsTitle: "What you earn",
+    rewardsBody:
+      "XP and levels, quests, and season Bingo Points on the leaderboard (with a linked wallet). No betting, ever: nobody loses anything when you win.",
+    cta: "Play now",
   },
   quests: {
     title: "Quests",

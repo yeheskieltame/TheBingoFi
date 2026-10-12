@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { IconType } from "react-icons";
-import { LuGamepad2, LuHouse, LuLanguages, LuScrollText, LuStore, LuUsersRound } from "react-icons/lu";
+import { LuGamepad2, LuGraduationCap, LuHouse, LuLanguages, LuScrollText, LuStore, LuUsersRound } from "react-icons/lu";
 
 import { setLocale } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -56,6 +56,7 @@ const NAV_ICONS: Record<ShellNavKey, IconType> = {
   quests: LuScrollText,
   market: LuStore,
   clubhouse: LuUsersRound,
+  learn: LuGraduationCap,
 };
 
 export default function GameShell({ children }: { readonly children: React.ReactNode }) {
@@ -150,7 +151,7 @@ export default function GameShell({ children }: { readonly children: React.React
           className="mx-auto mb-3 hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(198_160_84/0.4),transparent)] lg:block"
         />
 
-        <ul className="grid grid-cols-5 px-1 py-1 lg:flex lg:flex-col lg:gap-1 lg:px-0 lg:py-0">
+        <ul className="grid grid-cols-6 px-1 py-1 lg:flex lg:flex-col lg:gap-1 lg:px-0 lg:py-0">
           {SHELL_NAV_ITEMS.map((item) => {
             const active = isNavActive(pathname, item.href);
             const Icon = NAV_ICONS[item.key];
