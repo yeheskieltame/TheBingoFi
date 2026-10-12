@@ -163,7 +163,7 @@ export function ReleaseSkillForm({ onReleased }: { readonly onReleased: (skillId
         void submit();
       }}
     >
-      <p className="text-neutral-600">
+      <p className="text-ink-2">
         Wallet <Mono>{address}</Mono>{" "}
         {role.data === true ? (
           <span className="font-semibold text-green-800">can release</span>

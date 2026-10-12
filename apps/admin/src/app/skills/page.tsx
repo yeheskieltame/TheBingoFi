@@ -41,7 +41,7 @@ export default function SkillsPage() {
           </button>
         ) : null}
       </PageHeader>
-      <p className="mb-4 max-w-3xl text-neutral-600">
+      <p className="mb-4 max-w-3xl text-ink-2">
         The on-chain catalog (GIWA Sepolia), read live. A release is one SkillFactory transaction from your wallet; give
         it a name, art and story here afterwards so it doesn&apos;t look like the existing skill with the same effect.
       </p>
@@ -109,11 +109,9 @@ export default function SkillsPage() {
                       <div className="flex items-center gap-2">
                         {meta?.image ? (
                           // eslint-disable-next-line @next/next/no-img-element -- operator-supplied art from any host
-                          <img src={meta.image} alt="" className="size-9 border border-black object-cover" />
+                          <img src={meta.image} alt="" className="size-9 rounded-md border border-line object-cover" />
                         ) : null}
-                        <span className="font-medium">
-                          {meta?.name ?? <span className="text-neutral-500">default</span>}
-                        </span>
+                        <span className="font-medium">{meta?.name ?? <span className="text-ink-2">default</span>}</span>
                       </div>
                     </td>
                     <td>

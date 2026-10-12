@@ -11,7 +11,7 @@ import { playerHref } from "@/lib/routes";
 function Account({ account }: { readonly account: AdminReferralAccount }) {
   return (
     <Link href={playerHref(account.id)} className="underline-offset-2 hover:underline">
-      {account.nickname ?? <span className="font-mono text-neutral-500">{account.id.slice(0, 8)}</span>}{" "}
+      {account.nickname ?? <span className="font-mono text-ink-2">{account.id.slice(0, 8)}</span>}{" "}
       <Wallet wallet={account.wallet} />
     </Link>
   );
@@ -24,7 +24,7 @@ export default function ReferralsPage() {
   return (
     <>
       <PageHeader title="Referrals" />
-      <p className="mb-4 max-w-3xl text-neutral-600">
+      <p className="mb-4 max-w-3xl text-ink-2">
         Players share <span className="font-mono">app.thebingofi.xyz/?ref=CODE</span>. A referral counts once the friend
         links a wallet and finishes a match; that fires the <span className="font-mono">friend_referred</span> quest
         event, so the reward is whatever the Quests page sets.

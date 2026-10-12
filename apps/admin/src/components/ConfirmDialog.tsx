@@ -42,7 +42,7 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] border border-black bg-white p-0 text-black"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-line bg-white p-0 text-ink shadow-2xl"
       onCancel={(e) => {
         e.preventDefault();
         if (!pending) onCancel();

@@ -115,7 +115,7 @@ export function PointsForm({ settings, canEdit, pending, error, onSave }: Points
           </div>
         </fieldset>
       ))}
-      <p className="text-[11px] text-neutral-500">• changed from the default. Changes apply to the next award.</p>
+      <p className="text-[11px] text-ink-2">• changed from the default. Changes apply to the next award.</p>
       {invalid ? <p className="text-red-700">{invalid}</p> : null}
       <ErrorNotice error={error} />
       {canEdit ? (
@@ -123,7 +123,7 @@ export function PointsForm({ settings, canEdit, pending, error, onSave }: Points
           {pending ? "Saving…" : saved ? "Saved" : "Save BP values"}
         </button>
       ) : (
-        <p className="text-neutral-600">Only owners change BP values.</p>
+        <p className="text-ink-2">Only owners change BP values.</p>
       )}
     </form>
   );

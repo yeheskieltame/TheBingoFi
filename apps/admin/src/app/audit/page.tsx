@@ -11,7 +11,7 @@ export default function AuditPage() {
   return (
     <>
       <PageHeader title="Audit log">
-        <span className="text-neutral-600">Every back office write, newest first</span>
+        <span className="text-ink-2">Every back office write, newest first</span>
       </PageHeader>
       <ErrorNotice error={list.error} />
       {list.isPending ? <Loading /> : null}

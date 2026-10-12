@@ -1,36 +1,63 @@
 @import "tailwindcss";
 
-/* Black and white, dense. System fonts only; tables and forms carry the page. */
+/*
+ * The game's navy and gold on a calm, light work surface: a navy sidebar
+ * carries the brand, pages stay light so dense tables read easily.
+ */
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --color-navy: #0b1230;
+  --color-navy-2: #141d45;
+  --color-navy-3: #23306a;
+  --color-gold: #d9a441;
+  --color-gold-bright: #f3cd73;
+  --color-canvas: #f4f5fa;
+  --color-line: #e3e6ef;
+  --color-ink: #141a33;
+  --color-ink-2: #5b6380;
 }
 
 @layer base {
   html {
-    font-size: 13px;
+    font-size: 14px;
     color-scheme: light;
   }
 
   body {
-    background: #fff;
-    color: #000;
+    background: var(--color-canvas);
+    color: var(--color-ink);
   }
 
   :focus-visible {
-    outline: 2px solid #000;
+    outline: 2px solid var(--color-gold);
     outline-offset: 2px;
   }
 
   a {
+    color: inherit;
     text-decoration: underline;
+    text-decoration-color: rgb(20 26 51 / 0.3);
     text-underline-offset: 2px;
+  }
+  a:hover {
+    text-decoration-color: var(--color-gold);
   }
 }
 
 @layer components {
-  /* Tables */
+  /* Surfaces */
+  .card {
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+    background: #fff;
+    padding: 16px;
+    box-shadow: 0 1px 2px rgb(11 18 48 / 0.04);
+  }
+
+  /* Tables: sit in a white rounded panel (TableWrap). */
   .tbl {
     width: 100%;
     border-collapse: collapse;
@@ -38,94 +65,107 @@
   }
   .tbl th,
   .tbl td {
-    border-bottom: 1px solid #d4d4d4;
-    padding: 4px 8px;
+    border-bottom: 1px solid var(--color-line);
+    padding: 8px 12px;
     text-align: left;
-    vertical-align: top;
+    vertical-align: middle;
   }
   .tbl th {
-    border-bottom: 1px solid #000;
+    background: #fafbfd;
+    color: var(--color-ink-2);
+    font-size: 11px;
     font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     white-space: nowrap;
+  }
+  .tbl tbody tr:last-child td {
+    border-bottom: 0;
   }
   .tbl td.num,
   .tbl th.num {
     text-align: right;
   }
   .tbl tbody tr:hover {
-    background: #f5f5f5;
-  }
-
-  .card {
-    border: 1px solid #000;
-    background: #fff;
-    padding: 12px;
+    background: #f8f9fc;
   }
 
   /* Controls */
   .btn {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    border: 1px solid #000;
+    gap: 6px;
+    border: 1px solid #cfd4e2;
+    border-radius: 8px;
     background: #fff;
-    color: #000;
-    padding: 3px 10px;
-    font-weight: 500;
+    color: var(--color-ink);
+    padding: 5px 12px;
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
+    transition:
+      background 0.15s,
+      border-color 0.15s;
   }
   .btn:hover:not(:disabled) {
-    background: #000;
-    color: #fff;
+    border-color: var(--color-navy-3);
+    background: #f1f3fa;
   }
   .btn:disabled {
-    border-color: #a3a3a3;
-    color: #a3a3a3;
+    opacity: 0.45;
     cursor: not-allowed;
   }
   .btn-primary {
-    background: #000;
-    color: #fff;
+    border-color: var(--color-navy);
+    background: var(--color-navy);
+    color: var(--color-gold-bright);
   }
   .btn-primary:hover:not(:disabled) {
-    background: #404040;
+    border-color: var(--color-navy-3);
+    background: var(--color-navy-3);
   }
   .btn-danger {
-    border-color: #b91c1c;
-    background: #b91c1c;
+    border-color: #b42318;
+    background: #b42318;
     color: #fff;
   }
   .btn-danger:hover:not(:disabled) {
-    background: #7f1d1d;
-  }
-  .btn-primary:disabled,
-  .btn-danger:disabled {
-    border-color: #a3a3a3;
-    background: #e5e5e5;
-    color: #737373;
+    border-color: #8a1a12;
+    background: #8a1a12;
   }
   .btn-sm {
-    padding: 1px 6px;
+    padding: 2px 8px;
   }
 
   .input {
-    border: 1px solid #737373;
+    border: 1px solid #cfd4e2;
+    border-radius: 8px;
     background: #fff;
-    padding: 3px 6px;
+    padding: 6px 10px;
     min-width: 0;
   }
   .input:focus-visible {
+    border-color: var(--color-gold);
+    outline: 2px solid rgb(217 164 65 / 0.35);
     outline-offset: 0;
+  }
+  .input:disabled {
+    background: #f4f5fa;
+    color: var(--color-ink-2);
   }
 
   .label {
     display: block;
+    color: var(--color-ink);
+    font-size: 12px;
     font-weight: 600;
-    margin-bottom: 2px;
+    margin-bottom: 4px;
   }
 
+  dialog {
+    border-radius: 14px;
+  }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
+    background: rgb(11 18 48 / 0.45);
   }
 }
