@@ -792,7 +792,7 @@ test("GET /metadata/:id.json attributes carry Effect/Kind/Rarity/Charges/Max Per
         { trait_type: "Effect", value: "DOUBLE_CALL" },
         // The number that's the centerpiece of this skill's artwork; used by the
         // web app to display the art in the owner's same-numbered board cell.
-        { trait_type: "Featured Number", value: 2 },
+        { trait_type: "Featured Number", value: 22 },
         { trait_type: "Kind", value: "Skill" },
         { trait_type: "Rarity", value: 5 },
         { trait_type: "Charges", value: 2 },
