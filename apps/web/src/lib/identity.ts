@@ -22,6 +22,7 @@
  * perpetuating that confusion in the frontend.
  */
 
+import { claimPendingReferral } from "@/lib/referral";
 import { routeHelloAck, type ActiveSession, type HelloSource } from "@/lib/session";
 import { getSessionSnapshot, notifySessionStorageChanged } from "@/lib/sessionStore";
 import type { AppSocket } from "@/lib/socket";
@@ -153,6 +154,7 @@ export function ensureIdentity(socket: AppSocket): Promise<IdentityResult> {
 
   entry.promise.then(
     (result) => {
+      claimPendingReferral(socket);
       if (pendingBySocket.get(socket) !== entry) return;
       // Re-key to what the handshake actually landed on (routing may have
       // rotated/moved slots), so an unchanged session hits the cache next

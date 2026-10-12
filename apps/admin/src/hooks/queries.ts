@@ -41,6 +41,8 @@ export const useAdmins = () => useQuery({ queryKey: ["admins"], queryFn: () => a
 
 export const useQuests = () => useQuery({ queryKey: ["quests"], queryFn: () => adminApi.quests() });
 
+export const useReferrals = () => useQuery({ queryKey: ["referrals"], queryFn: () => adminApi.referrals() });
+
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: () => adminApi.settings() });
 
 export const useAnnouncement = () => useQuery({ queryKey: ["announcement"], queryFn: () => adminApi.announcement() });

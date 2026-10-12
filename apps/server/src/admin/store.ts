@@ -10,6 +10,7 @@ import type { Pool, PoolClient } from "pg";
 import { POINTS_CONFIG, type PointsConfig } from "@thebingofi/engine/points";
 import { levelForXp } from "@thebingofi/engine/progression";
 import type {
+  AdminReferralsResponse,
   AdminQuestListResponse,
   AdminQuestRow,
   AdminQuestSaveRequest,
@@ -318,6 +319,7 @@ export interface AdminStore {
   saveQuest(admin: string, input: AdminQuestSaveRequest): Promise<AdminQuestRow>;
   getSettings(): Promise<AdminSettingsResponse>;
   setPointsConfig(admin: string, config: PointsConfig): Promise<AdminSettingsResponse>;
+  listReferrals(): Promise<AdminReferralsResponse>;
 }
 
 export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
@@ -873,6 +875,53 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
         `SELECT id::text AS id, text_en, text_ko, created_at FROM announcements WHERE active ORDER BY announcements.id DESC LIMIT 1`,
       );
       return rows[0] ? toAnnouncement(rows[0]) : null;
+    },
+
+    async listReferrals() {
+      const [totals, top, recent] = await Promise.all([
+        pool.query<{ joined: number; qualified: number }>(
+          `SELECT count(*)::int AS joined, count(qualified_at)::int AS qualified FROM referrals`,
+        ),
+        pool.query<{
+          id: string;
+          nickname: string | null;
+          wallet: string | null;
+          code: string | null;
+          joined: number;
+          qualified: number;
+        }>(
+          `SELECT p.id::text AS id, p.nickname, p.wallet, p.referral_code AS code,
+                  count(*)::int AS joined, count(r.qualified_at)::int AS qualified
+           FROM referrals r JOIN players p ON p.id = r.referrer_id
+           GROUP BY p.id ORDER BY qualified DESC, joined DESC LIMIT 50`,
+        ),
+        pool.query<{
+          referrer_id: string;
+          referrer_nickname: string | null;
+          referrer_wallet: string | null;
+          referred_id: string;
+          referred_nickname: string | null;
+          referred_wallet: string | null;
+          created_at: Date;
+          qualified_at: Date | null;
+        }>(
+          `SELECT a.id::text AS referrer_id, a.nickname AS referrer_nickname, a.wallet AS referrer_wallet,
+                  b.id::text AS referred_id, b.nickname AS referred_nickname, b.wallet AS referred_wallet,
+                  r.created_at, r.qualified_at
+           FROM referrals r JOIN players a ON a.id = r.referrer_id JOIN players b ON b.id = r.referred_id
+           ORDER BY r.created_at DESC LIMIT 100`,
+        ),
+      ]);
+      return {
+        totals: totals.rows[0]!,
+        top: top.rows,
+        recent: recent.rows.map((row) => ({
+          referrer: { id: row.referrer_id, nickname: row.referrer_nickname, wallet: row.referrer_wallet },
+          referred: { id: row.referred_id, nickname: row.referred_nickname, wallet: row.referred_wallet },
+          createdAt: iso(row.created_at),
+          qualifiedAt: row.qualified_at ? iso(row.qualified_at) : null,
+        })),
+      };
     },
 
     async listQuests() {

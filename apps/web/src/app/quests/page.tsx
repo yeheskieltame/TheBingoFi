@@ -4,6 +4,7 @@ import { useId } from "react";
 import { LuScrollText } from "react-icons/lu";
 
 import GiltFrame, { GiltGradients } from "@/components/ornament/GiltFrame";
+import InviteFriends from "@/components/InviteFriends";
 import QuestList from "@/components/QuestList";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useQuests } from "@/hooks/useQuests";
@@ -108,6 +109,7 @@ export default function QuestsPage() {
           </footer>
         </div>
       </section>
+      <InviteFriends accountId={accountId} />
     </main>
   );
 }

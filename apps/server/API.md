@@ -1056,6 +1056,14 @@ quests. The XP reward scales up per level; Lv10 additionally grants a
 `cosmeticId` (a profile badge, "the highest level you have
 beaten becomes a profile badge").
 
+### `GET /referral/me`
+
+`Authorization: Bearer <identity token>`. The account's invite code (minted on first ask) and its counts: `ReferralView` `{ code, joined, qualified, referredBy }`. Share as `https://app.thebingofi.xyz/?ref=<code>`.
+
+### Socket `referral:claim`
+
+`{ code }` after `identity:hello`. Ack `{ result }`: `claimed`, `unknown_code`, `self` (own code, or a cycle), `already_referred`, or `too_old` (account older than 7 days). Every result is final. A referral qualifies the first time the referred account finishes a match with a wallet linked; that emits the `friend_referred` quest event for the referrer.
+
 ### `GET /quests/progress/:playerId`
 
 **Changed meaning (important for the FE)**: `:playerId` here NOW means
@@ -1699,6 +1707,7 @@ NOT_FOUND`.
 | `POST /admin/quests` | admin | `AdminQuestSaveRequest` `{ quest, active, sort }` (create or replace by `quest.id`) | `AdminQuestRow` |
 | `GET /admin/settings` | viewer | | `AdminSettingsResponse` (BP values in force, defaults, overridden keys) |
 | `POST /admin/settings/points` | owner | full `PointsConfig` | `AdminSettingsResponse` |
+| `GET /admin/referrals` | viewer | | `AdminReferralsResponse` (totals, top 50 referrers, latest 100) |
 
 - **Lists** return 50 rows, newest first, and `nextCursor` (opaque; pass it
   back as `?cursor=`, `null` on the last page). A malformed cursor is `400`.

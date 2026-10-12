@@ -20,6 +20,7 @@ export const EVENT_LABELS: Readonly<Record<QuestDef["eventType"], string>> = {
   skill_used: "Use a skill",
   friend_invited: "Friend played in your private room",
   result_shared: "Share a result/board to the Plaza",
+  friend_referred: "A referred friend counted (wallet + match)",
 };
 
 const SKILL_EFFECTS = ["WILD_DAUB", "DOUBLE_CALL", "GHOST_CALL", "CELL_SWAP", "NULLIFY"] as const;

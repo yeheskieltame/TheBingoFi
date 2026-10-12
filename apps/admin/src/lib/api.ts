@@ -23,6 +23,7 @@ import type {
   AdminPointsSettingsRequest,
   AdminQuestListResponse,
   AdminQuestSaveRequest,
+  AdminReferralsResponse,
   AdminSettingsResponse,
   AdminSeasonCreateRequest,
   AdminSeasonListResponse,
@@ -188,6 +189,7 @@ export function createAdminApi(options: AdminApiOptions) {
     admins: () => get<AdminAdminListResponse>("/admin/admins"),
     quests: () => get<AdminQuestListResponse>("/admin/quests"),
     settings: () => get<AdminSettingsResponse>("/admin/settings"),
+    referrals: () => get<AdminReferralsResponse>("/admin/referrals"),
     /** The public game route: no bearer, so a 401 here never signs the operator out. */
     announcement: () => request<AnnouncementResponse>("GET", "/announcement", { auth: false }),
 

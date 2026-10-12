@@ -148,11 +148,11 @@ test("applyEvent ignores events whose eventType does not match any quest def", (
   assert.deepEqual(result.completed, []);
 });
 
-test("exampleQuests contains the 5 quests described in docs/social-growth.mdx plus the 5 bot-ladder quests from §2b plus the daily skill_used and share quests", () => {
-  assert.equal(exampleQuests.length, 12);
+test("exampleQuests contains the 5 quests described in docs/social-growth.mdx plus the 5 bot-ladder quests from §2b plus the daily skill_used, share and referral quests", () => {
+  assert.equal(exampleQuests.length, 13);
 
   const byId = new Map(exampleQuests.map((q) => [q.id, q]));
-  assert.equal(byId.size, 12, "every quest id is unique");
+  assert.equal(byId.size, 13, "every quest id is unique");
 
   const dailyPlay = [...exampleQuests].find((q) => q.eventType === "match_played" && q.window === "daily");
   assert.ok(dailyPlay);

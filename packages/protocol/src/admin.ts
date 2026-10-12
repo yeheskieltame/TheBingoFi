@@ -257,3 +257,32 @@ export interface AdminSettingsResponse {
 
 /** POST /admin/settings/points: the full set of BP values (owner only). */
 export type AdminPointsSettingsRequest = PointsConfig;
+
+/** One account in the referral views (GET /admin/referrals). */
+export interface AdminReferralAccount {
+  readonly id: string;
+  readonly nickname: string | null;
+  readonly wallet: string | null;
+}
+
+export interface AdminReferralTopRow extends AdminReferralAccount {
+  readonly code: string | null;
+  readonly joined: number;
+  readonly qualified: number;
+}
+
+export interface AdminReferralRow {
+  readonly referrer: AdminReferralAccount;
+  readonly referred: AdminReferralAccount;
+  /** ISO 8601. */
+  readonly createdAt: string;
+  /** ISO 8601; null while the friend hasn't linked a wallet and finished a match. */
+  readonly qualifiedAt: string | null;
+}
+
+/** GET /admin/referrals: the top 50 referrers and the latest 100 referrals. */
+export interface AdminReferralsResponse {
+  readonly totals: { readonly joined: number; readonly qualified: number };
+  readonly top: AdminReferralTopRow[];
+  readonly recent: AdminReferralRow[];
+}

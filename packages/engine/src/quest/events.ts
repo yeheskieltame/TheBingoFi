@@ -37,7 +37,9 @@ export type GameEvent =
   /** The host of a private room, once per other human who finished a match there (the friend they brought in). */
   | { readonly type: "friend_invited"; readonly playerId: string }
   /** A match result or board posted to the Plaza. */
-  | { readonly type: "result_shared"; readonly playerId: string };
+  | { readonly type: "result_shared"; readonly playerId: string }
+  /** The referrer, once an account that joined through their link qualifies (referral/referralStore.ts). */
+  | { readonly type: "friend_referred"; readonly playerId: string };
 
 /** Every GameEvent type, for the back office's quest editor. */
 export const GAME_EVENT_TYPES = [
@@ -47,6 +49,7 @@ export const GAME_EVENT_TYPES = [
   "skill_used",
   "friend_invited",
   "result_shared",
+  "friend_referred",
 ] as const satisfies readonly GameEvent["type"][];
 
 /** Indexes (into LINES) of every line fully marked for `player` - called, ghost and daubed marks all count. */
