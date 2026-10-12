@@ -313,6 +313,8 @@ export interface ClientToServerEvents {
   "room:quick": (payload: RoomQuickPayload, ack: Ack<RoomJoinedAckData>) => void;
   /** VS Bot: create a private casual room against a bot and jump straight to the draft phase. */
   "room:createBot": (payload: RoomCreateBotPayload, ack: Ack<RoomJoinedAckData>) => void;
+  /** After a match in a code room: the same room returns to its lobby (same code, same seats). Any seated player may call it. */
+  "room:rematch": (payload: EmptyAckData, ack: Ack<LobbyAckData>) => void;
   "draft:start": (payload: EmptyAckData, ack: Ack<LobbyAckData>) => void;
   "draft:submit": (payload: DraftSubmitPayload, ack: Ack<LobbyAckData>) => void;
   "match:call": (payload: MatchCallPayload, ack: Ack<MatchCallAckData>) => void;

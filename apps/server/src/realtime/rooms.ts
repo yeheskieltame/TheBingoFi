@@ -432,6 +432,39 @@ export function leaveRoom(code: string, playerId: string): Room | undefined {
   return room;
 }
 
+/**
+ * "Play again" in a room friends joined by code: the SAME room goes back to
+ * its lobby - same code, same seats - instead of everyone scattering into
+ * fresh rooms. Anyone still seated may trigger it; seats whose player
+ * already left are dropped, and the host (handed on if they left) starts the
+ * next draft as usual. Quick Match and VS Bot rooms keep their own rematch
+ * (a fresh room of the same kind, see the web client).
+ */
+export function rematchRoom(code: string, playerId: string): Room {
+  const room = requireRoom(code);
+  if (room.bot || room.autoStart) {
+    throw serverError("WRONG_PHASE", "Quick Match and VS Bot rooms rematch by starting a new room");
+  }
+  if (room.phase !== "finished") {
+    throw serverError("WRONG_PHASE", `Cannot rematch before the match ends (current phase: "${room.phase}")`);
+  }
+  if (!room.players.some((p) => p.playerId === playerId)) {
+    throw serverError("NOT_IN_ROOM", "You are not seated in this room");
+  }
+  room.players = room.players.filter((p) => p.connected);
+  if (!room.players.some((p) => p.playerId === room.hostId)) room.hostId = room.players[0]!.playerId;
+  for (const p of room.players) p.board = undefined;
+  room.phase = "lobby";
+  room.match = undefined;
+  room.matchId = undefined;
+  room.matchStartedAt = undefined;
+  room.matchEnded = undefined;
+  room.turnDeadline = undefined;
+  room.draftDeadline = undefined;
+  touch(room);
+  return room;
+}
+
 /** Host-only: moves the room from "lobby" into "draft". Requires >= MIN_PLAYERS. */
 export function startDraft(code: string, playerId: string): Room {
   const room = requireRoom(code);

@@ -116,7 +116,19 @@ function reducer(state: RoomState, action: Action): RoomState {
         pending: false,
       };
     case "lobby":
-      return { ...state, lobby: action.view, pending: false };
+      // A finished room going back to "lobby" is a rematch (room:rematch, from
+      // this player or another): drop the last match so every seat lands in the lobby.
+      return action.view.phase === "lobby" && state.matchEnded
+        ? {
+            ...state,
+            lobby: action.view,
+            match: null,
+            matchEnded: null,
+            skillResolutions: [],
+            skillSelection: null,
+            pending: false,
+          }
+        : { ...state, lobby: action.view, pending: false };
     case "match":
       return { ...state, match: action.view, pending: false };
     case "ended":
@@ -333,6 +345,18 @@ export function useRoom() {
     });
   }, []);
 
+  /** Same room, same friends: back to the lobby after a match (code rooms only). */
+  const rematch = useCallback(() => {
+    dispatch({ type: "pending", value: true });
+    socketRef.current.emit("room:rematch", {}, (res) => {
+      if (!res.ok) {
+        dispatch({ type: "error", message: res.error, code: res.code });
+        return;
+      }
+      dispatch({ type: "lobby", view: res.view });
+    });
+  }, []);
+
   const startDraft = useCallback(() => {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("draft:start", {}, (res) => {
@@ -476,6 +500,7 @@ export function useRoom() {
     createBotRoom,
     listRooms,
     leaveRoom,
+    rematch,
     startDraft,
     submitDraft,
     callNumber,

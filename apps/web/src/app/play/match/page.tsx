@@ -170,8 +170,10 @@ function PlayScreen() {
   }
 
   /**
-   * Rematch: leave the finished room and immediately start a fresh one of
-   * the SAME kind (Quick Match/VS Bot/manual create), staying on /play/match.
+   * Rematch. A room friends made or joined by code goes back to its own
+   * lobby (room:rematch - same code, same seats, everyone's screen follows).
+   * Quick Match and VS Bot leave the finished room and immediately start a
+   * fresh one of the SAME kind, staying on /play/match.
    * Both emits share one ordered socket connection, so the server always
    * sees room:leave before the next room:create/quick/createBot. Reuses
    * entryKind from the just-left room (captured before leaveRoom's
@@ -185,6 +187,11 @@ function PlayScreen() {
       return;
     }
     const entryKind = room.state.entryKind;
+    // A room friends share by code stays together: back to its own lobby.
+    if (entryKind === "create" || entryKind === "join") {
+      room.rematch();
+      return;
+    }
     room.leaveRoom();
     if (entryKind === "quick" && quickSizeParam) {
       room.quickMatch(nickname, Number(quickSizeParam));

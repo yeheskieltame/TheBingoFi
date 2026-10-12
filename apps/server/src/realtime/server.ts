@@ -101,6 +101,7 @@ import {
   type RoomMode,
   setPlayerLoadout,
   setPlayerWallet,
+  rematchRoom,
   startDraft,
   submitBoard,
   sweepRooms,
@@ -1424,6 +1425,16 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         clearSocketRoom(socket);
         ack({ ok: true });
         await handleExit(ctx.roomCode, ctx.playerId, "leave");
+      }),
+    );
+
+    socket.on(
+      "room:rematch",
+      safeHandler<EmptyAckData, LobbyAckData>((_payload, ack) => {
+        const ctx = requireSocketRoom(socket);
+        const room = rematchRoom(ctx.roomCode, ctx.playerId);
+        ack({ ok: true, view: lobbyView(room) });
+        broadcastLobby(io, room);
       }),
     );
 
