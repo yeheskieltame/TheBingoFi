@@ -2,11 +2,12 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { LuTrophy } from "react-icons/lu";
+import { LuCrown, LuGrid3X3, LuMegaphone, LuTarget } from "react-icons/lu";
 
 import DailyLeaderboard from "@/components/DailyLeaderboard";
+import BingoLetters from "@/components/BingoLetters";
+import DailyReplay from "@/components/DailyReplay";
 import DailyResult from "@/components/DailyResult";
-import Dialog from "@/components/Dialog";
 import DraftBoard from "@/components/DraftBoard";
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
@@ -19,6 +20,12 @@ import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import { buildShareCard } from "@/lib/dailyShare";
 
+const STEPS = [
+  { icon: LuGrid3X3, title: "step1Title", body: "step1Body" },
+  { icon: LuMegaphone, title: "step2Title", body: "step2Body" },
+  { icon: LuTarget, title: "step3Title", body: "step3Body" },
+] as const;
+
 export default function DailyPage() {
   const locale = useLocale();
   const t = strings[locale].daily;
@@ -30,8 +37,9 @@ export default function DailyPage() {
   const session = useSession();
   const nickname = session.nickname;
   const [copied, setCopied] = useState(false);
-  /** Leaderboard is a modal, not a side column: the daily card stays the sole focus at the center of the screen. */
-  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  /** The replay on the board has finished: BINGO, rank and the share card come in after it. */
+  const [replayDone, setReplayDone] = useState(false);
+  const rankIndex = daily.leaderboard?.findIndex((entry) => entry.nickname === nickname.trim()) ?? -1;
 
   function handlePlay(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,145 +63,179 @@ export default function DailyPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-md py-4 sm:py-6">
+    <main className="mx-auto w-full max-w-5xl py-4 sm:py-6">
       {/* Shared content-surface header (components/shell/PageHeader.tsx). The
           leaderboard is this page's one secondary action, so it lives in the
           header slot rather than trailing the card. */}
-      <PageHeader
-        label={t.headerLabel}
-        title={t.title}
-        action={
-          <button
-            type="button"
-            onClick={() => setLeaderboardOpen(true)}
-            className="inline-flex items-center gap-2 rounded-full bg-card-raised px-4 py-1.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep"
-          >
-            <LuTrophy aria-hidden className="size-4" />
-            {t.leaderboard.title}
-          </button>
-        }
-      >
+      <PageHeader label={t.headerLabel} title={t.title}>
         {t.subtitle}
       </PageHeader>
 
-      <div className="space-y-5 text-center">
-        {/* Main card: the portrait art becomes the CARD's background (not the page's)
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+        <div className="space-y-5 text-center">
+          {/* Main card: the portrait art becomes the CARD's background (not the page's)
           - art lives INSIDE cards in this language (spec 2026-09-04 §1). The scrim
           is required either way: the lower half of the art is bright snow, and
           cream text wouldn't be readable over it. */}
-        <section className="relative overflow-hidden rounded-3xl bg-card card-lit">
-          <Image
-            src="/images/world.webp"
-            alt=""
-            fill
-            priority
-            sizes="(max-width: 1024px) 100vw, 416px"
-            className="object-cover object-center"
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-gradient-to-b from-hall-deep/80 via-hall-deep/90 to-hall-deep/97"
-          />
+          <section className="relative overflow-hidden rounded-3xl bg-card card-lit">
+            <Image
+              src="/images/world.webp"
+              alt=""
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 416px"
+              className="object-cover object-center"
+            />
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-gradient-to-b from-hall-deep/80 via-hall-deep/90 to-hall-deep/97"
+            />
 
-          {/* GILT (spec 2026-09-04 §4): /daily is a one-card surface, and this
+            {/* GILT (spec 2026-09-04 §4): /daily is a one-card surface, and this
               is that card - it takes the full ornate frame. */}
-          <GiltFrame className="rounded-3xl" />
+            <GiltFrame className="rounded-3xl" />
 
-          <div className="relative space-y-5 px-4 py-7 sm:px-6">
-            {/* The page is titled by the PageHeader above; inside the card
+            <div className="relative space-y-5 px-4 py-7 sm:px-6">
+              {/* The page is titled by the PageHeader above; inside the card
                 only today's challenge stamp remains. */}
-            {daily.today ? (
-              <p className="inline-flex items-baseline gap-2 rounded-full bg-hall-deep px-3 py-1 font-display text-xs font-semibold text-cream">
-                {t.challengeNumber}
-                {/* Today's number is this surface's display numeral, the same
+              {daily.today ? (
+                <p className="inline-flex items-baseline gap-2 rounded-full bg-hall-deep px-3 py-1 font-display text-xs font-semibold text-cream">
+                  {t.challengeNumber}
+                  {/* Today's number is this surface's display numeral, the same
                     gilt treatment Home's Daily card gives it (spec §3). */}
-                <span className="font-regal text-sm font-bold text-gilt">#{daily.today.number}</span>
-                <span className="text-cream-muted">{daily.today.date}</span>
-              </p>
-            ) : !daily.error ? (
-              <p className="text-xs text-cream-muted">{strings[locale].common.loading}</p>
-            ) : null}
+                  <span className="font-regal text-sm font-bold text-gilt">#{daily.today.number}</span>
+                  <span className="text-cream-muted">{daily.today.date}</span>
+                </p>
+              ) : !daily.error ? (
+                <p className="text-xs text-cream-muted">{strings[locale].common.loading}</p>
+              ) : null}
 
-            {/* Calm state (spec §2): a muted note in a hall-deep well, never a
+              {/* Calm state (spec §2): a muted note in a hall-deep well, never a
                 red box - `role="alert"` kept. */}
-            {daily.error && (
-              <p
-                role="alert"
-                className="mx-auto max-w-md rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted"
-              >
-                {errorMessage(strings[locale], daily.error.code, daily.error.message)}
-              </p>
-            )}
+              {daily.error && (
+                <p
+                  role="alert"
+                  className="mx-auto max-w-md rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted"
+                >
+                  {errorMessage(strings[locale], daily.error.code, daily.error.message)}
+                </p>
+              )}
 
-            {!daily.result && (
-              <form onSubmit={handlePlay} className="flex flex-col items-center gap-5">
-                <DraftBoard
-                  numbers={draft.numbers}
-                  selectedIndex={draft.selectedIndex}
-                  onSelectCell={draft.selectCell}
-                  onSwapCells={draft.swapCells}
-                  onShuffle={draft.shuffle}
-                  valid={draft.validation.valid}
-                  validationError={draft.validation.error}
-                />
-
-                <div className="flex w-full max-w-xs flex-col items-center gap-2.5">
-                  <label htmlFor="daily-nickname" className="sr-only">
-                    {t.nicknameLabel}
-                  </label>
-                  <input
-                    id="daily-nickname"
-                    value={nickname}
-                    onChange={(event) => session.setNickname(event.target.value)}
-                    placeholder={t.nicknameLabel}
-                    className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+              {!daily.result && (
+                <form onSubmit={handlePlay} className="flex flex-col items-center gap-5">
+                  <DraftBoard
+                    numbers={draft.numbers}
+                    selectedIndex={draft.selectedIndex}
+                    onSelectCell={draft.selectCell}
+                    onSwapCells={draft.swapCells}
+                    onShuffle={draft.shuffle}
+                    valid={draft.validation.valid}
+                    validationError={draft.validation.error}
                   />
-                  {/* The surface's primary action, so it becomes the plaque -
+
+                  <div className="flex w-full max-w-xs flex-col items-center gap-2.5">
+                    <label htmlFor="daily-nickname" className="font-game text-xs tracking-wide text-cream-muted">
+                      {t.nameLabel}
+                    </label>
+                    <input
+                      id="daily-nickname"
+                      value={nickname}
+                      onChange={(event) => session.setNickname(event.target.value)}
+                      placeholder={t.nicknameLabel}
+                      className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                    />
+                    {/* The surface's primary action, so it becomes the plaque -
                       same `type="submit"`, same three-part disabled gate and
                       the same pending label (spec 2026-09-04 §4). */}
-                  <GiltButton
-                    type="submit"
-                    disabled={daily.pending || !draft.validation.valid || !nickname.trim()}
-                    className="px-8"
-                  >
-                    {daily.pending ? strings[locale].common.loading : t.play}
-                  </GiltButton>
+                    <GiltButton
+                      type="submit"
+                      disabled={daily.pending || !draft.validation.valid || !nickname.trim()}
+                      className="px-8"
+                    >
+                      {daily.pending ? strings[locale].common.loading : t.play}
+                    </GiltButton>
+                    <p className="text-xs text-cream-muted">{t.oneAttempt}</p>
+                  </div>
+                </form>
+              )}
+
+              {/* The first play of the day is final: say so when the card is that earlier play. */}
+              {daily.result?.alreadyPlayed && (
+                <p className="mx-auto max-w-xs text-xs text-cream-muted">{t.result.alreadyPlayed}</p>
+              )}
+
+              {daily.result && daily.playedBoard && (
+                <DailyReplay
+                  numbers={daily.playedBoard}
+                  marked={daily.result.markedAtBingo}
+                  animate={daily.fresh}
+                  onDone={() => setReplayDone(true)}
+                />
+              )}
+
+              {daily.result && (replayDone || !daily.playedBoard) && (
+                <div className="rise-in space-y-4">
+                  <BingoLetters count={5} />
+                  {rankIndex >= 0 && (
+                    <p className="font-game text-sm tracking-wide text-cream-muted">
+                      {t.yourRank} <span className="title-game ml-1 text-2xl">#{rankIndex + 1}</span>
+                    </p>
+                  )}
+                  <DailyResult
+                    number={daily.result.number}
+                    score={daily.result.score}
+                    callsToBingo={daily.result.callsToBingo}
+                    shareCard={shareCard}
+                    markedAtBingo={daily.result.markedAtBingo}
+                    copied={copied}
+                    onCopy={handleCopy}
+                  />
                 </div>
-              </form>
-            )}
+              )}
+            </div>
+          </section>
+        </div>
 
-            {/* The first play of the day is final: say so when the card is that earlier play. */}
-            {daily.result?.alreadyPlayed && (
-              <p className="mx-auto max-w-xs text-xs text-cream-muted">{t.result.alreadyPlayed}</p>
-            )}
+        <aside className="space-y-5">
+          {/* The rules, always in view: a daily puzzle nobody explains is a puzzle nobody plays twice. */}
+          <section
+            className="game-card rise-in rounded-3xl p-5"
+            style={{ "--rise-delay": "80ms" } as React.CSSProperties}
+          >
+            <h2 className="heading-game mb-4 text-lg">{t.howTitle}</h2>
+            <ol className="space-y-4">
+              {STEPS.map(({ icon: Icon, title, body }, index) => (
+                <li key={title} className="flex gap-3">
+                  <span className="gold-coin grid size-10 shrink-0 place-items-center rounded-full">
+                    <Icon aria-hidden className="size-5 text-[#6b3d06]" />
+                  </span>
+                  <div>
+                    <p className="font-game text-sm tracking-wide text-cream">
+                      {index + 1}. {t[title]}
+                    </p>
+                    <p className="text-sm text-cream-muted">{t[body]}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-            {daily.result && (
-              <DailyResult
-                number={daily.result.number}
-                score={daily.result.score}
-                callsToBingo={daily.result.callsToBingo}
-                shareCard={shareCard}
-                markedAtBingo={daily.result.markedAtBingo}
-                copied={copied}
-                onCopy={handleCopy}
-              />
+          <section
+            className="game-card rise-in rounded-3xl p-5"
+            style={{ "--rise-delay": "160ms" } as React.CSSProperties}
+          >
+            <h2 className="heading-game mb-4 flex items-center gap-2 text-lg">
+              <LuCrown aria-hidden className="size-5 text-gold" />
+              {t.leaderboard.title}
+            </h2>
+            {daily.leaderboard ? (
+              <DailyLeaderboard entries={daily.leaderboard} you={nickname.trim()} />
+            ) : (
+              <p className="text-center text-sm text-cream-muted">{strings[locale].common.loading}</p>
             )}
-          </div>
-        </section>
+          </section>
+        </aside>
       </div>
-
-      <Dialog
-        open={leaderboardOpen}
-        title={t.leaderboard.title}
-        artImage="/images/world.webp"
-        onClose={() => setLeaderboardOpen(false)}
-      >
-        {daily.leaderboard ? (
-          <DailyLeaderboard entries={daily.leaderboard} />
-        ) : (
-          <p className="text-center text-sm text-cream-muted">{strings[locale].common.loading}</p>
-        )}
-      </Dialog>
     </main>
   );
 }

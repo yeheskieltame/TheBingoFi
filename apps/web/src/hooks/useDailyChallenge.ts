@@ -17,7 +17,13 @@ import { useSession } from "@/components/SessionProvider";
 import { advanceDailyStreak, dailyStreakStatus } from "@/lib/homeDashboard";
 import { resolveStreak, type ResolvedDailyStreak } from "@/lib/dailyStreakSource";
 import { activeSessionToken } from "@/lib/sessionToken";
-import { getStoredDailyRecord, setStoredDailyRecord } from "@/lib/storage";
+import {
+  getStoredAccountId,
+  getStoredDailyRecord,
+  getStoredDailyResult,
+  setStoredDailyRecord,
+  setStoredDailyResult,
+} from "@/lib/storage";
 
 /** localStorage has no same-tab change event; this browser's own writes (below, in `play`) trigger a re-render some other way (`setResult`), so a no-op subscribe is enough. */
 function subscribeNoop(): () => void {
@@ -60,12 +66,16 @@ function getServerDailyRecordSnapshot(): null {
 export function useDailyChallenge() {
   const [today, setToday] = useState<DailyToday | null>(null);
   const [result, setResult] = useState<DailyPlayResult | null>(null);
+  /** The board `result` was played with, when this browser knows it - the result replays on it. */
+  const [playedBoard, setPlayedBoard] = useState<readonly number[] | null>(null);
+  /** True only for a result that just came back from Play this visit: the page animates that one, never a restored one. */
+  const [fresh, setFresh] = useState(false);
   const [leaderboard, setLeaderboard] = useState<readonly DailyLeaderboardEntry[] | null>(null);
   // `{ message, code }`, not a rendered sentence: the page localizes it at
   // render time via i18n/errors.ts's `errorMessage` (see hooks/useRoom.ts).
   const [error, setError] = useState<UiError | null>(null);
   const [pending, setPending] = useState(false);
-  const { accountId } = useSession();
+  const { accountId, nickname } = useSession();
   // This browser's local streak record, read straight from lib/storage.ts on
   // every render via useSyncExternalStore (not a plain useState, which would
   // read the real value during hydration and disagree with the null the
@@ -120,6 +130,26 @@ export function useDailyChallenge() {
     };
   }, [accountId]);
 
+  // A reload must show today's result, never a board that looks replayable:
+  // first from this browser's own copy, else - when the server says this
+  // account already played - by asking for it. A repeat POST /daily/play
+  // returns the stored first result untouched, so the board sent is moot.
+  const playedToday = serverStreak !== null && serverStreak.accountId === accountId && serverStreak.data.playedToday;
+  // `today` only arrives client-side, so this localStorage read never runs during SSR.
+  const restored = today && !result ? getStoredDailyResult(today.date, accountId) : null;
+  useEffect(() => {
+    if (!today || result || restored || !playedToday || !nickname.trim()) return;
+    let cancelled = false;
+    (async () => {
+      const board = Array.from({ length: 25 }, (_, i) => i + 1);
+      const res = await postDailyPlay({ nickname: nickname.trim(), board }, await activeSessionToken());
+      if (!cancelled && res.ok) setResult(res.data);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [today, result, restored, playedToday, nickname]);
+
   const play = useCallback(
     async (nickname: string, board: readonly number[]) => {
       setPending(true);
@@ -131,6 +161,17 @@ export function useDailyChallenge() {
         return;
       }
       setResult(res.data);
+      setPlayedBoard(board);
+      setFresh(!res.data.alreadyPlayed);
+      // A brand-new guest only gets its accountId from the token fetched for this
+      // very play, after this callback was created - read it back from the guest slot.
+      if (today)
+        setStoredDailyResult({
+          date: today.date,
+          accountId: accountId ?? getStoredAccountId(),
+          board,
+          result: res.data,
+        });
       // Streak bookkeeping for the Home dashboard's Daily card, keyed on the
       // SERVER's challenge date (never a client clock reading) - see
       // lib/homeDashboard.ts's `DailyPlayRecord` for why this is local.
@@ -139,7 +180,7 @@ export function useDailyChallenge() {
       if (today) setStoredDailyRecord(advanceDailyStreak(getStoredDailyRecord(), today.date));
       await loadLeaderboard();
     },
-    [loadLeaderboard, today],
+    [loadLeaderboard, today, accountId],
   );
 
   // The resolved figure the Daily card actually renders: null until `today`
@@ -151,5 +192,15 @@ export function useDailyChallenge() {
     ? resolveStreak(activeServerStreak, dailyStreakStatus(localRecord, today.date))
     : null;
 
-  return { today, result, leaderboard, error, pending, play, streak };
+  return {
+    today,
+    result: result ?? restored?.result ?? null,
+    playedBoard: result ? playedBoard : (restored?.board ?? null),
+    fresh,
+    leaderboard,
+    error,
+    pending,
+    play,
+    streak,
+  };
 }

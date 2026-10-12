@@ -84,8 +84,8 @@ export default function SkillMarketCard({
   }
 
   return (
-    /* Art-first storefront card: a full-width 3:4 art block carrying the name
-       and tier, then a compact commerce block underneath. The previous card
+    /* Art-first storefront card: the full square art, the name and tier
+       under it, then a compact commerce block. The previous card
        stacked EVERYTHING on top of the art as an overlay, which forced the
        text over the illustration and left the buy row fighting the artwork
        for contrast. */
@@ -100,17 +100,16 @@ export default function SkillMarketCard({
           block; the frame is `pointer-events-none`, so the art's overlay
           link and the buy row underneath keep their whole hit areas. */}
           <GiltFrame corners={false} className="z-10 rounded-2xl" />
-          <div className="relative aspect-[3/4] w-full overflow-hidden">
-            <SkillMedia
-              imageUrl={artUrl}
-              animationUrl={metadata?.animation_url}
-              label={displayName}
-              className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
-            />
-            <div
-              aria-hidden
-              className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-hall-deep via-hall-deep/85 to-transparent"
-            />
+          <div className="relative w-full">
+            {/* Skill art is a square card with its own gilt frame: shown whole, never cropped or scrimmed. */}
+            <div className="relative aspect-square w-full overflow-hidden">
+              <SkillMedia
+                imageUrl={artUrl}
+                animationUrl={metadata?.animation_url}
+                label={displayName}
+                className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
+              />
+            </div>
 
             {!entry.active && (
               <span className="absolute left-2 top-2 rounded-full bg-hall-deep/90 px-2 py-0.5 text-[0.7rem] text-cream-muted">
@@ -118,7 +117,7 @@ export default function SkillMarketCard({
               </span>
             )}
 
-            <div className="absolute inset-x-0 bottom-0 space-y-1 p-2.5">
+            <div className="space-y-1 p-2.5">
               <div className="flex items-center gap-1.5">
                 {tier && <SkillTierBadge tier={tier} />}
                 <span className="truncate text-[0.65rem] text-cream-muted">#{entry.skillId}</span>
@@ -142,7 +141,7 @@ export default function SkillMarketCard({
             layout that shouldn't be re-parented inside an anchor. */}
             <Link
               href={`/market/${entry.skillId}`}
-              className="absolute inset-0 rounded-t-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
+              className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold"
             >
               <span className="sr-only">
                 {t.viewDetails}: {displayName}

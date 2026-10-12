@@ -101,7 +101,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
       <main className="mx-auto w-full max-w-5xl space-y-4 py-2 sm:py-4">
         {backLink}
         <div aria-hidden className="grid animate-pulse gap-5 sm:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-          <div className="mx-auto aspect-[344/568] w-full max-w-[17rem] rounded-3xl bg-card sm:mx-0 sm:max-w-none" />
+          <div className="mx-auto aspect-square w-full max-w-[17rem] rounded-3xl bg-card sm:mx-0 sm:max-w-none" />
           <div className="space-y-3">
             <div className="h-3 w-24 rounded bg-card-raised/40" />
             <div className="h-9 w-2/3 rounded bg-card-raised/40" />

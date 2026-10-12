@@ -290,7 +290,7 @@ export function OwnedSkillsCard({
                     imageUrl={art?.image ?? SKILL_ART_FALLBACK}
                     animationUrl={art?.animation_url}
                     label={name}
-                    className="h-16 w-full"
+                    className="aspect-square w-full"
                   />
                   {balance > 1n && (
                     <span className="absolute right-1 top-1 rounded-full bg-[#0a0f2e]/90 px-1.5 font-display text-[0.65rem] font-bold text-cream">

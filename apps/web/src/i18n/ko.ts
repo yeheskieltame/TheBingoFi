@@ -261,11 +261,22 @@ export const ko: AppDictionary = {
   daily: {
     headerLabel: "솔로 플레이",
     title: "데일리 챌린지",
-    subtitle:
-      "하루에 한 문제, 전 세계 모든 플레이어가 같은 퍼즐을 풉니다. 5라인까지 부른 숫자가 적을수록 점수가 높습니다.",
+    subtitle: "하루에 한 문제, 모든 플레이어가 같은 퍼즐을 풉니다. 기회는 한 번, 첫 점수가 최종 기록입니다.",
     challengeNumber: "챌린지",
     nicknameLabel: "닉네임",
     play: "플레이",
+    howTitle: "플레이 방법",
+    step1Title: "보드 배치하기",
+    step1Body: "1-25 숫자를 원하는 칸에 배치하세요. 두 칸을 탭하면 위치가 바뀌고, 셔플도 할 수 있습니다.",
+    step2Title: "오늘의 콜 진행",
+    step2Body: "플레이를 누르면 모두에게 같은 오늘의 비밀 콜 순서가 보드를 마킹합니다.",
+    step3Title: "5라인을 향해",
+    step3Body: "5번째 라인이 완성되면 콜이 멈춥니다. 콜이 적을수록 점수가 높습니다: (26 - 콜 수) x 100.",
+    nameLabel: "랭킹에 표시될 이름",
+    oneAttempt: "하루에 한 번만 도전할 수 있습니다. 첫 결과가 최종 기록입니다.",
+    calling: "콜 {k} / {n}",
+    bingoIn: "{n}번의 콜로 BINGO",
+    yourRank: "오늘의 순위",
     result: {
       title: "결과",
       score: "점수",
@@ -284,6 +295,7 @@ export const ko: AppDictionary = {
       score: "점수",
       callsToBingo: "콜",
       empty: "오늘은 아직 기록이 없습니다",
+      you: "나",
     },
   },
   quests: {
