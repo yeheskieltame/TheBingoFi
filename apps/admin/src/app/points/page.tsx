@@ -80,7 +80,7 @@ export default function PointsPage() {
                         <td className="num">{index + 1}</td>
                         <td>
                           <Link href={playerHref(row.id)} className="underline-offset-2 hover:underline">
-                            {row.nickname ?? <span className="font-mono text-neutral-500">{row.id.slice(0, 8)}</span>}
+                            {row.nickname ?? <span className="font-mono text-ink-2">{row.id.slice(0, 8)}</span>}
                           </Link>
                         </td>
                         <td>

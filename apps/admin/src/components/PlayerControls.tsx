@@ -194,7 +194,7 @@ export function PointsControl({ name, balance, pending, error, onAdjust, onReset
             <p>
               Reason: <span className="font-semibold">{review.reason}</span>
             </p>
-            <p className="text-neutral-600">Ledger rows are append-only; undo with an opposite adjustment.</p>
+            <p className="text-ink-2">Ledger rows are append-only; undo with an opposite adjustment.</p>
           </>
         ) : null}
       </ConfirmDialog>

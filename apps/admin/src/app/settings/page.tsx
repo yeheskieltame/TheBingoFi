@@ -57,7 +57,7 @@ export default function SettingsPage() {
             <AddAdminForm pending={add.isPending} error={add.error} onAdd={(body) => add.mutateAsync(body)} />
           </div>
         ) : (
-          <p className="mt-2 text-neutral-600">Only owners manage admins.</p>
+          <p className="mt-2 text-ink-2">Only owners manage admins.</p>
         )}
       </Section>
 

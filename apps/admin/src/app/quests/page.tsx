@@ -33,7 +33,7 @@ export default function QuestsPage() {
           </button>
         ) : null}
       </PageHeader>
-      <p className="mb-4 max-w-3xl text-neutral-600">
+      <p className="mb-4 max-w-3xl text-ink-2">
         Daily, weekly and season tasks players see on the Quests page. Changes go live on save; progress already earned
         this period is kept. BP rewards still respect the daily BP cap in Settings.
       </p>
@@ -74,7 +74,7 @@ export default function QuestsPage() {
                 <tr key={row.quest.id} className={row.active ? "" : "opacity-50"}>
                   <td>
                     <div className="font-medium">{row.quest.title.en}</div>
-                    <div className="text-neutral-500" lang="ko">
+                    <div className="text-ink-2" lang="ko">
                       {row.quest.title.ko}
                     </div>
                     <div className="font-mono text-[11px] text-neutral-400">{row.quest.id}</div>

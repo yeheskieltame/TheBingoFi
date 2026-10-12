@@ -24,10 +24,12 @@ export function LoginView({
   onDisconnect,
 }: LoginViewProps) {
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-md border border-black p-5">
-        <h1 className="mb-1 text-lg font-semibold">TheBingoFi back office</h1>
-        <p className="mb-4 text-neutral-600">
+    <main className="flex min-h-screen items-center justify-center bg-navy p-4">
+      <div className="card w-full max-w-md p-6">
+        <h1 className="mb-1 text-xl font-bold">
+          TheBingo<span className="text-gold">Fi</span> back office
+        </h1>
+        <p className="mb-5 text-ink-2">
           Sign in with an admin wallet. Server: <Mono>{apiUrl}</Mono>
         </p>
 
@@ -49,7 +51,7 @@ export function LoginView({
           </li>
           <li>
             <div className="mb-1 font-semibold">Sign the login message</div>
-            <p className="mb-1 text-neutral-600">A signature only; no transaction, no gas.</p>
+            <p className="mb-1 text-ink-2">A signature only; no transaction, no gas.</p>
             <button type="button" className="btn btn-primary" onClick={onSignIn} disabled={!address || signingIn}>
               {signingIn ? "Waiting for signature…" : "Sign in"}
             </button>
@@ -57,7 +59,7 @@ export function LoginView({
         </ol>
 
         {error ? (
-          <p role="alert" className="border border-red-700 px-2 py-1 text-red-800">
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
             {error}
           </p>
         ) : null}

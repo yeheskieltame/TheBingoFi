@@ -44,9 +44,9 @@ export function SkillMetaForm({ skillId, effectType, current, pending, error, on
       }}
     >
       <h3 className="text-base font-semibold">
-        Skill #{skillId} presentation <span className="font-normal text-neutral-500">({effectType})</span>
+        Skill #{skillId} presentation <span className="font-normal text-ink-2">({effectType})</span>
       </h3>
-      <p className="text-neutral-600">
+      <p className="text-ink-2">
         Empty fields keep the {effectType} defaults. Wallets and the market update within a minute.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
@@ -76,7 +76,7 @@ export function SkillMetaForm({ skillId, effectType, current, pending, error, on
       </div>
       {image.trim().startsWith("https://") ? (
         // eslint-disable-next-line @next/next/no-img-element -- an operator-supplied preview from any host
-        <img src={image.trim()} alt="" className="size-40 border border-black object-cover" />
+        <img src={image.trim()} alt="" className="size-40 rounded-xl border border-line object-cover" />
       ) : null}
       {invalid ? <p className="text-red-700">{invalid}</p> : null}
       <ErrorNotice error={error} />

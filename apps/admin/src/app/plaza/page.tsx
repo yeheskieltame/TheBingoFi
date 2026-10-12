@@ -20,7 +20,7 @@ export default function PlazaPage() {
   return (
     <>
       <PageHeader title="Plaza">
-        <span className="text-neutral-600">Newest first</span>
+        <span className="text-ink-2">Newest first</span>
       </PageHeader>
       <ErrorNotice error={list.error} />
       {list.isPending ? <Loading /> : null}
@@ -54,7 +54,7 @@ export default function PlazaPage() {
             <p>
               <span className="font-semibold">{target.nickname}</span>: {target.text || "(no text)"}
             </p>
-            <p className="text-neutral-600">It disappears from the Clubhouse for everyone. This cannot be undone.</p>
+            <p className="text-ink-2">It disappears from the Clubhouse for everyone. This cannot be undone.</p>
           </>
         ) : null}
       </ConfirmDialog>

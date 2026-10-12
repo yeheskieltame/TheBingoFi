@@ -109,12 +109,12 @@ export function AnnouncementForm({ current, canEdit, pending, error, onSet, onCl
             <p>
               <span className="font-semibold">KO</span> {current.text.ko}
             </p>
-            <p className="text-neutral-600">
+            <p className="text-ink-2">
               Since <Time at={current.createdAt} />
             </p>
           </div>
         ) : (
-          <p className="text-neutral-600">No announcement is shown in the game.</p>
+          <p className="text-ink-2">No announcement is shown in the game.</p>
         )}
       </div>
 
@@ -181,7 +181,7 @@ export function AnnouncementForm({ current, canEdit, pending, error, onSet, onCl
         <p>
           <span className="font-semibold">KO</span> {textKo.trim()}
         </p>
-        {current ? <p className="text-neutral-600">It replaces the live announcement.</p> : null}
+        {current ? <p className="text-ink-2">It replaces the live announcement.</p> : null}
       </ConfirmDialog>
       <ConfirmDialog
         open={confirming === "clear"}

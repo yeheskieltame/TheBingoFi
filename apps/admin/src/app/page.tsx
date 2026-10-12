@@ -12,7 +12,7 @@ export default function OverviewPage() {
     <>
       <PageHeader title="Overview">
         {dataUpdatedAt ? (
-          <span className="text-neutral-600">
+          <span className="text-ink-2">
             Updated <Time at={dataUpdatedAt} />
           </span>
         ) : null}
