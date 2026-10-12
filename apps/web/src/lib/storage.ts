@@ -30,6 +30,8 @@
  *    account that has never written the scoped key - see `getNicknameFor`.
  */
 
+import type { DailyPlayResponse } from "@thebingofi/protocol";
+
 import type { DailyPlayRecord } from "./homeDashboard.ts";
 
 const NICKNAME_KEY = "thebingofi:nickname";
@@ -38,6 +40,7 @@ const IDENTITY_TOKEN_KEY = "thebingofi:identityToken";
 const ACCOUNT_ID_KEY = "thebingofi:accountId";
 const LAST_BOARD_KEY = "thebingofi:lastBoard";
 const DAILY_RECORD_KEY = "thebingofi:dailyRecord";
+const DAILY_RESULT_KEY = "thebingofi:dailyResult";
 const WALLET_SESSIONS_KEY = "thebingofi:walletSessions";
 const DISMISSED_ANNOUNCEMENT_KEY = "thebingofi:dismissedAnnouncement";
 
@@ -343,4 +346,32 @@ export function getDismissedAnnouncement(): string | null {
 
 export function setDismissedAnnouncement(id: string): void {
   writeKey(DISMISSED_ANNOUNCEMENT_KEY, id);
+}
+
+/**
+ * Today's Daily Challenge play as this browser saw it: the board it was played
+ * with and the server's result, so a reload shows the result instead of an
+ * empty board that looks replayable. Tagged with the challenge date and the
+ * account that played, and only handed back for that same pair.
+ */
+export interface StoredDailyResult {
+  readonly date: string;
+  readonly accountId: string | null;
+  readonly board: readonly number[];
+  readonly result: DailyPlayResponse;
+}
+
+export function getStoredDailyResult(date: string, accountId: string | null): StoredDailyResult | null {
+  const raw = readKey(DAILY_RESULT_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as StoredDailyResult;
+    return parsed.date === date && parsed.accountId === accountId && Array.isArray(parsed.board) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredDailyResult(entry: StoredDailyResult): void {
+  writeKey(DAILY_RESULT_KEY, JSON.stringify(entry));
 }

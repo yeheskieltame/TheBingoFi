@@ -5,6 +5,8 @@ import { strings } from "@/i18n";
 
 export interface DailyLeaderboardProps {
   readonly entries: readonly DailyLeaderboardEntry[];
+  /** The viewer's nickname: their row gets a "You" tag. */
+  readonly you?: string;
 }
 
 /** Medals for the top 3; the rest use plain rank numbers. */
@@ -15,7 +17,7 @@ const MEDALS = ["🥇", "🥈", "🥉"] as const;
  * sorted by the server. The top three are made to stand out (podium) since
  * that's what brings people back every day; the rest is a dense list.
  */
-export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
+export default function DailyLeaderboard({ entries, you }: DailyLeaderboardProps) {
   const locale = useLocale();
   const t = strings[locale].daily.leaderboard;
   const podium = entries.slice(0, 3);
@@ -47,7 +49,10 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
                 <span aria-hidden className={index === 0 ? "text-2xl" : "text-xl"}>
                   {MEDALS[index]}
                 </span>
-                <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">{entry.nickname}</span>
+                <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">
+                  {entry.nickname}
+                  {entry.nickname === you && <YouTag label={t.you} />}
+                </span>
                 <span className="text-right">
                   <span
                     className={`block text-lg font-bold leading-none ${index === 0 ? "font-regal text-gilt" : "font-display text-cream"}`}
@@ -84,7 +89,10 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
                 {rest.map((entry, index) => (
                   <tr key={entry.nickname} className="border-t border-cream/10">
                     <td className="py-1.5 pr-2 font-display font-bold text-cream-muted">{index + 4}</td>
-                    <td className="py-1.5 pr-2 font-medium text-cream">{entry.nickname}</td>
+                    <td className="py-1.5 pr-2 font-medium text-cream">
+                      {entry.nickname}
+                      {entry.nickname === you && <YouTag label={t.you} />}
+                    </td>
                     <td className="py-1.5 pr-2 text-right font-display font-bold text-cream">{entry.score}</td>
                     <td className="py-1.5 text-right text-cream-muted">{entry.callsToBingo}</td>
                   </tr>
@@ -95,5 +103,13 @@ export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
         </>
       )}
     </section>
+  );
+}
+
+function YouTag({ label }: { readonly label: string }) {
+  return (
+    <span className="ml-2 rounded-full bg-gold/20 px-2 py-0.5 align-middle font-game text-[10px] uppercase tracking-wider text-gold-bright">
+      {label}
+    </span>
   );
 }

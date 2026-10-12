@@ -346,10 +346,24 @@ export const en = {
     /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
     headerLabel: "Solo play",
     title: "Daily Challenge",
-    subtitle: "One puzzle a day, same for every player. Fewer calls to 5 lines means a higher score.",
+    subtitle: "One puzzle a day, the same for every player. One attempt: your first score is final.",
     challengeNumber: "Challenge",
     nicknameLabel: "Nickname",
     play: "Play",
+    // The rules panel beside the board (app/daily/page.tsx).
+    howTitle: "How it works",
+    step1Title: "Arrange your board",
+    step1Body: "Put the numbers 1-25 wherever you like. Tap two cells to swap them, or shuffle.",
+    step2Title: "Today's draw is called",
+    step2Body: "Press Play and the day's secret call order, the same for everyone, marks your board.",
+    step3Title: "Race to 5 lines",
+    step3Body: "The draw stops at your 5th line. Fewer calls, higher score: (26 - calls) x 100.",
+    nameLabel: "Your name on the leaderboard",
+    oneAttempt: "One attempt per day. Your first result is final.",
+    // Live counter while the result replays on the board: {k} of {n} calls.
+    calling: "Call {k} of {n}",
+    bingoIn: "BINGO in {n} calls",
+    yourRank: "Today's rank",
     result: {
       title: "Result",
       score: "Score",
@@ -372,6 +386,7 @@ export const en = {
       score: "Score",
       callsToBingo: "Calls",
       empty: "No scores today yet",
+      you: "You",
     },
   },
   quests: {

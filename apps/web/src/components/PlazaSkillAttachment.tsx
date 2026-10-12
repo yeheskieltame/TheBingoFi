@@ -32,7 +32,7 @@ export default function PlazaSkillAttachment({ skillId, name, imageUrl, tier }: 
       href="/market"
       className="group mt-2 block w-full max-w-[280px] overflow-hidden rounded-2xl bg-hall-deep transition-all hover:-translate-y-0.5 hover:bg-card-raised"
     >
-      <SkillMedia imageUrl={imageUrl} label={name} className="h-36 w-full object-cover" />
+      <SkillMedia imageUrl={imageUrl} label={name} className="aspect-square w-full" />
       <div className="space-y-1 p-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate font-display text-sm font-bold text-cream">{name}</span>

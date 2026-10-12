@@ -94,7 +94,7 @@ export default function SkillDetail({
       {/* The art sits in a hall-deep well inside the dialog's card, so a skill
           whose illustration has not resolved still reads as a deliberate slot
           rather than a hole (spec 2026-09-04 §1). */}
-      <div className="relative mx-auto aspect-[344/568] w-40 overflow-hidden rounded-2xl bg-hall-deep sm:mx-0 sm:w-full">
+      <div className="relative mx-auto aspect-square w-40 overflow-hidden rounded-2xl bg-hall-deep sm:mx-0 sm:w-full">
         {/* The art keeps the stage; the dialog's one big illustration takes
             the thin gilt edge only (spec 2026-09-04 §4), as an OVERLAY -
             `.gilt-edge` on this box would mask the artwork away. */}
