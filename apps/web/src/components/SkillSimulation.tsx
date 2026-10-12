@@ -29,6 +29,7 @@ function MiniBoard({
           const focus = board.focus?.includes(index);
           const line = board.line?.includes(index);
           const ghost = board.ghost?.includes(index);
+          const daubed = board.daubed?.includes(index);
           return (
             <div key={index} className="relative">
               <Tile3D
@@ -41,6 +42,11 @@ function MiniBoard({
               />
               {focus && (
                 <span className="pointer-events-none absolute -inset-0.5 animate-pulse rounded-lg ring-2 ring-gold-bright" />
+              )}
+              {daubed && (
+                <span className="pointer-events-none absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-[#7a3cff] text-[0.6rem] text-white ring-1 ring-white/70">
+                  ★
+                </span>
               )}
               {ghost && (
                 <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg bg-[#2a0d14]/70 font-game text-lg text-[#ff8a8a] ring-2 ring-[#ff8a8a]/70">
@@ -65,6 +71,7 @@ export default function SkillSimulation({ effectType }: { readonly effectType: s
   const t = strings[useLocale()].market.codex.sim;
   const frames = SKILL_SIMS[effectType];
   const copy = t.entries[effectType];
+  const skillNames: Record<string, string> = strings[useLocale()].play.skills.effectNames;
   const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [step, setStep] = useState(0);
   const [auto, setAuto] = useState(!reduced);
@@ -117,6 +124,22 @@ export default function SkillSimulation({ effectType }: { readonly effectType: s
         {copy[frame.caption]}
       </p>
 
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 font-display text-[0.7rem] font-bold uppercase tracking-wider text-cream-muted">
+          {t.called}
+        </span>
+        {frame.called.map((n, index) => (
+          <span
+            key={n}
+            className={`gold-coin grid size-7 place-items-center rounded-full font-game text-xs text-[#5a3409] ${
+              index >= (frames[step - 1]?.called.length ?? frame.called.length) ? "animate-call-drop" : ""
+            }`}
+          >
+            {n}
+          </span>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-center justify-center gap-6">
         <div className="flex flex-col items-center gap-2">
           <div
@@ -128,8 +151,11 @@ export default function SkillSimulation({ effectType }: { readonly effectType: s
           >
             <SkillArt effectType={effectType} size={96} className="size-full object-cover" />
           </div>
-          <span className="font-display text-[0.7rem] font-bold uppercase tracking-wider text-cream-muted">
-            {t.yourCard}
+          <span className="font-display text-xs font-bold text-gold-bright">
+            {skillNames[effectType] ?? effectType}
+          </span>
+          <span className="font-display text-[0.65rem] font-bold uppercase tracking-wider text-cream-muted">
+            {played ? t.played : t.yourCard}
           </span>
         </div>
 

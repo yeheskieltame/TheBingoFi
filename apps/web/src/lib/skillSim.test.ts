@@ -21,6 +21,35 @@ test("every skill story uses real boards, marks every lit line, and ends on a vi
           assert.ok(!board.marked.includes(cell), `${effect}: ghost cell stays unmarked`);
       }
     }
+  }
+});
+
+test("each board's marks match the called list: called means marked, marked means called (or a skill did it)", () => {
+  for (const [effect, frames] of Object.entries(SKILL_SIMS)) {
+    for (const frame of frames) {
+      for (const [side, board] of [
+        ["you", frame.you],
+        ["rival", frame.rival],
+      ] as const) {
+        if (!board) continue;
+        board.numbers.forEach((n, i) => {
+          const called = frame.called.includes(n);
+          const bySkill =
+            board.daubed?.includes(i) ||
+            (effect === "GHOST_CALL" && side === "you" && frame.caption === "s3" && n === 13);
+          assert.equal(
+            board.marked.includes(i),
+            called || Boolean(bySkill),
+            `${effect} ${frame.caption} ${side}: cell ${n}`,
+          );
+        });
+      }
+    }
+  }
+});
+
+test("the stories keep their payoff", () => {
+  for (const [effect, frames] of Object.entries(SKILL_SIMS)) {
     const last = frames.at(-1)!;
     assert.ok(last.you.line || last.rival?.ghost, `${effect}: the last frame shows the payoff`);
     assert.equal(last.card, "played", `${effect}: the card is played by the end`);

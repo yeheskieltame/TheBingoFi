@@ -18,7 +18,15 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 
 import { getProgress } from "../api/questStore.ts";
 import { getProgression } from "../api/progressionStore.ts";
-import { BOARD_SIZE, NULLIFY, WILD_DAUB, type SkillInstance } from "@thebingofi/engine";
+import {
+  BOARD_SIZE,
+  CELL_SWAP,
+  DOUBLE_CALL,
+  GHOST_CALL,
+  NULLIFY,
+  WILD_DAUB,
+  type SkillInstance,
+} from "@thebingofi/engine";
 import { exampleQuests } from "@thebingofi/engine/quest";
 import { EMPTY_PROGRESSION, MATCH_PLAYED_XP, MATCH_WON_XP } from "@thebingofi/engine/progression";
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
@@ -1553,11 +1561,15 @@ test("a player without a loadout can still draft and play a full match in a stan
 // see rooms.ts's submitBoard/SubmitBoardOptions and CLAUDE.md step 1) so a
 // match actually starts with real skill charges attached, then drives
 // skill:use/skill:respond over the socket the same way a browser client
-// would. skillId 1 -> WILD_DAUB, skillId 2 -> NULLIFY.
+// would. skillId 1 -> WILD_DAUB, 2 -> NULLIFY, 3 -> DOUBLE_CALL, 4 -> GHOST_CALL,
+// 5 -> CELL_SWAP.
 
 const SKILL_CATALOG: Record<number, SkillInstance> = {
   1: { effectType: WILD_DAUB, chargesLeft: 2 },
   2: { effectType: NULLIFY, chargesLeft: 1 },
+  3: { effectType: DOUBLE_CALL, chargesLeft: 1 },
+  4: { effectType: GHOST_CALL, chargesLeft: 1 },
+  5: { effectType: CELL_SWAP, chargesLeft: 1 },
 };
 
 const mockResolveLoadout: LoadoutResolver = async (_wallet, skillIds) => skillIds.map((id) => SKILL_CATALOG[id]!);
@@ -1764,6 +1776,106 @@ test("skill:use opens a Nullify window when an opponent holds NULLIFY; skill:res
       lastHostState!.daubedCells === undefined || lastHostState!.daubedCells.length === 0,
       "the daub never applied",
     );
+  });
+});
+
+interface SkillView {
+  calledNumbers: number[];
+  currentTurnPlayerId?: string;
+  board?: number[];
+  ghostNumbers?: number[];
+  pendingSkill?: unknown;
+  myTurnArmed?: { double?: { callsLeft: number }; ghost?: boolean };
+}
+
+test("skill:use DOUBLE_CALL over the socket: the caster calls twice before the turn passes", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout }, async ({ connect }) => {
+    const { host, guest, hostId, guestId } = await setupStandardSkillMatch(connect, [3], []);
+
+    const useRes = await emit(host, "skill:use", { effectType: DOUBLE_CALL, args: {} });
+    assert.equal(useRes.ok, true, JSON.stringify(useRes));
+    if (!useRes.ok) throw new Error("unreachable");
+    assert.deepEqual((useRes.view as SkillView).myTurnArmed?.double, { callsLeft: 2 });
+
+    const first = await emit(host, "match:call", { number: 1 });
+    assert.equal(first.ok, true);
+    if (!first.ok) throw new Error("unreachable");
+    assert.equal((first.view as SkillView).currentTurnPlayerId, hostId, "still the caster's turn after call 1");
+
+    const guestEarly = await emit(guest, "match:call", { number: 2 });
+    assert.equal(guestEarly.ok, false, "the rival cannot call during the bonus call");
+
+    const second = await emit(host, "match:call", { number: 2 });
+    assert.equal(second.ok, true);
+    if (!second.ok) throw new Error("unreachable");
+    const view = second.view as SkillView;
+    assert.deepEqual(view.calledNumbers, [1, 2]);
+    assert.equal(view.currentTurnPlayerId, guestId, "turn passes after the second call");
+    assert.equal(view.myTurnArmed, undefined);
+  });
+});
+
+test("skill:use DOUBLE_CALL Nullified over the socket: the caster gets one normal call", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout }, async ({ connect }) => {
+    const { host, guest, guestId } = await setupStandardSkillMatch(connect, [3], [2]);
+
+    const resolved = waitForEvent<{ nullified: boolean }>(host, "skill:resolved");
+    const useRes = await emit(host, "skill:use", { effectType: DOUBLE_CALL, args: {} });
+    assert.equal(useRes.ok, true);
+    const respond = await emit(guest, "skill:respond", { nullify: true });
+    assert.equal(respond.ok, true);
+    assert.equal((await resolved).nullified, true);
+
+    const call = await emit(host, "match:call", { number: 1 });
+    assert.equal(call.ok, true);
+    if (!call.ok) throw new Error("unreachable");
+    assert.equal((call.view as SkillView).currentTurnPlayerId, guestId, "no bonus call after a Nullify");
+  });
+});
+
+test("skill:use GHOST_CALL over the socket: the number marks only the caster and stays callable for the rival", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout }, async ({ connect }) => {
+    const { host, guest, guestId } = await setupStandardSkillMatch(connect, [4], []);
+
+    const useRes = await emit(host, "skill:use", { effectType: GHOST_CALL, args: {} });
+    assert.equal(useRes.ok, true, JSON.stringify(useRes));
+    if (!useRes.ok) throw new Error("unreachable");
+    assert.equal((useRes.view as SkillView).myTurnArmed?.ghost, true);
+
+    const guestState = waitForEvent<SkillView>(guest, "match:state");
+    const call = await emit(host, "match:call", { number: 7 });
+    assert.equal(call.ok, true);
+    if (!call.ok) throw new Error("unreachable");
+    const hostView = call.view as SkillView;
+    assert.deepEqual(hostView.ghostNumbers, [7]);
+    assert.deepEqual(hostView.calledNumbers, [], "a ghost call never reaches the shared called list");
+    assert.equal(hostView.currentTurnPlayerId, guestId);
+
+    const guestView = await guestState;
+    assert.deepEqual(guestView.calledNumbers, []);
+    assert.ok(!guestView.ghostNumbers?.includes(7), "the rival never sees the ghost number");
+
+    const guestCall = await emit(guest, "match:call", { number: 7 });
+    assert.equal(guestCall.ok, true, "the rival can still call the ghosted number publicly");
+  });
+});
+
+test("skill:use CELL_SWAP over the socket resolves at once, even against a Nullify holder", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout }, async ({ connect }) => {
+    const { host } = await setupStandardSkillMatch(connect, [5], [2]);
+    const before = identityBoard();
+
+    const useRes = await emit(host, "skill:use", { effectType: CELL_SWAP, args: { a: 0, b: 24 } });
+    assert.equal(useRes.ok, true, JSON.stringify(useRes));
+    if (!useRes.ok) throw new Error("unreachable");
+    const view = useRes.view as SkillView;
+    assert.equal(view.pendingSkill, undefined, "Cell Swap has no Nullify window");
+    assert.equal(view.board![0], before[24]);
+    assert.equal(view.board![24], before[0]);
   });
 });
 
