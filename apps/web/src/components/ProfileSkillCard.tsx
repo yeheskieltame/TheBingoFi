@@ -1,3 +1,4 @@
+import { skillArtUrl } from "@thebingofi/ui";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import SkillMedia from "@/components/SkillMedia";
 import SkillTierBadge from "@/components/SkillTierBadge";
@@ -33,7 +34,7 @@ export default function ProfileSkillCard({ entry, balance, tier }: ProfileSkillC
           keeps its own layer. */}
       <GiltFrame corners={false} className="z-10 rounded-2xl" />
       <SkillMedia
-        imageUrl="/images/card/card-marketplace.webp"
+        imageUrl={skillArtUrl(entry.effectType)}
         label={name}
         className="absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105"
       />

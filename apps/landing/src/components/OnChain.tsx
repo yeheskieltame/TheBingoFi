@@ -2,8 +2,6 @@ import Image from "next/image";
 import { giwaSepolia } from "@thebingofi/chain";
 import type { Locale } from "@thebingofi/i18n/locale";
 import { SKILL_ART } from "@thebingofi/ui";
-import vsBot from "@thebingofi/ui/assets/cards/vs-bot.webp";
-import vsPlayer from "@thebingofi/ui/assets/cards/vs-player.webp";
 
 import panorama from "@/assets/community-panorama.webp";
 import onchainBlocks from "@/assets/onchain-blocks.webp";
@@ -38,12 +36,10 @@ export function OnChain({ locale }: OnChainProps) {
   }));
   const art = [
     SKILL_ART.WILD_DAUB,
-    vsPlayer,
     SKILL_ART.DOUBLE_CALL,
     SKILL_ART.GHOST_CALL,
     SKILL_ART.CELL_SWAP,
     SKILL_ART.NULLIFY,
-    vsBot,
     panorama,
   ].filter((image) => image !== undefined);
 

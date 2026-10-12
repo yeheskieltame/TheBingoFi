@@ -1,5 +1,6 @@
 "use client";
 
+import { skillArtUrl } from "@thebingofi/ui";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 
@@ -148,7 +149,7 @@ export default function MarketPage() {
               (0,1,1 vs 0,1,0) without changing the shared component. */}
           <div aria-hidden className="absolute inset-0 [&_img]:object-center [&_video]:object-center">
             <SkillMedia
-              imageUrl={spotlightMetadata?.image ?? "/images/card/card-marketplace.webp"}
+              imageUrl={spotlightMetadata?.image ?? skillArtUrl(spotlight.effectType)}
               animationUrl={spotlightMetadata?.animation_url}
               label={spotlightName}
               className="h-full w-full"

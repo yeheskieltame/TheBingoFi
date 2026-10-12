@@ -15,6 +15,11 @@ export const SKILL_ART: Readonly<Record<string, StaticImageData>> = {
   NULLIFY: nullify,
 };
 
+/** The bundled artwork URL for an effectType: instant (no metadata round trip), undefined for an unknown effect. */
+export function skillArtUrl(effectType: string): string | undefined {
+  return SKILL_ART[effectType]?.src;
+}
+
 export interface SkillArtProps {
   readonly effectType: string;
   /** Rendered size in CSS pixels (square). */

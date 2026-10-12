@@ -1,5 +1,6 @@
 "use client";
 
+import { skillArtUrl } from "@thebingofi/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -157,7 +158,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const skillMetadata = metadata.metadata.get(skillId);
   const displayName = skillMetadata?.name ?? effectNames[entry.effectType] ?? entry.effectType;
-  const artUrl = skillMetadata?.image ?? "/images/card/card-marketplace.webp";
+  const artUrl = skillMetadata?.image ?? skillArtUrl(entry.effectType);
   // An effectType with no page of its own (a brand-new drop) still gets the
   // generic entry rather than an empty page - spec 2026-09-05 §3.
   const codexEntry = t.codex.entries[entry.effectType] ?? t.codex.fallback;

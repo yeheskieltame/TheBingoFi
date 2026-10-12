@@ -1,3 +1,4 @@
+import { skillArtUrl } from "@thebingofi/ui";
 import Link from "next/link";
 
 import { formatEther } from "viem";
@@ -57,7 +58,7 @@ export default function SkillMarketCard({
   const fallbackName = effectNames[entry.effectType] ?? entry.effectType;
   const displayName = metadata?.name ?? fallbackName;
   /** Default art until the skill's metadata points to its own illustration. */
-  const artUrl = metadata?.image ?? "/images/card/card-marketplace.webp";
+  const artUrl = metadata?.image ?? skillArtUrl(entry.effectType);
 
   const remaining = sale ? sale.maxSupply - sale.minted : 0n;
   const soldOut = sale ? remaining <= 0n : false;
