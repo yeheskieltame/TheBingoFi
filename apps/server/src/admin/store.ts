@@ -10,6 +10,10 @@ import type { Pool, PoolClient } from "pg";
 import { POINTS_CONFIG, type PointsConfig } from "@thebingofi/engine/points";
 import { levelForXp } from "@thebingofi/engine/progression";
 import type {
+  AdminPointsOverviewResponse,
+  AdminSkillMetaListResponse,
+  AdminSkillMetaRow,
+  AdminSkillMetaSaveRequest,
   AdminReferralsResponse,
   AdminQuestListResponse,
   AdminQuestRow,
@@ -37,7 +41,13 @@ import type {
   PointsLedgerEntryView,
 } from "@thebingofi/protocol";
 
-import { QUEST_COLUMNS, questFromRow, type QuestSqlRow } from "../liveops/liveOps.ts";
+import {
+  QUEST_COLUMNS,
+  questFromRow,
+  skillMetaFromRow,
+  type QuestSqlRow,
+  type SkillMetaSqlRow,
+} from "../liveops/liveOps.ts";
 import { AdminHttpError, encodeTimeCursor, escapeLike, isUuid, type TimeCursor } from "./validate.ts";
 
 export const PAGE_SIZE = 50;
@@ -320,6 +330,9 @@ export interface AdminStore {
   getSettings(): Promise<AdminSettingsResponse>;
   setPointsConfig(admin: string, config: PointsConfig): Promise<AdminSettingsResponse>;
   listReferrals(): Promise<AdminReferralsResponse>;
+  listSkillMeta(): Promise<AdminSkillMetaListResponse>;
+  saveSkillMeta(admin: string, skillId: number, input: AdminSkillMetaSaveRequest): Promise<AdminSkillMetaRow | null>;
+  pointsOverview(): Promise<AdminPointsOverviewResponse>;
 }
 
 export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
@@ -875,6 +888,65 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
         `SELECT id::text AS id, text_en, text_ko, created_at FROM announcements WHERE active ORDER BY announcements.id DESC LIMIT 1`,
       );
       return rows[0] ? toAnnouncement(rows[0]) : null;
+    },
+
+    async listSkillMeta() {
+      const { rows } = await pool.query<SkillMetaSqlRow>(`SELECT * FROM skill_meta ORDER BY skill_id`);
+      return { metas: rows.map(skillMetaFromRow) };
+    },
+
+    saveSkillMeta(admin, skillId, input) {
+      return write(admin, "skills.meta", String(skillId), async (client, now) => {
+        const cleared = Object.values(input).every((value) => value === null);
+        if (cleared) {
+          await client.query(`DELETE FROM skill_meta WHERE skill_id = $1`, [skillId]);
+          return { result: null, detail: { cleared: true } };
+        }
+        const { rows } = await client.query<SkillMetaSqlRow>(
+          `INSERT INTO skill_meta (skill_id, name, description, image, featured_number, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (skill_id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
+             image = EXCLUDED.image, featured_number = EXCLUDED.featured_number, updated_at = EXCLUDED.updated_at
+           RETURNING *`,
+          [skillId, input.name, input.description, input.image, input.featuredNumber, now],
+        );
+        return { result: skillMetaFromRow(rows[0]!), detail: { ...input } };
+      });
+    },
+
+    async pointsOverview() {
+      const season = await pool.query<{ id: string; name: string }>(
+        `SELECT id, name FROM seasons ORDER BY (ends_at IS NULL) DESC, starts_at DESC LIMIT 1`,
+      );
+      const { id: seasonId, name: seasonName } = season.rows[0]!;
+      const [issued, today, top] = await Promise.all([
+        pool.query<{ issued: number; holders: number }>(
+          `SELECT COALESCE(sum(delta) FILTER (WHERE delta > 0), 0)::int AS issued,
+                  count(DISTINCT account_id)::int AS holders
+           FROM points_ledger WHERE season_id = $1`,
+          [seasonId],
+        ),
+        pool.query<{ kind: AdminPointsOverviewResponse["today"][number]["kind"]; total: number; accounts: number }>(
+          `SELECT kind, sum(delta)::int AS total, count(DISTINCT account_id)::int AS accounts
+           FROM points_ledger WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+           GROUP BY kind ORDER BY total DESC`,
+        ),
+        pool.query<{ id: string; nickname: string | null; wallet: string | null; balance: number; banned: boolean }>(
+          `SELECT p.id::text AS id, p.nickname, p.wallet, b.balance, p.banned_at IS NOT NULL AS banned
+           FROM points_balances b JOIN players p ON p.id = b.account_id
+           WHERE b.season_id = $1 AND b.balance <> 0
+           ORDER BY b.balance DESC, b.account_id LIMIT 100`,
+          [seasonId],
+        ),
+      ]);
+      return {
+        seasonId,
+        seasonName,
+        seasonIssued: issued.rows[0]!.issued,
+        holders: issued.rows[0]!.holders,
+        today: today.rows,
+        top: top.rows,
+      };
     },
 
     async listReferrals() {

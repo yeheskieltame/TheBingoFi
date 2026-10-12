@@ -43,6 +43,11 @@ export const useQuests = () => useQuery({ queryKey: ["quests"], queryFn: () => a
 
 export const useReferrals = () => useQuery({ queryKey: ["referrals"], queryFn: () => adminApi.referrals() });
 
+export const useSkillMeta = () => useQuery({ queryKey: ["skill-meta"], queryFn: () => adminApi.skillMeta() });
+
+export const usePointsOverview = () =>
+  useQuery({ queryKey: ["points-overview"], queryFn: () => adminApi.pointsOverview(), refetchInterval: 60_000 });
+
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: () => adminApi.settings() });
 
 export const useAnnouncement = () => useQuery({ queryKey: ["announcement"], queryFn: () => adminApi.announcement() });

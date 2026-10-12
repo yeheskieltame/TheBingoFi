@@ -23,6 +23,9 @@ import type {
   AdminPointsSettingsRequest,
   AdminQuestListResponse,
   AdminQuestSaveRequest,
+  AdminPointsOverviewResponse,
+  AdminSkillMetaListResponse,
+  AdminSkillMetaSaveRequest,
   AdminReferralsResponse,
   AdminSettingsResponse,
   AdminSeasonCreateRequest,
@@ -190,6 +193,8 @@ export function createAdminApi(options: AdminApiOptions) {
     quests: () => get<AdminQuestListResponse>("/admin/quests"),
     settings: () => get<AdminSettingsResponse>("/admin/settings"),
     referrals: () => get<AdminReferralsResponse>("/admin/referrals"),
+    skillMeta: () => get<AdminSkillMetaListResponse>("/admin/skills/meta"),
+    pointsOverview: () => get<AdminPointsOverviewResponse>("/admin/points"),
     /** The public game route: no bearer, so a 401 here never signs the operator out. */
     announcement: () => request<AnnouncementResponse>("GET", "/announcement", { auth: false }),
 
@@ -205,6 +210,7 @@ export function createAdminApi(options: AdminApiOptions) {
     setAnnouncement: (body: AdminAnnouncementRequest) => post("/admin/announcement", body),
     clearAnnouncement: () => del("/admin/announcement"),
     saveQuest: (body: AdminQuestSaveRequest) => post("/admin/quests", body),
+    saveSkillMeta: (skillId: number, body: AdminSkillMetaSaveRequest) => post(`/admin/skills/${skillId}/meta`, body),
 
     // -- writes (owner) --
     createSeason: (body: AdminSeasonCreateRequest) => post("/admin/seasons", body),

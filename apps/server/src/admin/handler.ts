@@ -45,6 +45,8 @@ import {
   validateAnnouncement,
   validatePointsConfig,
   validateQuestSave,
+  validateSkillMeta,
+  requireSkillId,
   validateFlagResolve,
   validateFlagStatusFilter,
   validateLogin,
@@ -263,6 +265,19 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
         return db.getSettings();
       case "referrals.list":
         return db.listReferrals();
+      case "skills.meta.list":
+        return db.listSkillMeta();
+      case "skills.meta.save": {
+        const saved = await db.saveSkillMeta(
+          admin,
+          requireSkillId(params[0]!),
+          validateSkillMeta(await readJsonBody(req)),
+        );
+        await reloadLiveOps(pool);
+        return saved;
+      }
+      case "points.overview":
+        return db.pointsOverview();
       case "settings.points": {
         const settings = await db.setPointsConfig(admin, validatePointsConfig(await readJsonBody(req)));
         await reloadLiveOps(pool);

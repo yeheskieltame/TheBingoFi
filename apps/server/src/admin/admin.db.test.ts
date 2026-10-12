@@ -29,12 +29,14 @@ import type {
   AdminPlayerListResponse,
   AdminPlayerRow,
   AdminPlazaListResponse,
+  AdminPointsOverviewResponse,
   AdminQuestListResponse,
   AdminReferralsResponse,
   AdminSeasonListResponse,
   AdminSeasonRow,
   AdminSessionResponse,
   AdminSettingsResponse,
+  AdminSkillMetaListResponse,
   AnnouncementResponse,
   AnnouncementView,
   QuestDef,
@@ -47,7 +49,7 @@ import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
 import { migrate } from "../db/migrate.ts";
 import { createIdentityStore } from "../identity/identity.ts";
 import type { SignatureVerifier } from "../identity/siwe.ts";
-import { getActiveQuests, getPointsConfig } from "../liveops/liveOps.ts";
+import { getActiveQuests, getPointsConfig, getSkillMeta } from "../liveops/liveOps.ts";
 import { hashSessionToken } from "./auth.ts";
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -926,6 +928,33 @@ test("admin.db.test.ts", { skip }, async (t) => {
     assert.equal(getPointsConfig().matchPlayed, 3);
     const settings = await data<AdminSettingsResponse>("GET", "/admin/settings", { token: adminToken });
     assert.deepEqual(settings.pointsOverridden, ["matchPlayed"]);
+  });
+
+  await t.test("skill presentation: save, go live, clear; points overview", async () => {
+    const body = { name: "Lion's Roar", description: "x", image: "https://cdn.example/lion.png", featuredNumber: 7 };
+    await audited("skills.meta", "6", adminWallet, () =>
+      data("POST", "/admin/skills/6/meta", { token: adminToken, body }),
+    );
+    assert.equal(getSkillMeta(6)?.name, "Lion's Roar", "the running server picks it up");
+    const list = await data<AdminSkillMetaListResponse>("GET", "/admin/skills/meta", { token: adminToken });
+    assert.deepEqual(
+      list.metas.map((m) => [m.skillId, m.featuredNumber]),
+      [[6, 7]],
+    );
+    await expectError(
+      call("POST", "/admin/skills/6/meta", { token: adminToken, body: { ...body, image: "http://insecure" } }),
+      400,
+      "INVALID_PAYLOAD",
+    );
+    await data("POST", "/admin/skills/6/meta", {
+      token: adminToken,
+      body: { name: null, description: null, image: null, featuredNumber: null },
+    });
+    assert.equal(getSkillMeta(6), undefined, "all-null clears the override");
+
+    const points = await data<AdminPointsOverviewResponse>("GET", "/admin/points", { token: adminToken });
+    assert.equal(points.seasonId.length > 0, true);
+    assert.ok(Array.isArray(points.top) && Array.isArray(points.today));
   });
 
   await t.test("referrals: totals, top referrers and the latest referrals", async () => {

@@ -34,7 +34,10 @@ export type AdminRouteName =
   | "quests.save"
   | "settings.get"
   | "settings.points"
-  | "referrals.list";
+  | "referrals.list"
+  | "skills.meta.list"
+  | "skills.meta.save"
+  | "points.overview";
 
 export interface AdminRoute {
   readonly name: AdminRouteName;
@@ -77,6 +80,9 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   { name: "settings.get", method: "GET", pattern: /^\/settings$/, role: "viewer" },
   { name: "settings.points", method: "POST", pattern: /^\/settings\/points$/, role: "owner" },
   { name: "referrals.list", method: "GET", pattern: /^\/referrals$/, role: "viewer" },
+  { name: "skills.meta.list", method: "GET", pattern: /^\/skills\/meta$/, role: "viewer" },
+  { name: "skills.meta.save", method: "POST", pattern: new RegExp(`^/skills/${SEGMENT}/meta$`), role: "admin" },
+  { name: "points.overview", method: "GET", pattern: /^\/points$/, role: "viewer" },
 ];
 
 export interface MatchedRoute {
