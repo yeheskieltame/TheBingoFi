@@ -10,7 +10,7 @@
 export default function SkillCardSkeleton() {
   return (
     <li aria-hidden className="animate-pulse overflow-hidden rounded-2xl bg-card">
-      <div className="aspect-[3/4] w-full bg-card-raised/40" />
+      <div className="aspect-square w-full bg-card-raised/40" />
       <div className="space-y-2 p-2.5 sm:p-3">
         <div className="h-7 w-24 rounded-full bg-card-raised/40" />
         <div className="flex items-baseline justify-between gap-2">
