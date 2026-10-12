@@ -266,6 +266,8 @@ export const en = {
       loadoutNone: "no skills",
       roomCodeCopy: "Copy Code",
       roomCodeCopied: "Code copied",
+      inviteCopy: "Copy Invite Link",
+      inviteCopied: "Link copied",
       // `{count}`/`{max}` templates (see play.botLabel): a count and its
       // counter word are one string per locale, never a number and a suffix
       // glued together with a space in JSX - Korean writes "3/5명", no space.

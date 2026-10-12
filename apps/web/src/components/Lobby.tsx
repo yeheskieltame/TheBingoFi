@@ -57,14 +57,16 @@ export default function Lobby({
   const locale = useLocale();
   const t = strings[locale].play;
   const me = players.find((player) => player.playerId === playerId);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
 
-  function handleCopyCode() {
+  function copy(what: "code" | "link") {
+    // The invite drops a friend straight into this room; one without a nickname is sent to the hub's Join tab with the code filled in.
+    const text = what === "code" ? code : `${window.location.origin}/play/match?code=${encodeURIComponent(code)}`;
     navigator.clipboard
-      .writeText(code)
+      .writeText(text)
       .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        setCopied(what);
+        setTimeout(() => setCopied(null), 2000);
       })
       .catch(() => undefined);
   }
@@ -82,10 +84,17 @@ export default function Lobby({
         </dl>
         <button
           type="button"
-          onClick={handleCopyCode}
+          onClick={() => copy("code")}
           className="rounded-full border border-white/15 px-3 py-1 font-display text-xs font-semibold text-ice transition-colors hover:border-white/35 hover:text-frost"
         >
-          {copied ? t.lobby.roomCodeCopied : t.lobby.roomCodeCopy}
+          {copied === "code" ? t.lobby.roomCodeCopied : t.lobby.roomCodeCopy}
+        </button>
+        <button
+          type="button"
+          onClick={() => copy("link")}
+          className="rounded-full border border-gold/50 bg-gold/10 px-3 py-1 font-display text-xs font-semibold text-gold-bright transition-colors hover:border-gold hover:bg-gold/20"
+        >
+          {copied === "link" ? t.lobby.inviteCopied : t.lobby.inviteCopy}
         </button>
         <span className="ml-auto rounded-full border border-white/15 px-3 py-1 font-display text-xs font-bold text-frost">
           {t.lobby.playersCount.replace("{count}", String(players.length)).replace("{max}", String(maxPlayers))}
