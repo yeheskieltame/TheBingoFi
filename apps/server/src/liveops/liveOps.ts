@@ -1,6 +1,6 @@
 /**
- * Live ops: the quest catalog and game settings the back office edits
- * (migration 004's `quests` + `game_settings`). The server runs as ONE
+ * Live ops: the quest catalog, game settings and skill presentation the back
+ * office edits (migrations 004 and 006). The server runs as ONE
  * process, so the running copy lives here in memory: loaded at boot, and
  * reloaded by the admin handler right after every write - no TTL, no polling.
  *
@@ -65,6 +65,47 @@ let catalog: readonly QuestRecord[] = exampleQuests.map((quest, sort) => ({
 }));
 let activeQuests: readonly QuestDef[] = exampleQuests;
 let pointsConfig: PointsConfig = POINTS_CONFIG;
+let skillMeta: ReadonlyMap<number, SkillMetaOverride> = new Map();
+/** Bumps on every reload, so caches built from live ops (GET /metadata) know when to rebuild. */
+let version = 0;
+
+/** A token id's back office presentation; a missing field keeps the effect type's default. */
+export interface SkillMetaOverride {
+  readonly skillId: number;
+  readonly name: string | null;
+  readonly description: string | null;
+  readonly image: string | null;
+  readonly featuredNumber: number | null;
+  readonly updatedAt: string;
+}
+
+export interface SkillMetaSqlRow {
+  readonly skill_id: number;
+  readonly name: string | null;
+  readonly description: string | null;
+  readonly image: string | null;
+  readonly featured_number: number | null;
+  readonly updated_at: Date;
+}
+
+export function skillMetaFromRow(row: SkillMetaSqlRow): SkillMetaOverride {
+  return {
+    skillId: row.skill_id,
+    name: row.name,
+    description: row.description,
+    image: row.image,
+    featuredNumber: row.featured_number,
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
+
+export function getSkillMeta(skillId: number): SkillMetaOverride | undefined {
+  return skillMeta.get(skillId);
+}
+
+export function liveOpsVersion(): number {
+  return version;
+}
 
 /** Quests players can progress right now, in display order. */
 export function getActiveQuests(): readonly QuestDef[] {
@@ -84,11 +125,14 @@ export function getPointsConfig(): PointsConfig {
 /** (Re)reads quests and settings. No-op without a database. */
 export async function reloadLiveOps(pg: Pool | undefined): Promise<void> {
   if (!pg) return;
-  const [quests, settings] = await Promise.all([
+  const [quests, settings, metas] = await Promise.all([
     pg.query<QuestSqlRow>(`SELECT ${QUEST_COLUMNS} FROM quests ORDER BY sort, id`),
     pg.query<{ value: Partial<PointsConfig> }>(`SELECT value FROM game_settings WHERE key = 'points'`),
+    pg.query<SkillMetaSqlRow>(`SELECT * FROM skill_meta`),
   ]);
   catalog = quests.rows.map(questFromRow);
   activeQuests = catalog.filter((record) => record.active).map((record) => record.quest);
   pointsConfig = { ...POINTS_CONFIG, ...settings.rows[0]?.value };
+  skillMeta = new Map(metas.rows.map((row) => [row.skill_id, skillMetaFromRow(row)]));
+  version += 1;
 }

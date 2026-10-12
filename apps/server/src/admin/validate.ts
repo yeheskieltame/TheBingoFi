@@ -5,7 +5,13 @@
  */
 import type { PointsConfig } from "@thebingofi/engine/points";
 import { GAME_EVENT_TYPES, QUEST_WINDOWS, type QuestDef, type QuestFilter } from "@thebingofi/engine/quest";
-import type { AdminFlagStatus, AdminQuestSaveRequest, AdminRole, ErrorCode } from "@thebingofi/protocol";
+import type {
+  AdminFlagStatus,
+  AdminQuestSaveRequest,
+  AdminRole,
+  AdminSkillMetaSaveRequest,
+  ErrorCode,
+} from "@thebingofi/protocol";
 
 /** A client-facing failure: status + stable code + English diagnostic. */
 export class AdminHttpError extends Error {
@@ -300,4 +306,34 @@ export function validatePointsConfig(body: unknown): PointsConfig {
     flagForfeits: int("flagForfeits", 100_000, 1),
     flagPairMatches: int("flagPairMatches", 100_000, 1),
   };
+}
+
+export const MAX_SKILL_NAME_LENGTH = 48;
+export const MAX_SKILL_DESCRIPTION_LENGTH = 500;
+const IMAGE_URL_RE = /^https:\/\/[^\s"'<>]{1,490}$/;
+
+/** Each field null (keep the default) or valid; text is trimmed and an empty string reads as null. */
+export function validateSkillMeta(body: unknown): AdminSkillMetaSaveRequest {
+  const record = requireObject(body);
+  const optionalText = (value: unknown, field: string, max: number): string | null =>
+    value === null || value === undefined || (typeof value === "string" && value.trim() === "")
+      ? null
+      : requireText(value, field, max);
+  const image = optionalText(record.image, "image", 500);
+  if (image !== null && !IMAGE_URL_RE.test(image)) throw invalid("image must be an https URL");
+  return {
+    name: optionalText(record.name, "name", MAX_SKILL_NAME_LENGTH),
+    description: optionalText(record.description, "description", MAX_SKILL_DESCRIPTION_LENGTH),
+    image,
+    featuredNumber:
+      record.featuredNumber === null || record.featuredNumber === undefined
+        ? null
+        : requireInt(record.featuredNumber, "featuredNumber", 1, 25),
+  };
+}
+
+/** A token id path segment: a positive safe integer. */
+export function requireSkillId(value: string): number {
+  if (!/^[1-9][0-9]{0,8}$/.test(value)) throw invalid("skill id must be a positive integer");
+  return Number(value);
 }

@@ -1214,7 +1214,9 @@ curl "http://localhost:3001/wallet/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
 
 ### `GET /metadata/:id.json`
 
-Standard ERC-1155 metadata for one skill/skin — used directly as the
+Standard ERC-1155 metadata for one skill/skin. A back office override
+(`skill_meta`, `/admin/skills/:id/meta`) replaces the name, description, image
+and featured number field by field and applies at once. Used directly as the
 on-chain `SkillCollection.uri()` (docs/skill-system.mdx "premium identity"). `:id`
 accepts TWO formats, both resolving to the same skillId:
 
@@ -1708,6 +1710,9 @@ NOT_FOUND`.
 | `GET /admin/settings` | viewer | | `AdminSettingsResponse` (BP values in force, defaults, overridden keys) |
 | `POST /admin/settings/points` | owner | full `PointsConfig` | `AdminSettingsResponse` |
 | `GET /admin/referrals` | viewer | | `AdminReferralsResponse` (totals, top 50 referrers, latest 100) |
+| `GET /admin/skills/meta` | viewer | | `AdminSkillMetaListResponse` |
+| `POST /admin/skills/:id/meta` | admin | `AdminSkillMetaSaveRequest` (all null clears) | `AdminSkillMetaRow` or `null` |
+| `GET /admin/points` | viewer | | `AdminPointsOverviewResponse` (season issued, today by source, top 100) |
 
 - **Lists** return 50 rows, newest first, and `nextCursor` (opaque; pass it
   back as `?cursor=`, `null` on the last page). A malformed cursor is `400`.
@@ -1752,7 +1757,8 @@ Every write, sign-ins included, adds exactly one `admin_audit` row in the
 same transaction: `auth.login`, `player.ban`, `player.unban`,
 `player.points`, `player.rename`, `flag.resolve`, `plaza.delete`,
 `season.create`, `season.close`, `admin.add`, `admin.remove`,
-`announcement.set`, `announcement.clear`, `quests.save`, `settings.points`.
+`announcement.set`, `announcement.clear`, `quests.save`, `settings.points`,
+`skills.meta`.
 `target` is the player id, flag id, message id, season id, wallet,
 announcement id, quest id or `points`; `detail` holds the
 inputs and what changed (e.g. `{ from, to }` for a rename, `sourceId` and

@@ -11,7 +11,7 @@ import type { QuestDef } from "@thebingofi/engine/quest";
 export type { PointsConfig } from "@thebingofi/engine/points";
 
 import type { PlazaMessage } from "./plaza.ts";
-import type { PointsLedgerEntryView } from "./points.ts";
+import type { PointsKind, PointsLedgerEntryView } from "./points.ts";
 import type { ProgressionView } from "./progression.ts";
 
 export type AdminRole = "owner" | "admin" | "viewer";
@@ -285,4 +285,47 @@ export interface AdminReferralsResponse {
   readonly totals: { readonly joined: number; readonly qualified: number };
   readonly top: AdminReferralTopRow[];
   readonly recent: AdminReferralRow[];
+}
+
+/** A token id's presentation override (GET /admin/skills/meta); null fields keep the effect type's default. */
+export interface AdminSkillMetaRow {
+  readonly skillId: number;
+  readonly name: string | null;
+  readonly description: string | null;
+  /** https URL of the card art. */
+  readonly image: string | null;
+  /** The board number the art is built around (1-25). */
+  readonly featuredNumber: number | null;
+  readonly updatedAt: string;
+}
+
+export interface AdminSkillMetaListResponse {
+  readonly metas: AdminSkillMetaRow[];
+}
+
+/** POST /admin/skills/:id/meta: replaces the override; all null clears it. */
+export interface AdminSkillMetaSaveRequest {
+  readonly name: string | null;
+  readonly description: string | null;
+  readonly image: string | null;
+  readonly featuredNumber: number | null;
+}
+
+/** GET /admin/points: the running season's BP standings and where today's BP came from. */
+export interface AdminPointsOverviewResponse {
+  readonly seasonId: string;
+  readonly seasonName: string;
+  /** Every BP the season has granted (sum of positive ledger rows). */
+  readonly seasonIssued: number;
+  readonly holders: number;
+  /** Today (UTC), per ledger kind. */
+  readonly today: { readonly kind: PointsKind; readonly total: number; readonly accounts: number }[];
+  /** Top 100 balances, banned accounts included (marked). */
+  readonly top: {
+    readonly id: string;
+    readonly nickname: string | null;
+    readonly wallet: string | null;
+    readonly balance: number;
+    readonly banned: boolean;
+  }[];
 }

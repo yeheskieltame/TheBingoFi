@@ -49,7 +49,7 @@ import type {
 } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
-import { getActiveQuests } from "../liveops/liveOps.ts";
+import { getActiveQuests, getSkillMeta, liveOpsVersion } from "../liveops/liveOps.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
@@ -149,20 +149,22 @@ function slugifyEffectType(effectType: string): string {
 }
 
 /** Builds the ERC-1155 metadata JSON for one skill (docs/skill-system.mdx's "A premium identity per skill" metadata slots). */
-function skillMetadata(def: SkillDef): SkillMetadataResponse {
+function skillMetadata(skillId: number, def: SkillDef): SkillMetadataResponse {
   const effectType = decodeEffectType(def.effectType);
   const slug = slugifyEffectType(effectType);
+  // The back office's presentation for this token id wins field by field (liveops/liveOps.ts).
+  const override = getSkillMeta(skillId);
+  const featured = override?.featuredNumber ?? EFFECT_FEATURED_NUMBER[effectType];
   return {
-    name: humanizeEffectType(effectType),
-    description: EFFECT_DESCRIPTIONS[effectType] ?? "A special skill effect used during a match.",
+    name: override?.name ?? humanizeEffectType(effectType),
+    description:
+      override?.description ?? EFFECT_DESCRIPTIONS[effectType] ?? "A special skill effect used during a match.",
     // No video asset yet: animation_url is deliberately omitted rather than
     // pointing to a file that 404s in third-party wallets/marketplaces.
-    image: `${METADATA_ASSET_BASE_URL}/${slug}.png`,
+    image: override?.image ?? `${METADATA_ASSET_BASE_URL}/${slug}.png`,
     attributes: [
       { trait_type: "Effect", value: effectType },
-      ...(EFFECT_FEATURED_NUMBER[effectType] === undefined
-        ? []
-        : [{ trait_type: "Featured Number", value: EFFECT_FEATURED_NUMBER[effectType]! }]),
+      ...(featured === undefined ? [] : [{ trait_type: "Featured Number", value: featured }]),
       { trait_type: "Kind", value: def.kind === 0 ? "Skill" : "Skin" },
       { trait_type: "Rarity", value: def.rarity },
       { trait_type: "Charges", value: def.charges },
@@ -371,6 +373,8 @@ function applyCors(req: IncomingMessage, res: ServerResponse, allowedOrigins: re
 interface CachedMetadata {
   readonly metadata: SkillMetadataResponse;
   readonly expiresAt: number;
+  /** liveOpsVersion() it was built at: a back office edit rebuilds it at once. */
+  readonly version: number;
 }
 
 export interface HttpHandlerOptions {
@@ -642,7 +646,7 @@ async function handleRequest(
 
       const now = Date.now();
       const cached = metadataCache.get(skillId);
-      if (cached && cached.expiresAt > now) {
+      if (cached && cached.expiresAt > now && cached.version === liveOpsVersion()) {
         sendMetadata(res, cached.metadata, METADATA_CACHE_CONTROL);
         return;
       }
@@ -657,8 +661,8 @@ async function handleRequest(
       });
       if (!def) throw new HttpError(404, `Skill ${skillId} not found`);
 
-      const metadata = skillMetadata(def);
-      metadataCache.set(skillId, { metadata, expiresAt: now + METADATA_CACHE_TTL_MS });
+      const metadata = skillMetadata(skillId, def);
+      metadataCache.set(skillId, { metadata, expiresAt: now + METADATA_CACHE_TTL_MS, version: liveOpsVersion() });
       sendMetadata(res, metadata, METADATA_CACHE_CONTROL);
       return;
     }
