@@ -44,7 +44,7 @@ test.describe("Korean page (/ko)", () => {
     }
 
     // Skill names stay Latin in every locale (packages/i18n/src/vocabulary/skills.ts).
-    await expect(page.getByText("Wild Daub")).toBeVisible();
+    await expect(page.getByText("Wild Daub", { exact: true }).first()).toBeVisible();
   });
 });
 

@@ -41,6 +41,8 @@ type CodexDictionary = {
     rival: string;
     replay: string;
     yourCard: string;
+    played: string;
+    called: string;
     rivalPlays: string;
     entries: Readonly<Record<string, Readonly<Partial<Record<"s1" | "s2" | "s3" | "s4", string>> & { when: string }>>>;
   };
@@ -560,6 +562,8 @@ export const en = {
         rival: "Rival's board",
         replay: "Replay",
         yourCard: "Your card",
+        played: "Played!",
+        called: "Called so far",
         rivalPlays: "Rival plays",
         entries: {
           WILD_DAUB: {
