@@ -11,6 +11,8 @@ import AmountStepper from "@/components/AmountStepper";
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import SkillMedia from "@/components/SkillMedia";
+import SkillSimulation from "@/components/SkillSimulation";
+import { SKILL_SIMS } from "@/lib/skillSim";
 import SkillTierBadge from "@/components/SkillTierBadge";
 import type { BuyStatus } from "@/components/SkillMarketCard";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -263,6 +265,17 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
           </dl>
         </div>
       </section>
+
+      {/* 2b - the skill played out on a board: what it does and when it pays. */}
+      {SKILL_SIMS[entry.effectType] && (
+        <section className={CARD_CLASS}>
+          <GiltFrame corners={false} className="rounded-3xl" />
+          <h2 className={SECTION_LABEL_CLASS}>{t.codex.sim.title}</h2>
+          <div className="mt-4">
+            <SkillSimulation effectType={entry.effectType} />
+          </div>
+        </section>
+      )}
 
       {/* 3 - the lore. */}
       <section className={CARD_CLASS}>

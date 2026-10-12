@@ -33,6 +33,17 @@ type CodexDictionary = {
   notFoundBody: string;
   fallback: CodexEntry;
   entries: Readonly<Record<string, CodexEntry>>;
+  /** The animated mini-match per skill (components/SkillSimulation.tsx, lib/skillSim.ts). */
+  sim: {
+    title: string;
+    whenTitle: string;
+    you: string;
+    rival: string;
+    replay: string;
+    yourCard: string;
+    rivalPlays: string;
+    entries: Readonly<Record<string, Readonly<Partial<Record<"s1" | "s2" | "s3" | "s4", string>> & { when: string }>>>;
+  };
 };
 
 export const en = {
@@ -542,6 +553,48 @@ export const en = {
     tierRare: "Rare",
     tierSuperRare: "Super Rare",
     codex: {
+      sim: {
+        title: "See it in a match",
+        whenTitle: "Best moment to use it",
+        you: "Your board",
+        rival: "Rival's board",
+        replay: "Replay",
+        yourCard: "Your card",
+        rivalPlays: "Rival plays",
+        entries: {
+          WILD_DAUB: {
+            s1: "Your top row is one cell short, but nobody is calling 4.",
+            s2: "Play Wild Daub and tap the empty cell.",
+            s3: "The cell is marked without a call. Line complete!",
+            when: "When one cell blocks a line and its number may never come: late in a match, or when a rival is about to win.",
+          },
+          DOUBLE_CALL: {
+            s1: "Two of your rows each wait on one number: 3 and 8.",
+            s2: "Play Double Call: this turn you call two numbers.",
+            s3: "First call: 3. The top row is done.",
+            s4: "Second call: 8. Two lines in one turn!",
+            when: "When two of your lines are one number away each, so one turn finishes both before a rival can react.",
+          },
+          GHOST_CALL: {
+            s1: "You both wait on 13. A normal call would finish your rival's line too.",
+            s2: "Play Ghost Call, then call 13.",
+            s3: "13 marks only YOUR board. Your line is done, theirs stays open.",
+            when: "When the number you need also helps a rival: usually their next line or their fifth.",
+          },
+          CELL_SWAP: {
+            s1: "Your top row waits on 18, while 3 is already called but stranded below.",
+            s2: "Play Cell Swap and pick 18 and 3.",
+            s3: "They trade places: 3 lands in the row. Line complete!",
+            when: "When a called number sits on a dead line: move it where it finishes something.",
+          },
+          NULLIFY: {
+            s1: "Your rival's top row is one cell short.",
+            s2: "They play Wild Daub on that cell. The Nullify window opens.",
+            s3: "You answer with Nullify: the daub is cancelled and their line stays open.",
+            when: "Save it for a rival's game-winning skill. Don't spend it on a skill that changes little.",
+          },
+        },
+      },
       backToMarket: "Back to marketplace",
       storyTitle: "Story",
       howToTitle: "How to use",
