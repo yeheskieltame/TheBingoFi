@@ -115,9 +115,9 @@ const DECIMAL_METADATA_ID_RE = /^[0-9]+$/;
  * ships with the token metadata itself and stays a single source of truth.
  */
 const EFFECT_FEATURED_NUMBER: Readonly<Record<string, number>> = {
-  [WILD_DAUB]: 1,
-  [DOUBLE_CALL]: 2,
-  [CELL_SWAP]: 8,
+  [WILD_DAUB]: 7,
+  [DOUBLE_CALL]: 22,
+  [CELL_SWAP]: 12,
   [GHOST_CALL]: 13,
   [NULLIFY]: 25,
 };
