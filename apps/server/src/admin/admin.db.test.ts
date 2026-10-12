@@ -29,18 +29,24 @@ import type {
   AdminPlayerListResponse,
   AdminPlayerRow,
   AdminPlazaListResponse,
+  AdminQuestListResponse,
   AdminSeasonListResponse,
   AdminSeasonRow,
   AdminSessionResponse,
+  AdminSettingsResponse,
   AnnouncementResponse,
   AnnouncementView,
+  QuestDef,
 } from "@thebingofi/protocol";
+import { POINTS_CONFIG } from "@thebingofi/engine/points";
+import { exampleQuests } from "@thebingofi/engine/quest";
 
 import { createHttpHandler } from "../api/http.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
 import { migrate } from "../db/migrate.ts";
 import { createIdentityStore } from "../identity/identity.ts";
 import type { SignatureVerifier } from "../identity/siwe.ts";
+import { getActiveQuests, getPointsConfig } from "../liveops/liveOps.ts";
 import { hashSessionToken } from "./auth.ts";
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -889,6 +895,37 @@ test("admin.db.test.ts", { skip }, async (t) => {
       assert.equal((await pool.query(`SELECT 1 FROM admin_sessions WHERE wallet = $1`, [viewerWallet])).rowCount, 0);
     },
   );
+
+  await t.test("live ops: quests and BP settings save, audit, and go live in the running server", async () => {
+    const seeded = await data<AdminQuestListResponse>("GET", "/admin/quests", { token: adminToken });
+    assert.deepEqual(
+      seeded.quests.map((row) => row.quest),
+      exampleQuests,
+      "migration 004 seeds the code catalog",
+    );
+
+    const quest = { ...exampleQuests[0]!, id: "daily_invite_2", eventType: "friend_invited", target: 2 };
+    await audited("quests.save", "daily_invite_2", adminWallet, () =>
+      data("POST", "/admin/quests", { token: adminToken, body: { quest, active: true, sort: 99 } }),
+    );
+    assert.ok(
+      getActiveQuests().some((q) => q.id === "daily_invite_2"),
+      "the running catalog reloads",
+    );
+    await data("POST", "/admin/quests", { token: adminToken, body: { quest, active: false, sort: 99 } });
+    assert.ok(!getActiveQuests().some((q) => q.id === "daily_invite_2"), "inactive quests leave the game");
+    const publicQuests = (await (await fetch(`${baseUrl}/quests`)).json()) as Envelope<QuestDef[]>;
+    assert.ok(publicQuests.ok && !publicQuests.data.some((q) => q.id === "daily_invite_2"));
+
+    const points = { ...POINTS_CONFIG, matchPlayed: 3 };
+    await expectError(call("POST", "/admin/settings/points", { token: adminToken, body: points }), 403, "FORBIDDEN");
+    await audited("settings.points", "points", ownerWallet, () =>
+      data("POST", "/admin/settings/points", { token: ownerToken, body: points }),
+    );
+    assert.equal(getPointsConfig().matchPlayed, 3);
+    const settings = await data<AdminSettingsResponse>("GET", "/admin/settings", { token: adminToken });
+    assert.deepEqual(settings.pointsOverridden, ["matchPlayed"]);
+  });
 
   await t.test("a session ends 12h after sign-in", async () => {
     const session = await login(adminAccount);

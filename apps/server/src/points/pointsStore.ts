@@ -25,7 +25,6 @@ import {
   isEligible,
   type MatchAward,
   pairKey,
-  POINTS_CONFIG,
   type PointsConfig,
   questAward,
 } from "@thebingofi/engine/points";
@@ -48,6 +47,7 @@ import {
   type Season,
   utcDay,
 } from "./model.ts";
+import { getPointsConfig } from "../liveops/liveOps.ts";
 import { createPostgresPointsStore } from "./postgresPointsStore.ts";
 
 export type * from "./model.ts";
@@ -79,7 +79,7 @@ interface Facts {
 }
 
 function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOptions): PointsStore {
-  const config = opts.config ?? POINTS_CONFIG;
+  const config = (): PointsConfig => opts.config ?? getPointsConfig();
   const seasons = opts.seasons ?? [
     { id: "S1", name: "Season 1", startsAt: new Date(0), endsAt: null, snapshotAt: null },
   ];
@@ -198,7 +198,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
             calls: record.calls,
             pairMatchesLast24h: earlierPairs,
           },
-          config,
+          config(),
         );
         for (const award of owed) {
           const sourceId = matchSourceId(record.matchId, award.kind, award.accountId);
@@ -217,7 +217,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
           forfeits24h: p.forfeited ? recent.filter((m) => seatOf(m).forfeited).length : 0,
           maxPairMatches24h: pair.matches,
         };
-        for (const kind of flagsFor(stats, config)) {
+        for (const kind of flagsFor(stats, config())) {
           const key = `${p.accountId}:${kind}`;
           if (openFlags.has(key)) continue;
           openFlags.add(key);
@@ -230,13 +230,13 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
 
     awardQuest(input) {
       return awardOne(input.accountId, input.at ?? new Date(), "quest", questSourceId(input), (standing) =>
-        questAward(input.seasonPoints, standing, config),
+        questAward(input.seasonPoints, standing, config()),
       );
     },
 
     awardDaily(input) {
       return awardOne(input.accountId, input.at ?? new Date(), "daily", dailySourceId(input), (standing) =>
-        dailyChallengeAward(input.score, standing, config),
+        dailyChallengeAward(input.score, standing, config()),
       );
     },
 
@@ -260,7 +260,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
         ...(balance > 0 ? { rank: ahead + 1 } : {}),
         eligible: isEligible(facts),
         earnedToday: earnedToday(accountId, at),
-        dailyCap: config.dailyCap,
+        dailyCap: config().dailyCap,
       };
     },
 
@@ -278,5 +278,7 @@ export function createPointsStore(
   pg: Pool | undefined = defaultPool,
   opts: PointsStoreOptions = {},
 ): PointsStore {
-  return pg ? createPostgresPointsStore(pg, opts.config ?? POINTS_CONFIG) : createInMemoryPointsStore(accounts, opts);
+  return pg
+    ? createPostgresPointsStore(pg, () => opts.config ?? getPointsConfig())
+    : createInMemoryPointsStore(accounts, opts);
 }

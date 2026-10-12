@@ -34,7 +34,20 @@ export type GameEvent =
       readonly lineIndexes: readonly number[];
     }
   | { readonly type: "skill_used"; readonly playerId: string; readonly effectType: string }
-  | { readonly type: "friend_invited"; readonly playerId: string };
+  /** The host of a private room, once per other human who finished a match there (the friend they brought in). */
+  | { readonly type: "friend_invited"; readonly playerId: string }
+  /** A match result or board posted to the Plaza. */
+  | { readonly type: "result_shared"; readonly playerId: string };
+
+/** Every GameEvent type, for the back office's quest editor. */
+export const GAME_EVENT_TYPES = [
+  "match_played",
+  "match_won",
+  "line_completed",
+  "skill_used",
+  "friend_invited",
+  "result_shared",
+] as const satisfies readonly GameEvent["type"][];
 
 /** Indexes (into LINES) of every line fully marked for `player` - called, ghost and daubed marks all count. */
 function completedLineIndexes(player: MatchPlayer, calledSet: ReadonlySet<number>): number[] {

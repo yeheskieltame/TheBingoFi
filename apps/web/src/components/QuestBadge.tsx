@@ -1,5 +1,5 @@
 import type { IconType } from "react-icons";
-import { LuCheck, LuGamepad2, LuGrid3X3, LuStar, LuSwords, LuUsers, LuZap } from "react-icons/lu";
+import { LuCheck, LuGamepad2, LuGrid3X3, LuShare2, LuStar, LuSwords, LuUsers, LuZap } from "react-icons/lu";
 
 /** An icon per engine event type, in the lobby's blue (play) and violet (social). */
 const BADGES: Record<string, { readonly icon: IconType; readonly tone: string }> = {
@@ -8,6 +8,7 @@ const BADGES: Record<string, { readonly icon: IconType; readonly tone: string }>
   line_completed: { icon: LuGrid3X3, tone: "from-[#38c4ff] to-[#1a5f9e]" },
   skill_used: { icon: LuZap, tone: "from-[#38c4ff] to-[#1a5f9e]" },
   friend_invited: { icon: LuUsers, tone: "from-[#c084fc] to-[#6b21a8]" },
+  result_shared: { icon: LuShare2, tone: "from-[#c084fc] to-[#6b21a8]" },
 };
 const FALLBACK = { icon: LuStar, tone: "from-[#ffd66b] to-[#a8620c]" };
 

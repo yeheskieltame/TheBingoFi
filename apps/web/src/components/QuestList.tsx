@@ -90,6 +90,9 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                           {count}/{quest.target}
                         </span>
                       </div>
+                      {quest.description && (
+                        <p className="truncate text-xs text-cream-muted">{pickText(quest.description, locale)}</p>
+                      )}
                       <div
                         aria-hidden
                         className="h-2 w-full overflow-hidden rounded-full bg-[#0a0f2e] ring-1 ring-[#ffd66b]/20"

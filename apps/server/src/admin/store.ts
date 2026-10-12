@@ -7,8 +7,13 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { POINTS_CONFIG, type PointsConfig } from "@thebingofi/engine/points";
 import { levelForXp } from "@thebingofi/engine/progression";
 import type {
+  AdminQuestListResponse,
+  AdminQuestRow,
+  AdminQuestSaveRequest,
+  AdminSettingsResponse,
   AdminAdminRow,
   AdminAuditListResponse,
   AdminAuditRow,
@@ -31,6 +36,7 @@ import type {
   PointsLedgerEntryView,
 } from "@thebingofi/protocol";
 
+import { QUEST_COLUMNS, questFromRow, type QuestSqlRow } from "../liveops/liveOps.ts";
 import { AdminHttpError, encodeTimeCursor, escapeLike, isUuid, type TimeCursor } from "./validate.ts";
 
 export const PAGE_SIZE = 50;
@@ -266,6 +272,15 @@ function toAnnouncement(row: AnnouncementSqlRow): AnnouncementView {
   return { id: row.id, text: { en: row.text_en, ko: row.text_ko }, createdAt: iso(row.created_at) };
 }
 
+/** The BP values in force: code defaults with the stored overrides on top. */
+function settingsView(stored: Partial<PointsConfig>): AdminSettingsResponse {
+  const points = { ...POINTS_CONFIG, ...stored };
+  const pointsOverridden = (Object.keys(POINTS_CONFIG) as (keyof PointsConfig)[]).filter(
+    (key) => JSON.stringify(points[key]) !== JSON.stringify(POINTS_CONFIG[key]),
+  );
+  return { points, pointsDefaults: POINTS_CONFIG, pointsOverridden };
+}
+
 // -- store ----------------------------------------------------------------------
 
 export interface AdminStore {
@@ -299,6 +314,10 @@ export interface AdminStore {
   setAnnouncement(admin: string, textEn: string, textKo: string): Promise<AnnouncementView>;
   clearAnnouncement(admin: string): Promise<null>;
   activeAnnouncement(): Promise<AnnouncementView | null>;
+  listQuests(): Promise<AdminQuestListResponse>;
+  saveQuest(admin: string, input: AdminQuestSaveRequest): Promise<AdminQuestRow>;
+  getSettings(): Promise<AdminSettingsResponse>;
+  setPointsConfig(admin: string, config: PointsConfig): Promise<AdminSettingsResponse>;
 }
 
 export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
@@ -854,6 +873,61 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
         `SELECT id::text AS id, text_en, text_ko, created_at FROM announcements WHERE active ORDER BY announcements.id DESC LIMIT 1`,
       );
       return rows[0] ? toAnnouncement(rows[0]) : null;
+    },
+
+    async listQuests() {
+      const { rows } = await pool.query<QuestSqlRow>(`SELECT ${QUEST_COLUMNS} FROM quests ORDER BY sort, id`);
+      return { quests: rows.map(questFromRow) };
+    },
+
+    saveQuest(admin, { quest, active, sort }) {
+      return write(admin, "quests.save", quest.id, async (client, now) => {
+        const { rows } = await client.query<QuestSqlRow>(
+          `INSERT INTO quests (id, title, description, event_type, target, "window", reward_xp, reward_bp,
+             cosmetic_id, filter, active, sort, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+           ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
+             event_type = EXCLUDED.event_type, target = EXCLUDED.target, "window" = EXCLUDED."window",
+             reward_xp = EXCLUDED.reward_xp, reward_bp = EXCLUDED.reward_bp, cosmetic_id = EXCLUDED.cosmetic_id,
+             filter = EXCLUDED.filter, active = EXCLUDED.active, sort = EXCLUDED.sort, updated_at = EXCLUDED.updated_at
+           RETURNING ${QUEST_COLUMNS}`,
+          [
+            quest.id,
+            JSON.stringify(quest.title),
+            quest.description ? JSON.stringify(quest.description) : null,
+            quest.eventType,
+            quest.target,
+            quest.window,
+            quest.reward.xp,
+            quest.reward.seasonPoints,
+            quest.reward.cosmeticId ?? null,
+            quest.filter ? JSON.stringify(quest.filter) : null,
+            active,
+            sort,
+            now,
+          ],
+        );
+        return { result: questFromRow(rows[0]!), detail: { quest, active, sort } };
+      });
+    },
+
+    async getSettings() {
+      const { rows } = await pool.query<{ value: Partial<PointsConfig> }>(
+        `SELECT value FROM game_settings WHERE key = 'points'`,
+      );
+      return settingsView(rows[0]?.value ?? {});
+    },
+
+    setPointsConfig(admin, config) {
+      return write(admin, "settings.points", "points", async (client, now) => {
+        await client.query(
+          `INSERT INTO game_settings (key, value, updated_at, updated_by) VALUES ('points', $1, $2, $3)
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at,
+             updated_by = EXCLUDED.updated_by`,
+          [JSON.stringify(config), now, admin],
+        );
+        return { result: settingsView(config), detail: { ...config } };
+      });
     },
   };
 }

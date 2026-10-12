@@ -56,6 +56,12 @@
     background: #f5f5f5;
   }
 
+  .card {
+    border: 1px solid #000;
+    background: #fff;
+    padding: 12px;
+  }
+
   /* Controls */
   .btn {
     display: inline-flex;

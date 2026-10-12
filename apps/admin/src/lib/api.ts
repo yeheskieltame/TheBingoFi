@@ -20,6 +20,10 @@ import type {
   AdminPlayerListResponse,
   AdminPlazaListResponse,
   AdminPointsAdjustRequest,
+  AdminPointsSettingsRequest,
+  AdminQuestListResponse,
+  AdminQuestSaveRequest,
+  AdminSettingsResponse,
   AdminSeasonCreateRequest,
   AdminSeasonListResponse,
   AdminSessionResponse,
@@ -182,6 +186,8 @@ export function createAdminApi(options: AdminApiOptions) {
     seasons: () => get<AdminSeasonListResponse>("/admin/seasons"),
     audit: (q: PageQuery = {}) => get<AdminAuditListResponse>(withQuery("/admin/audit", { cursor: q.cursor })),
     admins: () => get<AdminAdminListResponse>("/admin/admins"),
+    quests: () => get<AdminQuestListResponse>("/admin/quests"),
+    settings: () => get<AdminSettingsResponse>("/admin/settings"),
     /** The public game route: no bearer, so a 401 here never signs the operator out. */
     announcement: () => request<AnnouncementResponse>("GET", "/announcement", { auth: false }),
 
@@ -196,11 +202,13 @@ export function createAdminApi(options: AdminApiOptions) {
     deletePlazaMessage: (id: string) => del(`/admin/plaza/${seg(id)}`),
     setAnnouncement: (body: AdminAnnouncementRequest) => post("/admin/announcement", body),
     clearAnnouncement: () => del("/admin/announcement"),
+    saveQuest: (body: AdminQuestSaveRequest) => post("/admin/quests", body),
 
     // -- writes (owner) --
     createSeason: (body: AdminSeasonCreateRequest) => post("/admin/seasons", body),
     addAdmin: (body: AdminAdminAddRequest) => post("/admin/admins", body),
     removeAdmin: (wallet: string) => del(`/admin/admins/${seg(wallet)}`),
+    setPointsSettings: (body: AdminPointsSettingsRequest) => post("/admin/settings/points", body),
   };
 }
 

@@ -14,6 +14,7 @@ import { createHttpHandler } from "./api/http.ts";
 import { createDefaultSkillService } from "./chain/defaultVerifier.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
+import { reloadLiveOps } from "./liveops/liveOps.ts";
 import { createIdentityStore } from "./identity/identity.ts";
 import { createPlazaStore } from "./plaza/plaza.ts";
 import { createPointsStore } from "./points/pointsStore.ts";
@@ -30,6 +31,8 @@ if (import.meta.main) {
     process.exit(1);
   }
   await migrate(pool);
+  // The back office's quest catalog and BP values (liveops/liveOps.ts).
+  await reloadLiveOps(pool);
 
   const PORT = Number(process.env.PORT ?? 3001);
   // One shared Plaza store for both HTTP (GET /plaza/recent) and realtime

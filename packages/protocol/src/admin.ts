@@ -5,6 +5,11 @@
  * admins and seasons need owner. Every write lands in the audit log.
  * Route list and write responses: apps/server/API.md §7.
  */
+import type { PointsConfig } from "@thebingofi/engine/points";
+import type { QuestDef } from "@thebingofi/engine/quest";
+
+export type { PointsConfig } from "@thebingofi/engine/points";
+
 import type { PlazaMessage } from "./plaza.ts";
 import type { PointsLedgerEntryView } from "./points.ts";
 import type { ProgressionView } from "./progression.ts";
@@ -223,3 +228,32 @@ export interface AdminAnnouncementRequest {
   readonly textEn: string;
   readonly textKo: string;
 }
+
+/** A quest in the live catalog (GET /admin/quests); `active: false` hides it from players. */
+export interface AdminQuestRow {
+  readonly quest: QuestDef;
+  readonly active: boolean;
+  readonly sort: number;
+  readonly updatedAt: string;
+}
+
+export interface AdminQuestListResponse {
+  readonly quests: AdminQuestRow[];
+}
+
+/** POST /admin/quests: create or replace the quest with `quest.id`. */
+export interface AdminQuestSaveRequest {
+  readonly quest: QuestDef;
+  readonly active: boolean;
+  readonly sort: number;
+}
+
+/** GET /admin/settings: the BP values in force, the code defaults, and which keys are overridden. */
+export interface AdminSettingsResponse {
+  readonly points: PointsConfig;
+  readonly pointsDefaults: PointsConfig;
+  readonly pointsOverridden: (keyof PointsConfig)[];
+}
+
+/** POST /admin/settings/points: the full set of BP values (owner only). */
+export type AdminPointsSettingsRequest = PointsConfig;

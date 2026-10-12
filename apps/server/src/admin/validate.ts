@@ -3,7 +3,9 @@
  * path segment and query value is checked here before it reaches SQL.
  * Pure functions, no I/O.
  */
-import type { AdminFlagStatus, AdminRole, ErrorCode } from "@thebingofi/protocol";
+import type { PointsConfig } from "@thebingofi/engine/points";
+import { GAME_EVENT_TYPES, QUEST_WINDOWS, type QuestDef, type QuestFilter } from "@thebingofi/engine/quest";
+import type { AdminFlagStatus, AdminQuestSaveRequest, AdminRole, ErrorCode } from "@thebingofi/protocol";
 
 /** A client-facing failure: status + stable code + English diagnostic. */
 export class AdminHttpError extends Error {
@@ -196,4 +198,106 @@ export function decodeSerialCursor(value: string | null): string | null {
   if (value === null || value === "") return null;
   if (!BIGSERIAL_RE.test(value)) throw invalid("cursor is malformed");
   return value;
+}
+
+// -- live ops -------------------------------------------------------------------
+
+const QUEST_ID_RE = /^[a-z0-9_]{3,64}$/;
+const COSMETIC_ID_RE = /^[a-z0-9_]{1,64}$/;
+export const MAX_QUEST_TITLE_LENGTH = 80;
+export const MAX_QUEST_DESCRIPTION_LENGTH = 280;
+
+function requireInt(value: unknown, field: string, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    throw invalid(`${field} must be an integer ${min}-${max}`);
+  }
+  return value;
+}
+
+function requireOneOf<T extends string>(value: unknown, field: string, allowed: readonly T[]): T {
+  if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
+    throw invalid(`${field} must be one of ${allowed.join(", ")}`);
+  }
+  return value as T;
+}
+
+function requireLocalized(value: unknown, field: string, max: number): QuestDef["title"] {
+  const record = requireObject(value);
+  return { en: requireText(record.en, `${field}.en`, max), ko: requireText(record.ko, `${field}.ko`, max) };
+}
+
+function validateFilter(value: unknown): QuestFilter | undefined {
+  if (value === undefined || value === null) return undefined;
+  const record = requireObject(value);
+  const filter: { effectType?: string; anyLineIndexIn?: number[]; minBotLevel?: number } = {};
+  if (record.effectType !== undefined) filter.effectType = requireText(record.effectType, "filter.effectType", 32);
+  if (record.anyLineIndexIn !== undefined) {
+    if (!Array.isArray(record.anyLineIndexIn) || record.anyLineIndexIn.length === 0) {
+      throw invalid("filter.anyLineIndexIn must be a non-empty array");
+    }
+    filter.anyLineIndexIn = record.anyLineIndexIn.map((index) => requireInt(index, "filter.anyLineIndexIn[]", 0, 11));
+  }
+  if (record.minBotLevel !== undefined)
+    filter.minBotLevel = requireInt(record.minBotLevel, "filter.minBotLevel", 1, 10);
+  return Object.keys(filter).length > 0 ? filter : undefined;
+}
+
+export function validateQuestSave(body: unknown): AdminQuestSaveRequest {
+  const record = requireObject(body);
+  const raw = requireObject(record.quest);
+  if (typeof raw.id !== "string" || !QUEST_ID_RE.test(raw.id)) {
+    throw invalid("quest.id must be 3-64 characters of a-z, 0-9 and _");
+  }
+  const reward = requireObject(raw.reward);
+  let cosmeticId: string | undefined;
+  if (reward.cosmeticId !== undefined && reward.cosmeticId !== null && reward.cosmeticId !== "") {
+    if (typeof reward.cosmeticId !== "string" || !COSMETIC_ID_RE.test(reward.cosmeticId)) {
+      throw invalid("quest.reward.cosmeticId must be 1-64 characters of a-z, 0-9 and _");
+    }
+    cosmeticId = reward.cosmeticId;
+  }
+  const description =
+    raw.description === undefined || raw.description === null
+      ? undefined
+      : requireLocalized(raw.description, "quest.description", MAX_QUEST_DESCRIPTION_LENGTH);
+  const filter = validateFilter(raw.filter);
+  const quest: QuestDef = {
+    id: raw.id,
+    title: requireLocalized(raw.title, "quest.title", MAX_QUEST_TITLE_LENGTH),
+    ...(description ? { description } : {}),
+    eventType: requireOneOf(raw.eventType, "quest.eventType", GAME_EVENT_TYPES),
+    target: requireInt(raw.target, "quest.target", 1, 1000),
+    window: requireOneOf(raw.window, "quest.window", QUEST_WINDOWS),
+    reward: {
+      xp: requireInt(reward.xp, "quest.reward.xp", 0, 100_000),
+      seasonPoints: requireInt(reward.seasonPoints, "quest.reward.seasonPoints", 0, 10_000),
+      ...(cosmeticId ? { cosmeticId } : {}),
+    },
+    ...(filter ? { filter } : {}),
+  };
+  if (typeof record.active !== "boolean") throw invalid("active must be a boolean");
+  return { quest, active: record.active, sort: requireInt(record.sort, "sort", 0, 10_000) };
+}
+
+/** Every PointsConfig key, each a bounded integer (winVsBot: exactly 10). */
+export function validatePointsConfig(body: unknown): PointsConfig {
+  const record = requireObject(body);
+  const int = (key: keyof PointsConfig, max: number, min = 0): number => requireInt(record[key], key, min, max);
+  if (!Array.isArray(record.winVsBot) || record.winVsBot.length !== 10) {
+    throw invalid("winVsBot must list 10 values (bot levels 1-10)");
+  }
+  return {
+    matchPlayed: int("matchPlayed", 1000),
+    winVsHuman: int("winVsHuman", 1000),
+    winVsBot: record.winVsBot.map((value) => requireInt(value, "winVsBot[]", 0, 1000)),
+    botDailyCap: int("botDailyCap", 100_000),
+    dailyCap: int("dailyCap", 100_000),
+    minCalls: int("minCalls", 25),
+    repeatPairLimit: int("repeatPairLimit", 1000),
+    dailyChallengeDivisor: int("dailyChallengeDivisor", 10_000, 1),
+    dailyChallengeMax: int("dailyChallengeMax", 1000),
+    flagBotWins: int("flagBotWins", 100_000, 1),
+    flagForfeits: int("flagForfeits", 100_000, 1),
+    flagPairMatches: int("flagPairMatches", 100_000, 1),
+  };
 }

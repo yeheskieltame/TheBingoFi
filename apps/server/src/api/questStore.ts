@@ -34,13 +34,8 @@
 import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
-import {
-  applyEvent,
-  exampleQuests,
-  type ApplyEventResult,
-  type GameEvent,
-  type QuestProgress,
-} from "@thebingofi/engine/quest";
+import { getActiveQuests } from "../liveops/liveOps.ts";
+import { applyEvent, type ApplyEventResult, type GameEvent, type QuestProgress } from "@thebingofi/engine/quest";
 
 export interface QuestStore {
   /** A player's current quest progress across every window (daily/weekly/season). */
@@ -65,7 +60,7 @@ function createInMemoryQuestStore(): QuestStore {
 
     async recordEvent(event, dateISO) {
       const progress = progressByPlayer.get(event.playerId) ?? [];
-      const result = applyEvent(exampleQuests, progress, event, { dateISO });
+      const result = applyEvent(getActiveQuests(), progress, event, { dateISO });
       progressByPlayer.set(event.playerId, result.progress);
       return result;
     },
@@ -135,7 +130,7 @@ function createPostgresQuestStore(pg: Pool): QuestStore {
            FROM quest_progress WHERE player_id = $1 FOR UPDATE`,
           [event.playerId],
         );
-        const result = applyEvent(exampleQuests, locked.rows.map(rowToProgress), event, { dateISO });
+        const result = applyEvent(getActiveQuests(), locked.rows.map(rowToProgress), event, { dateISO });
 
         for (const entry of result.progress) {
           await client.query(

@@ -142,13 +142,13 @@ test("challenge: a verifier that throws (RPC down, malformed signature) is a fai
 
 // -- route table -------------------------------------------------------------
 
-test("routes: reads need viewer; player/flag/plaza/announcement writes admin; admins/seasons writes owner", () => {
+test("routes: reads need viewer; player/flag/plaza/announcement/quest writes admin; admins/seasons/settings writes owner", () => {
   for (const route of ADMIN_ROUTES) {
     if (route.name.startsWith("auth.")) {
       assert.equal(route.role, null, route.name);
     } else if (route.method === "GET") {
       assert.equal(route.role, "viewer", route.name);
-    } else if (route.name.startsWith("admins.") || route.name.startsWith("seasons.")) {
+    } else if (["admins.", "seasons.", "settings."].some((prefix) => route.name.startsWith(prefix))) {
       assert.equal(route.role, "owner", route.name);
     } else {
       assert.equal(route.role, "admin", route.name);

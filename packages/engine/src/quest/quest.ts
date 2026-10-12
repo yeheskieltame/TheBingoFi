@@ -17,7 +17,8 @@ import type { LocalizedText } from "@thebingofi/i18n/text";
 
 import type { GameEvent } from "./events.ts";
 
-export type QuestWindow = "daily" | "weekly" | "season";
+export const QUEST_WINDOWS = ["daily", "weekly", "season"] as const;
+export type QuestWindow = (typeof QUEST_WINDOWS)[number];
 
 /**
  * Optional, data-driven event narrowing beyond eventType. Every provided
@@ -260,6 +261,15 @@ export const exampleQuests: readonly QuestDef[] = [
     target: 1,
     window: "weekly",
     reward: { xp: 80, seasonPoints: 15 },
+  },
+  {
+    id: "daily_share_result",
+    title: { en: "Share a result to the Plaza", ko: "광장에 결과 공유" },
+    description: { en: "Post a match result or your board to the Plaza.", ko: "매치 결과나 보드를 광장에 올리세요." },
+    eventType: "result_shared",
+    target: 1,
+    window: "daily",
+    reward: { xp: 30, seasonPoints: 5 },
   },
   {
     id: "season_beat_bot_lv1",

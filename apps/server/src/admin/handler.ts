@@ -28,6 +28,7 @@ import {
   newSessionToken,
   parseAdminWallets,
 } from "./auth.ts";
+import { reloadLiveOps } from "../liveops/liveOps.ts";
 import { matchRoute, type MatchedRoute } from "./routes.ts";
 import { createAdminStore, type AdminStore } from "./store.ts";
 import {
@@ -42,6 +43,8 @@ import {
   requireWallet,
   validateAdminAdd,
   validateAnnouncement,
+  validatePointsConfig,
+  validateQuestSave,
   validateFlagResolve,
   validateFlagStatusFilter,
   validateLogin,
@@ -249,6 +252,20 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
       }
       case "announcement.clear":
         return db.clearAnnouncement(admin);
+      case "quests.list":
+        return db.listQuests();
+      case "quests.save": {
+        const saved = await db.saveQuest(admin, validateQuestSave(await readJsonBody(req)));
+        await reloadLiveOps(pool);
+        return saved;
+      }
+      case "settings.get":
+        return db.getSettings();
+      case "settings.points": {
+        const settings = await db.setPointsConfig(admin, validatePointsConfig(await readJsonBody(req)));
+        await reloadLiveOps(pool);
+        return settings;
+      }
     }
   }
 

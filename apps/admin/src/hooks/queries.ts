@@ -39,6 +39,10 @@ export const useAudit = () => useCursorList(["audit"], (cursor) => adminApi.audi
 
 export const useAdmins = () => useQuery({ queryKey: ["admins"], queryFn: () => adminApi.admins() });
 
+export const useQuests = () => useQuery({ queryKey: ["quests"], queryFn: () => adminApi.quests() });
+
+export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: () => adminApi.settings() });
+
 export const useAnnouncement = () => useQuery({ queryKey: ["announcement"], queryFn: () => adminApi.announcement() });
 
 /** A write. Every write changes something (and the audit log), so success refetches what is on screen. */
