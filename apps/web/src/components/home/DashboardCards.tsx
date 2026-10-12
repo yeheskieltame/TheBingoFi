@@ -1,5 +1,6 @@
 "use client";
 
+import { skillArtUrl } from "@thebingofi/ui";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -53,7 +54,6 @@ const LEADERBOARD_PEEK = 5;
 /** How many owned skills the row shows before it would start scrolling. */
 const SKILLS_PEEK = 4;
 /** Stands in for a skill whose GET /metadata/:id.json art is missing (the same webp /market's spotlight falls back to). */
-const SKILL_ART_FALLBACK = "/images/card/card-marketplace.webp";
 
 /** The lobby's centrepiece: the whole card is the link to the Play hub. */
 export function PlayHeroCard({ className = "" }: { readonly className?: string }) {
@@ -287,7 +287,7 @@ export function OwnedSkillsCard({
                 <li key={entry.skillId} className="relative overflow-hidden rounded-xl bg-[#0a0f2e]">
                   <GiltFrame corners={false} className="z-10 rounded-xl" />
                   <SkillMedia
-                    imageUrl={art?.image ?? SKILL_ART_FALLBACK}
+                    imageUrl={art?.image ?? skillArtUrl(entry.effectType)}
                     animationUrl={art?.animation_url}
                     label={name}
                     className="aspect-square w-full"

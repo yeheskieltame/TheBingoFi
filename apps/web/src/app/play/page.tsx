@@ -1,8 +1,12 @@
 "use client";
 
+import botArt from "@thebingofi/ui/assets/cards/bot.webp";
+import friendsArt from "@thebingofi/ui/assets/cards/friends.webp";
+import quickArt from "@thebingofi/ui/assets/cards/quick.webp";
+import rankedArt from "@thebingofi/ui/assets/cards/ranked.webp";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@thebingofi/engine";
 import type { RoomSummary } from "@thebingofi/protocol";
-import Image from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { LuLock } from "react-icons/lu";
@@ -28,18 +32,6 @@ const ROOM_LIST_POLL_MS = 10_000;
 /** Default bot difficulty - the middle of the "beat it, but not on the first try" band. */
 const DEFAULT_BOT_LEVEL = 3;
 
-/**
- * Mode cards: "mode select"-style art (see public/images/card). Quick Match
- * and VS Bot carry their title INSIDE the art, so their i18n label only names
- * them for assistive tech and the options dialog; With Friends reuses the
- * Create Room art (whose printed title names the tab it opens on). Ranked is
- * the exception: the blank-bannered card, so the hub prints the title itself.
- */
-const QUICK_ART = "/images/card/quick.webp";
-const BOT_ART = "/images/card/bot.webp";
-const FRIENDS_ART = "/images/card/friends.webp";
-const RANKED_ART = "/images/card/ranked.webp";
-
 /** Which options dialog is open; null = none. Ranked is absent on purpose - it is locked and opens nothing. */
 type ModeId = "quick" | "bot" | "friends";
 /** The three ways into a room with friends, picked by a segmented control inside one dialog. */
@@ -47,10 +39,10 @@ type FriendsTab = "create" | "join" | "browser";
 
 /** The three cards that open an options dialog, in grid order. Ranked is not here: it is locked and opens nothing. */
 const OPEN_CARDS = [
-  { id: "quick", art: QUICK_ART },
-  { id: "bot", art: BOT_ART },
-  { id: "friends", art: FRIENDS_ART },
-] as const satisfies readonly { readonly id: ModeId; readonly art: string }[];
+  { id: "quick", art: quickArt },
+  { id: "bot", art: botArt },
+  { id: "friends", art: friendsArt },
+] as const satisfies readonly { readonly id: ModeId; readonly art: StaticImageData }[];
 
 /**
  * A mode card is a SOLID surface with its art inside it (spec 2026-09-04 §1):
@@ -283,7 +275,7 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
             aria-label={`${hub.rankedTitle} - ${hub.rankedLocked}`}
           >
             <Image
-              src={RANKED_ART}
+              src={rankedArt}
               alt=""
               fill
               sizes="(max-width: 640px) 80vw, 320px"
@@ -318,7 +310,7 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
 
       <Dialog
         open={openMode === "quick"}
-        artImage={QUICK_ART}
+        artImage={quickArt}
         title={t.quickMatch.title}
         description={t.quickMatch.desc}
         onClose={() => setOpenMode(null)}
@@ -358,7 +350,7 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
 
       <Dialog
         open={openMode === "bot"}
-        artImage={BOT_ART}
+        artImage={botArt}
         title={t.vsBot.title}
         description={t.vsBot.desc}
         onClose={() => setOpenMode(null)}
@@ -417,7 +409,7 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
           code, or pick one out of the open-room list. */}
       <Dialog
         open={openMode === "friends"}
-        artImage={FRIENDS_ART}
+        artImage={friendsArt}
         title={hub.withFriends}
         description={t.createRoom.desc}
         onClose={() => setOpenMode(null)}

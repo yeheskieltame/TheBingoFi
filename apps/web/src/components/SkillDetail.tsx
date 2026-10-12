@@ -1,5 +1,6 @@
 "use client";
 
+import { skillArtUrl } from "@thebingofi/ui";
 import { formatEther } from "viem";
 import type { SkillMetadataResponse } from "@thebingofi/protocol";
 
@@ -67,7 +68,7 @@ export default function SkillDetail({
   const shellT = strings[locale].shell;
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const displayName = metadata?.name ?? effectNames[entry.effectType] ?? entry.effectType;
-  const artUrl = metadata?.image ?? "/images/card/card-marketplace.webp";
+  const artUrl = metadata?.image ?? skillArtUrl(entry.effectType);
 
   const remaining = sale ? sale.maxSupply - sale.minted : 0n;
   const soldOut = sale ? remaining <= 0n : false;

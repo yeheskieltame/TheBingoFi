@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import Image from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import { createPortal } from "react-dom";
 import { LuX } from "react-icons/lu";
 
@@ -26,7 +26,7 @@ export interface DialogProps {
    * panel. On narrow screens the art drops down into a top strip so the
    * right column stays roomy.
    */
-  readonly artImage?: string;
+  readonly artImage?: string | StaticImageData;
   readonly children: ReactNode;
 }
 

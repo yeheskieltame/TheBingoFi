@@ -1,10 +1,10 @@
 import Image, { type StaticImageData } from "next/image";
 import { MODE_KEYS, modesVocabulary, type ModeKey } from "@thebingofi/i18n";
 import type { Locale } from "@thebingofi/i18n/locale";
-import createRoom from "@thebingofi/ui/assets/cards/create-room.webp";
-import openRoom from "@thebingofi/ui/assets/cards/open-room.webp";
-import vsBot from "@thebingofi/ui/assets/cards/vs-bot.webp";
-import vsPlayer from "@thebingofi/ui/assets/cards/vs-player.webp";
+import bot from "@thebingofi/ui/assets/cards/bot.webp";
+import friends from "@thebingofi/ui/assets/cards/friends.webp";
+import quick from "@thebingofi/ui/assets/cards/quick.webp";
+import arena from "@thebingofi/ui/assets/cards/ranked.webp";
 
 import fogFront from "@/assets/fog-2.webp";
 import vaporBack from "@/assets/fog-1.webp";
@@ -15,7 +15,12 @@ import { getDictionary } from "@/i18n";
 import { APP_URL } from "@/lib/env";
 
 /** One card art per way into a match — docs/gameplay.mdx, spec §9.1.3. */
-const CARD_ART: Record<ModeKey, StaticImageData> = { quickMatch: vsPlayer, vsBot, createRoom, roomBrowser: openRoom };
+const CARD_ART: Record<ModeKey, StaticImageData> = {
+  quickMatch: quick,
+  vsBot: bot,
+  createRoom: friends,
+  roomBrowser: arena,
+};
 
 /**
  * The arena art and its two air layers share one 1536×1024 canvas, so all
@@ -40,8 +45,8 @@ const AIR_BOX =
   "pointer-events-none absolute inset-x-0 bottom-[calc(50%-102px)] md:bottom-[calc(50%-202px)] mx-auto h-auto w-full max-w-[797px] select-none";
 const AIR_MASK = "[mask-image:linear-gradient(to_right,transparent,#000_14%,#000_86%,transparent)]";
 
-/** Card art aspect (299 × 546), shared by all four files. */
-const ART_ASPECT = 299 / 546;
+/** Card art aspect (640 × 1147), shared by all four files. */
+const ART_ASPECT = 640 / 1147;
 
 export interface ModesProps {
   readonly locale: Locale;
