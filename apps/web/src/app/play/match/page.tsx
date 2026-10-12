@@ -123,7 +123,8 @@ function PlayScreen() {
 
     const nickname = getSessionNickname();
     if (!nickname) {
-      router.replace("/");
+      // An invite link opened by someone without a nickname: the hub asks for one, code already filled in.
+      router.replace(code ? `/play?invite=${encodeURIComponent(code)}` : "/");
       return;
     }
 

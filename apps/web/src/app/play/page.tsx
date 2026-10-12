@@ -94,9 +94,11 @@ const CHOICE_ACTIVE_CLASS = "bg-arctic text-cream shadow-lg shadow-black/30";
  * (hooks/useRoom.ts + app/play/match/page.tsx), so a single socket connection
  * owns the whole room session from creation onward. The one exception is the
  * open-room list (room:list), issued from here because it is read-only and
- * has to live-poll while the player is still deciding.
+ * has to live-poll while the player is still deciding. `invite` is a room
+ * code from an invite link opened without a nickname: the hub opens straight
+ * on the Join tab with the code filled in.
  */
-function PlayHub() {
+function PlayHub({ invite }: { readonly invite: string | null }) {
   const locale = useLocale();
   const t = strings[locale].landing;
   const hub = strings[locale].playHub;
@@ -113,8 +115,8 @@ function PlayHub() {
   const trimmedNickname = nickname.trim();
   const hasNickname = trimmedNickname.length > 0;
 
-  const [openMode, setOpenMode] = useState<ModeId | null>(null);
-  const [friendsTab, setFriendsTab] = useState<FriendsTab>("create");
+  const [openMode, setOpenMode] = useState<ModeId | null>(invite ? "friends" : null);
+  const [friendsTab, setFriendsTab] = useState<FriendsTab>(invite ? "join" : "create");
 
   const [quickSize, setQuickSize] = useState<number>(MIN_PLAYERS);
   const [botLevel, setBotLevel] = useState<number>(DEFAULT_BOT_LEVEL);
@@ -123,7 +125,7 @@ function PlayHub() {
   const [createMode, setCreateMode] = useState<"casual" | "standard">("casual");
   const [createPublic, setCreatePublic] = useState(false);
 
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode, setJoinCode] = useState(invite ?? "");
 
   const [rooms, setRooms] = useState<readonly RoomSummary[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -631,7 +633,7 @@ function PlayHubRoute() {
     );
   }
 
-  return <PlayHub />;
+  return <PlayHub invite={searchParams.get("invite")} />;
 }
 
 export default function PlayHubPage() {

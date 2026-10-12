@@ -188,6 +188,8 @@ export const ko: AppDictionary = {
       loadoutNone: "스킬 없음",
       roomCodeCopy: "코드 복사",
       roomCodeCopied: "코드 복사됨",
+      inviteCopy: "초대 링크 복사",
+      inviteCopied: "링크 복사됨",
       playersCount: "{count}/{max}명",
       visibilityPublic: "공개",
       visibilityPrivate: "비공개",
