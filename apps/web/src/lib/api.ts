@@ -28,6 +28,7 @@ import type {
   PlazaRecentItem,
   PointsLeaderboardResponse,
   PointsSummaryResponse,
+  ReferralView,
   ProgressionView,
   QuestDef,
   QuestProgress,
@@ -176,6 +177,11 @@ export function getPlazaRecent(limit?: number): Promise<ApiResult<readonly Plaza
 /** GET /points/me: the session's season balance, rank and daily progress. */
 export function getPointsMe(token: string): Promise<ApiResult<PointsSummaryResponse>> {
   return request<PointsSummaryResponse>("/points/me", { headers: { Authorization: `Bearer ${token}` } });
+}
+
+/** GET /referral/me: the session's invite code and how many friends it brought. */
+export function getReferralMe(token: string): Promise<ApiResult<ReferralView>> {
+  return request<ReferralView>("/referral/me", { headers: { Authorization: `Bearer ${token}` } });
 }
 
 /** GET /points/leaderboard: the running season's top balances. */

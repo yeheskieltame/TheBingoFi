@@ -261,6 +261,8 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
       }
       case "settings.get":
         return db.getSettings();
+      case "referrals.list":
+        return db.listReferrals();
       case "settings.points": {
         const settings = await db.setPointsConfig(admin, validatePointsConfig(await readJsonBody(req)));
         await reloadLiveOps(pool);

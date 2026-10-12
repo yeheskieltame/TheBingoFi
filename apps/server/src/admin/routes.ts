@@ -33,7 +33,8 @@ export type AdminRouteName =
   | "quests.list"
   | "quests.save"
   | "settings.get"
-  | "settings.points";
+  | "settings.points"
+  | "referrals.list";
 
 export interface AdminRoute {
   readonly name: AdminRouteName;
@@ -75,6 +76,7 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   { name: "quests.save", method: "POST", pattern: /^\/quests$/, role: "admin" },
   { name: "settings.get", method: "GET", pattern: /^\/settings$/, role: "viewer" },
   { name: "settings.points", method: "POST", pattern: /^\/settings\/points$/, role: "owner" },
+  { name: "referrals.list", method: "GET", pattern: /^\/referrals$/, role: "viewer" },
 ];
 
 export interface MatchedRoute {

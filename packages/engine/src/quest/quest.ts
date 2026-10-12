@@ -316,4 +316,16 @@ export const exampleQuests: readonly QuestDef[] = [
     reward: { xp: 500, seasonPoints: 100, cosmeticId: "badge_bot_lv10_slayer" },
     filter: { minBotLevel: 10 },
   },
+  {
+    id: "weekly_refer_friend",
+    title: { en: "Refer a friend", ko: "친구 추천" },
+    description: {
+      en: "A friend joins with your link, links a wallet and finishes a match.",
+      ko: "친구가 내 링크로 가입해 지갑을 연결하고 매치를 끝내면 완료됩니다.",
+    },
+    eventType: "friend_referred",
+    target: 1,
+    window: "weekly",
+    reward: { xp: 200, seasonPoints: 50 },
+  },
 ];

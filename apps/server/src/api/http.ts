@@ -41,6 +41,7 @@ import type {
   ErrorCode,
   PointsLeaderboardResponse,
   PointsSummaryResponse,
+  ReferralView,
   ProgressionView,
   PlazaRecentItem,
   SkillMetadataResponse,
@@ -54,6 +55,7 @@ import { createIdentityStore, type IdentityStore } from "../identity/identity.ts
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
+import { createReferralStore, type ReferralStore } from "../referral/referralStore.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
 const MAX_NICKNAME_LENGTH = 24;
@@ -416,6 +418,8 @@ export interface HttpHandlerOptions {
    * production" rule as plazaStore; defaults to one backed by identityStore.
    */
   readonly pointsStore?: PointsStore;
+  /** Referrals for GET /referral/me; share the realtime layer's instance (it writes claims). */
+  readonly referralStore?: ReferralStore;
 }
 
 /** Everything the daily routes need, resolved once per handler. */
@@ -445,6 +449,7 @@ async function handleRequest(
   daily: DailyDeps,
   admin: AdminHandler,
   points: PointsStore,
+  referrals: ReferralStore,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const url = new URL(req.url ?? "/", "http://internal");
@@ -583,6 +588,12 @@ async function handleRequest(
       return;
     }
 
+    if (method === "GET" && pathname === "/referral/me") {
+      const accountId = await requireAccount(req, identityStore);
+      ok(res, (await referrals.view(accountId)) satisfies ReferralView, "no-store");
+      return;
+    }
+
     if (method === "GET" && pathname === "/points/leaderboard") {
       ok(res, (await points.leaderboard()) satisfies PointsLeaderboardResponse);
       return;
@@ -701,23 +712,33 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
   const admin = createAdminHandler({ ...opts.admin, allowedOrigins });
   const points = opts.pointsStore ?? createPointsStore(identityStore);
+  const referrals = opts.referralStore ?? createReferralStore();
 
   return (req, res) => {
     if (!applyCors(req, res, allowedOrigins)) return;
-    handleRequest(req, res, resolveSkill, metadataCache, plazaStore, identityStore, daily, admin, points).catch(
-      (err: unknown) => {
-        try {
-          console.error("[http] unhandled error:", err);
-          if (!res.headersSent) {
-            fail(res, 500, "Internal server error", "INTERNAL");
-          } else {
-            res.end();
-          }
-        } catch {
-          // Response is already broken beyond repair; nothing more we can do
-          // without crashing the process, which is the one thing we must not do.
+    handleRequest(
+      req,
+      res,
+      resolveSkill,
+      metadataCache,
+      plazaStore,
+      identityStore,
+      daily,
+      admin,
+      points,
+      referrals,
+    ).catch((err: unknown) => {
+      try {
+        console.error("[http] unhandled error:", err);
+        if (!res.headersSent) {
+          fail(res, 500, "Internal server error", "INTERNAL");
+        } else {
+          res.end();
         }
-      },
-    );
+      } catch {
+        // Response is already broken beyond repair; nothing more we can do
+        // without crashing the process, which is the one thing we must not do.
+      }
+    });
   };
 }

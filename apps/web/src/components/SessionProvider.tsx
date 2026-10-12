@@ -5,6 +5,7 @@ import { useAccount, useSignMessage } from "wagmi";
 
 import { getWalletLinked } from "@/lib/api";
 import { ensureIdentity } from "@/lib/identity";
+import { capturePendingReferral } from "@/lib/referral";
 import { routeLoginAck } from "@/lib/session";
 import {
   getServerSessionSnapshot,
@@ -174,6 +175,9 @@ export default function SessionProvider({ children }: { readonly children: React
   // ensureIdentity is keyed per session, so an unchanged session is a no-op,
   // and a disconnected socket is left alone (its next connection's flows -
   // hooks/useRoom.ts, hooks/usePlaza.ts - handshake themselves).
+  // `?ref=CODE` on whatever page the visitor lands on (lib/referral.ts).
+  useEffect(() => capturePendingReferral(window.location.search), []);
+
   useEffect(() => {
     const socket = getSocket();
     if (!socket.connected) return;

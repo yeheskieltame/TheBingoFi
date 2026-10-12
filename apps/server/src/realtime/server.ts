@@ -32,6 +32,8 @@ import type {
   MatchCallPayload,
   MatchEndReason,
   PlazaHistoryAckData,
+  ReferralClaimAckData,
+  ReferralClaimPayload,
   PlazaSendAckData,
   PlazaSendPayload,
   RoomCreateBotPayload,
@@ -70,6 +72,7 @@ import { createSiweChallenges, type SignatureVerifier } from "../identity/siwe.t
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { createPointsStore, type MatchRecord, type PointsStore } from "../points/pointsStore.ts";
+import { createReferralStore, type ReferralStore } from "../referral/referralStore.ts";
 import { eventsFromCall, type GameEvent, periodKeyFor } from "@thebingofi/engine/quest";
 import {
   assertCanSetLoadout,
@@ -227,6 +230,8 @@ export interface RealtimeServerOptions {
    * also reads, so in-memory dev sees one ledger.
    */
   readonly pointsStore?: PointsStore;
+  /** Referral codes and claims (referral/referralStore.ts); share one with the HTTP layer's GET /referral. */
+  readonly referralStore?: ReferralStore;
 }
 
 // -- wire types ---------------------------------------------------------
@@ -664,6 +669,8 @@ async function processQuestEvents(
 // Bingo Points, review flags) exactly once and then announces match:ended.
 
 const pointsByServer = new WeakMap<RealtimeServer, PointsStore>();
+/** Per server: qualify a finisher's pending referral (needs the server's identity + referral stores). */
+const referralQualifiersByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<void>>();
 
 /** What the points store records for a finished match; bot seats have no account and are left out. */
 function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt: Date): MatchRecord | undefined {
@@ -707,6 +714,13 @@ async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReas
       // A store failure costs this match's record, never its match:ended.
       console.error(`[realtime] recording match ${record.matchId} failed:`, err);
     }
+  }
+  const qualify = referralQualifiersByServer.get(io);
+  for (const participant of qualify ? (record?.participants ?? []) : []) {
+    if (participant.forfeited) continue;
+    await qualify!(participant.accountId).catch((err: unknown) =>
+      console.error(`[realtime] referral qualify for ${participant.accountId} failed:`, err),
+    );
   }
   io.to(roomChannel(room.code)).emit("match:ended", { winnerId: match.winnerId ?? null, reason });
 }
@@ -902,6 +916,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   const plaza = opts.plazaStore ?? createPlazaStore();
   const points = opts.pointsStore ?? createPointsStore(identity);
   pointsByServer.set(io, points);
+  const referrals = opts.referralStore ?? createReferralStore();
+  referralQualifiersByServer.set(io, async (accountId) => {
+    // Only a wallet-linked finisher counts: guests are free to mint.
+    if (!(await identity.walletOf(accountId))) return;
+    const referrerId = await referrals.qualify(accountId);
+    if (referrerId) await emitQuestEvent(io, { type: "friend_referred", playerId: referrerId }, today());
+  });
   const turnTimeoutMs = opts.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
   const draftTimeoutMs = opts.draftTimeoutMs ?? DEFAULT_DRAFT_TIMEOUT_MS;
   const reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
@@ -1603,6 +1624,19 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
             (err: unknown) => console.error("[realtime] result_shared quest event failed:", err),
           );
         }
+      }),
+    );
+
+    socket.on(
+      "referral:claim",
+      safeHandler<ReferralClaimPayload, ReferralClaimAckData>(async (payload, ack) => {
+        const accountId = socket.data.accountId;
+        if (!accountId) throw serverError("INVALID_PAYLOAD", "identity:hello first");
+        const code = payload?.code;
+        if (typeof code !== "string" || code.trim().length === 0 || code.length > 16) {
+          throw serverError("INVALID_PAYLOAD", "code must be 1-16 characters");
+        }
+        ack({ ok: true, result: await referrals.claim(accountId, code) });
       }),
     );
 

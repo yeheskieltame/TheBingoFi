@@ -285,6 +285,15 @@ export interface PlazaSendAckData {
   readonly message: PlazaMessage;
 }
 
+export interface ReferralClaimPayload {
+  readonly code: string;
+}
+
+/** Every outcome is final for that code: the client stops retrying on any of them. */
+export interface ReferralClaimAckData {
+  readonly result: "claimed" | "unknown_code" | "self" | "already_referred" | "too_old";
+}
+
 /** Ack for plaza:history - the current buffer, oldest -> newest, at most PLAZA_HISTORY_LIMIT (300) messages, posts and replies interleaved. */
 export interface PlazaHistoryAckData {
   readonly messages: readonly PlazaMessage[];
@@ -330,6 +339,8 @@ export interface ClientToServerEvents {
   "plaza:send": (payload: PlazaSendPayload, ack: Ack<PlazaSendAckData>) => void;
   /** Fetches the current Plaza history buffer (oldest -> newest, at most 300 messages, posts and replies interleaved). */
   "plaza:history": (payload: EmptyAckData, ack: Ack<PlazaHistoryAckData>) => void;
+  /** A new account that arrived through `?ref=CODE` claims it once; needs identity:hello first. */
+  "referral:claim": (payload: ReferralClaimPayload, ack: Ack<ReferralClaimAckData>) => void;
 }
 
 // -- server -> client events -------------------------------------------------

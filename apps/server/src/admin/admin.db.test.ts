@@ -30,6 +30,7 @@ import type {
   AdminPlayerRow,
   AdminPlazaListResponse,
   AdminQuestListResponse,
+  AdminReferralsResponse,
   AdminSeasonListResponse,
   AdminSeasonRow,
   AdminSessionResponse,
@@ -925,6 +926,20 @@ test("admin.db.test.ts", { skip }, async (t) => {
     assert.equal(getPointsConfig().matchPlayed, 3);
     const settings = await data<AdminSettingsResponse>("GET", "/admin/settings", { token: adminToken });
     assert.deepEqual(settings.pointsOverridden, ["matchPlayed"]);
+  });
+
+  await t.test("referrals: totals, top referrers and the latest referrals", async () => {
+    const [a, b] = [randomUUID(), randomUUID()];
+    for (const id of [a, b]) await pool.query(`INSERT INTO players (id, token_hash) VALUES ($1, $2)`, [id, id]);
+    await pool.query(`UPDATE players SET referral_code = 'TESTCODE' WHERE id = $1`, [a]);
+    await pool.query(`INSERT INTO referrals (referred_id, referrer_id, qualified_at) VALUES ($1, $2, now())`, [b, a]);
+    const view = await data<AdminReferralsResponse>("GET", "/admin/referrals", { token: adminToken });
+    assert.deepEqual(view.totals, { joined: 1, qualified: 1 });
+    assert.deepEqual(
+      view.top.map((row) => [row.id, row.code, row.joined, row.qualified]),
+      [[a, "TESTCODE", 1, 1]],
+    );
+    assert.equal(view.recent[0]!.referred.id, b);
   });
 
   await t.test("a session ends 12h after sign-in", async () => {

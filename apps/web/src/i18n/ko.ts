@@ -315,6 +315,17 @@ export const ko: AppDictionary = {
     panelTitle: "퀘스트 정보",
     intro: "[오늘의 퀘스트가 도착했습니다.]",
     warning: "일일 퀘스트는 UTC 자정에 초기화됩니다. 끝내지 못한 진행도는 사라집니다.",
+    invite: {
+      title: "친구 초대",
+      body: "링크를 공유하세요. 친구가 이 링크로 가입해 지갑을 연결하고 매치를 끝내면 친구 추천 퀘스트에 반영됩니다.",
+      copy: "링크 복사",
+      copied: "링크 복사됨",
+      share: "공유",
+      shareText: "TheBingoFi에서 함께 플레이해요. 전략 멀티플레이 빙고:",
+      joined: "{n}명 가입",
+      qualified: "{n}명 인정",
+      needAccount: "초대 링크를 받으려면 먼저 매치를 플레이하세요.",
+    },
   },
   market: {
     title: "마켓플레이스",

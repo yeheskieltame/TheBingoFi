@@ -43,6 +43,7 @@ const DAILY_RECORD_KEY = "thebingofi:dailyRecord";
 const DAILY_RESULT_KEY = "thebingofi:dailyResult";
 const WALLET_SESSIONS_KEY = "thebingofi:walletSessions";
 const DISMISSED_ANNOUNCEMENT_KEY = "thebingofi:dismissedAnnouncement";
+const PENDING_REFERRAL_KEY = "thebingofi:pendingReferral";
 
 function readKey(key: string): string | null {
   if (typeof window === "undefined") return null;
@@ -374,4 +375,17 @@ export function getStoredDailyResult(date: string, accountId: string | null): St
 
 export function setStoredDailyResult(entry: StoredDailyResult): void {
   writeKey(DAILY_RESULT_KEY, JSON.stringify(entry));
+}
+
+/** A `?ref=` code waiting to be claimed once this browser has an account (lib/referral.ts). The first link wins. */
+export function getPendingReferral(): string | null {
+  return readKey(PENDING_REFERRAL_KEY);
+}
+
+export function setPendingReferral(code: string): void {
+  if (readKey(PENDING_REFERRAL_KEY) === null) writeKey(PENDING_REFERRAL_KEY, code);
+}
+
+export function clearPendingReferral(): void {
+  removeKey(PENDING_REFERRAL_KEY);
 }

@@ -408,6 +408,17 @@ export const en = {
     panelTitle: "Quest Info",
     intro: "[Today's quests have arrived.]",
     warning: "Daily quests reset at midnight UTC. Unfinished progress is lost.",
+    invite: {
+      title: "Invite friends",
+      body: "Share your link. When a friend joins with it, links a wallet and finishes a match, it counts for the Refer a friend quest.",
+      copy: "Copy link",
+      copied: "Link copied",
+      share: "Share",
+      shareText: "Play TheBingoFi with me, strategic multiplayer bingo:",
+      joined: "{n} joined",
+      qualified: "{n} counted",
+      needAccount: "Play a match first to get your invite link.",
+    },
   },
   market: {
     title: "Marketplace",
