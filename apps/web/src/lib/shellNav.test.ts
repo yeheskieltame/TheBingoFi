@@ -4,14 +4,14 @@ import { describe, it } from "node:test";
 import { isImmersive, isNavActive, SHELL_NAV_ITEMS } from "./shellNav.ts";
 
 describe("SHELL_NAV_ITEMS", () => {
-  it("is the five launcher destinations, in display order", () => {
+  it("is the six launcher destinations, in display order", () => {
     assert.deepEqual(
       SHELL_NAV_ITEMS.map((item) => item.href),
-      ["/", "/play", "/quests", "/market", "/clubhouse"],
+      ["/", "/play", "/quests", "/market", "/clubhouse", "/learn"],
     );
     assert.deepEqual(
       SHELL_NAV_ITEMS.map((item) => item.key),
-      ["home", "play", "quests", "market", "clubhouse"],
+      ["home", "play", "quests", "market", "clubhouse", "learn"],
     );
   });
 });
