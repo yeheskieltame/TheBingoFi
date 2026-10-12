@@ -214,7 +214,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
             `animation_url` over `image`, so the day the server starts
             returning intro videos this stage plays them with no further work
             (spec §2.1). */}
-        <div className="relative mx-auto aspect-[344/568] w-full max-w-[17rem] overflow-hidden rounded-3xl bg-card card-lit sm:mx-0 sm:max-w-none">
+        <div className="relative mx-auto aspect-square w-full max-w-[17rem] overflow-hidden rounded-3xl bg-card card-lit sm:mx-0 sm:max-w-none">
           <GiltFrame className="z-10 rounded-3xl" />
           <SkillMedia
             imageUrl={artUrl}
