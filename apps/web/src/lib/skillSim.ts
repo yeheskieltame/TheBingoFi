@@ -48,54 +48,58 @@ function marks(numbers: readonly number[], called: readonly number[], extra: rea
   return numbers.flatMap((n, i) => (called.includes(n) || extra.includes(i) ? [i] : []));
 }
 
-const DAUB_CALLED = [13, 1, 19, 2, 5, 3];
+const BOTTOM_ROW = [20, 21, 22, 23, 24];
+
+// Wild Daub's card number is 7: the second row waits on it.
+const DAUB_CALLED = [6, 1, 8, 2, 9, 10];
 
 const WILD_DAUB: readonly SimFrame[] = [
   {
     caption: "s1",
     called: DAUB_CALLED,
-    you: { numbers: PLAIN, marked: marks(PLAIN, DAUB_CALLED), focus: [at(4)] },
+    you: { numbers: PLAIN, marked: marks(PLAIN, DAUB_CALLED), focus: [at(7)] },
     card: "hand",
   },
   {
     caption: "s2",
     called: DAUB_CALLED,
-    you: { numbers: PLAIN, marked: marks(PLAIN, DAUB_CALLED), focus: [at(4)] },
+    you: { numbers: PLAIN, marked: marks(PLAIN, DAUB_CALLED), focus: [at(7)] },
     card: "played",
   },
   {
     caption: "s3",
     called: DAUB_CALLED,
-    you: { numbers: PLAIN, marked: marks(PLAIN, DAUB_CALLED, [at(4)]), daubed: [at(4)], line: TOP_ROW },
+    you: { numbers: PLAIN, marked: marks(PLAIN, DAUB_CALLED, [at(7)]), daubed: [at(7)], line: SECOND_ROW },
     card: "played",
   },
 ];
 
-const DOUBLE_CALLED = [1, 6, 4, 9, 2, 7, 5, 10];
+// Double Call's card number is 22: the bottom row waits on it, the top row on 3.
+const DOUBLE_CALLED = [21, 1, 23, 2, 24, 4, 25, 5];
 
 const DOUBLE_CALL: readonly SimFrame[] = [
   {
     caption: "s1",
     called: DOUBLE_CALLED,
-    you: { numbers: PLAIN, marked: [0, 1, 3, 4, 5, 6, 8, 9], focus: [2, 7] },
+    you: { numbers: PLAIN, marked: marks(PLAIN, DOUBLE_CALLED), focus: [at(22), at(3)] },
     card: "hand",
   },
   {
     caption: "s2",
     called: DOUBLE_CALLED,
-    you: { numbers: PLAIN, marked: [0, 1, 3, 4, 5, 6, 8, 9], focus: [2, 7] },
+    you: { numbers: PLAIN, marked: marks(PLAIN, DOUBLE_CALLED), focus: [at(22), at(3)] },
     card: "played",
   },
   {
     caption: "s3",
-    called: [...DOUBLE_CALLED, 3],
-    you: { numbers: PLAIN, marked: [0, 1, 2, 3, 4, 5, 6, 8, 9], line: TOP_ROW, focus: [7] },
+    called: [...DOUBLE_CALLED, 22],
+    you: { numbers: PLAIN, marked: marks(PLAIN, [...DOUBLE_CALLED, 22]), line: BOTTOM_ROW, focus: [at(3)] },
     card: "played",
   },
   {
     caption: "s4",
-    called: [...DOUBLE_CALLED, 3, 8],
-    you: { numbers: PLAIN, marked: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], line: [...TOP_ROW, ...SECOND_ROW] },
+    called: [...DOUBLE_CALLED, 22, 3],
+    you: { numbers: PLAIN, marked: marks(PLAIN, [...DOUBLE_CALLED, 22, 3]), line: [...TOP_ROW, ...BOTTOM_ROW] },
     card: "played",
   },
 ];
@@ -129,35 +133,35 @@ const GHOST_CALL: readonly SimFrame[] = [
   },
 ];
 
-/** 18 sits in the top row's gap; 3 (already called) sits alone further down. */
-const SWAP_BEFORE = PLAIN.map((n) => (n === 3 ? 18 : n === 18 ? 3 : n));
+/** Cell Swap's card number is 12: already called, stranded below the top row's gap (3). */
+const SWAP_AFTER = PLAIN.map((n) => (n === 3 ? 12 : n === 12 ? 3 : n));
 
-const SWAP_CALLED = [4, 1, 3, 5, 2];
+const SWAP_CALLED = [4, 1, 12, 5, 2];
 
 const CELL_SWAP: readonly SimFrame[] = [
   {
     caption: "s1",
     called: SWAP_CALLED,
-    you: { numbers: SWAP_BEFORE, marked: [0, 1, 3, 4, at(18)], focus: [2, at(18)] },
+    you: { numbers: PLAIN, marked: marks(PLAIN, SWAP_CALLED), focus: [at(3), at(12)] },
     card: "hand",
   },
   {
     caption: "s2",
     called: SWAP_CALLED,
-    you: { numbers: SWAP_BEFORE, marked: [0, 1, 3, 4, at(18)], focus: [2, at(18)] },
+    you: { numbers: PLAIN, marked: marks(PLAIN, SWAP_CALLED), focus: [at(3), at(12)] },
     card: "played",
   },
   {
     caption: "s3",
     called: SWAP_CALLED,
-    you: { numbers: PLAIN, marked: [0, 1, 2, 3, 4], line: TOP_ROW },
+    you: { numbers: SWAP_AFTER, marked: marks(SWAP_AFTER, SWAP_CALLED), line: TOP_ROW },
     card: "played",
   },
 ];
 
-/** The rival's top row is 7, 14, 3, 22, 9 and waits on 22. */
-const RIVAL_NULLIFY = [7, 14, 3, 22, 9, 1, 18, 25, 11, 5, 16, 2, 20, 8, 24, 13, 10, 4, 19, 12, 6, 23, 15, 21, 17];
-const NULLIFY_CALLED = [7, 14, 3, 9];
+/** The rival's top row is 22, 14, 3, 7, 9 and waits on 7 - their Wild Daub's number. */
+const RIVAL_NULLIFY = [22, 14, 3, 7, 9, 1, 18, 25, 11, 5, 16, 2, 20, 8, 24, 13, 10, 4, 19, 12, 6, 23, 15, 21, 17];
+const NULLIFY_CALLED = [22, 14, 3, 9];
 
 const NULLIFY: readonly SimFrame[] = [
   {
@@ -178,7 +182,8 @@ const NULLIFY: readonly SimFrame[] = [
   {
     caption: "s3",
     called: NULLIFY_CALLED,
-    you: { numbers: PLAIN, marked: marks(PLAIN, NULLIFY_CALLED) },
+    // Nullify's card number, 25, lands on your board.
+    you: { numbers: PLAIN, marked: marks(PLAIN, NULLIFY_CALLED, [at(25)]), daubed: [at(25)] },
     rival: { numbers: RIVAL_NULLIFY, marked: marks(RIVAL_NULLIFY, NULLIFY_CALLED), ghost: [3] },
     card: "played",
     rivalCard: "WILD_DAUB",

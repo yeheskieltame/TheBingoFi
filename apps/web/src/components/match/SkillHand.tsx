@@ -20,6 +20,8 @@ export interface SkillHandProps {
    * NOT changed.
    */
   readonly disabled: boolean;
+  /** A card whose number gives it nothing to do right now - greyed out like a spent one. */
+  readonly isBlocked?: (instance: SkillInstance) => boolean;
   /** Same handler the old "Use" button had: /play/match's handleActivateSkill (arms a cell selection, or casts straight away). */
   readonly onPlay: (effectType: string) => void;
 }
@@ -44,7 +46,7 @@ const CARD_LIFT_PX = 10;
  * before, and a card with no charges left disables itself exactly as the old
  * "Use" button did. This component is presentation only.
  */
-export default function SkillHand({ loadout, disabled, onPlay }: SkillHandProps) {
+export default function SkillHand({ loadout, disabled, isBlocked, onPlay }: SkillHandProps) {
   const locale = useLocale();
   const t = strings[locale].play.skills;
   // Indexed by a runtime effectType, so it needs the string index signature
@@ -62,7 +64,7 @@ export default function SkillHand({ loadout, disabled, onPlay }: SkillHandProps)
       <ul className="flex items-end justify-center pb-1 pt-2">
         {loadout.map((instance, index) => {
           const name = effectNames[instance.effectType] ?? instance.effectType;
-          const spent = instance.chargesLeft <= 0;
+          const spent = instance.chargesLeft <= 0 || (isBlocked?.(instance) ?? false);
           const playable = !spent && !disabled;
           const { rotation, drop } = handCardTransform(index, loadout.length);
           const resting = reduceMotion ? { rotate: 0, y: 0 } : { rotate: rotation, y: drop };

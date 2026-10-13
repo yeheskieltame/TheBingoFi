@@ -39,7 +39,7 @@ const NULLIFY_WINDOW_MS = 15_000;
  * the called-number ticker and the player list. It moved to
  * components/match/SkillHand.tsx, rendered by MatchBoard directly under the
  * grid - which already holds every value the "can I play a skill right now?"
- * rule reads (see MatchBoard's `skillsDisabled`). WILD_DAUB/CELL_SWAP cell
+ * rule reads (see MatchBoard's `skillsDisabled`). CELL_SWAP cell
  * picking has always happened on that same board grid.
  */
 export default function SkillPanel({
@@ -130,19 +130,6 @@ export default function SkillPanel({
           >
             {t.cancelSelection}
           </button>
-        </p>
-      )}
-
-      {view.myTurnArmed?.double && (
-        <p className="rounded-2xl border border-glacier/40 bg-glacier/15 px-3 py-2 text-sm text-frost/85">
-          {t.armedDoublePrefix}
-          {view.myTurnArmed.double.callsLeft}
-          {t.armedDoubleSuffix}
-        </p>
-      )}
-      {view.myTurnArmed?.ghost && (
-        <p className="rounded-2xl border border-glacier/40 bg-glacier/15 px-3 py-2 text-sm text-frost/85">
-          {t.armedGhost}
         </p>
       )}
 

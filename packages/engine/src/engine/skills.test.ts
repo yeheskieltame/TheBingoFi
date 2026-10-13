@@ -3,8 +3,25 @@ import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE } from "./board.ts";
 import { EngineError } from "./error.ts";
 import { countCompletedLinesForPlayer, markedCellsFor } from "./lines.ts";
-import { callNumber, createMatch, type MatchPlayer, type MatchState, type SkillInstance } from "./match.ts";
-import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, respondToSkill, useSkill, WILD_DAUB } from "./skills.ts";
+import {
+  callNumber,
+  createMatch,
+  lockedNumbers,
+  type MatchPlayer,
+  type MatchState,
+  type SkillInstance,
+} from "./match.ts";
+import {
+  canUseSkill,
+  CELL_SWAP,
+  DOUBLE_CALL,
+  GHOST_CALL,
+  NULLIFY,
+  respondToSkill,
+  skillNumber,
+  useSkill,
+  WILD_DAUB,
+} from "./skills.ts";
 
 /** 1..25 in row-major order. */
 function identityBoard(): Board {
@@ -72,6 +89,9 @@ function playerIn(state: MatchState, id: string): MatchPlayer {
   return player;
 }
 
+/** Leaves p1 (identityBoard) on 4 lines with 7 finishing a 5th, p2 (safeOpponentBoard) far behind, p1 to move. */
+const DAUB_WIN_CALLS = [1, 2, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25];
+
 // -- createMatch / baseline defaults ----------------------------------
 
 test("createMatch defaults every player's skill state to empty/false when no loadouts are given", () => {
@@ -81,7 +101,6 @@ test("createMatch defaults every player's skill state to empty/false when no loa
   ]);
   assert.equal(state.skillUsedThisTurn, false);
   assert.equal(state.pendingSkill, undefined);
-  assert.equal(state.armed, undefined);
   for (const player of state.players) {
     assert.deepEqual(player.loadout, []);
     assert.deepEqual(player.daubedCells, []);
@@ -105,7 +124,7 @@ test("useSkill rejects a skill use from the player who is not on turn", () => {
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(WILD_DAUB)] },
   ]);
-  assert.throws(() => useSkill(state, "p2", WILD_DAUB, { cellIndex: 0 }), /not p2's turn/);
+  assert.throws(() => useSkill(state, "p2", WILD_DAUB, {}), /not p2's turn/);
 });
 
 test("useSkill rejects an unknown player id", () => {
@@ -121,13 +140,10 @@ test("useSkill rejects once the match has finished", () => {
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = callSequence(
-    state,
-    Array.from({ length: 20 }, (_, i) => i + 1),
-  );
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 20 }); // wins (see WILD_DAUB win test below)
+  state = callSequence(state, DAUB_WIN_CALLS);
+  state = useSkill(state, "p1", WILD_DAUB, {}); // wins (see the WILD_DAUB win test below)
   assert.equal(state.status, "finished");
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 21 }), /already finished/);
+  assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /already finished/);
 });
 
 test("useSkill rejects a player without an available charge for that effectType", () => {
@@ -135,9 +151,9 @@ test("useSkill rejects a player without an available charge for that effectType"
     { id: "p1", board: identityBoard() }, // no loadout at all - casual
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }), /no available charge/);
+  assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /no available charge/);
   assert.throws(
-    () => useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }),
+    () => useSkill(state, "p1", WILD_DAUB, {}),
     (err: unknown) => err instanceof EngineError && err.code === "SKILL_NOT_AVAILABLE",
   );
 });
@@ -147,7 +163,7 @@ test("useSkill rejects a skill the player holds but with 0 charges left", () => 
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB, 0)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }), /no available charge/);
+  assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /no available charge/);
 });
 
 test("useSkill consumes the charge immediately - a second use of the same skill fails even after the effect resolved", () => {
@@ -155,11 +171,11 @@ test("useSkill consumes the charge immediately - a second use of the same skill 
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB, 1)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  state = useSkill(state, "p1", WILD_DAUB, {});
   assert.equal(playerIn(state, "p1").loadout![0]!.chargesLeft, 0);
   state = callNumber(state, "p1", 10); // end the turn so skillUsedThisTurn doesn't mask the real check
   state = callNumber(state, "p2", 11);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 1 }), /no available charge/);
+  assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /no available charge/);
 });
 
 test("useSkill rejects a second skill in the same turn (max 1 skill per turn)", () => {
@@ -167,11 +183,11 @@ test("useSkill rejects a second skill in the same turn (max 1 skill per turn)", 
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB), skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  const afterFirst = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  const afterFirst = useSkill(state, "p1", WILD_DAUB, {});
   assert.equal(afterFirst.skillUsedThisTurn, true);
-  assert.throws(() => useSkill(afterFirst, "p1", CELL_SWAP, { a: 1, b: 2 }), /already used a skill this turn/);
+  assert.throws(() => useSkill(afterFirst, "p1", CELL_SWAP, { cellIndex: 1 }), /already used a skill this turn/);
   assert.throws(
-    () => useSkill(afterFirst, "p1", CELL_SWAP, { a: 1, b: 2 }),
+    () => useSkill(afterFirst, "p1", CELL_SWAP, { cellIndex: 1 }),
     (err: unknown) => err instanceof EngineError && err.code === "SKILL_ALREADY_USED_THIS_TURN",
   );
 });
@@ -197,320 +213,169 @@ test("useSkill and callNumber are both rejected while a skill is pending a Nulli
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB), skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
   ]);
-  const pending = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  const pending = useSkill(state, "p1", WILD_DAUB, {});
   assert.deepEqual(pending.pendingSkill?.awaiting, ["p2"]);
   assert.throws(() => callNumber(pending, "p1", 1), /pending a Nullify decision/);
-  assert.throws(() => useSkill(pending, "p1", CELL_SWAP, { a: 1, b: 2 }), /already pending/);
+  assert.throws(() => useSkill(pending, "p1", CELL_SWAP, { cellIndex: 1 }), /already pending/);
   assert.throws(
-    () => useSkill(pending, "p1", CELL_SWAP, { a: 1, b: 2 }),
+    () => useSkill(pending, "p1", CELL_SWAP, { cellIndex: 1 }),
     (err: unknown) => err instanceof EngineError && err.code === "SKILL_PENDING",
   );
 });
 
+// -- the card numbers (Wild Daub 7, Double Call 22, Cell Swap 12, Ghost Call 13, Nullify 25) --
+
+/** identityBoard index of `n`. */
+const at = (n: number) => n - 1;
+
+test("every skill acts on its card number by default, and a SkillInstance can carry its own", () => {
+  assert.equal(skillNumber(skill(WILD_DAUB)), 7);
+  assert.equal(skillNumber(skill(DOUBLE_CALL)), 22);
+  assert.equal(skillNumber(skill(CELL_SWAP)), 12);
+  assert.equal(skillNumber(skill(GHOST_CALL)), 13);
+  assert.equal(skillNumber(skill(NULLIFY)), 25);
+  assert.equal(skillNumber({ effectType: WILD_DAUB, chargesLeft: 1, number: 3 }), 3);
+});
+
+test("a client-sent number is ignored: the caster's own card number wins", () => {
+  const state = makeMatch([
+    { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
+    { id: "p2", board: safeOpponentBoard() },
+  ]);
+  const next = useSkill(state, "p1", WILD_DAUB, { number: 1 });
+  assert.deepEqual(playerIn(next, "p1").daubedCells, [at(7)]);
+});
+
 // -- WILD_DAUB -----------------------------------------------------------
 
-test("useSkill WILD_DAUB daubs a cell immediately when no opponent can Nullify", () => {
-  let state = makeMatch([
+test("WILD_DAUB marks 7 on the caster's board only; the turn stays with them", () => {
+  const state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
-    { id: "p2", board: safeOpponentBoard() }, // no NULLIFY -> no window
+    { id: "p2", board: identityBoard() },
   ]);
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 10 });
-  assert.equal(state.pendingSkill, undefined);
-  assert.equal(state.skillUsedThisTurn, true);
-  const p1 = playerIn(state, "p1");
-  assert.deepEqual(p1.daubedCells, [10]);
-  assert.equal(p1.loadout![0]!.chargesLeft, 0);
+  const next = useSkill(state, "p1", WILD_DAUB, {});
+  assert.deepEqual(playerIn(next, "p1").daubedCells, [at(7)]);
+  assert.deepEqual(playerIn(next, "p2").daubedCells, []);
+  assert.deepEqual(next.calledNumbers, [], "7 is still callable for everyone");
+  assert.equal(next.currentTurnIndex, 0);
+  assert.equal(callNumber(next, "p1", 7).calledNumbers.at(-1), 7);
 });
 
-test("useSkill WILD_DAUB rejects an out-of-range or non-integer cellIndex", () => {
-  const state = makeMatch([
+test("WILD_DAUB is rejected (charge kept) once 7 is already marked", () => {
+  let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: -1 }), /between 0 and 24/);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 25 }), /between 0 and 24/);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 1.5 }), /between 0 and 24/);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /between 0 and 24/);
+  state = callSequence(state, [7, 1]);
+  assert.equal(canUseSkill(state, "p1", WILD_DAUB, 7), false);
   assert.throws(
-    () => useSkill(state, "p1", WILD_DAUB, { cellIndex: -1 }),
+    () => useSkill(state, "p1", WILD_DAUB, {}),
     (err: unknown) => err instanceof EngineError && err.code === "SKILL_INVALID_TARGET",
   );
-});
-
-test("useSkill WILD_DAUB rejects a cell that's already marked (called publicly)", () => {
-  let state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
-    { id: "p2", board: safeOpponentBoard() },
-  ]);
-  state = callNumber(state, "p1", 1); // marks value 1, which sits at index 0
-  state = callNumber(state, "p2", 2);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }), /already marked/);
-});
-
-test("useSkill WILD_DAUB rejects a cell that's already daubed", () => {
-  const state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB, 2)] },
-    { id: "p2", board: safeOpponentBoard() },
-  ]);
-  const afterFirst = useSkill(state, "p1", WILD_DAUB, { cellIndex: 5 });
-  const nextTurn = { ...afterFirst, skillUsedThisTurn: false }; // simulate a later turn, same daub still stands
-  assert.throws(() => useSkill(nextTurn, "p1", WILD_DAUB, { cellIndex: 5 }), /already marked/);
+  assert.equal(playerIn(state, "p1").loadout![0]!.chargesLeft, 1);
 });
 
 test("WILD_DAUB completes the 5th line and wins immediately, without a call", () => {
-  // 1..20 called (alternating, safe opponent) gives p1's identity board
-  // exactly 4 completed lines (rows 0-3) - same math as match.test.ts's
-  // "declares a winner" test, which shows call 21 completes column0
-  // {1,6,11,16,21} AND the anti-diagonal {5,9,13,17,21} at once. Daubing
-  // index 20 (where "21" sits) achieves the same double-completion
-  // without ever calling 21.
   let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = callSequence(
-    state,
-    Array.from({ length: 20 }, (_, i) => i + 1),
-  );
-  assert.equal(state.status, "in_progress");
-  assert.equal(state.currentTurnIndex, 0, "back to p1's turn after 20 alternating calls");
-
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 20 });
-
+  state = callSequence(state, DAUB_WIN_CALLS); // p1 sits on 4 lines, 7 finishes the 5th
+  const p1 = playerIn(state, "p1");
+  assert.equal(countCompletedLinesForPlayer(p1.board, new Set(state.calledNumbers), new Set(), []), 4);
+  assert.equal(state.players[state.currentTurnIndex]!.id, "p1");
+  state = useSkill(state, "p1", WILD_DAUB, {});
   assert.equal(state.status, "finished");
   assert.equal(state.winnerId, "p1");
 });
 
-// -- DOUBLE_CALL -----------------------------------------------------------
+// -- DOUBLE_CALL ---------------------------------------------------------
 
-test("DOUBLE_CALL arms two calls this turn; the turn only advances after the second", () => {
+test("DOUBLE_CALL calls 22 for every board, then the caster still makes their normal call", () => {
   let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(DOUBLE_CALL)] },
-    { id: "p2", board: safeOpponentBoard() },
+    { id: "p2", board: identityBoard() },
   ]);
   state = useSkill(state, "p1", DOUBLE_CALL, {});
-  assert.deepEqual(state.armed, { playerId: "p1", double: { callsLeft: 2 } });
-  assert.equal(state.skillUsedThisTurn, true);
-  assert.equal(state.currentTurnIndex, 0);
-
+  assert.deepEqual(state.calledNumbers, [22]);
+  assert.equal(state.currentTurnIndex, 0, "still p1's turn");
   state = callNumber(state, "p1", 1);
-  assert.equal(state.currentTurnIndex, 0, "turn has not advanced after the first of two calls");
-  assert.equal(state.armed?.double?.callsLeft, 1);
-  assert.throws(() => callNumber(state, "p2", 2), /not p2's turn/);
-
-  state = callNumber(state, "p1", 2);
-  assert.equal(state.currentTurnIndex, 1, "turn advances after the second call");
-  assert.equal(state.armed, undefined);
-  assert.equal(state.skillUsedThisTurn, false);
-  assert.deepEqual(state.calledNumbers, [1, 2]);
+  assert.deepEqual(state.calledNumbers, [22, 1]);
+  assert.equal(state.currentTurnIndex, 1);
 });
 
-test("DOUBLE_CALL: a win on the first call finishes the match and cancels the second call", () => {
+test("DOUBLE_CALL is rejected once 22 has been called", () => {
   let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(DOUBLE_CALL)] },
-    { id: "p2", board: safeOpponentBoard() },
+    { id: "p2", board: identityBoard() },
   ]);
-  state = callSequence(
-    state,
-    Array.from({ length: 20 }, (_, i) => i + 1),
-  );
-  state = useSkill(state, "p1", DOUBLE_CALL, {});
-  state = callNumber(state, "p1", 21); // completes column0 + anti-diagonal at once
-  assert.equal(state.status, "finished");
-  assert.equal(state.winnerId, "p1");
-  assert.throws(() => callNumber(state, "p1", 22), /already finished/);
+  state = callSequence(state, [22, 1]);
+  assert.throws(() => useSkill(state, "p1", DOUBLE_CALL, {}), /already been called/);
 });
 
-// -- GHOST_CALL -----------------------------------------------------------
+// -- GHOST_CALL ----------------------------------------------------------
 
-test("GHOST_CALL marks the next call only in the caller's own ghostNumbers, not the shared calledNumbers, and the turn advances normally", () => {
+test("GHOST_CALL marks 13 for the caster only and locks it: nobody can call 13 afterwards", () => {
   let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(GHOST_CALL)] },
-    { id: "p2", board: safeOpponentBoard() },
+    { id: "p2", board: identityBoard() },
   ]);
   state = useSkill(state, "p1", GHOST_CALL, {});
-  assert.deepEqual(state.armed, { playerId: "p1", ghost: true });
-
-  state = callNumber(state, "p1", 4);
-  assert.ok(!state.calledNumbers.includes(4), "the ghost call does not enter the shared calledNumbers");
-  assert.deepEqual(playerIn(state, "p1").ghostNumbers, [4]);
-  assert.equal(state.currentTurnIndex, 1, "a single ghost call still ends the turn like a normal call");
-  assert.equal(state.armed, undefined);
-});
-
-test("GHOST_CALL: another player can later call the same number publicly - it becomes shared, and is a no-op for the ghost-caller", () => {
-  let state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(GHOST_CALL)] },
-    { id: "p2", board: safeOpponentBoard() },
-  ]);
-  state = useSkill(state, "p1", GHOST_CALL, {});
-  state = callNumber(state, "p1", 4); // ghost-marks 4 for p1 only; turn -> p2
-
-  const p1Before = playerIn(state, "p1");
-  const linesBefore = countCompletedLinesForPlayer(
-    p1Before.board,
-    new Set(state.calledNumbers),
-    new Set(p1Before.ghostNumbers),
-    p1Before.daubedCells ?? [],
-  );
-
-  state = callNumber(state, "p2", 4); // p2 calls the same number publicly - must succeed
-  assert.ok(state.calledNumbers.includes(4), "4 is now publicly called");
-
-  const p1After = playerIn(state, "p1");
-  assert.deepEqual(p1After.ghostNumbers, [4], "p1's own ghost record is untouched");
-  const linesAfter = countCompletedLinesForPlayer(
-    p1After.board,
-    new Set(state.calledNumbers),
-    new Set(p1After.ghostNumbers ?? []),
-    p1After.daubedCells ?? [],
-  );
-  assert.equal(linesAfter, linesBefore, "no-op for the ghost-caller: 4 already counted via ghostNumbers");
-});
-
-test("GHOST_CALL rejects a number that has already been called publicly", () => {
-  let state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(GHOST_CALL)] },
-    { id: "p2", board: safeOpponentBoard() },
-  ]);
+  assert.deepEqual(playerIn(state, "p1").ghostNumbers, [13]);
+  assert.deepEqual(state.calledNumbers, [], "13 never reaches the shared list");
+  assert.deepEqual(lockedNumbers(state), [13]);
+  assert.equal(state.currentTurnIndex, 0, "still p1's turn");
+  assert.throws(() => callNumber(state, "p1", 13), /Ghost Call/);
   state = callNumber(state, "p1", 1);
-  state = callNumber(state, "p2", 2);
-  state = useSkill(state, "p1", GHOST_CALL, {});
-  assert.throws(() => callNumber(state, "p1", 1), /already been called/);
+  assert.throws(() => callNumber(state, "p2", 13), /Ghost Call/);
+  const p2 = playerIn(state, "p2");
+  assert.equal(markedCellsFor(p2.board, new Set(state.calledNumbers), new Set(p2.ghostNumbers), [])[at(13)], false);
 });
 
-test("GHOST_CALL rejects a number that's already one of the caller's own ghost numbers", () => {
+test("GHOST_CALL is rejected once 13 has been called", () => {
   let state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(GHOST_CALL, 2)] },
-    { id: "p2", board: safeOpponentBoard() },
+    { id: "p1", board: identityBoard(), loadout: [skill(GHOST_CALL)] },
+    { id: "p2", board: identityBoard() },
   ]);
-  state = useSkill(state, "p1", GHOST_CALL, {});
-  state = callNumber(state, "p1", 1); // ghost-marks 1; turn -> p2
-  state = callNumber(state, "p2", 2); // filler; turn -> p1
-  state = useSkill(state, "p1", GHOST_CALL, {}); // 2nd charge
-  assert.throws(() => callNumber(state, "p1", 1), /ghost numbers/);
+  state = callSequence(state, [13, 1]);
+  assert.throws(() => useSkill(state, "p1", GHOST_CALL, {}), /already been called/);
 });
 
 // -- CELL_SWAP -----------------------------------------------------------
 
-test("useSkill CELL_SWAP swaps the numbers at two of the caster's own board positions", () => {
-  let state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(CELL_SWAP)] },
-    { id: "p2", board: safeOpponentBoard() },
-  ]);
-  state = useSkill(state, "p1", CELL_SWAP, { a: 0, b: 1 });
-  const p1 = playerIn(state, "p1");
-  assert.equal(p1.board[0], 2);
-  assert.equal(p1.board[1], 1);
-  assert.equal(state.pendingSkill, undefined, "CELL_SWAP never opens a Nullify window");
-});
-
-test("useSkill CELL_SWAP rejects invalid args (out of range, or a === b)", () => {
+test("CELL_SWAP moves 12 to the chosen cell (the two numbers trade places) and resolves without a Nullify window", () => {
   const state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(CELL_SWAP, 3)] },
-    { id: "p2", board: safeOpponentBoard() },
-  ]);
-  assert.throws(() => useSkill(state, "p1", CELL_SWAP, { a: 0, b: 0 }), /distinct/);
-  assert.throws(() => useSkill(state, "p1", CELL_SWAP, { a: -1, b: 2 }), /between 0 and 24/);
-  assert.throws(() => useSkill(state, "p1", CELL_SWAP, { a: 0, b: 25 }), /between 0 and 24/);
-  assert.throws(() => useSkill(state, "p1", CELL_SWAP, { a: 0 }), /between 0 and 24/);
-});
-
-test("CELL_SWAP resolves immediately even when an opponent holds a NULLIFY charge (its counter is '-' per the skill table)", () => {
-  let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
   ]);
-  state = useSkill(state, "p1", CELL_SWAP, { a: 2, b: 3 });
-  assert.equal(state.pendingSkill, undefined);
-  assert.equal(playerIn(state, "p1").board[2], 4);
-  assert.equal(playerIn(state, "p1").board[3], 3);
-  assert.equal(playerIn(state, "p2").loadout![0]!.chargesLeft, 1, "p2 never got a chance to Nullify");
+  const next = useSkill(state, "p1", CELL_SWAP, { cellIndex: 0 });
+  assert.equal(next.pendingSkill, undefined);
+  const board = playerIn(next, "p1").board;
+  assert.equal(board[0], 12);
+  assert.equal(board[at(12)], 1);
 });
 
-test("CELL_SWAP: a Wild-Daubed cell keeps its daub after swap (daub is position-based, not value-based); mark follows the number", () => {
-  let state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB), skill(CELL_SWAP)] },
+test("CELL_SWAP rejects a missing/out-of-range cell or the cell 12 already sits on", () => {
+  const state = makeMatch([
+    { id: "p1", board: identityBoard(), loadout: [skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }); // daub position 0 (currently holds "1")
-  state = callNumber(state, "p1", 10); // end p1's turn with an ordinary call
-  state = callNumber(state, "p2", 11); // p2's turn
-  state = useSkill(state, "p1", CELL_SWAP, { a: 0, b: 1 }); // swap positions 0 and 1
-
-  const p1 = playerIn(state, "p1");
-  assert.deepEqual(p1.daubedCells, [0], "the daub stays at position 0");
-  assert.equal(p1.board[0], 2, "position 0 now holds the number 2 (swapped)");
-  assert.equal(p1.board[1], 1, "position 1 now holds the number 1 (swapped)");
-
-  const marked = markedCellsFor(p1.board, new Set(state.calledNumbers), new Set(), p1.daubedCells ?? []);
-  assert.equal(marked[0], true, "position 0 is marked via the daub, even though its number (2) was never called");
-  assert.equal(marked[1], false, "position 1 holds the number 1, never called and not daubed");
+  for (const cellIndex of [undefined, -1, 25, 1.5, at(12)]) {
+    assert.throws(() => useSkill(state, "p1", CELL_SWAP, { cellIndex }), /CELL_SWAP|already at/);
+  }
 });
 
-test("CELL_SWAP can complete the 5th line and win", () => {
-  // Custom board (not identityBoard): rows 0-2 are 1-15 in order, and the
-  // main diagonal (indices 0,6,12,18,24) is completed by placing 16 at
-  // index 18 and 17 at index 24. Calling 1..19 therefore gives p1 exactly
-  // 4 completed lines: row0, row1, row2, main diagonal.
-  //
-  // column0 (indices 0,5,10,15,20 = values 1,6,11,18,22) is then 4/5
-  // complete - everything but index 20 (value 22, never called) is
-  // called. index 16 (row3, value 19) is NOT part of any of the 4
-  // completed lines (nor of column0), so swapping it with index 20 moves
-  // an already-called number (19) into column0's last empty slot,
-  // completing column0 as the 5th line - without disturbing row0-2 or the
-  // main diagonal.
-  const p1Board: number[] = [
-    1,
-    2,
-    3,
-    4,
-    5, // row0
-    6,
-    7,
-    8,
-    9,
-    10, // row1
-    11,
-    12,
-    13,
-    14,
-    15, // row2
-    18,
-    19,
-    20,
-    16,
-    21, // row3 (index 18 = 16, completes the main diagonal)
-    22,
-    23,
-    24,
-    25,
-    17, // row4 (index 24 = 17, completes the main diagonal)
-  ];
-
+test("CELL_SWAP: moving an already-called 12 into a line's gap completes that line", () => {
   let state = makeMatch([
-    { id: "p1", board: p1Board, loadout: [skill(CELL_SWAP)] },
+    { id: "p1", board: identityBoard(), loadout: [skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  state = callSequence(
-    state,
-    Array.from({ length: 20 }, (_, i) => i + 1),
-  ); // 1..20
-
-  const p1BeforeSwap = playerIn(state, "p1");
-  assert.equal(state.status, "in_progress");
-  assert.equal(
-    countCompletedLinesForPlayer(p1BeforeSwap.board, new Set(state.calledNumbers), new Set(), []),
-    4,
-    "row0, row1, row2 and the main diagonal are complete; column0 is one short",
-  );
-  assert.equal(state.currentTurnIndex, 0, "back to p1's turn after 20 alternating calls");
-
-  state = useSkill(state, "p1", CELL_SWAP, { a: 16, b: 20 });
-
-  assert.equal(state.status, "finished");
-  assert.equal(state.winnerId, "p1");
+  state = callSequence(state, [1, 2, 4, 5, 12, 6]); // top row waits on 3; 12 is called
+  const lines = (s: MatchState) =>
+    countCompletedLinesForPlayer(playerIn(s, "p1").board, new Set(s.calledNumbers), new Set(), []);
+  assert.equal(lines(state), 0);
+  state = useSkill(state, "p1", CELL_SWAP, { cellIndex: 2 });
+  assert.equal(lines(state), 1);
 });
 
 // -- NULLIFY / pendingSkill flow -----------------------------------------
@@ -520,9 +385,9 @@ test("a nullifiable skill with no NULLIFY-capable opponent resolves immediately 
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard() }, // no NULLIFY
   ]);
-  const next = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  const next = useSkill(state, "p1", WILD_DAUB, {});
   assert.equal(next.pendingSkill, undefined);
-  assert.deepEqual(playerIn(next, "p1").daubedCells, [0]);
+  assert.deepEqual(playerIn(next, "p1").daubedCells, [6]);
 });
 
 test("a nullifiable skill only lists opponents who actually hold an available NULLIFY charge", () => {
@@ -532,7 +397,7 @@ test("a nullifiable skill only lists opponents who actually hold an available NU
     { id: "p3", board: safeOpponentBoard(), loadout: [skill(NULLIFY, 0)] }, // no charge left
     { id: "p4", board: safeOpponentBoard() }, // no NULLIFY at all
   ]);
-  const next = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  const next = useSkill(state, "p1", WILD_DAUB, {});
   assert.deepEqual(next.pendingSkill?.awaiting, ["p2"]);
 });
 
@@ -541,7 +406,7 @@ test("Nullify cancels a pending WILD_DAUB: no daub applied, both sides' charges 
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB)] },
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
   ]);
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  state = useSkill(state, "p1", WILD_DAUB, {});
   assert.deepEqual(state.pendingSkill?.awaiting, ["p2"]);
   assert.equal(playerIn(state, "p1").loadout![0]!.chargesLeft, 0, "caster's charge is already spent");
 
@@ -559,7 +424,7 @@ test("passing (not Nullifying) resolves the skill once every awaiting opponent h
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
     { id: "p3", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
   ]);
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  state = useSkill(state, "p1", WILD_DAUB, {});
   assert.deepEqual([...state.pendingSkill!.awaiting].sort(), ["p2", "p3"]);
 
   state = respondToSkill(state, "p2", false);
@@ -568,7 +433,7 @@ test("passing (not Nullifying) resolves the skill once every awaiting opponent h
 
   state = respondToSkill(state, "p3", false);
   assert.equal(state.pendingSkill, undefined);
-  assert.deepEqual(playerIn(state, "p1").daubedCells, [0], "resolved once everyone passed");
+  assert.deepEqual(playerIn(state, "p1").daubedCells, [6], "resolved once everyone passed");
 });
 
 test("two NULLIFY-capable opponents: one Nullifying is enough, the second can no longer respond", () => {
@@ -577,7 +442,7 @@ test("two NULLIFY-capable opponents: one Nullifying is enough, the second can no
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
     { id: "p3", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
   ]);
-  state = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  state = useSkill(state, "p1", WILD_DAUB, {});
   state = respondToSkill(state, "p2", true);
 
   assert.equal(state.pendingSkill, undefined);
@@ -604,41 +469,37 @@ test("respondToSkill rejects a player who is not in the pending skill's awaiting
     { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
     { id: "p3", board: safeOpponentBoard() }, // no NULLIFY - never entered awaiting
   ]);
-  const pending = useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 });
+  const pending = useSkill(state, "p1", WILD_DAUB, {});
   assert.throws(() => respondToSkill(pending, "p3", false), /not awaiting/);
   assert.throws(() => respondToSkill(pending, "p1", false), /not awaiting/, "the caster itself never awaits");
 });
 
-test("DOUBLE_CALL Nullified: the caller still just calls once, normally, on their turn", () => {
+test("NULLIFY cancels the skill and marks 25 on the responder's board", () => {
   let state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(DOUBLE_CALL)] },
-    { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
+    { id: "p2", board: identityBoard(), loadout: [skill(NULLIFY)] },
   ]);
   state = useSkill(state, "p1", DOUBLE_CALL, {});
-  assert.deepEqual(state.pendingSkill?.awaiting, ["p2"]);
   state = respondToSkill(state, "p2", true);
-
-  assert.equal(state.pendingSkill, undefined);
-  assert.equal(state.armed, undefined, "Double Call never got armed");
-
+  assert.deepEqual(state.calledNumbers, [], "22 was never called");
+  assert.deepEqual(playerIn(state, "p2").daubedCells, [at(25)]);
   state = callNumber(state, "p1", 1);
   assert.equal(state.currentTurnIndex, 1, "a single, ordinary call ends the turn");
-  assert.deepEqual(state.calledNumbers, [1]);
 });
 
-test("GHOST_CALL Nullified: the next call goes to the shared calledNumbers as normal", () => {
+test("NULLIFY can win on the spot when 25 completes the responder's 5th line", () => {
   let state = makeMatch([
-    { id: "p1", board: identityBoard(), loadout: [skill(GHOST_CALL)] },
-    { id: "p2", board: safeOpponentBoard(), loadout: [skill(NULLIFY)] },
+    { id: "p1", board: safeOpponentBoard(), loadout: [skill(WILD_DAUB)] },
+    { id: "p2", board: identityBoard(), loadout: [skill(NULLIFY)] },
   ]);
-  state = useSkill(state, "p1", GHOST_CALL, {});
+  // p2 (identity) sits on 4 lines with 25 finishing a 5th; p1 (safe) is far behind and on turn.
+  state = callSequence(state, [1, 4, 5, 6, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24]);
+  assert.equal(state.status, "in_progress");
+  assert.equal(state.players[state.currentTurnIndex]!.id, "p1");
+  state = useSkill(state, "p1", WILD_DAUB, {});
   state = respondToSkill(state, "p2", true);
-
-  assert.equal(state.armed, undefined, "Ghost Call never got armed");
-
-  state = callNumber(state, "p1", 4);
-  assert.ok(state.calledNumbers.includes(4), "the call is public, not a ghost call");
-  assert.deepEqual(playerIn(state, "p1").ghostNumbers, []);
+  assert.equal(state.status, "finished");
+  assert.equal(state.winnerId, "p2");
 });
 
 // -- casual / no-skills parity -------------------------------------------
@@ -648,10 +509,10 @@ test("a player with an empty loadout (casual mode) cannot use any skill", () => 
     { id: "p1", board: identityBoard() },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  assert.throws(() => useSkill(state, "p1", WILD_DAUB, { cellIndex: 0 }), /no available charge/);
+  assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /no available charge/);
   assert.throws(() => useSkill(state, "p1", DOUBLE_CALL, {}), /no available charge/);
   assert.throws(() => useSkill(state, "p1", GHOST_CALL, {}), /no available charge/);
-  assert.throws(() => useSkill(state, "p1", CELL_SWAP, { a: 0, b: 1 }), /no available charge/);
+  assert.throws(() => useSkill(state, "p1", CELL_SWAP, { cellIndex: 0 }), /no available charge/);
 });
 
 test("with no skills used, callNumber behaves exactly as the pre-skill-system engine did", () => {
@@ -661,7 +522,6 @@ test("with no skills used, callNumber behaves exactly as the pre-skill-system en
   ]);
   state = callNumber(state, "p1", 1);
   assert.equal(state.currentTurnIndex, 1);
-  assert.equal(state.armed, undefined);
   assert.equal(state.skillUsedThisTurn, false);
   assert.equal(state.pendingSkill, undefined);
 });

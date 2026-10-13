@@ -11,39 +11,41 @@ Skills are active ability cards used during a match, modeled after chess pieces 
   Skill effects are executed entirely on the **game server**, never on-chain. On-chain, a skill is only an `effectType` identifier (e.g. `"WILD_DAUB"`); the server maps that identifier to real game logic. See [Architecture](/architecture).
 </Note>
 
+Every skill acts on the number printed on its card (Wild Daub 7, Double Call 22, Cell Swap 12, Ghost Call 13, Nullify 25 for the launch cards).
+
 | # | Skill | `effectType` | Effect | Charge | Countered by |
 |---|---|---|---|---|---|
-| 1 | **Wild Daub** | `WILD_DAUB` | Mark one cell on your own board without that number being called | 1×/match | Nullify |
-| 2 | **Double Call** | `DOUBLE_CALL` | Call 2 numbers instead of 1 on your turn | 1×/match | Nullify |
-| 3 | **Ghost Call** | `GHOST_CALL` | The number you call this turn is only marked on your own board, not on opponents' boards | 1×/match | Nullify |
-| 4 | **Cell Swap** | `CELL_SWAP` | Swap the numbers between 2 cells on your own board mid-match | 1×/match | None (resolves immediately) |
-| 5 | **Nullify** | `NULLIFY` | Not used proactively; spent as a *response* to cancel one skill an opponent just used | 1×/match | timing |
+| 1 | **Wild Daub** | `WILD_DAUB` | The card's number is marked on your own board right away, without being called | 1×/match | Nullify |
+| 2 | **Double Call** | `DOUBLE_CALL` | The card's number is called for every board, then you still make your normal call | 1×/match | Nullify |
+| 3 | **Ghost Call** | `GHOST_CALL` | The card's number is marked only on your own board, and nobody can call it for the rest of the match | 1×/match | Nullify |
+| 4 | **Cell Swap** | `CELL_SWAP` | Move the card's number to any cell you pick on your own board (the two numbers trade places) | 1×/match | None (resolves immediately) |
+| 5 | **Nullify** | `NULLIFY` | Not used proactively; spent as a *response* to cancel one skill an opponent just used, and the card's number is marked on your board | 1×/match | timing |
 
 Skins (a separate, purely cosmetic line: board themes, daub effects, avatar frames, victory animations) carry no gameplay effect at all.
 
 <CardGroup cols={3}>
   <Card title="Wild Daub" img="https://thebingofi.vercel.app/assets/skills/wild-daub.png">
-    Mark one cell on your own board without that number being called.
+    The card's number (7) is marked on your own board right away, without being called.
 
     Charge: 1×/match &middot; Countered by: Nullify
   </Card>
   <Card title="Double Call" img="https://thebingofi.vercel.app/assets/skills/double-call.png">
-    Call 2 numbers instead of 1 on your turn.
+    The card's number (22) is called for every board, then you still make your normal call.
 
     Charge: 1×/match &middot; Countered by: Nullify
   </Card>
   <Card title="Ghost Call" img="https://thebingofi.vercel.app/assets/skills/ghost-call.png">
-    The number you call this turn is only marked on your own board, not on opponents' boards.
+    The card's number (13) is marked only on your own board, and nobody can call it for the rest of the match.
 
     Charge: 1×/match &middot; Countered by: Nullify
   </Card>
   <Card title="Cell Swap" img="https://thebingofi.vercel.app/assets/skills/cell-swap.png">
-    Swap the numbers between 2 cells on your own board mid-match.
+    Move the card's number (12) to any cell you pick on your own board.
 
     Charge: 1×/match &middot; Countered by: None (resolves immediately)
   </Card>
   <Card title="Nullify" img="https://thebingofi.vercel.app/assets/skills/nullify.png">
-    Not used proactively; spent as a *response* to cancel one skill an opponent just used.
+    Not used proactively; spent as a *response* to cancel one skill an opponent just used. The card's number (25) is marked on your board.
 
     Charge: 1×/match &middot; Countered by: timing (must respond within the 15-second window)
   </Card>

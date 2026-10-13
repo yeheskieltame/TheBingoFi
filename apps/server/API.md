@@ -183,7 +183,7 @@ interface MatchView {
   daubedCells?: number[];   // cells the VIEWER themselves Wild-Daubed (index 0-24), never another player's
   ghostNumbers?: number[];  // numbers the VIEWER themselves Ghost-Called, never another player's
   pendingSkill?: { playerId: string, effectType: string, awaiting: string[] }; // public — the skill currently awaiting a Nullify decision, if any
-  myTurnArmed?: { double?: { callsLeft: number }, ghost?: boolean }; // only filled in when the VIEWER themselves currently has Double/Ghost Call armed
+  lockedNumbers?: number[]; // public — numbers taken by a Ghost Call; nobody can call them any more
 }
 ```
 
@@ -632,11 +632,15 @@ GAME SERVER, not on-chain"), never guessed by the client. 5 skills
 
 | effectType | args | Effect | Opens a Nullify window? |
 |---|---|---|---|
-| `WILD_DAUB` | `{ cellIndex }` (0-24) | Mark one of your own cells without the number being called. | Yes |
-| `DOUBLE_CALL` | — | This turn calls 2 numbers instead of 1. | Yes |
-| `GHOST_CALL` | — | The next call is only marked on your own board (it does not enter the shared `calledNumbers`). | Yes |
-| `CELL_SWAP` | `{ a, b }` (0-24, different) | Swap the numbers in 2 cells of your own board. | **No** — it always resolves immediately. |
-| `NULLIFY` | — | Not used through `skill:use` — only as a reaction via `skill:respond`. | — |
+Each skill acts on its card number N (the loadout instance's `number`, set from the back office's featured number; defaults 7/22/13/12/25). A skill whose N gives it nothing to do is refused with `SKILL_INVALID_TARGET` and keeps its charge.
+
+| effectType | args | Effect | Opens a Nullify window? |
+|---|---|---|---|
+| `WILD_DAUB` | — | N is marked on your own board without being called. | Yes |
+| `DOUBLE_CALL` | — | N is called for every board; it's still your turn. | Yes |
+| `GHOST_CALL` | — | N is marked only on your own board (never enters `calledNumbers`) and joins `lockedNumbers`: nobody can call it again. | Yes |
+| `CELL_SWAP` | `{ cellIndex }` (0-24) | N moves to `cellIndex` on your own board (the two numbers trade places). | **No** — it always resolves immediately. |
+| `NULLIFY` | — | Not used through `skill:use` — only as a reaction via `skill:respond`; cancelling also marks N on your own board. | — |
 
 **Flow: `skill:use` → (Nullify window, when an opponent holds NULLIFY) →
 resolve.**

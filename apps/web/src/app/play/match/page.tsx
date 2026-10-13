@@ -1,6 +1,6 @@
 "use client";
 
-import { CELL_SWAP, markedCellsFor, MIN_PLAYERS, WILD_DAUB } from "@thebingofi/engine";
+import { CELL_SWAP, markedCellsFor, MIN_PLAYERS } from "@thebingofi/engine";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -252,12 +252,10 @@ function PlayScreen() {
       });
   }
 
-  /** Skill button clicked in SkillPanel: WILD_DAUB/CELL_SWAP need extra board clicks first (see MatchBoard's skillSelection), DOUBLE_CALL/GHOST_CALL cast immediately with no args. */
+  /** Skill card played: CELL_SWAP needs one board click first (where its number goes, see MatchBoard's skillSelection); the rest act on the card's number and cast immediately. */
   function handleActivateSkill(effectType: string) {
-    if (effectType === WILD_DAUB) {
+    if (effectType === CELL_SWAP) {
       room.armSkillSelection(effectType, 1);
-    } else if (effectType === CELL_SWAP) {
-      room.armSkillSelection(effectType, 2);
     } else {
       room.castSkill(effectType);
     }

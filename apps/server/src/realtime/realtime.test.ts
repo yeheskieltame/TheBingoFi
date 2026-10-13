@@ -589,7 +589,7 @@ test("room:createBot: a full game against a Lv10 bot always runs to completion w
 
 test('room:createBot mode "standard": the bot plays its own skills and the match still runs to completion', async () => {
   let botSkillUses = 0;
-  for (let attempt = 0; attempt < 5 && botSkillUses === 0; attempt++) {
+  for (let attempt = 0; attempt < 20 && botSkillUses === 0; attempt++) {
     await withServer({ botDelayMs: 0 }, async ({ connect }) => {
       const human = await connect();
       const created = await emit(human, "room:createBot", { nickname: "Solo", level: 10, mode: "standard" });
@@ -609,7 +609,7 @@ test('room:createBot mode "standard": the bot plays its own skills and the match
       while (state.status !== "finished" && guard < 60) {
         guard++;
         if (state.currentTurnPlayerId === humanId && !state.pendingSkill) {
-          const called = new Set(state.calledNumbers as number[]);
+          const called = new Set([...(state.calledNumbers as number[]), ...(state.lockedNumbers as number[])]);
           let n = 25;
           while (called.has(n)) n--;
           const res = await emit(human, "match:call", { number: n });
@@ -639,7 +639,7 @@ test('room:createBot mode "standard": a Lv9 bot answers the human\'s Nullify win
       await emit(human, "draft:submit", { numbers: identityBoard() });
 
       const resolved = waitForEvent<{ playerId: string; nullified: boolean }>(human, "skill:resolved");
-      const use = await emit(human, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
+      const use = await emit(human, "skill:use", { effectType: WILD_DAUB, args: {} });
       assert.equal(use.ok, true, JSON.stringify(use));
       if (!use.ok) throw new Error("unreachable");
       const pending = (use.view as { pendingSkill?: { awaiting: string[] } }).pendingSkill;
@@ -1787,11 +1787,11 @@ test("skill:use WILD_DAUB resolves immediately when no opponent holds NULLIFY, a
       "skill:resolved",
     );
 
-    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
+    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: {} });
     assert.equal(useRes.ok, true, `expected success, got: ${JSON.stringify(useRes)}`);
     if (!useRes.ok) throw new Error("unreachable");
     const hostView = useRes.view as { daubedCells?: number[]; pendingSkill?: unknown };
-    assert.deepEqual(hostView.daubedCells, [0]);
+    assert.deepEqual(hostView.daubedCells, [6], "Wild Daub marks its card number, 7 (index 6)");
     assert.equal(hostView.pendingSkill, undefined, "no Nullify-capable opponent - resolves immediately");
 
     const resolved = await resolvedPromise;
@@ -1827,7 +1827,7 @@ test("skill:use opens a Nullify window when an opponent holds NULLIFY; skill:res
       "skill:pending",
     );
 
-    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
+    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: {} });
     assert.equal(useRes.ok, true);
     if (!useRes.ok) throw new Error("unreachable");
     const hostViewAfterUse = useRes.view as {
@@ -1866,10 +1866,10 @@ interface SkillView {
   board?: number[];
   ghostNumbers?: number[];
   pendingSkill?: unknown;
-  myTurnArmed?: { double?: { callsLeft: number }; ghost?: boolean };
+  lockedNumbers?: number[];
 }
 
-test("skill:use DOUBLE_CALL over the socket: the caster calls twice before the turn passes", async () => {
+test("skill:use DOUBLE_CALL over the socket: 22 is called for everyone and the caster keeps the turn", async () => {
   const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
   await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout }, async ({ connect }) => {
     const { host, guest, hostId, guestId } = await setupStandardSkillMatch(connect, [3], []);
@@ -1877,23 +1877,18 @@ test("skill:use DOUBLE_CALL over the socket: the caster calls twice before the t
     const useRes = await emit(host, "skill:use", { effectType: DOUBLE_CALL, args: {} });
     assert.equal(useRes.ok, true, JSON.stringify(useRes));
     if (!useRes.ok) throw new Error("unreachable");
-    assert.deepEqual((useRes.view as SkillView).myTurnArmed?.double, { callsLeft: 2 });
-
-    const first = await emit(host, "match:call", { number: 1 });
-    assert.equal(first.ok, true);
-    if (!first.ok) throw new Error("unreachable");
-    assert.equal((first.view as SkillView).currentTurnPlayerId, hostId, "still the caster's turn after call 1");
+    assert.deepEqual((useRes.view as SkillView).calledNumbers, [22]);
+    assert.equal((useRes.view as SkillView).currentTurnPlayerId, hostId, "still the caster's turn");
 
     const guestEarly = await emit(guest, "match:call", { number: 2 });
-    assert.equal(guestEarly.ok, false, "the rival cannot call during the bonus call");
+    assert.equal(guestEarly.ok, false, "the rival cannot call before the caster's normal call");
 
-    const second = await emit(host, "match:call", { number: 2 });
-    assert.equal(second.ok, true);
-    if (!second.ok) throw new Error("unreachable");
-    const view = second.view as SkillView;
-    assert.deepEqual(view.calledNumbers, [1, 2]);
-    assert.equal(view.currentTurnPlayerId, guestId, "turn passes after the second call");
-    assert.equal(view.myTurnArmed, undefined);
+    const call = await emit(host, "match:call", { number: 1 });
+    assert.equal(call.ok, true);
+    if (!call.ok) throw new Error("unreachable");
+    const view = call.view as SkillView;
+    assert.deepEqual(view.calledNumbers, [22, 1]);
+    assert.equal(view.currentTurnPlayerId, guestId, "turn passes after the normal call");
   });
 });
 
@@ -1916,31 +1911,31 @@ test("skill:use DOUBLE_CALL Nullified over the socket: the caster gets one norma
   });
 });
 
-test("skill:use GHOST_CALL over the socket: the number marks only the caster and stays callable for the rival", async () => {
+test("skill:use GHOST_CALL over the socket: 13 marks only the caster and nobody can call it afterwards", async () => {
   const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
   await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout }, async ({ connect }) => {
-    const { host, guest, guestId } = await setupStandardSkillMatch(connect, [4], []);
+    const { host, guest, hostId } = await setupStandardSkillMatch(connect, [4], []);
 
+    // Persistent collector: a `.once` listener could catch an earlier broadcast (see setupTwoPlayerMatch's comment).
+    const guestStates: SkillView[] = [];
+    guest.on("match:state", (view: SkillView) => guestStates.push(view));
     const useRes = await emit(host, "skill:use", { effectType: GHOST_CALL, args: {} });
     assert.equal(useRes.ok, true, JSON.stringify(useRes));
     if (!useRes.ok) throw new Error("unreachable");
-    assert.equal((useRes.view as SkillView).myTurnArmed?.ghost, true);
-
-    const guestState = waitForEvent<SkillView>(guest, "match:state");
-    const call = await emit(host, "match:call", { number: 7 });
-    assert.equal(call.ok, true);
-    if (!call.ok) throw new Error("unreachable");
-    const hostView = call.view as SkillView;
-    assert.deepEqual(hostView.ghostNumbers, [7]);
+    const hostView = useRes.view as SkillView;
+    assert.deepEqual(hostView.ghostNumbers, [13]);
     assert.deepEqual(hostView.calledNumbers, [], "a ghost call never reaches the shared called list");
-    assert.equal(hostView.currentTurnPlayerId, guestId);
+    assert.equal(hostView.currentTurnPlayerId, hostId, "the caster still makes their normal call");
 
-    const guestView = await guestState;
-    assert.deepEqual(guestView.calledNumbers, []);
-    assert.ok(!guestView.ghostNumbers?.includes(7), "the rival never sees the ghost number");
+    assert.equal((await emit(host, "match:call", { number: 1 })).ok, true);
+    const guestCall = await emit(guest, "match:call", { number: 13 });
+    assert.equal(guestCall.ok, false, "the rival can never call 13");
 
-    const guestCall = await emit(guest, "match:call", { number: 7 });
-    assert.equal(guestCall.ok, true, "the rival can still call the ghosted number publicly");
+    // Same-connection ordering: the guest's ack arrives after every broadcast before it.
+    const guestView = guestStates.at(-1)!;
+    assert.deepEqual(guestView.calledNumbers, [1]);
+    assert.ok(!guestView.ghostNumbers?.includes(13), "13 is not marked for the rival");
+    assert.deepEqual(guestView.lockedNumbers, [13], "everyone sees 13 is taken");
   });
 });
 
@@ -1950,13 +1945,13 @@ test("skill:use CELL_SWAP over the socket resolves at once, even against a Nulli
     const { host } = await setupStandardSkillMatch(connect, [5], [2]);
     const before = identityBoard();
 
-    const useRes = await emit(host, "skill:use", { effectType: CELL_SWAP, args: { a: 0, b: 24 } });
+    const useRes = await emit(host, "skill:use", { effectType: CELL_SWAP, args: { cellIndex: 0 } });
     assert.equal(useRes.ok, true, JSON.stringify(useRes));
     if (!useRes.ok) throw new Error("unreachable");
     const view = useRes.view as SkillView;
     assert.equal(view.pendingSkill, undefined, "Cell Swap has no Nullify window");
-    assert.equal(view.board![0], before[24]);
-    assert.equal(view.board![24], before[0]);
+    assert.equal(view.board![0], 12, "12 moved to the picked cell");
+    assert.equal(view.board![11], before[0]);
   });
 });
 
@@ -1976,7 +1971,7 @@ test("skill:respond nullify:false (pass) resolves the pending skill normally onc
     const hostMatchStates: { daubedCells?: number[]; pendingSkill?: unknown }[] = [];
     host.on("match:state", (view: { daubedCells?: number[]; pendingSkill?: unknown }) => hostMatchStates.push(view));
 
-    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
+    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: {} });
     assert.equal(useRes.ok, true);
     if (!useRes.ok) throw new Error("unreachable");
     assert.ok((useRes.view as { pendingSkill?: unknown }).pendingSkill, "expected a Nullify window to open");
@@ -1994,7 +1989,7 @@ test("skill:respond nullify:false (pass) resolves the pending skill normally onc
     const lastHostState = hostMatchStates.at(-1);
     assert.ok(lastHostState, "host should have received at least one match:state broadcast");
     assert.equal(lastHostState!.pendingSkill, undefined);
-    assert.deepEqual(lastHostState!.daubedCells, [0], "passing let the daub through");
+    assert.deepEqual(lastHostState!.daubedCells, [6], "passing let the daub through");
   });
 });
 
@@ -2020,7 +2015,7 @@ test("an unanswered Nullify window auto-passes once nullifyTimeoutMs elapses, re
       "skill:resolved",
     );
 
-    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
+    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: {} });
     assert.equal(useRes.ok, true);
     if (!useRes.ok) throw new Error("unreachable");
     assert.ok((useRes.view as { pendingSkill?: unknown }).pendingSkill, "expected a Nullify window to open");
@@ -2032,7 +2027,7 @@ test("an unanswered Nullify window auto-passes once nullifyTimeoutMs elapses, re
     const lastHostState = hostMatchStates.at(-1);
     assert.ok(lastHostState, "host should have received at least one match:state broadcast");
     assert.equal(lastHostState!.pendingSkill, undefined);
-    assert.deepEqual(lastHostState!.daubedCells, [0]);
+    assert.deepEqual(lastHostState!.daubedCells, [6]);
   });
 });
 
@@ -2043,15 +2038,12 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
     const dailyWinQuest = exampleQuests.find((q) => q.id === "daily_win_1_match");
     assert.ok(dailyWinQuest, "exampleQuests must define daily_win_1_match");
 
-    // Same call sequence/board pair as engine/skills.test.ts's "WILD_DAUB
-    // completes the 5th line and wins immediately" test: identityBoard (host)
-    // vs shiftedBoard (guest), 1..20 alternating leaves host with exactly 4
-    // completed lines and back on their own turn - Wild Daub on index 20
-    // (holds "21") completes the 5th (column0 + anti-diagonal) without ever
-    // calling 21.
-    for (let n = 1; n <= 20; n++) {
-      const caller = n % 2 === 1 ? host : guest;
-      const result = await emit(caller, "match:call", { number: n });
+    // identityBoard (host) vs shiftedBoard (guest): these 20 alternating
+    // calls leave host on exactly 4 lines and back on their own turn - Wild
+    // Daub's 7 completes the 5th without 7 ever being called.
+    const calls = [3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 23, 24, 25];
+    for (const [i, n] of calls.entries()) {
+      const result = await emit(i % 2 === 0 ? host : guest, "match:call", { number: n });
       assert.equal(result.ok, true, `call ${n} should succeed`);
     }
 
@@ -2059,7 +2051,7 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
     host.on("quest:completed", (payload: QuestCompletedPayload) => questsCompleted.push(payload));
 
     const matchEnded = waitForEvent<{ winnerId: string | null }>(host, "match:ended");
-    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 20 } });
+    const useRes = await emit(host, "skill:use", { effectType: WILD_DAUB, args: {} });
     assert.equal(useRes.ok, true, `expected success, got: ${JSON.stringify(useRes)}`);
     if (!useRes.ok) throw new Error("unreachable");
     const finalView = useRes.view as { status: string; winnerId?: string };

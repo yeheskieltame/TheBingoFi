@@ -59,6 +59,7 @@ import { botShouldNullify, MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickBotSkill, pickCall 
 import {
   countCompletedLinesForPlayer,
   EngineError,
+  lockedNumbers,
   MIN_PLAYERS,
   NULLIFY,
   type MatchState,
@@ -875,9 +876,9 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
 
   // Standard mode: a skill first, when one finishes a line now. Whatever it
   // leads to (a Nullify window, a bonus call) re-enters through driveBot.
-  if (!prevMatch.skillUsedThisTurn && !prevMatch.armed) {
+  if (!prevMatch.skillUsedThisTurn) {
     const self = { board: botPlayer.board, loadout: botPlayer.loadout ?? [], daubedCells, ghostNumbers };
-    const move = pickBotSkill(self, prevMatch.calledNumbers, bot.level, Math.random);
+    const move = pickBotSkill(self, prevMatch.calledNumbers, bot.level, Math.random, lockedNumbers(prevMatch));
     const used = move && useSkillInRoom(code, bot.playerId, move.effectType, move.args);
     if (move && used?.ok && used.room) {
       const next = used.room.match!;
@@ -900,7 +901,9 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
   }
 
   const ownMarks = [...ghostNumbers, ...daubedCells.map((i) => botPlayer.board[i]!)];
-  const number = pickCall(botPlayer.board, prevMatch.calledNumbers, bot.level, Math.random, ownMarks);
+  // Locked (Ghost-Called) numbers count as taken for the bot too.
+  const taken = [...prevMatch.calledNumbers, ...lockedNumbers(prevMatch)];
+  const number = pickCall(botPlayer.board, taken, bot.level, Math.random, ownMarks);
 
   const result = callNumberInRoom(code, bot.playerId, number);
   if (!result.ok || !result.room) return; // unreachable in practice: pickCall only ever returns a legal, uncalled number
@@ -1181,7 +1184,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       return;
     }
 
-    const taken = new Set([...match.calledNumbers, ...(current.ghostNumbers ?? [])]);
+    const taken = new Set([...match.calledNumbers, ...lockedNumbers(match)]);
     const open = Array.from({ length: 25 }, (_, i) => i + 1).filter((n) => !taken.has(n));
     const result = callNumberInRoom(code, current.id, open[Math.floor(rng() * open.length)]!);
     if (result.ok && result.room) await afterTransition(result.room, match);

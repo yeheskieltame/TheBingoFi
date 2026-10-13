@@ -13,6 +13,7 @@ import type { SkillInstance } from "@thebingofi/engine";
 import type { Address } from "viem";
 
 import { chainUnavailable, createCatalogCache, type CatalogCache } from "./catalogCache.ts";
+import { getSkillMeta } from "../liveops/liveOps.ts";
 import { decodeEffectType } from "./effectType.ts";
 import {
   getCatalog,
@@ -95,7 +96,9 @@ export function createSkillService(opts: SkillServiceOptions): SkillService {
             continue;
           }
           perEffect.set(effectType, used + 1);
-          instances.push({ effectType, chargesLeft: def.charges });
+          // The card's number (admin "featured number") is what the effect acts on; unset = the starter default.
+          const number = getSkillMeta(id)?.featuredNumber ?? undefined;
+          instances.push({ effectType, chargesLeft: def.charges, ...(number ? { number } : {}) });
         }
         return instances;
       } catch (err) {

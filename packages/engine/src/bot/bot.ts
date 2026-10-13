@@ -18,7 +18,7 @@ import { type Board, BOARD_SIZE, MAX_NUMBER, MIN_NUMBER } from "../engine/board.
 import { engineError } from "../engine/error.ts";
 import { countCompletedLinesForPlayer, LINES } from "../engine/lines.ts";
 import type { SkillArgs, SkillInstance } from "../engine/match.ts";
-import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB } from "../engine/skills.ts";
+import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, skillNumber, WILD_DAUB } from "../engine/skills.ts";
 
 export const MIN_BOT_LEVEL = 1;
 export const MAX_BOT_LEVEL = 10;
@@ -177,10 +177,10 @@ function linesOf(self: BotSelf, board: Board, called: ReadonlySet<number>, daube
 }
 
 /**
- * The skill the bot plays this turn, or null. It plays a skill only when it
- * finishes a line on the spot: Wild Daub / Cell Swap on the best cell(s),
- * Double Call / Ghost Call when its next greedy call completes a line (Double
- * to chain a second call, Ghost to keep that number off every other board).
+ * The skill the bot plays this turn, or null. It plays a skill only when the
+ * card's number finishes a line on the spot: Wild Daub / Ghost Call / Double
+ * Call when marking that number does it, Cell Swap when moving it to the best
+ * cell does. `locked` is the public list of numbers taken by Ghost Calls.
  * Lower levels skip a good moment with the same epsilon pickCall explores with.
  */
 export function pickBotSkill(
@@ -188,43 +188,32 @@ export function pickBotSkill(
   calledNumbers: readonly number[],
   level: number,
   rng: Rng,
+  locked: readonly number[] = [],
 ): BotSkillMove | null {
-  const ready = self.loadout.filter((s) => s.chargesLeft > 0 && s.effectType !== NULLIFY).map((s) => s.effectType);
+  const ready = self.loadout.filter((s) => s.chargesLeft > 0 && s.effectType !== NULLIFY);
   if (ready.length === 0 || rng() < epsilonForLevel(level)) return null;
 
   const called = new Set(calledNumbers);
   const base = linesOf(self, self.board, called, self.daubedCells);
+  const taken = (n: number) => called.has(n) || locked.includes(n) || self.ghostNumbers.includes(n);
 
-  for (const effectType of ready) {
-    if (effectType === WILD_DAUB) {
+  for (const instance of ready) {
+    const { effectType } = instance;
+    const n = skillNumber(instance);
+    const at = self.board.indexOf(n);
+    if (effectType === CELL_SWAP) {
       let best = -1;
       let bestGain = 0;
-      for (let i = 0; i < BOARD_SIZE; i++) {
-        if (self.daubedCells.includes(i) || called.has(self.board[i]!) || self.ghostNumbers.includes(self.board[i]!)) {
-          continue;
-        }
-        const gain = linesOf(self, self.board, called, [...self.daubedCells, i]) - base;
-        if (gain > bestGain) [best, bestGain] = [i, gain];
+      for (let target = 0; target < BOARD_SIZE; target++) {
+        if (target === at) continue;
+        const board = self.board.slice();
+        [board[at], board[target]] = [board[target]!, n];
+        const gain = linesOf(self, board, called, self.daubedCells) - base;
+        if (gain > bestGain) [best, bestGain] = [target, gain];
       }
       if (best >= 0) return { effectType, args: { cellIndex: best } };
-    } else if (effectType === CELL_SWAP) {
-      let best: SkillArgs | null = null;
-      let bestGain = 0;
-      for (let a = 0; a < BOARD_SIZE; a++) {
-        for (let b = a + 1; b < BOARD_SIZE; b++) {
-          const board = self.board.slice();
-          [board[a], board[b]] = [board[b]!, board[a]!];
-          const gain = linesOf(self, board, called, self.daubedCells) - base;
-          if (gain > bestGain) [best, bestGain] = [{ a, b }, gain];
-        }
-      }
-      if (best) return { effectType, args: best };
-    } else {
-      const ownMarks = [...self.ghostNumbers, ...self.daubedCells.map((i) => self.board[i]!)];
-      const next = pickCall(self.board, calledNumbers, MAX_BOT_LEVEL, rng, ownMarks);
-      if (linesOf(self, self.board, new Set([...calledNumbers, next]), self.daubedCells) > base) {
-        return { effectType, args: {} };
-      }
+    } else if (!taken(n) && !self.daubedCells.includes(at)) {
+      if (linesOf(self, self.board, called, [...self.daubedCells, at]) > base) return { effectType, args: {} };
     }
   }
   return null;

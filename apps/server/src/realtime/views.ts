@@ -6,8 +6,8 @@
  * few fields".
  */
 
-import { countCompletedLinesForPlayer } from "@thebingofi/engine";
-import type { LobbyView, MatchView, PendingSkillView, MyTurnArmedView, RoomSummary } from "@thebingofi/protocol";
+import { countCompletedLinesForPlayer, lockedNumbers } from "@thebingofi/engine";
+import type { LobbyView, MatchView, PendingSkillView, RoomSummary } from "@thebingofi/protocol";
 import type { Room } from "./rooms.ts";
 
 export type {
@@ -15,7 +15,6 @@ export type {
   LobbyView,
   MatchPlayerPublicView,
   MatchView,
-  MyTurnArmedView,
   PendingSkillView,
   RoomSummary,
 } from "@thebingofi/protocol";
@@ -103,9 +102,6 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
       }
     : undefined;
 
-  const myTurnArmed: MyTurnArmedView | undefined =
-    match.armed?.playerId === viewerId ? { double: match.armed.double, ghost: match.armed.ghost } : undefined;
-
   return {
     code: room.code,
     status: match.status,
@@ -118,7 +114,7 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
     daubedCells: viewerMatchPlayer?.daubedCells,
     ghostNumbers: viewerMatchPlayer?.ghostNumbers,
     pendingSkill,
-    myTurnArmed,
+    lockedNumbers: lockedNumbers(match),
     turnDeadline: room.turnDeadline,
   };
 }

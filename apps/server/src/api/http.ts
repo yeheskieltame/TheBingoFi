@@ -24,6 +24,7 @@ import { challengeNumber, playChallenge, streakFromDates } from "@thebingofi/eng
 import {
   BOARD_SIZE,
   CELL_SWAP,
+  DEFAULT_SKILL_NUMBERS,
   DOUBLE_CALL,
   EngineError,
   GHOST_CALL,
@@ -109,28 +110,13 @@ const METADATA_CACHE_CONTROL = "public, max-age=300";
 const HEX_METADATA_ID_RE = /^[0-9a-f]{64}$/;
 const DECIMAL_METADATA_ID_RE = /^[0-9]+$/;
 
-/**
- * The board number each skill's artwork is built around (the big numeral on
- * the card). A player who owns the skill gets that cell on their own board
- * rendered with the artwork instead of a plain digit, so a collection shows
- * up during play. Kept here rather than in the web client so the mapping
- * ships with the token metadata itself and stays a single source of truth.
- */
-const EFFECT_FEATURED_NUMBER: Readonly<Record<string, number>> = {
-  [WILD_DAUB]: 7,
-  [DOUBLE_CALL]: 22,
-  [CELL_SWAP]: 12,
-  [GHOST_CALL]: 13,
-  [NULLIFY]: 25,
-};
-
 /** One sentence per effectType (CLAUDE.md/docs/skill-system.mdx's 5 starter skills) - English, no fallback data available on-chain to derive this from. */
 const EFFECT_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  [WILD_DAUB]: "Marks one cell on your own board without that number being called.",
-  [DOUBLE_CALL]: "Lets you call two numbers in a single turn instead of one.",
-  [GHOST_CALL]: "Your next call marks only your own board, not your opponents'.",
-  [CELL_SWAP]: "Swaps the numbers in two cells on your own board.",
-  [NULLIFY]: "Cancels an opponent's skill before it takes effect.",
+  [WILD_DAUB]: "The number on this card is marked on your board right away.",
+  [DOUBLE_CALL]: "Calls the number on this card for everyone, then you still make your normal call.",
+  [GHOST_CALL]: "The number on this card marks only your board, and nobody can call it after that.",
+  [CELL_SWAP]: "Moves the number on this card to any cell you pick on your board.",
+  [NULLIFY]: "Cancels an opponent's skill and marks the number on this card on your board.",
 };
 
 /** "WILD_DAUB" -> "Wild Daub" - generic, so any future effectType still gets a sensible name without a lookup table. */
@@ -154,7 +140,7 @@ function skillMetadata(skillId: number, def: SkillDef): SkillMetadataResponse {
   const slug = slugifyEffectType(effectType);
   // The back office's presentation for this token id wins field by field (liveops/liveOps.ts).
   const override = getSkillMeta(skillId);
-  const featured = override?.featuredNumber ?? EFFECT_FEATURED_NUMBER[effectType];
+  const featured = override?.featuredNumber ?? DEFAULT_SKILL_NUMBERS[effectType];
   return {
     name: override?.name ?? humanizeEffectType(effectType),
     description:
