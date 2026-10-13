@@ -33,14 +33,13 @@ export function forfeitPlayer(state: MatchState, playerId: string): MatchState {
 
   const remaining = next.players.filter((player) => !player.forfeited);
   if (remaining.length === 1) {
-    return { ...next, status: "finished", winnerId: remaining[0]!.id, pendingSkill: undefined, armed: undefined };
+    return { ...next, status: "finished", winnerId: remaining[0]!.id, pendingSkill: undefined };
   }
 
   if (next.currentTurnIndex === index) {
     next = {
       ...next,
       currentTurnIndex: nextActiveTurnIndex(next, index),
-      armed: undefined,
       skillUsedThisTurn: false,
     };
   }

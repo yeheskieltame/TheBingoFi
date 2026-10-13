@@ -22,9 +22,9 @@ import { proveWallet } from "@/lib/walletAuth";
 
 /**
  * Client-only staging state for a skill whose args need extra board clicks
- * before skill:use can actually be sent - WILD_DAUB (1 own cell ->
- * `cellIndex`) and CELL_SWAP (2 own cells -> `a`/`b`). DOUBLE_CALL/
- * GHOST_CALL need no staging at all (see castSkill - they're sent
+ * before skill:use can actually be sent - CELL_SWAP (1 own cell ->
+ * `cellIndex`, where the card's number moves). The other skills act on
+ * their card's number and need no staging (see castSkill - they're sent
  * immediately with no args). `cellsNeeded` is supplied by the caller
  * (armSkillSelection) rather than hardcoded here, so this hook doesn't need
  * to know which effectType needs how many cells.
@@ -55,7 +55,7 @@ export interface RoomState {
   readonly questNotifications: readonly QuestCompletedPayload[];
   /** Short history of skill:resolved events received this session - see server/API.md's "Skill in-match". */
   readonly skillResolutions: readonly SkillResolvedPayload[];
-  /** In-progress WILD_DAUB/CELL_SWAP cell selection, if any - see SkillSelectionState. */
+  /** In-progress CELL_SWAP cell selection, if any - see SkillSelectionState. */
   readonly skillSelection: SkillSelectionState | null;
   /** How this room was entered - see RoomEntryKind. Null until a room:create/join/quick/createBot ack lands. */
   readonly entryKind: RoomEntryKind | null;
@@ -391,7 +391,7 @@ export function useRoom() {
     });
   }, []);
 
-  /** Sends skill:use for `effectType` (no staging needed - DOUBLE_CALL/GHOST_CALL, or already-gathered args for WILD_DAUB/CELL_SWAP). Not named `useSkill` on purpose - a function named `useXxx` reads as a React hook to eslint-plugin-react-hooks, and this is called from plain click handlers, not render. */
+  /** Sends skill:use for `effectType` (no staging needed - DOUBLE_CALL/GHOST_CALL, or already-gathered args for CELL_SWAP). Not named `useSkill` on purpose - a function named `useXxx` reads as a React hook to eslint-plugin-react-hooks, and this is called from plain click handlers, not render. */
   const castSkill = useCallback((effectType: string, args?: SkillArgs) => {
     dispatch({ type: "pending", value: true });
     socketRef.current.emit("skill:use", { effectType, args }, (res) => {
@@ -458,14 +458,14 @@ export function useRoom() {
     });
   }, []);
 
-  /** Starts client-side cell-picking for a skill that needs board clicks before it can be cast (WILD_DAUB: 1 cell, CELL_SWAP: 2) - see SkillSelectionState. */
+  /** Starts client-side cell-picking for a skill that needs board clicks before it can be cast (CELL_SWAP: 1 cell) - see SkillSelectionState. */
   const armSkillSelection = useCallback((effectType: string, cellsNeeded: number) => {
     dispatch({ type: "armSkillSelection", effectType, cellsNeeded });
   }, []);
 
   const cancelSkillSelection = useCallback(() => dispatch({ type: "cancelSkillSelection" }), []);
 
-  /** Registers one board-cell click while a WILD_DAUB/CELL_SWAP selection is armed. Once enough cells are picked, casts the skill (cellsNeeded 1 -> {cellIndex}, 2 -> {a, b}) and clears the selection - no-op if nothing is armed or `index` was already picked. */
+  /** Registers one board-cell click while a CELL_SWAP selection is armed. Once enough cells are picked, casts the skill with the first picked cell as `cellIndex` and clears the selection - no-op if nothing is armed or `index` was already picked. */
   const selectSkillCell = useCallback(
     (index: number) => {
       const selection = state.skillSelection;
@@ -478,7 +478,7 @@ export function useRoom() {
       }
 
       dispatch({ type: "cancelSkillSelection" });
-      const args: SkillArgs = selection.cellsNeeded === 1 ? { cellIndex: cells[0] } : { a: cells[0], b: cells[1] };
+      const args: SkillArgs = { cellIndex: cells[0] };
       castSkill(selection.effectType, args);
     },
     [state.skillSelection, castSkill],

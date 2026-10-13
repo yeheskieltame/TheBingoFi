@@ -1,28 +1,26 @@
 /**
- * Skill actions: useSkill (arm/apply a skill, opening a Nullify window
- * when opponents can respond) and respondToSkill (an opponent's Nullify
+ * Skill actions: useSkill (apply a skill, opening a Nullify window when
+ * opponents can respond) and respondToSkill (an opponent's Nullify
  * decision). Pure, no I/O - see match.ts for why the skill-shaped state
- * itself (SkillInstance, PendingSkill, ArmedState, MatchPlayer/MatchState
- * fields) lives there instead of here: it's part of MatchState's shape,
- * this file only owns the actions that move it.
+ * itself (SkillInstance, PendingSkill, MatchPlayer/MatchState fields)
+ * lives there instead of here.
  *
- * The 5 skills (CLAUDE.md / docs/skill-system.mdx), effectType strings match the
- * on-chain SkillRegistry's `effectType` identifier:
- *   - WILD_DAUB   { cellIndex }  - daub 1 own cell without it being called.
- *   - DOUBLE_CALL {}             - arms 2 calls this turn instead of 1.
- *   - GHOST_CALL  {}             - arms the next call to mark for this
- *                                   player only (not the shared calledNumbers).
- *   - CELL_SWAP   { a, b }       - swap the numbers at two of this
- *                                   player's own board positions.
- *   - NULLIFY     (none)         - not used via useSkill; only a reaction,
- *                                   see respondToSkill.
+ * Every skill acts on the number printed on its card (SkillInstance.number,
+ * defaulting to DEFAULT_SKILL_NUMBERS) - call it N. effectType strings match
+ * the on-chain SkillRegistry's `effectType` identifier:
+ *   - WILD_DAUB   {}            - N is marked on your board now.
+ *   - DOUBLE_CALL {}            - N is called for everyone, and it's still
+ *                                 your turn (you make your normal call too).
+ *   - GHOST_CALL  {}            - N is marked on your board only, and nobody
+ *                                 can call it any more.
+ *   - CELL_SWAP   { cellIndex } - N moves to `cellIndex` on your board (the
+ *                                 two numbers swap places).
+ *   - NULLIFY     (none)        - reaction only (respondToSkill): cancels the
+ *                                 pending skill and marks N on your board.
  *
- * Counterplay (the skill table): WILD_DAUB, DOUBLE_CALL and
- * GHOST_CALL open a Nullify window (any opponent holding a NULLIFY charge
- * can cancel them). CELL_SWAP's listed counter is "-" - it resolves
- * immediately, no window. NULLIFY itself has no counter ("timing" per the
- * table) - it cannot be used via useSkill, and can't appear in another
- * skill's `awaiting` list.
+ * Counterplay: WILD_DAUB, DOUBLE_CALL and GHOST_CALL open a Nullify window
+ * (any opponent holding a NULLIFY charge can cancel them). CELL_SWAP
+ * resolves immediately, no window.
  *
  * Error convention matches match.ts: these are actions, so they throw
  * Error with a clear message on any invalid request rather than returning
@@ -32,13 +30,35 @@
 import { BOARD_SIZE } from "./board.ts";
 import { engineError } from "./error.ts";
 import { markedCellsFor } from "./lines.ts";
-import { checkForWinner, type MatchPlayer, type MatchState, type SkillArgs, type SkillInstance } from "./match.ts";
+import {
+  checkForWinner,
+  lockedNumbers,
+  type MatchPlayer,
+  type MatchState,
+  type SkillArgs,
+  type SkillInstance,
+} from "./match.ts";
 
 export const WILD_DAUB = "WILD_DAUB";
 export const DOUBLE_CALL = "DOUBLE_CALL";
 export const GHOST_CALL = "GHOST_CALL";
 export const CELL_SWAP = "CELL_SWAP";
 export const NULLIFY = "NULLIFY";
+
+/** The number on each starter skill's card art - what the effect acts on
+ *  when a SkillInstance carries no `number` of its own. */
+export const DEFAULT_SKILL_NUMBERS: Readonly<Record<string, number>> = {
+  [WILD_DAUB]: 7,
+  [DOUBLE_CALL]: 22,
+  [CELL_SWAP]: 12,
+  [GHOST_CALL]: 13,
+  [NULLIFY]: 25,
+};
+
+/** The number a skill instance acts on: its own card number, else the starter default. */
+export function skillNumber(instance: SkillInstance): number {
+  return instance.number ?? DEFAULT_SKILL_NUMBERS[instance.effectType] ?? 0;
+}
 
 /** effectTypes usable via useSkill directly (everything except NULLIFY,
  *  which is reaction-only - see respondToSkill). */
@@ -77,98 +97,119 @@ function consumeCharge(state: MatchState, playerIndex: number, instanceIndex: nu
   });
 }
 
-/**
- * Validates `args` for `effectType` against `state`'s current marking for
- * the acting player (`callerIndex`). Throws a descriptive Error on any
- * violation. DOUBLE_CALL/GHOST_CALL take no args, so there's nothing to
- * validate for them.
- */
-function validateSkillArgs(state: MatchState, callerIndex: number, effectType: string, args: SkillArgs): void {
-  const player = state.players[callerIndex]!;
-
-  if (effectType === WILD_DAUB) {
-    const { cellIndex } = args;
-    if (cellIndex === undefined || !Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex > BOARD_SIZE - 1) {
-      throw engineError(
-        "SKILL_INVALID_TARGET",
-        `WILD_DAUB requires cellIndex to be an integer between 0 and ${BOARD_SIZE - 1}, got ${cellIndex}`,
-      );
-    }
-    const calledSet = new Set(state.calledNumbers);
-    const ghostSet = new Set(player.ghostNumbers ?? []);
-    const marked = markedCellsFor(player.board, calledSet, ghostSet, player.daubedCells ?? []);
-    if (marked[cellIndex]) {
-      throw engineError("SKILL_INVALID_TARGET", `Cell ${cellIndex} is already marked, cannot Wild Daub it`);
-    }
-    return;
-  }
-
-  if (effectType === CELL_SWAP) {
-    const { a, b } = args;
-    const inRange = (n: number | undefined): n is number =>
-      n !== undefined && Number.isInteger(n) && n >= 0 && n <= BOARD_SIZE - 1;
-    if (!inRange(a) || !inRange(b)) {
-      throw engineError(
-        "SKILL_INVALID_TARGET",
-        `CELL_SWAP requires a and b to be integers between 0 and ${BOARD_SIZE - 1}, got a=${a}, b=${b}`,
-      );
-    }
-    if (a === b) {
-      throw engineError("SKILL_INVALID_TARGET", "CELL_SWAP requires two distinct cell indices, got a === b");
-    }
-    return;
-  }
-
-  // DOUBLE_CALL / GHOST_CALL take no args - nothing to validate.
+/** Whether `n` is already marked on `player`'s board (called, ghost, or a daubed cell). */
+function isMarked(state: MatchState, player: MatchPlayer, n: number): boolean {
+  const index = player.board.indexOf(n);
+  const marked = markedCellsFor(
+    player.board,
+    new Set(state.calledNumbers),
+    new Set(player.ghostNumbers ?? []),
+    player.daubedCells ?? [],
+  );
+  return index !== -1 && marked[index]!;
 }
 
 /**
- * Applies one skill's effect to `state` (charge already consumed by the
- * caller). WILD_DAUB and CELL_SWAP can change marking, so both finish
- * through checkForWinner (tie-broken from `playerId`, the actor).
- * DOUBLE_CALL/GHOST_CALL don't touch marking directly - they arm
- * `state.armed` for callNumber to consume on this player's next call(s).
+ * Whether `effectType` with card number `n` does anything for the player
+ * at `callerIndex` right now - throws SKILL_INVALID_TARGET if not, so a
+ * charge is never spent on nothing. canUseSkill exposes the same check so
+ * the UI and bots can grey a card out ahead of time.
+ */
+function validateSkill(state: MatchState, callerIndex: number, effectType: string, n: number, args: SkillArgs): void {
+  const player = state.players[callerIndex]!;
+  const invalid = (message: string) => engineError("SKILL_INVALID_TARGET", message);
+
+  if (effectType === WILD_DAUB && isMarked(state, player, n)) {
+    throw invalid(`${n} is already marked, Wild Daub has nothing to mark`);
+  }
+  if (effectType === GHOST_CALL || effectType === DOUBLE_CALL) {
+    if (state.calledNumbers.includes(n) || lockedNumbers(state).includes(n)) {
+      throw invalid(`${n} has already been called`);
+    }
+  }
+  if (effectType === CELL_SWAP) {
+    const { cellIndex } = args;
+    if (cellIndex === undefined || !Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex > BOARD_SIZE - 1) {
+      throw invalid(`CELL_SWAP requires cellIndex between 0 and ${BOARD_SIZE - 1}, got ${cellIndex}`);
+    }
+    if (player.board[cellIndex] === n) {
+      throw invalid(`${n} is already at cell ${cellIndex}`);
+    }
+  }
+}
+
+/** True when `playerId` could cast `effectType` (card number `n`) now - same rules as useSkill's target check. CELL_SWAP only needs a board, so it's always true. */
+export function canUseSkill(state: MatchState, playerId: string, effectType: string, n: number): boolean {
+  try {
+    validateSkill(
+      state,
+      findPlayerIndex(state, playerId),
+      effectType,
+      n,
+      effectType === CELL_SWAP ? { cellIndex: -1 } : {},
+    );
+    return true;
+  } catch {
+    return effectType === CELL_SWAP;
+  }
+}
+
+/** Marks `n` on `playerIndex`'s board as a daubed cell (no-op if `n` is already marked there). */
+function daubNumber(state: MatchState, playerIndex: number, n: number): MatchState {
+  const player = state.players[playerIndex]!;
+  const index = player.board.indexOf(n);
+  if (index === -1 || isMarked(state, player, n)) return state;
+  const players = state.players.map((p, i) =>
+    i === playerIndex ? { ...p, daubedCells: [...(p.daubedCells ?? []), index] } : p,
+  );
+  return { ...state, players };
+}
+
+/**
+ * Applies one skill's effect to `state` (charge already consumed, `args.number`
+ * set by useSkill). Every effect can change marking, so all finish through
+ * checkForWinner (tie-broken from `playerId`, the actor). None of them ends
+ * the turn - the player still makes their normal call.
  */
 function resolveSkillEffect(state: MatchState, playerId: string, effectType: string, args: SkillArgs): MatchState {
   const actingIndex = findPlayerIndex(state, playerId);
+  const n = args.number!;
 
   if (effectType === WILD_DAUB) {
-    const cellIndex = args.cellIndex!;
-    const players = state.players.map((player, i) =>
-      i === actingIndex ? { ...player, daubedCells: [...(player.daubedCells ?? []), cellIndex] } : player,
-    );
-    return checkForWinner({ ...state, players }, playerId);
+    return checkForWinner(daubNumber(state, actingIndex, n), playerId);
   }
 
   if (effectType === CELL_SWAP) {
-    const a = args.a!;
-    const b = args.b!;
+    const target = args.cellIndex!;
     const players = state.players.map((player, i) => {
       if (i !== actingIndex) return player;
       const board = player.board.slice();
-      const tmp = board[a]!;
-      board[a] = board[b]!;
-      board[b] = tmp;
+      const from = board.indexOf(n);
+      [board[from], board[target]] = [board[target]!, n];
       return { ...player, board };
     });
     return checkForWinner({ ...state, players }, playerId);
   }
 
   if (effectType === DOUBLE_CALL) {
-    return { ...state, armed: { playerId, double: { callsLeft: 2 } } };
+    return checkForWinner({ ...state, calledNumbers: [...state.calledNumbers, n] }, playerId);
   }
 
   // GHOST_CALL
-  return { ...state, armed: { playerId, ghost: true } };
+  const players = state.players.map((player, i) =>
+    i === actingIndex ? { ...player, ghostNumbers: [...(player.ghostNumbers ?? []), n] } : player,
+  );
+  return checkForWinner({ ...state, players }, playerId);
 }
 
 /**
  * `playerId` uses `effectType` (one of WILD_DAUB/DOUBLE_CALL/GHOST_CALL/
- * CELL_SWAP - NULLIFY is reaction-only, see respondToSkill) with `args`.
+ * CELL_SWAP - NULLIFY is reaction-only, see respondToSkill) with `input`.
  * Requires, in order: the match is in progress, no skill is already
  * pending, it's `playerId`'s turn, they haven't already used a skill this
  * turn, `effectType` is a real usable skill, they hold an available charge
- * of it, and `args` are valid for it. The charge is consumed immediately
+ * of it, and the card's number gives the effect something to do (see
+ * validateSkill). The charge is consumed immediately
  * regardless of what happens next (Nullify never refunds it).
  *
  * If the effect is nullifiable (WILD_DAUB/DOUBLE_CALL/GHOST_CALL) and at
@@ -178,7 +219,7 @@ function resolveSkillEffect(state: MatchState, playerId: string, effectType: str
  * opponents, or CELL_SWAP which never opens a window) the effect resolves
  * immediately.
  */
-export function useSkill(state: MatchState, playerId: string, effectType: string, args: SkillArgs): MatchState {
+export function useSkill(state: MatchState, playerId: string, effectType: string, input: SkillArgs): MatchState {
   if (state.status === "finished") {
     throw engineError("MATCH_FINISHED", "Match has already finished, no skills can be used");
   }
@@ -213,7 +254,9 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
     throw engineError("SKILL_NOT_AVAILABLE", `${playerId} has no available charge for ${effectType}`);
   }
 
-  validateSkillArgs(state, callerIndex, effectType, args);
+  const number = skillNumber(loadoutOf(player)[instanceIndex]!);
+  validateSkill(state, callerIndex, effectType, number, input);
+  const args: SkillArgs = { cellIndex: input.cellIndex, number };
 
   const players = consumeCharge(state, callerIndex, instanceIndex);
   const next: MatchState = { ...state, players, skillUsedThisTurn: true };
@@ -239,8 +282,9 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
 /**
  * `playerId` (must be in `state.pendingSkill.awaiting`) answers the open
  * Nullify window. `useNullify = true`: consumes `playerId`'s own NULLIFY
- * charge and cancels the pending skill outright - the original caster's
- * charge stays spent (Nullify doesn't refund it), and the effect never
+ * charge, cancels the pending skill outright and marks the Nullify card's
+ * own number on `playerId`'s board - the original caster's charge stays
+ * spent (Nullify doesn't refund it), and the effect never
  * applies. `useNullify = false`: `playerId` drops out of `awaiting`; once
  * `awaiting` is empty (everyone remaining has passed), the skill resolves.
  */
@@ -262,7 +306,9 @@ export function respondToSkill(state: MatchState, playerId: string, useNullify: 
       throw engineError("SKILL_NOT_AVAILABLE", `${playerId} has no available NULLIFY charge`);
     }
     const players = consumeCharge(state, responderIndex, nullifyIndex);
-    return { ...state, players, pendingSkill: undefined };
+    const n = skillNumber(loadoutOf(state.players[responderIndex]!)[nullifyIndex]!);
+    const cancelled = daubNumber({ ...state, players, pendingSkill: undefined }, responderIndex, n);
+    return checkForWinner(cancelled, playerId);
   }
 
   const remainingAwaiting = pending.awaiting.filter((id) => id !== playerId);

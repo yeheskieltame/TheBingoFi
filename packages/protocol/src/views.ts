@@ -62,17 +62,11 @@ export interface MatchPlayerPublicView {
   readonly forfeited?: boolean;
 }
 
-/** Public: which skill use is currently awaiting Nullify decisions, and from whom - see skill:pending/skill:respond. Never carries `args` (e.g. WILD_DAUB's cellIndex), only what CLAUDE.md's socket spec lists. */
+/** Public: which skill use is currently awaiting Nullify decisions, and from whom - see skill:pending/skill:respond. Never carries `args` (e.g. CELL_SWAP's cellIndex), only what CLAUDE.md's socket spec lists. */
 export interface PendingSkillView {
   readonly playerId: string;
   readonly effectType: string;
   readonly awaiting: readonly string[];
-}
-
-/** Set only for the viewer who currently has Double Call/Ghost Call armed for their own upcoming call(s) on this turn - see engine/match.ts's ArmedState. */
-export interface MyTurnArmedView {
-  readonly double?: { readonly callsLeft: number };
-  readonly ghost?: boolean;
 }
 
 export interface MatchView {
@@ -92,8 +86,8 @@ export interface MatchView {
   readonly ghostNumbers?: readonly number[];
   /** A skill use awaiting Nullify decisions, if any - public, see PendingSkillView. */
   readonly pendingSkill?: PendingSkillView;
-  /** Double/Ghost Call armed for the viewer's own turn, if any - see MyTurnArmedView. */
-  readonly myTurnArmed?: MyTurnArmedView;
+  /** Public: numbers taken by a Ghost Call - nobody can call them any more. */
+  readonly lockedNumbers?: readonly number[];
   /** Epoch ms when the current turn auto-calls (absent on a bot's turn or while a Nullify window is open). */
   readonly turnDeadline?: number;
 }

@@ -194,28 +194,32 @@ test("botLoadout: no skills below Lv4, one at Lv4-7, one plus Nullify at Lv8+", 
   );
 });
 
-test("pickBotSkill: Wild Daub lands on the cell that finishes a line", () => {
-  const move = pickBotSkill(self(WILD_DAUB), [1, 2, 3, 5], MAX_BOT_LEVEL, always);
-  assert.deepEqual(move, { effectType: WILD_DAUB, args: { cellIndex: 3 } });
+test("pickBotSkill: Wild Daub plays when its 7 finishes a line", () => {
+  assert.equal(pickBotSkill(self(WILD_DAUB), [6, 8, 9], MAX_BOT_LEVEL, always), null);
+  assert.deepEqual(pickBotSkill(self(WILD_DAUB), [6, 8, 9, 10], MAX_BOT_LEVEL, always), {
+    effectType: WILD_DAUB,
+    args: {},
+  });
 });
 
-test("pickBotSkill: Cell Swap moves a called number into the gap", () => {
-  const move = pickBotSkill(self(CELL_SWAP), [1, 2, 3, 5, 25], MAX_BOT_LEVEL, always);
-  assert.deepEqual(move, { effectType: CELL_SWAP, args: { a: 3, b: 24 } });
+test("pickBotSkill: Cell Swap moves a called 12 into the gap", () => {
+  const move = pickBotSkill(self(CELL_SWAP), [1, 2, 4, 5, 12], MAX_BOT_LEVEL, always);
+  assert.deepEqual(move, { effectType: CELL_SWAP, args: { cellIndex: 2 } });
 });
 
-test("pickBotSkill: Double Call and Ghost Call wait for a call that finishes a line", () => {
+test("pickBotSkill: Double Call (22) and Ghost Call (13) wait for their number to finish a line", () => {
   assert.equal(pickBotSkill(self(DOUBLE_CALL), [1], MAX_BOT_LEVEL, always), null);
-  assert.deepEqual(pickBotSkill(self(DOUBLE_CALL), [1, 2, 3, 4], MAX_BOT_LEVEL, always), {
+  assert.deepEqual(pickBotSkill(self(DOUBLE_CALL), [21, 23, 24, 25], MAX_BOT_LEVEL, always), {
     effectType: DOUBLE_CALL,
     args: {},
   });
-  assert.deepEqual(pickBotSkill(self(GHOST_CALL), [1, 2, 3, 4], MAX_BOT_LEVEL, always)?.effectType, GHOST_CALL);
+  assert.equal(pickBotSkill(self(GHOST_CALL), [11, 12, 14, 15], MAX_BOT_LEVEL, always)?.effectType, GHOST_CALL);
+  assert.equal(pickBotSkill(self(GHOST_CALL), [11, 12, 14, 15], MAX_BOT_LEVEL, always, [13]), null, "13 is locked");
 });
 
 test("pickBotSkill: nothing without a charge, and never Nullify on its own turn", () => {
   assert.equal(
-    pickBotSkill(self(WILD_DAUB, { loadout: [{ effectType: WILD_DAUB, chargesLeft: 0 }] }), [1, 2, 3, 5], 10, always),
+    pickBotSkill(self(WILD_DAUB, { loadout: [{ effectType: WILD_DAUB, chargesLeft: 0 }] }), [6, 8, 9, 10], 10, always),
     null,
   );
   assert.equal(pickBotSkill(self(NULLIFY), [1, 2, 3, 5], MAX_BOT_LEVEL, always), null);

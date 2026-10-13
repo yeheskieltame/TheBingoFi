@@ -10,12 +10,12 @@
  * see board.ts for why.
  *
  * Skill system: the skill-shaped state (loadout, daubedCells,
- * ghostNumbers, pendingSkill, armed, skillUsedThisTurn) lives here because
+ * ghostNumbers, pendingSkill, skillUsedThisTurn) lives here because
  * it's part of MatchState/MatchPlayer's shape, but the skill *actions*
  * (useSkill, respondToSkill, and per-skill effect resolution) live in
  * skills.ts to keep this file focused on the baseline turn/call/win loop.
  * skills.ts imports the types below and calls checkForWinner (exported)
- * after any skill effect that can change marking (Wild Daub, Cell Swap).
+ * after every skill effect (each one marks or moves a number).
  * Every new field is optional with an implied empty/false default so old
  * callers (createMatch(players), callNumber(state, id, n)) keep compiling
  * and behaving exactly as before.
@@ -37,17 +37,19 @@ export type MatchStatus = "in_progress" | "finished";
 export interface SkillInstance {
   readonly effectType: string;
   readonly chargesLeft: number;
+  /** The number printed on this skill's card (1-25) - the number its effect
+   *  acts on. Defaults to DEFAULT_SKILL_NUMBERS[effectType] (skills.ts). */
+  readonly number?: number;
 }
 
 /** Arguments for a pending/resolving skill use. Which fields are relevant
  *  depends on effectType - see skills.ts's per-skill validation. */
 export interface SkillArgs {
-  /** WILD_DAUB: board index (0-24) to daub. */
+  /** CELL_SWAP: board index (0-24) the card's number moves to. */
   readonly cellIndex?: number;
-  /** CELL_SWAP: first board index (0-24) to swap. */
-  readonly a?: number;
-  /** CELL_SWAP: second board index (0-24) to swap. */
-  readonly b?: number;
+  /** The card's number - always set by useSkill from the caster's own
+   *  SkillInstance, never trusted from the client. */
+  readonly number?: number;
 }
 
 /**
@@ -63,20 +65,6 @@ export interface PendingSkill {
   readonly awaiting: readonly string[];
 }
 
-/** An effect armed for the rest of the current player's turn, set once a
- *  Double Call or Ghost Call resolves - consumed by the next callNumber(s)
- *  from that same player (see callNumber below). */
-export interface ArmedState {
-  readonly playerId: string;
-  /** Double Call: how many more calls this turn feed into calledNumbers
-   *  without advancing the turn (starts at 2: the bonus call + the
-   *  player's normal call). */
-  readonly double?: { readonly callsLeft: number };
-  /** Ghost Call: the player's next call this turn goes to their own
-   *  ghostNumbers instead of the shared calledNumbers. */
-  readonly ghost?: boolean;
-}
-
 /** A player entering a match: identity + their drafted board, plus
  *  optional skill state (all default to "none" - see createMatch). */
 export interface MatchPlayer {
@@ -89,8 +77,9 @@ export interface MatchPlayer {
   /** Board indices (0-24) marked via Wild Daub, independent of the number
    *  printed there. Defaults to []. */
   readonly daubedCells?: readonly number[];
-  /** Numbers marked via Ghost Call - counted for this player's lines only,
-   *  not added to the match-wide calledNumbers. Defaults to []. */
+  /** Numbers taken via Ghost Call - counted for this player's lines only,
+   *  never added to calledNumbers, and nobody can call them afterwards
+   *  (see lockedNumbers). Defaults to []. */
   readonly ghostNumbers?: readonly number[];
   /** Left or timed out (see forfeit.ts): skipped in turn order, can't win, can't respond to a Nullify window. */
   readonly forfeited?: boolean;
@@ -111,9 +100,6 @@ export interface MatchState {
   /** Set while a skill use is waiting on opponents' Nullify decisions -
    *  see skills.ts. While set, callNumber and useSkill both reject. */
   readonly pendingSkill?: PendingSkill;
-  /** Set while a Double Call or Ghost Call is armed for the current
-   *  player's turn - see skills.ts and callNumber. */
-  readonly armed?: ArmedState;
   /** Whether the current turn's player has already used a skill this turn
    *  (max 1 skill per turn). Reset to false whenever the turn changes. */
   readonly skillUsedThisTurn: boolean;
@@ -240,24 +226,19 @@ export function checkForWinner(state: MatchState, actingPlayerId: string): Match
   return state;
 }
 
+/** Numbers no one can call any more because a Ghost Call took them (every player's ghostNumbers). Public. */
+export function lockedNumbers(state: MatchState): readonly number[] {
+  return state.players.flatMap((player) => player.ghostNumbers ?? []);
+}
+
 /**
  * Plays one turn: `playerId` calls `calledNumber`. Validates, in order,
  * that the match is still running, that no skill is pending a Nullify
  * decision, that it is `playerId`'s turn, and that `calledNumber` is a
- * fresh integer in [1, 25].
- *
- * If `playerId` has a Ghost Call armed (state.armed), the number is marked
- * only for `playerId` (added to their ghostNumbers, NOT to the shared
- * calledNumbers) and the turn advances immediately - Ghost Call changes
- * *where* the call is marked, not how many calls the player gets.
- * Otherwise the number is marked globally (calledNumbers) as before; if
- * `playerId` has a Double Call armed, the turn only advances once its
- * `callsLeft` reaches 0 (so the player calls twice before losing the
- * turn) - unless the match finishes first, which cancels the second call.
- *
- * Either way, checks every player for a win using turn-order tie-breaking
- * (see `winners`/`checkForWinner`). Returns a new MatchState; throws Error
- * on any invalid call, and never mutates `state`.
+ * fresh integer in [1, 25] (not called yet, not locked by a Ghost Call).
+ * The number is marked on every board, every player is checked for a win
+ * (turn-order tie-break, see `winners`/`checkForWinner`), and the turn
+ * advances. Returns a new MatchState; throws on any invalid call.
  */
 export function callNumber(state: MatchState, playerId: string, calledNumber: number): MatchState {
   if (state.status === "finished") {
@@ -288,52 +269,17 @@ export function callNumber(state: MatchState, playerId: string, calledNumber: nu
   if (state.calledNumbers.includes(calledNumber)) {
     throw engineError("NUMBER_ALREADY_CALLED", `Number ${calledNumber} has already been called`);
   }
-
-  const armed = state.armed?.playerId === playerId ? state.armed : undefined;
-
-  if (armed?.ghost) {
-    const player = state.players[callerIndex]!;
-    if ((player.ghostNumbers ?? []).includes(calledNumber)) {
-      throw engineError(
-        "NUMBER_ALREADY_CALLED",
-        `Number ${calledNumber} is already one of ${playerId}'s ghost numbers`,
-      );
-    }
-
-    const players = state.players.map((p, i) =>
-      i === callerIndex ? { ...p, ghostNumbers: [...(p.ghostNumbers ?? []), calledNumber] } : p,
-    );
-    const resolved = checkForWinner({ ...state, players }, playerId);
-
-    if (resolved.status === "finished") {
-      return { ...resolved, armed: undefined, skillUsedThisTurn: false };
-    }
-    return {
-      ...resolved,
-      currentTurnIndex: nextActiveTurnIndex(resolved, callerIndex),
-      armed: undefined,
-      skillUsedThisTurn: false,
-    };
+  if (lockedNumbers(state).includes(calledNumber)) {
+    throw engineError("NUMBER_ALREADY_CALLED", `Number ${calledNumber} was taken by a Ghost Call`);
   }
 
   const calledNumbers = [...state.calledNumbers, calledNumber];
   const resolved = checkForWinner({ ...state, calledNumbers }, playerId);
-
-  if (resolved.status === "finished") {
-    return { ...resolved, armed: undefined };
-  }
-
-  if (armed?.double) {
-    const callsLeft = armed.double.callsLeft - 1;
-    if (callsLeft > 0) {
-      return { ...resolved, armed: { ...armed, double: { callsLeft } } };
-    }
-  }
+  if (resolved.status === "finished") return resolved;
 
   return {
     ...resolved,
     currentTurnIndex: nextActiveTurnIndex(resolved, callerIndex),
-    armed: undefined,
     skillUsedThisTurn: false,
   };
 }

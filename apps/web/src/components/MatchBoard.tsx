@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo } from "react";
-import { markedCellsFor } from "@thebingofi/engine";
+import { CELL_SWAP, markedCellsFor, NULLIFY, skillNumber, type SkillInstance, WILD_DAUB } from "@thebingofi/engine";
 import type { MatchView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
@@ -26,7 +26,7 @@ export interface MatchBoardProps {
   readonly playerId: string;
   readonly onCall: (number: number) => void;
   readonly pending: boolean;
-  /** WILD_DAUB/CELL_SWAP cell selection in progress, if any - see hooks/useRoom.ts. While set, own board cells select skill targets instead of calling numbers. */
+  /** CELL_SWAP cell selection in progress, if any - see hooks/useRoom.ts. While set, own board cells select skill targets instead of calling numbers. */
   readonly skillSelection?: SkillSelectionState | null;
   readonly onSelectSkillCell?: (index: number) => void;
   /** A skill card was played - /play/match's handleActivateSkill (arms a cell selection, or casts straight away). Omitted -> no hand is rendered. */
@@ -87,6 +87,15 @@ export default function MatchBoard({
     ? markedCellsFor(view.board, calledSet, new Set(view.ghostNumbers ?? []), view.daubedCells ?? [])
     : [];
   const canCall = isMyTurn && !selecting && !pending;
+  /** Numbers a Ghost Call took - nobody can call them any more. */
+  const locked = new Set(view.lockedNumbers ?? []);
+  /** A card whose number gives it nothing to do right now (already marked / already called) - the server would refuse it. */
+  const skillBlocked = (instance: SkillInstance): boolean => {
+    const n = skillNumber(instance);
+    if (instance.effectType === CELL_SWAP || instance.effectType === NULLIFY) return false;
+    if (instance.effectType === WILD_DAUB) return marks[view.board?.indexOf(n) ?? -1] ?? true;
+    return calledSet.has(n) || locked.has(n);
+  };
 
   /*
    * WHEN A SKILL MAY BE PLAYED. This is SkillPanel's old `skillsDisabled`,
@@ -244,16 +253,17 @@ export default function MatchBoard({
                         />
                       );
                     }
-                    const callable = canCall && !marked;
+                    const isLocked = !marked && locked.has(number);
+                    const callable = canCall && !marked && !isLocked;
                     return (
                       <Tile3D
                         key={index}
                         number={number}
                         marked={marked}
                         skin={skin}
-                        title={title}
+                        title={isLocked ? t.lockedCell : title}
                         tone={callable ? "live" : "idle"}
-                        className={daubedNow.has(index) ? "animate-daub" : ""}
+                        className={`${daubedNow.has(index) ? "animate-daub" : ""} ${isLocked ? "opacity-35 grayscale" : ""}`}
                         aria-pressed={marked}
                         disabled={!callable}
                         onClick={callable ? () => onCall(number) : undefined}
@@ -292,7 +302,12 @@ export default function MatchBoard({
             deciding whether to spend a charge can see both at once, which is
             the entire point of a hand. */}
         {onActivateSkill && (
-          <SkillHand loadout={view.loadout ?? []} disabled={skillsDisabled} onPlay={onActivateSkill} />
+          <SkillHand
+            loadout={view.loadout ?? []}
+            disabled={skillsDisabled}
+            isBlocked={skillBlocked}
+            onPlay={onActivateSkill}
+          />
         )}
       </div>
 

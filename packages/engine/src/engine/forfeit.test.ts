@@ -59,11 +59,11 @@ test("forfeiting while awaiting a Nullify decision passes, which resolves the sk
     ],
     { loadouts: { a: [{ effectType: WILD_DAUB, chargesLeft: 1 }], b: [{ effectType: NULLIFY, chargesLeft: 1 }] } },
   );
-  const pending = useSkill(state, "a", WILD_DAUB, { cellIndex: 0 });
+  const pending = useSkill(state, "a", WILD_DAUB, {});
   assert.deepEqual(pending.pendingSkill?.awaiting, ["b"]);
   const next = forfeitPlayer(pending, "b");
   assert.equal(next.pendingSkill, undefined);
-  assert.deepEqual(next.players[0]!.daubedCells, [0]);
+  assert.deepEqual(next.players[0]!.daubedCells, [6]);
 });
 
 test("forfeiting the skill's user drops the pending skill", () => {
@@ -75,7 +75,7 @@ test("forfeiting the skill's user drops the pending skill", () => {
     ],
     { loadouts: { a: [{ effectType: WILD_DAUB, chargesLeft: 1 }], b: [{ effectType: NULLIFY, chargesLeft: 1 }] } },
   );
-  const next = forfeitPlayer(useSkill(state, "a", WILD_DAUB, { cellIndex: 0 }), "a");
+  const next = forfeitPlayer(useSkill(state, "a", WILD_DAUB, {}), "a");
   assert.equal(next.pendingSkill, undefined);
   assert.deepEqual(next.players[0]!.daubedCells, []);
   assert.equal(next.players[next.currentTurnIndex]!.id, "b");
@@ -96,7 +96,7 @@ test("a forfeited player is never asked to Nullify", () => {
       },
     },
   );
-  const next = useSkill(forfeitPlayer(state, "c"), "a", WILD_DAUB, { cellIndex: 0 });
+  const next = useSkill(forfeitPlayer(state, "c"), "a", WILD_DAUB, {});
   assert.deepEqual(next.pendingSkill?.awaiting, ["b"]);
 });
 
