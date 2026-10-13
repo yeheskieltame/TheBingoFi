@@ -38,6 +38,7 @@ export function lobbyView(room: Room): LobbyView {
       loadout: player.loadout,
       isBot: room.bot?.playerId === player.playerId,
       botLevel: room.bot?.playerId === player.playerId ? room.bot.level : undefined,
+      botSkills: room.bot?.playerId === player.playerId ? room.bot.loadout?.map((s) => s.effectType) : undefined,
     })),
     draftDeadline: room.draftDeadline,
   };

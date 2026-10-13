@@ -16,7 +16,9 @@
 
 import { type Board, BOARD_SIZE, MAX_NUMBER, MIN_NUMBER } from "../engine/board.ts";
 import { engineError } from "../engine/error.ts";
-import { LINES } from "../engine/lines.ts";
+import { countCompletedLinesForPlayer, LINES } from "../engine/lines.ts";
+import type { SkillArgs, SkillInstance } from "../engine/match.ts";
+import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB } from "../engine/skills.ts";
 
 export const MIN_BOT_LEVEL = 1;
 export const MAX_BOT_LEVEL = 10;
@@ -105,8 +107,15 @@ function scoreCandidate(board: Board, calledSet: ReadonlySet<number>, candidate:
  * been called (unreachable in a real match: the engine ends the match once
  * someone completes 5 lines, always well before all 25 are called).
  */
-export function pickCall(board: Board, calledNumbers: readonly number[], level: number, rng: Rng): number {
-  const calledSet = new Set(calledNumbers);
+export function pickCall(
+  board: Board,
+  calledNumbers: readonly number[],
+  level: number,
+  rng: Rng,
+  /** Numbers already marked for the bot alone (its ghost calls, its daubed cells): never called again, scored as marked. */
+  ownMarks: readonly number[] = [],
+): number {
+  const calledSet = new Set([...calledNumbers, ...ownMarks]);
   const candidates: number[] = [];
   for (let n = MIN_NUMBER; n <= MAX_NUMBER; n++) {
     if (!calledSet.has(n)) candidates.push(n);
@@ -134,6 +143,96 @@ export function pickCall(board: Board, calledNumbers: readonly number[], level: 
     }
   }
   return best[Math.floor(rng() * best.length)]!;
+}
+
+// -- skills (Standard-mode VS Bot) --------------------------------------
+//
+// Same fairness rule as above: the bot plans from its OWN board and marks plus
+// public facts (calledNumbers, opponents' line counts) - never a rival board.
+
+/** The bot's own view of itself: exactly what a human sees of their own seat. */
+export interface BotSelf {
+  readonly board: Board;
+  readonly loadout: readonly SkillInstance[];
+  readonly daubedCells: readonly number[];
+  readonly ghostNumbers: readonly number[];
+}
+
+export interface BotSkillMove {
+  readonly effectType: string;
+  readonly args: SkillArgs;
+}
+
+/** Starter skills a bot carries: none below Lv4, one at Lv4-7, one plus Nullify at Lv8+. One charge each. */
+export function botLoadout(level: number, rng: Rng): SkillInstance[] {
+  if (level < 4) return [];
+  const active = [WILD_DAUB, DOUBLE_CALL, GHOST_CALL, CELL_SWAP];
+  const loadout = [{ effectType: active[Math.floor(rng() * active.length)]!, chargesLeft: 1 }];
+  if (level >= 8) loadout.push({ effectType: NULLIFY, chargesLeft: 1 });
+  return loadout;
+}
+
+function linesOf(self: BotSelf, board: Board, called: ReadonlySet<number>, daubed: readonly number[]): number {
+  return countCompletedLinesForPlayer(board, called, new Set(self.ghostNumbers), daubed);
+}
+
+/**
+ * The skill the bot plays this turn, or null. It plays a skill only when it
+ * finishes a line on the spot: Wild Daub / Cell Swap on the best cell(s),
+ * Double Call / Ghost Call when its next greedy call completes a line (Double
+ * to chain a second call, Ghost to keep that number off every other board).
+ * Lower levels skip a good moment with the same epsilon pickCall explores with.
+ */
+export function pickBotSkill(
+  self: BotSelf,
+  calledNumbers: readonly number[],
+  level: number,
+  rng: Rng,
+): BotSkillMove | null {
+  const ready = self.loadout.filter((s) => s.chargesLeft > 0 && s.effectType !== NULLIFY).map((s) => s.effectType);
+  if (ready.length === 0 || rng() < epsilonForLevel(level)) return null;
+
+  const called = new Set(calledNumbers);
+  const base = linesOf(self, self.board, called, self.daubedCells);
+
+  for (const effectType of ready) {
+    if (effectType === WILD_DAUB) {
+      let best = -1;
+      let bestGain = 0;
+      for (let i = 0; i < BOARD_SIZE; i++) {
+        if (self.daubedCells.includes(i) || called.has(self.board[i]!) || self.ghostNumbers.includes(self.board[i]!)) {
+          continue;
+        }
+        const gain = linesOf(self, self.board, called, [...self.daubedCells, i]) - base;
+        if (gain > bestGain) [best, bestGain] = [i, gain];
+      }
+      if (best >= 0) return { effectType, args: { cellIndex: best } };
+    } else if (effectType === CELL_SWAP) {
+      let best: SkillArgs | null = null;
+      let bestGain = 0;
+      for (let a = 0; a < BOARD_SIZE; a++) {
+        for (let b = a + 1; b < BOARD_SIZE; b++) {
+          const board = self.board.slice();
+          [board[a], board[b]] = [board[b]!, board[a]!];
+          const gain = linesOf(self, board, called, self.daubedCells) - base;
+          if (gain > bestGain) [best, bestGain] = [{ a, b }, gain];
+        }
+      }
+      if (best) return { effectType, args: best };
+    } else {
+      const ownMarks = [...self.ghostNumbers, ...self.daubedCells.map((i) => self.board[i]!)];
+      const next = pickCall(self.board, calledNumbers, MAX_BOT_LEVEL, rng, ownMarks);
+      if (linesOf(self, self.board, new Set([...calledNumbers, next]), self.daubedCells) > base) {
+        return { effectType, args: {} };
+      }
+    }
+  }
+  return null;
+}
+
+/** Whether the bot spends its Nullify on a rival's pending skill: only once that rival is close to winning (3+ public lines). */
+export function botShouldNullify(casterLineCount: number, level: number, rng: Rng): boolean {
+  return casterLineCount >= 3 && rng() >= epsilonForLevel(level);
 }
 
 /** `bot:<uuid>` - see realtime/rooms.ts's createBotRoom. A tiny shared predicate so any layer (views, quest wiring) can recognize a bot player id without importing rooms.ts's Room shape. */

@@ -55,8 +55,9 @@ import type {
 } from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
 import { recordProgressionEvent } from "../api/progressionStore.ts";
-import { MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickCall } from "@thebingofi/engine/bot";
+import { botShouldNullify, MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickBotSkill, pickCall } from "@thebingofi/engine/bot";
 import {
+  countCompletedLinesForPlayer,
   EngineError,
   MIN_PLAYERS,
   NULLIFY,
@@ -540,6 +541,7 @@ function broadcastMatchState(io: RealtimeServer, room: Room): void {
     const view = matchViewFor(room, playerId);
     if (view) socket.emit("match:state", view);
   }
+  driveBot(io, room);
 }
 
 // -- clocks ------------------------------------------------------------
@@ -838,7 +840,7 @@ function isBotsTurn(room: Room): boolean {
   if (!room.bot || room.phase !== "playing" || !room.match || room.match.status !== "in_progress") {
     return false;
   }
-  return room.match.players[room.match.currentTurnIndex]?.id === room.bot.playerId;
+  return !room.match.pendingSkill && room.match.players[room.match.currentTurnIndex]?.id === room.bot.playerId;
 }
 
 function maybeScheduleBotTurn(io: RealtimeServer, room: Room, delayMs: number): void {
@@ -868,7 +870,37 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
   const bot = room.bot!;
   const prevMatch = room.match!;
   const botPlayer = prevMatch.players[prevMatch.currentTurnIndex]!;
-  const number = pickCall(botPlayer.board, prevMatch.calledNumbers, bot.level, Math.random);
+  const ghostNumbers = botPlayer.ghostNumbers ?? [];
+  const daubedCells = botPlayer.daubedCells ?? [];
+
+  // Standard mode: a skill first, when one finishes a line now. Whatever it
+  // leads to (a Nullify window, a bonus call) re-enters through driveBot.
+  if (!prevMatch.skillUsedThisTurn && !prevMatch.armed) {
+    const self = { board: botPlayer.board, loadout: botPlayer.loadout ?? [], daubedCells, ghostNumbers };
+    const move = pickBotSkill(self, prevMatch.calledNumbers, bot.level, Math.random);
+    const used = move && useSkillInRoom(code, bot.playerId, move.effectType, move.args);
+    if (move && used?.ok && used.room) {
+      const next = used.room.match!;
+      broadcastMatchState(io, used.room);
+      if (next.pendingSkill) {
+        io.to(roomChannel(code)).emit("skill:pending", {
+          playerId: bot.playerId,
+          effectType: move.effectType,
+          awaiting: next.pendingSkill.awaiting,
+        });
+        armNullifyTimer(io, code, botConfigByServer.get(io)?.nullifyTimeoutMs ?? DEFAULT_NULLIFY_TIMEOUT_MS);
+        return;
+      }
+      await announceSkillResolved(io, used.room, prevMatch, next, {
+        playerId: bot.playerId,
+        effectType: move.effectType,
+      });
+      return;
+    }
+  }
+
+  const ownMarks = [...ghostNumbers, ...daubedCells.map((i) => botPlayer.board[i]!)];
+  const number = pickCall(botPlayer.board, prevMatch.calledNumbers, bot.level, Math.random, ownMarks);
 
   const result = callNumberInRoom(code, bot.playerId, number);
   if (!result.ok || !result.room) return; // unreachable in practice: pickCall only ever returns a legal, uncalled number
@@ -883,6 +915,83 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
   }
 
   maybeScheduleBotTurn(io, updatedRoom, delayMs); // defensive - never actually the bot's turn again immediately in a 2-player match, but harmless if it ever were
+}
+
+/** Per-server bot pacing, so module-level helpers (driveBot) can schedule without threading options through. */
+const botConfigByServer = new WeakMap<RealtimeServer, { delayMs: number; nullifyTimeoutMs: number }>();
+
+/**
+ * After every match:state broadcast: queue whatever the bot owes next - its
+ * turn (calls, a skill, a Double Call's bonus call) or its answer to an open
+ * Nullify window. Rescheduling just restarts the short delay, so calling this
+ * repeatedly is harmless.
+ */
+function driveBot(io: RealtimeServer, room: Room): void {
+  const bot = room.bot;
+  const pending = room.match?.pendingSkill;
+  const delayMs = botConfigByServer.get(io)?.delayMs ?? DEFAULT_BOT_DELAY_MS;
+  if (!bot || room.phase !== "playing" || room.match?.status !== "in_progress") return;
+  if (pending?.awaiting.includes(bot.playerId)) {
+    clearBotTimer(room.code);
+    const timer = setTimeout(() => void playBotResponse(io, room.code).catch(logTimerError), delayMs);
+    timer.unref?.();
+    botTimers.set(room.code, timer);
+    return;
+  }
+  maybeScheduleBotTurn(io, room, delayMs);
+}
+
+/** The bot answers a rival's Nullify window: it spends Nullify only once that rival has 3+ lines (public counts). */
+async function playBotResponse(io: RealtimeServer, code: string): Promise<void> {
+  botTimers.delete(code);
+  const room = getRoom(code);
+  const prevMatch = room?.match;
+  const pending = prevMatch?.pendingSkill;
+  if (!room?.bot || !prevMatch || !pending?.awaiting.includes(room.bot.playerId)) return;
+
+  const caster = prevMatch.players.find((p) => p.id === pending.playerId)!;
+  const casterLines = countCompletedLinesForPlayer(
+    caster.board,
+    new Set(prevMatch.calledNumbers),
+    new Set(caster.ghostNumbers ?? []),
+    caster.daubedCells ?? [],
+  );
+  const nullify = botShouldNullify(casterLines, room.bot.level, Math.random);
+  const result = respondToSkillInRoom(code, room.bot.playerId, nullify);
+  if (!result.ok || !result.room) return;
+  broadcastMatchState(io, result.room);
+  await settleSkillResponse(io, result.room, prevMatch, pending, room.bot.playerId, nullify);
+}
+
+/** Once a Nullify window closes after a response (human skill:respond or the bot): announce a Nullify, or resolve the skill. No-op while others still have to answer. */
+async function settleSkillResponse(
+  io: RealtimeServer,
+  room: Room,
+  prevMatch: MatchState,
+  pending: PendingSkill,
+  responderId: string,
+  nullify: boolean,
+): Promise<void> {
+  if (room.match!.pendingSkill) return;
+  clearNullifyTimer(room.code);
+
+  if (nullify) {
+    io.to(roomChannel(room.code)).emit("skill:resolved", {
+      playerId: pending.playerId,
+      effectType: pending.effectType,
+      nullified: true,
+      nullifiedBy: responderId,
+    });
+    const accountId = accountIdFor(room, responderId);
+    if (accountId) {
+      await emitQuestEvent(io, { type: "skill_used", playerId: accountId, effectType: NULLIFY }, today()).catch(
+        (err: unknown) => console.error("[realtime] skill_used quest event failed:", err),
+      );
+    }
+    return;
+  }
+
+  await announceSkillResolved(io, room, prevMatch, room.match!, pending);
 }
 
 // -- server ---------------------------------------------------------
@@ -917,6 +1026,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   const plaza = opts.plazaStore ?? createPlazaStore();
   const points = opts.pointsStore ?? createPointsStore(identity);
   pointsByServer.set(io, points);
+  botConfigByServer.set(io, { delayMs: botDelayMs, nullifyTimeoutMs });
   const referrals = opts.referralStore ?? createReferralStore();
   referralQualifiersByServer.set(io, async (accountId) => {
     // Only a wallet-linked finisher counts: guests are free to mint.
@@ -1269,10 +1379,17 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomQuickPayload, RoomJoinedAckData>(async (payload, ack) => {
         const nickname = validateNickname(payload?.nickname);
         const size = validateRoomSize(payload?.size);
+        const mode = validateRoomMode(payload?.mode);
+        if (mode === "standard" && !verifyLoadout) {
+          throw serverError("CHAIN_UNAVAILABLE", 'Chain not configured - "standard" mode unavailable');
+        }
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
-        const { room, playerId } = quickMatch(nickname, size, accountId, { wallet: socket.data.walletAddress });
+        const { room, playerId } = quickMatch(nickname, size, accountId, {
+          wallet: socket.data.walletAddress,
+          mode,
+        });
         joinSocketToRoom(socket, room.code, playerId);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
@@ -1289,10 +1406,14 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<RoomCreateBotPayload, RoomJoinedAckData>(async (payload, ack) => {
         const nickname = validateNickname(payload?.nickname);
         const level = validateBotLevel(payload?.level);
+        const mode = validateRoomMode(payload?.mode);
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
-        const { room, playerId } = await createBotRoom(nickname, level, accountId);
+        const { room, playerId } = await createBotRoom(nickname, level, accountId, {
+          mode,
+          wallet: socket.data.walletAddress,
+        });
         joinSocketToRoom(socket, room.code, playerId);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
@@ -1586,25 +1707,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           return;
         }
 
-        clearNullifyTimer(ctx.roomCode);
-
-        if (nullify) {
-          io.to(roomChannel(ctx.roomCode)).emit("skill:resolved", {
-            playerId: pending.playerId,
-            effectType: pending.effectType,
-            nullified: true,
-            nullifiedBy: ctx.playerId,
-          });
-          const accountId = accountIdFor(updatedRoom, ctx.playerId);
-          if (accountId) {
-            await emitQuestEvent(io, { type: "skill_used", playerId: accountId, effectType: NULLIFY }, today()).catch(
-              (err: unknown) => console.error("[realtime] skill_used quest event failed:", err),
-            );
-          }
-          return;
-        }
-
-        await announceSkillResolved(io, updatedRoom, prevMatch, nextMatch, pending);
+        await settleSkillResponse(io, updatedRoom, prevMatch, pending, ctx.playerId, nullify);
       }),
     );
 

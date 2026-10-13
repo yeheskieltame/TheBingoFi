@@ -134,9 +134,9 @@ function PlayScreen() {
       if (code) {
         room.joinRoom(code, nickname);
       } else if (quickSizeParam) {
-        room.quickMatch(nickname, Number(quickSizeParam));
+        room.quickMatch(nickname, Number(quickSizeParam), requestedMode);
       } else if (botLevelParam) {
-        room.createBotRoom(nickname, Number(botLevelParam));
+        room.createBotRoom(nickname, Number(botLevelParam), requestedMode);
       } else {
         room.createRoom(nickname, requestedMode === "standard" ? "standard" : undefined, {
           maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,
@@ -194,9 +194,9 @@ function PlayScreen() {
     }
     room.leaveRoom();
     if (entryKind === "quick" && quickSizeParam) {
-      room.quickMatch(nickname, Number(quickSizeParam));
+      room.quickMatch(nickname, Number(quickSizeParam), requestedMode);
     } else if (entryKind === "bot" && botLevelParam) {
-      room.createBotRoom(nickname, Number(botLevelParam));
+      room.createBotRoom(nickname, Number(botLevelParam), requestedMode);
     } else {
       room.createRoom(nickname, mode === "standard" ? "standard" : undefined, {
         maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,
@@ -307,6 +307,24 @@ function PlayScreen() {
       }
     : undefined;
 
+  const loadoutPicker = (
+    <LoadoutPicker
+      catalog={equippable}
+      ownedSkillIds={ownedSkillIds}
+      selected={selectedSkillIds}
+      savedLoadout={me?.loadout}
+      catalogLoading={catalog.loading}
+      catalogError={catalog.error}
+      ownershipLoading={ownership.loading}
+      ownershipError={ownership.error}
+      saving={room.state.pending}
+      onToggle={toggleLoadoutSkill}
+      onSave={handleSaveLoadout}
+      onRetryCatalog={catalog.reload}
+      onRetryOwnership={ownership.reload}
+    />
+  );
+
   return (
     <main className="mx-auto max-w-3xl space-y-5 py-4">
       <div className="flex items-center justify-center gap-3">
@@ -404,23 +422,7 @@ function PlayScreen() {
               connectedWalletAddress={wallet.address}
               walletLinkPending={room.state.pending}
               onLinkWallet={handleLinkWallet}
-              loadoutPicker={
-                <LoadoutPicker
-                  catalog={equippable}
-                  ownedSkillIds={ownedSkillIds}
-                  selected={selectedSkillIds}
-                  savedLoadout={me?.loadout}
-                  catalogLoading={catalog.loading}
-                  catalogError={catalog.error}
-                  ownershipLoading={ownership.loading}
-                  ownershipError={ownership.error}
-                  saving={room.state.pending}
-                  onToggle={toggleLoadoutSkill}
-                  onSave={handleSaveLoadout}
-                  onRetryCatalog={catalog.reload}
-                  onRetryOwnership={ownership.reload}
-                />
-              }
+              loadoutPicker={loadoutPicker}
             />
           )}
 
@@ -444,6 +446,26 @@ function PlayScreen() {
                 <>
                   {/* Draft phase heading: DraftBoard itself only renders the grid. */}
                   <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
+                  {/* VS Bot / Quick Match with skills skip the lobby, so the loadout is picked here. */}
+                  {room.state.lobby.mode === "standard" && (
+                    <div className="space-y-2 rounded-2xl border border-gold/30 bg-night/40 p-3">
+                      <h3 className="font-display text-sm font-bold text-gold">{t.lobby.loadoutTitle}</h3>
+                      {me?.wallet ? (
+                        loadoutPicker
+                      ) : wallet.address ? (
+                        <button
+                          type="button"
+                          onClick={handleLinkWallet}
+                          disabled={room.state.pending}
+                          className="rounded-full bg-glacier-deep px-5 py-2 font-display text-sm font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          {room.state.pending ? t.lobby.linkWalletPending : t.lobby.linkWallet}
+                        </button>
+                      ) : (
+                        <p className="text-xs text-amber-200">{t.lobby.connectFirst}</p>
+                      )}
+                    </div>
+                  )}
                   {draftSeconds !== null && (
                     <p className="text-center text-xs tabular-nums text-ice/60">
                       {t.draft.autoArrange.replace("{seconds}", String(draftSeconds))}

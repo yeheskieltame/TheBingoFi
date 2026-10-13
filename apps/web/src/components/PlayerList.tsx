@@ -30,6 +30,7 @@ export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
   const dict = strings[locale];
   const t = dict.play.lobby;
   const showLoadout = mode === "standard";
+  const effectNames: Record<string, string> = dict.play.skills.effectNames;
   // A seat appearing or emptying is a real event in a lobby, so it gets a
   // small slide instead of a jump cut. Reduced motion collapses it to an
   // instant swap - the row content is identical either way.
@@ -98,7 +99,11 @@ export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
                 <td className="py-2 pr-2 text-ice/70">{player.hasSubmittedBoard ? t.submitted : t.waiting}</td>
                 {showLoadout && (
                   <td className="py-2 pr-2 text-ice/70">
-                    {player.loadout && player.loadout.length > 0 ? player.loadout.join(", ") : t.loadoutNone}
+                    {player.botSkills?.length
+                      ? player.botSkills.map((effect) => effectNames[effect] ?? effect).join(", ")
+                      : player.loadout && player.loadout.length > 0
+                        ? player.loadout.join(", ")
+                        : t.loadoutNone}
                   </td>
                 )}
               </motion.tr>

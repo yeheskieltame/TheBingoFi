@@ -587,6 +587,87 @@ test("room:createBot: a full game against a Lv10 bot always runs to completion w
   });
 });
 
+test('room:createBot mode "standard": the bot plays its own skills and the match still runs to completion', async () => {
+  let botSkillUses = 0;
+  for (let attempt = 0; attempt < 5 && botSkillUses === 0; attempt++) {
+    await withServer({ botDelayMs: 0 }, async ({ connect }) => {
+      const human = await connect();
+      const created = await emit(human, "room:createBot", { nickname: "Solo", level: 10, mode: "standard" });
+      assert.equal(created.ok, true, JSON.stringify(created));
+      if (!created.ok) throw new Error("unreachable");
+      const humanId = created.playerId as string;
+      assert.equal((created.view as { mode: string }).mode, "standard");
+
+      human.on("skill:resolved", (payload: { playerId: string }) => {
+        if (payload.playerId !== humanId) botSkillUses++;
+      });
+      const nextState = eventQueue<Record<string, unknown>>(human, "match:state");
+      await emit(human, "draft:submit", { numbers: identityBoard() });
+
+      let state = await nextState();
+      let guard = 0;
+      while (state.status !== "finished" && guard < 60) {
+        guard++;
+        if (state.currentTurnPlayerId === humanId && !state.pendingSkill) {
+          const called = new Set(state.calledNumbers as number[]);
+          let n = 25;
+          while (called.has(n)) n--;
+          const res = await emit(human, "match:call", { number: n });
+          assert.equal(res.ok, true, JSON.stringify(res));
+        }
+        state = await nextState();
+      }
+      assert.equal(state.status, "finished", "the match must terminate");
+    });
+  }
+  assert.ok(botSkillUses > 0, "a Lv10 bot with a skill uses it when it finishes a line");
+});
+
+test('room:createBot mode "standard": a Lv9 bot answers the human\'s Nullify window itself, long before the timeout', async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer(
+    { botDelayMs: 0, verifyLoadout, resolveLoadout: mockResolveLoadout, nullifyTimeoutMs: 60_000 },
+    async ({ connect }) => {
+      const human = await connect();
+      await linkWallet(human, privateKeyToAccount(generatePrivateKey()));
+      const created = await emit(human, "room:createBot", { nickname: "Solo", level: 9, mode: "standard" });
+      assert.equal(created.ok, true);
+      if (!created.ok) throw new Error("unreachable");
+      const humanId = created.playerId as string;
+      const loadout = await emit(human, "loadout:set", { skillIds: [1] });
+      assert.equal(loadout.ok, true, JSON.stringify(loadout));
+      await emit(human, "draft:submit", { numbers: identityBoard() });
+
+      const resolved = waitForEvent<{ playerId: string; nullified: boolean }>(human, "skill:resolved");
+      const use = await emit(human, "skill:use", { effectType: WILD_DAUB, args: { cellIndex: 0 } });
+      assert.equal(use.ok, true, JSON.stringify(use));
+      if (!use.ok) throw new Error("unreachable");
+      const pending = (use.view as { pendingSkill?: { awaiting: string[] } }).pendingSkill;
+      assert.ok(pending && pending.awaiting.length === 1, "the Lv9 bot holds Nullify, so a window opens");
+
+      const result = await resolved;
+      assert.equal(result.playerId, humanId);
+      assert.equal(result.nullified, false, "a rival with 0 lines is not worth the bot's Nullify");
+    },
+  );
+});
+
+test('room:quick mode "standard" never pairs with a casual queue', async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout }, async ({ connect }) => {
+    const a = await connect();
+    const b = await connect();
+    const c = await connect();
+    const casual = await emit(a, "room:quick", { nickname: "A", size: 2 });
+    const standard = await emit(b, "room:quick", { nickname: "B", size: 2, mode: "standard" });
+    const standard2 = await emit(c, "room:quick", { nickname: "C", size: 2, mode: "standard" });
+    assert.ok(casual.ok && standard.ok && standard2.ok);
+    if (!casual.ok || !standard.ok || !standard2.ok) throw new Error("unreachable");
+    assert.notEqual(casual.code, standard.code);
+    assert.equal(standard.code, standard2.code);
+  });
+});
+
 test("room:createBot: a finished match folds progression into the HUMAN's account only - the bot seat records nothing", async () => {
   await withServer({ botDelayMs: 0 }, async ({ connect }) => {
     const human = await connect();

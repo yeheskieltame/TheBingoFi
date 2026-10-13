@@ -7,6 +7,7 @@ import type {
   MatchEndedPayload,
   MatchView,
   QuestCompletedPayload,
+  RoomMode,
   RoomSummary,
   SkillResolvedPayload,
 } from "@thebingofi/protocol";
@@ -287,10 +288,10 @@ export function useRoom() {
 
   /** Quick Match (docs/gameplay.mdx): join a matching public casual room or create one - see server/API.md's "Quick Match & Room Browser". */
   const quickMatch = useCallback(
-    (nickname: string, size: number) => {
+    (nickname: string, size: number, mode: RoomMode = "casual") => {
       dispatch({ type: "pending", value: true });
       withIdentity(() => {
-        socketRef.current.emit("room:quick", { nickname, size }, (res) => {
+        socketRef.current.emit("room:quick", { nickname, size, mode }, (res) => {
           if (!res.ok) {
             dispatch({ type: "error", message: res.error, code: res.code });
             return;
@@ -305,10 +306,10 @@ export function useRoom() {
 
   /** VS Bot (docs/gameplay.mdx): private casual room against a bot, jumps straight to draft - see server/API.md's "VS Bot". */
   const createBotRoom = useCallback(
-    (nickname: string, level: number) => {
+    (nickname: string, level: number, mode: RoomMode = "casual") => {
       dispatch({ type: "pending", value: true });
       withIdentity(() => {
-        socketRef.current.emit("room:createBot", { nickname, level }, (res) => {
+        socketRef.current.emit("room:createBot", { nickname, level, mode }, (res) => {
           if (!res.ok) {
             dispatch({ type: "error", message: res.error, code: res.code });
             return;

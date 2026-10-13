@@ -188,6 +188,10 @@ export const en = {
     quickMatch: {
       ...modesVocabulary.en.quickMatch,
       sizeLabel: "Player count",
+      skillsLabel: "Skills",
+      skillsOff: "Off",
+      skillsOn: "On",
+      skillsHint: "Matched only with players who also turned skills on. Link a wallet during the draft to bring yours.",
     },
     /** Room Browser card (room:list). */
     roomBrowser: {
@@ -218,6 +222,8 @@ export const en = {
       ...modesVocabulary.en.vsBot,
       levelLabel: "Bot Level",
       levelHint: "Lv1 easygoing → Lv10 brutal",
+      skillsHint:
+        "From Lv4 the bot brings a skill, from Lv8 also a Nullify. Link a wallet during the draft to bring yours.",
       questHint: "Beat Lv1/3/5/7/10 for seasonal quest rewards",
     },
   },
@@ -356,6 +362,14 @@ export const en = {
       wasNullified: "Nullified",
       wasResolved: "resolved",
       effectNames: skillEffectNames.en,
+      // The line under a played card on the board (components/match/SkillCastCard.tsx).
+      castEffects: {
+        WILD_DAUB: "{who} marks a cell without a call!",
+        DOUBLE_CALL: "{who} calls two numbers this turn!",
+        GHOST_CALL: "{who}'s next call marks only their own board!",
+        CELL_SWAP: "{who} swaps two cells!",
+      },
+      castNullified: "Nullified! The skill is cancelled.",
     },
   },
   daily: {
