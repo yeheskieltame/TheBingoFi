@@ -16,7 +16,7 @@
  */
 
 import { randomInt, randomUUID } from "node:crypto";
-import { arrangeBoard, type Rng } from "@thebingofi/engine/bot";
+import { arrangeBoard, botLoadout, type Rng } from "@thebingofi/engine/bot";
 import {
   type Board,
   type MatchPlayer,
@@ -57,6 +57,8 @@ const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export interface RoomBot {
   readonly level: number;
   readonly playerId: string;
+  /** Standard-mode VS Bot only: the bot's own starter skills (engine/bot's botLoadout), no NFT behind them. */
+  readonly loadout?: readonly SkillInstance[];
 }
 
 /**
@@ -314,6 +316,8 @@ export function listJoinableRooms(): readonly Room[] {
 export interface QuickMatchOptions {
   /** Wallet already linked on this socket (via wallet:link), if any. */
   readonly wallet?: string;
+  /** "standard" queues with skills on, matched only against other standard rooms. Defaults to "casual". */
+  readonly mode?: RoomMode;
 }
 
 /**
@@ -332,10 +336,11 @@ export function quickMatch(
   opts: QuickMatchOptions = {},
 ): { room: Room; playerId: string } {
   validateMaxPlayers(size);
+  const mode = opts.mode ?? "casual";
 
   const existing = [...rooms.values()].find(
     (room) =>
-      room.mode === "casual" &&
+      room.mode === mode &&
       room.visibility === "public" &&
       room.autoStart &&
       room.phase === "lobby" &&
@@ -348,7 +353,7 @@ export function quickMatch(
   }
 
   return createRoom(nickname, accountId, {
-    mode: "casual",
+    mode,
     visibility: "public",
     autoStart: true,
     maxPlayers: size,
@@ -359,6 +364,10 @@ export function quickMatch(
 export interface CreateBotRoomOptions {
   /** Source of randomness for the bot's drafted board (bot/bot.ts's arrangeBoard) - defaults to Math.random. Overridable for deterministic tests. */
   readonly rng?: Rng;
+  /** "standard" turns skills on: the human may set a loadout and the bot carries botLoadout(level). Defaults to "casual". */
+  readonly mode?: RoomMode;
+  /** Wallet already linked on this socket, if any - needed for loadout:set. */
+  readonly wallet?: string;
 }
 
 /**
@@ -391,11 +400,17 @@ export async function createBotRoom(
   }
   const rng = opts.rng ?? Math.random;
 
-  const { room, playerId } = createRoom(nickname, accountId, { mode: "casual", visibility: "private", maxPlayers: 2 });
+  const mode = opts.mode ?? "casual";
+  const { room, playerId } = createRoom(nickname, accountId, {
+    mode,
+    visibility: "private",
+    maxPlayers: 2,
+    wallet: opts.wallet,
+  });
 
   const botPlayerId = `bot:${randomUUID()}`;
   room.players.push({ playerId: botPlayerId, nickname: `Bot Lv${level}`, connected: true });
-  room.bot = { level, playerId: botPlayerId };
+  room.bot = { level, playerId: botPlayerId, loadout: mode === "standard" ? botLoadout(level, rng) : undefined };
   room.phase = "draft";
 
   await submitBoard(room.code, botPlayerId, arrangeBoard(rng));
@@ -557,6 +572,7 @@ export async function maybeStartMatch(room: Room, opts: SubmitBoardOptions = {})
   } finally {
     room.starting = false;
   }
+  if (room.bot?.loadout?.length) loadouts[room.bot.playerId] = room.bot.loadout;
 
   if (rooms.get(room.code) !== room || room.phase !== "draft") return false;
   if (room.players.length < MIN_PLAYERS || !room.players.every((p) => p.board)) return false;

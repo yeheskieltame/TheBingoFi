@@ -19,6 +19,8 @@ export interface LobbyPlayerView {
    * contents stay secret.
    */
   readonly loadout?: readonly number[];
+  /** The VS Bot seat's own skills (effectTypes) in a Standard bot room - it holds no NFTs, so it has no `loadout`. */
+  readonly botSkills?: readonly string[];
   /** True for the VS Bot seat (docs/gameplay.mdx) - lets FE style/icon the entry. */
   readonly isBot: boolean;
   /** Set ONLY for the bot seat (1-10, see bot/bot.ts) - lets FE render a localized "Bot Lv{level}" label instead of relying on the server's English nickname. Absent for every human seat. */

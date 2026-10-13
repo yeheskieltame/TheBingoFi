@@ -89,6 +89,8 @@ export interface RoomQuickPayload {
   readonly nickname: string;
   /** Target room size, 2-5. */
   readonly size: number;
+  /** "standard" queues with skills on (matched only with other standard rooms). Defaults to "casual". */
+  readonly mode?: "casual" | "standard";
 }
 
 /**
@@ -100,6 +102,8 @@ export interface RoomCreateBotPayload {
   readonly nickname: string;
   /** Bot difficulty, 1 (near-random) to 10 (always locally-optimal) - see bot/bot.ts. */
   readonly level: number;
+  /** "standard" turns skills on: a loadout for you, starter skills for the bot (Lv4+). Defaults to "casual". */
+  readonly mode?: "casual" | "standard";
 }
 
 export interface DraftSubmitPayload {

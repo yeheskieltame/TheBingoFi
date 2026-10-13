@@ -76,6 +76,7 @@ export default function MatchBoard({
   // Indexed by a runtime effectType, so it needs the string index signature
   // the dictionary's literal shape does not carry (same pattern as SkillPanel).
   const effectNames: Record<string, string> = dict.play.skills.effectNames;
+  const castEffects: Record<string, string> = dict.play.skills.castEffects;
   const calledSet = new Set(view.calledNumbers);
   const isMyTurn = view.status === "in_progress" && view.currentTurnPlayerId === playerId;
   const currentTurnPlayer = view.players.find((p) => p.playerId === view.currentTurnPlayerId);
@@ -271,6 +272,14 @@ export default function MatchBoard({
                     cast={cast}
                     name={cast ? (effectNames[cast.effectType] ?? cast.effectType) : ""}
                     casterName={castCaster ? displayName(castCaster, dict) : ""}
+                    caption={
+                      cast
+                        ? (cast.outcome === "nullified"
+                            ? dict.play.skills.castNullified
+                            : (castEffects[cast.effectType] ?? "")
+                          ).replace("{who}", castCaster ? displayName(castCaster, dict) : "")
+                        : ""
+                    }
                     onDone={consumeCast}
                   />
                 </div>

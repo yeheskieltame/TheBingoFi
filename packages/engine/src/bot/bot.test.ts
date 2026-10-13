@@ -2,7 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE, validateBoard } from "../engine/board.ts";
 import { EngineError } from "../engine/error.ts";
-import { arrangeBoard, epsilonForLevel, isBotPlayerId, pickCall, type Rng } from "./bot.ts";
+import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB } from "../engine/skills.ts";
+import {
+  arrangeBoard,
+  botLoadout,
+  botShouldNullify,
+  type BotSelf,
+  epsilonForLevel,
+  isBotPlayerId,
+  MAX_BOT_LEVEL,
+  pickBotSkill,
+  pickCall,
+  type Rng,
+} from "./bot.ts";
 
 /** 1..25 in row-major order - board[i] === i + 1, so a number's cell index is number - 1. */
 function identityBoard(): Board {
@@ -158,4 +170,66 @@ test("pickCall at Lv10 breaks ties with rng", () => {
   const board = identityBoard();
   assert.equal(pickCall(board, [], 10, constantRng(0)), 1);
   assert.equal(pickCall(board, [], 10, constantRng(0.99)), 25);
+});
+
+// -- skills -------------------------------------------------------------------
+
+const PLAIN_BOARD = Array.from({ length: 25 }, (_, i) => i + 1);
+const self = (effectType: string, extra: Partial<BotSelf> = {}): BotSelf => ({
+  board: PLAIN_BOARD,
+  loadout: [{ effectType, chargesLeft: 1 }],
+  daubedCells: [],
+  ghostNumbers: [],
+  ...extra,
+});
+const always = () => 0.99;
+
+test("botLoadout: no skills below Lv4, one at Lv4-7, one plus Nullify at Lv8+", () => {
+  assert.deepEqual(botLoadout(3, always), []);
+  assert.equal(botLoadout(5, always).length, 1);
+  assert.notEqual(botLoadout(5, always)[0]!.effectType, NULLIFY);
+  assert.deepEqual(
+    botLoadout(9, always).map((s) => s.effectType),
+    [CELL_SWAP, NULLIFY],
+  );
+});
+
+test("pickBotSkill: Wild Daub lands on the cell that finishes a line", () => {
+  const move = pickBotSkill(self(WILD_DAUB), [1, 2, 3, 5], MAX_BOT_LEVEL, always);
+  assert.deepEqual(move, { effectType: WILD_DAUB, args: { cellIndex: 3 } });
+});
+
+test("pickBotSkill: Cell Swap moves a called number into the gap", () => {
+  const move = pickBotSkill(self(CELL_SWAP), [1, 2, 3, 5, 25], MAX_BOT_LEVEL, always);
+  assert.deepEqual(move, { effectType: CELL_SWAP, args: { a: 3, b: 24 } });
+});
+
+test("pickBotSkill: Double Call and Ghost Call wait for a call that finishes a line", () => {
+  assert.equal(pickBotSkill(self(DOUBLE_CALL), [1], MAX_BOT_LEVEL, always), null);
+  assert.deepEqual(pickBotSkill(self(DOUBLE_CALL), [1, 2, 3, 4], MAX_BOT_LEVEL, always), {
+    effectType: DOUBLE_CALL,
+    args: {},
+  });
+  assert.deepEqual(pickBotSkill(self(GHOST_CALL), [1, 2, 3, 4], MAX_BOT_LEVEL, always)?.effectType, GHOST_CALL);
+});
+
+test("pickBotSkill: nothing without a charge, and never Nullify on its own turn", () => {
+  assert.equal(
+    pickBotSkill(self(WILD_DAUB, { loadout: [{ effectType: WILD_DAUB, chargesLeft: 0 }] }), [1, 2, 3, 5], 10, always),
+    null,
+  );
+  assert.equal(pickBotSkill(self(NULLIFY), [1, 2, 3, 5], MAX_BOT_LEVEL, always), null);
+});
+
+test("pickCall never repeats a number the bot already marked for itself", () => {
+  for (let i = 0; i < 50; i++) {
+    const n = pickCall(PLAIN_BOARD, [1, 2, 3], MAX_BOT_LEVEL, Math.random, [4]);
+    assert.ok(![1, 2, 3, 4].includes(n));
+    assert.equal(n, 5, "4 counts as marked, so 5 finishes the top row");
+  }
+});
+
+test("botShouldNullify: only against a rival at 3+ lines", () => {
+  assert.equal(botShouldNullify(2, MAX_BOT_LEVEL, always), false);
+  assert.equal(botShouldNullify(3, MAX_BOT_LEVEL, always), true);
 });

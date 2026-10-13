@@ -110,6 +110,10 @@ export const ko: AppDictionary = {
     quickMatch: {
       ...modesVocabulary.ko.quickMatch,
       sizeLabel: "인원수",
+      skillsLabel: "스킬",
+      skillsOff: "끄기",
+      skillsOn: "켜기",
+      skillsHint: "스킬을 켠 플레이어끼리만 매칭됩니다. 드래프트 중 지갑을 연결하면 내 스킬을 가져갈 수 있습니다.",
     },
     roomBrowser: {
       ...modesVocabulary.ko.roomBrowser,
@@ -137,6 +141,8 @@ export const ko: AppDictionary = {
       ...modesVocabulary.ko.vsBot,
       levelLabel: "봇 레벨",
       levelHint: "Lv1 느긋함 → Lv10 잔혹함",
+      skillsHint:
+        "Lv4부터 봇이 스킬을 하나 가져오고, Lv8부터는 Nullify도 씁니다. 드래프트 중 지갑을 연결하면 내 스킬을 가져갈 수 있습니다.",
       questHint: "Lv1/3/5/7/10을 이기면 시즌 퀘스트 보상을 받습니다",
     },
   },
@@ -259,6 +265,13 @@ export const ko: AppDictionary = {
       wasNullified: "무효화됨",
       wasResolved: "적용됨",
       effectNames: skillEffectNames.ko,
+      castEffects: {
+        WILD_DAUB: "{who}: 숫자 호출 없이 칸을 표시합니다!",
+        DOUBLE_CALL: "{who}: 이번 차례에 숫자 두 개를 부릅니다!",
+        GHOST_CALL: "{who}: 다음 호출은 자신의 보드에만 표시됩니다!",
+        CELL_SWAP: "{who}: 두 칸의 위치를 바꿉니다!",
+      },
+      castNullified: "Nullify! 스킬이 취소되었습니다.",
     },
   },
   daily: {

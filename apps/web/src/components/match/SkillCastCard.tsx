@@ -13,6 +13,8 @@ export interface SkillCastCardProps {
   readonly name: string;
   /** Who played it, already resolved to a display name by the parent. */
   readonly casterName: string;
+  /** What the skill just did, in words ("Bot marks a cell without a call", "Nullified!"). */
+  readonly caption: string;
   /** Called with every juice event id the card stood for, once it has finished leaving. */
   readonly onDone: (ids: readonly number[]) => void;
 }
@@ -29,7 +31,7 @@ const CARD_SPRING = { type: "spring", stiffness: 120, damping: 20 } as const;
 const FLIGHT_FROM_Y_PX = 210;
 
 /** How long the outcome is held at full strength before the card leaves. */
-const SETTLE_MS = 300;
+const SETTLE_MS = 1600;
 
 /** The leaving animation itself - a smashed card takes slightly longer than one that simply worked. */
 const EXIT_MS = 340;
@@ -64,7 +66,7 @@ const HELD_OPACITY = 0.3;
  * `aria-hidden` + `pointer-events-none`: the amber Nullify banner is the
  * accessible, interactive account of the same moment.
  */
-export default function SkillCastCard({ cast, name, casterName, onDone }: SkillCastCardProps) {
+export default function SkillCastCard({ cast, name, casterName, caption, onDone }: SkillCastCardProps) {
   const reduceMotion = useReducedMotion();
   const key = cast ? skillCastKey(cast) : "";
 
@@ -151,8 +153,22 @@ export default function SkillCastCard({ cast, name, casterName, onDone }: SkillC
         onAnimationComplete={() => {
           if (!leaving) setFlightDone(true);
         }}
-        className="origin-center"
+        className="relative flex origin-center flex-col items-center gap-2"
       >
+        {/* The burst: a ring of light behind the card, gold when it lands, amber when it is smashed. */}
+        {!reduceMotion && landed && cast.outcome !== "pending" && (
+          <motion.span
+            key={`${key}-${cast.outcome}`}
+            className={`absolute left-1/2 top-[38%] -z-10 size-40 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+              nullified
+                ? "bg-[radial-gradient(circle,rgb(252_211_77/0.85),rgb(252_211_77/0)_70%)]"
+                : "bg-[radial-gradient(circle,rgb(243_205_115/0.9),rgb(243_205_115/0)_70%)]"
+            }`}
+            initial={{ scale: 0.3, opacity: 1 }}
+            animate={{ scale: 2.6, opacity: 0 }}
+            transition={{ duration: 0.9, ease: "easeOut" }}
+          />
+        )}
         {/*
          * Two elements on purpose: the outer one owns the flight (a motion
          * transform), the inner one the `card-slam` CSS keyframe - a keyframe
@@ -160,7 +176,7 @@ export default function SkillCastCard({ cast, name, casterName, onDone }: SkillC
          * keyframe (`both` fill) would win and freeze the flight.
          */}
         <div
-          className={`relative flex w-24 flex-col items-center gap-1.5 rounded-2xl border-2 p-2 shadow-2xl shadow-night/90 sm:w-28 ${
+          className={`relative flex w-32 flex-col items-center gap-1.5 rounded-2xl border-2 p-2 shadow-2xl shadow-night/90 sm:w-40 ${
             landed && !reduceMotion ? "animate-card-slam" : ""
           } ${
             nullified
@@ -172,12 +188,12 @@ export default function SkillCastCard({ cast, name, casterName, onDone }: SkillC
         >
           <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-white/5">
             {SKILL_ART[cast.effectType] ? (
-              <SkillArt effectType={cast.effectType} size={112} className="size-full object-cover" />
+              <SkillArt effectType={cast.effectType} size={160} className="size-full object-cover" />
             ) : (
               <span className="font-display text-2xl font-bold text-ice/35">{name.slice(0, 2).toUpperCase()}</span>
             )}
           </span>
-          <span className="w-full truncate text-center font-display text-[11px] font-bold leading-tight text-frost">
+          <span className="w-full truncate text-center font-display text-sm font-bold leading-tight text-frost">
             {name}
           </span>
           <span className="w-full truncate text-center text-[10px] uppercase tracking-wide text-ice/75">
@@ -192,6 +208,15 @@ export default function SkillCastCard({ cast, name, casterName, onDone }: SkillC
             transition={{ duration: reduceMotion ? 0 : 0.12 }}
           />
         </div>
+        {caption && (
+          <span
+            className={`max-w-[16rem] rounded-full px-4 py-1.5 text-center font-display text-xs font-bold shadow-lg shadow-night/80 sm:text-sm ${
+              nullified ? "bg-amber-300 text-amber-950" : "bg-gold-bright text-[#3a2205]"
+            }`}
+          >
+            {caption}
+          </span>
+        )}
       </motion.div>
     </div>
   );

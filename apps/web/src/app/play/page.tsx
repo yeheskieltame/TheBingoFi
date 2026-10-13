@@ -74,6 +74,40 @@ const CHOICE_IDLE_CLASS = "bg-hall-deep text-cream-muted hover:bg-card-raised ho
 /** ...and one selected look: the arctic pill. */
 const CHOICE_ACTIVE_CLASS = "bg-arctic text-cream shadow-lg shadow-black/30";
 
+/** Skills on/off for Quick Match and VS Bot: "on" opens the room in Standard mode. */
+function SkillsToggle({
+  on,
+  onChange,
+  hint,
+}: {
+  readonly on: boolean;
+  readonly onChange: (on: boolean) => void;
+  readonly hint: string;
+}) {
+  const t = strings[useLocale()].landing.quickMatch;
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-cream-muted">
+        {t.skillsLabel}
+      </legend>
+      <div className="flex justify-center gap-2">
+        {[false, true].map((value) => (
+          <button
+            key={String(value)}
+            type="button"
+            aria-pressed={on === value}
+            onClick={() => onChange(value)}
+            className={`rounded-full px-5 py-2 font-display text-sm font-bold transition-all ${on === value ? CHOICE_ACTIVE_CLASS : CHOICE_IDLE_CLASS}`}
+          >
+            {value ? t.skillsOn : t.skillsOff}
+          </button>
+        ))}
+      </div>
+      {on && <p className="text-center text-xs text-gold">{hint}</p>}
+    </fieldset>
+  );
+}
+
 /**
  * The Play hub: the one screen that picks HOW to get into a match - Quick
  * Match, VS Bot, With Friends (create a room / join by code / browse open
@@ -112,6 +146,8 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
 
   const [quickSize, setQuickSize] = useState<number>(MIN_PLAYERS);
   const [botLevel, setBotLevel] = useState<number>(DEFAULT_BOT_LEVEL);
+  const [quickSkills, setQuickSkills] = useState(false);
+  const [botSkills, setBotSkills] = useState(true);
 
   const [createSize, setCreateSize] = useState<number>(MAX_PLAYERS);
   const [createMode, setCreateMode] = useState<"casual" | "standard">("casual");
@@ -165,12 +201,12 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
 
   function handleQuickMatch(size: number) {
     if (!hasNickname) return;
-    goToMatch(`?quick=${size}`);
+    goToMatch(`?quick=${size}${quickSkills ? "&mode=standard" : ""}`);
   }
 
   function handleVsBot(level: number) {
     if (!hasNickname) return;
-    goToMatch(`?bot=${level}`);
+    goToMatch(`?bot=${level}${botSkills ? "&mode=standard" : ""}`);
   }
 
   function handleJoinRoom(code: string) {
@@ -337,6 +373,8 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
             </div>
           </fieldset>
 
+          <SkillsToggle on={quickSkills} onChange={setQuickSkills} hint={t.quickMatch.skillsHint} />
+
           <GiltButton
             type="button"
             disabled={!hasNickname}
@@ -393,6 +431,8 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
             <p className="text-center text-xs text-cream-muted">{t.vsBot.levelHint}</p>
             <p className="text-center text-xs text-cream-muted">★ {t.vsBot.questHint}</p>
           </fieldset>
+
+          <SkillsToggle on={botSkills} onChange={setBotSkills} hint={t.vsBot.skillsHint} />
 
           <GiltButton
             type="button"
