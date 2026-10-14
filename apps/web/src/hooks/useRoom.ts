@@ -14,8 +14,9 @@ import type {
 import type { SkillArgs } from "@thebingofi/engine";
 
 import type { UiError } from "@/i18n/errors";
-import { adoptLinkedWallet, ensureIdentity } from "@/lib/identity";
+import { adoptLinkedWallet, ensureIdentity, helloAs, type IdentityResult } from "@/lib/identity";
 import { deriveRoomPhase, type RoomUiPhase } from "@/lib/roomPhase";
+import { getSessionSnapshot } from "@/lib/sessionStore";
 import { getSocket } from "@/lib/socket";
 import { setStoredPlayerId } from "@/lib/storage";
 import { proveWallet } from "@/lib/walletAuth";
@@ -36,13 +37,11 @@ export interface SkillSelectionState {
 }
 
 /**
- * How the current room was entered - client-side only, the server never
- * exposes this (LobbyView has no "autoStart" field, see server/API.md's
- * "Quick Match & Room Browser"). Tracked here so the UI can tell a Quick
- * Match room apart from a manually-created one (to hide the host "start
- * draft" button and show the "starts automatically" note instead) without
- * needing a server change - both players in a Quick Match room always get
- * there via their OWN `room:quick` call, so this is reliable per-client.
+ * How the current room was entered - client-side only. What KIND of room it
+ * is comes from the server (LobbyView.autoStart for Quick Match, the bot
+ * seat for VS Bot): a Room Browser joiner or a resumed seat can be in a
+ * Quick Match room too. This is the fallback for a server that predates
+ * LobbyView.autoStart.
  */
 export type RoomEntryKind = "create" | "join" | "quick" | "bot" | "resume";
 
@@ -119,9 +118,11 @@ function reducer(state: RoomState, action: Action): RoomState {
     case "lobby":
       // A finished room going back to "lobby" is a rematch (room:rematch, from
       // this player or another): drop the last match so every seat lands in the lobby.
+      // The code follows the view: a waiting Quick Match player can be moved into another room.
       return action.view.phase === "lobby" && state.matchEnded
         ? {
             ...state,
+            code: action.view.code,
             lobby: action.view,
             match: null,
             matchEnded: null,
@@ -129,7 +130,7 @@ function reducer(state: RoomState, action: Action): RoomState {
             skillSelection: null,
             pending: false,
           }
-        : { ...state, lobby: action.view, pending: false };
+        : { ...state, code: action.view.code, lobby: action.view, pending: false };
     case "match":
       return { ...state, match: action.view, pending: false };
     case "ended":
@@ -176,57 +177,59 @@ function reducer(state: RoomState, action: Action): RoomState {
 export function useRoom() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const socketRef = useRef(getSocket());
-  const codeRef = useRef<string | null>(null);
+  const stateRef = useRef(state);
   useEffect(() => {
-    codeRef.current = state.code;
-  }, [state.code]);
+    stateRef.current = state;
+  }, [state]);
+  /**
+   * The account this socket took its seat as. A seat belongs to that account
+   * (the server refuses an account switch while seated), so a reconnect says
+   * hello as it even when the UI has since switched session - a wallet
+   * connected or disconnected mid-match must not forfeit the match.
+   */
+  const seatIdentityRef = useRef<IdentityResult | null>(null);
 
-  /** Re-attaches to the seat this account still holds (server keeps it through a reconnect grace). */
-  const resumeRoom = useCallback(
+  /** Best-effort handshake as the active session; remembers the account a seat taken next will belong to. */
+  const handshake = useCallback(
     () =>
-      new Promise<boolean>((resolve) => {
-        ensureIdentity(socketRef.current)
-          .catch(() => undefined)
-          .then(() => {
-            socketRef.current.emit("room:resume", {}, (res) => {
-              if (!res.ok) {
-                resolve(false);
-                return;
-              }
-              setStoredPlayerId(res.playerId);
-              dispatch({ type: "joined", code: res.code, playerId: res.playerId, view: res.view, entryKind: "resume" });
-              resolve(true);
-            });
-          });
-      }),
+      ensureIdentity(socketRef.current).then(
+        (identity) => {
+          seatIdentityRef.current = identity;
+        },
+        () => {
+          seatIdentityRef.current = null;
+        },
+      ),
     [],
   );
 
-  useEffect(() => {
-    const socket = socketRef.current;
-    // A dropped connection reconnects on its own; take the seat back when it does.
-    const onReconnect = () => {
-      if (codeRef.current) void resumeRoom();
-    };
-    socket.on("connect", onReconnect);
-    socket.connect();
-
-    socket.on("room:state", (view) => dispatch({ type: "lobby", view }));
-    socket.on("match:state", (view) => dispatch({ type: "match", view }));
-    socket.on("match:ended", (payload) => dispatch({ type: "ended", payload }));
-    socket.on("quest:completed", (payload) => dispatch({ type: "quest", payload }));
-    socket.on("skill:resolved", (payload) => dispatch({ type: "skillResolved", payload }));
-
-    return () => {
-      socket.off("room:state");
-      socket.off("match:state");
-      socket.off("match:ended");
-      socket.off("quest:completed");
-      socket.off("skill:resolved");
-      socket.off("connect", onReconnect);
-      socket.disconnect();
-    };
-  }, [resumeRoom]);
+  /**
+   * Re-attaches to the seat this account still holds (server keeps it through a
+   * reconnect grace). `code` names the room this client was in, so a match that
+   * finished meanwhile still shows its result.
+   */
+  const resumeRoom = useCallback(
+    (code?: string | null) =>
+      new Promise<boolean>((resolve) => {
+        const seat = seatIdentityRef.current;
+        const rejoin =
+          code && seat && seat.accountId !== getSessionSnapshot().accountId
+            ? helloAs(socketRef.current, seat.token).catch(() => undefined)
+            : handshake();
+        void rejoin.then(() => {
+          socketRef.current.emit("room:resume", code ? { code } : {}, (res) => {
+            if (!res.ok) {
+              resolve(false);
+              return;
+            }
+            setStoredPlayerId(res.playerId);
+            dispatch({ type: "joined", code: res.code, playerId: res.playerId, view: res.view, entryKind: "resume" });
+            resolve(true);
+          });
+        });
+      }),
+    [handshake],
+  );
 
   /**
    * Best-effort identity handshake (lib/identity.ts's `ensureIdentity`) run
@@ -239,13 +242,13 @@ export function useRoom() {
    * memoizes per socket connection, so calling this repeatedly (once per
    * room action) only ever emits `identity:hello` once per connection.
    */
-  const withIdentity = useCallback((run: () => void) => {
-    ensureIdentity(socketRef.current)
-      .catch(() => {
-        // Intentionally ignored - see doc comment above.
-      })
-      .then(run);
-  }, []);
+  const withIdentity = useCallback(
+    (run: () => void) => {
+      // A failed handshake is intentionally ignored - see doc comment above.
+      void handshake().then(run);
+    },
+    [handshake],
+  );
 
   /** Options mirror RoomCreatePayload's maxPlayers/isPublic (server/API.md's "Create Room" - 2-5 players, public/private). */
   const createRoom = useCallback(
@@ -303,6 +306,50 @@ export function useRoom() {
     },
     [withIdentity],
   );
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    // A dropped connection reconnects on its own; take the seat back when it does.
+    const onReconnect = () => {
+      const lost = stateRef.current;
+      if (!lost.code) return;
+      void resumeRoom(lost.code).then((resumed) => {
+        // A result on screen stays there; Play Again starts from it.
+        if (resumed || lost.matchEnded || stateRef.current.code !== lost.code) return;
+        // Away past the server's grace: the seat is gone. Never keep showing it.
+        const lobby = lost.lobby;
+        const me = lobby?.players.find((player) => player.playerId === lost.playerId);
+        dispatch({ type: "reset" });
+        if (lobby?.phase === "lobby" && me) {
+          // Still waiting to play: take a place again the same way.
+          if (lobby.autoStart) quickMatch(me.nickname, lobby.maxPlayers, lobby.mode);
+          else joinRoom(lobby.code, me.nickname);
+          return;
+        }
+        dispatch({ type: "error", message: "No match to resume", code: "NOT_IN_ROOM" });
+      });
+    };
+    socket.on("connect", onReconnect);
+    socket.connect();
+
+    socket.on("room:state", (view) => dispatch({ type: "lobby", view }));
+    socket.on("match:state", (view) => dispatch({ type: "match", view }));
+    socket.on("match:ended", (payload) => dispatch({ type: "ended", payload }));
+    socket.on("quest:completed", (payload) => dispatch({ type: "quest", payload }));
+    socket.on("skill:resolved", (payload) => dispatch({ type: "skillResolved", payload }));
+
+    return () => {
+      socket.off("room:state");
+      socket.off("match:state");
+      socket.off("match:ended");
+      socket.off("quest:completed");
+      socket.off("skill:resolved");
+      socket.off("connect", onReconnect);
+      // Leaving the page from a lobby gives the seat up; only a dropped connection keeps it for a reconnect.
+      if (stateRef.current.lobby?.phase === "lobby") socket.emit("room:leave", {}, () => undefined);
+      socket.disconnect();
+    };
+  }, [resumeRoom, quickMatch, joinRoom]);
 
   /** VS Bot (docs/gameplay.mdx): private casual room against a bot, jumps straight to draft - see server/API.md's "VS Bot". */
   const createBotRoom = useCallback(

@@ -79,6 +79,11 @@ export interface RoomJoinPayload {
   readonly nickname: string;
 }
 
+/** room:resume: `code` names the room this client was in, so a match that finished while it was away still shows its result. */
+export interface RoomResumePayload {
+  readonly code?: string;
+}
+
 /**
  * Quick Match (docs/gameplay.mdx): join (or, if none is open, create) a
  * public casual room targeting `size` players - auto-starts the draft the
@@ -310,8 +315,8 @@ export interface ClientToServerEvents {
   "room:join": (payload: RoomJoinPayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:leave": (payload: EmptyAckData, ack: Ack<EmptyAckData>) => void;
   /** Lists public, still-open, "lobby"-phase rooms (Room Browser, docs/gameplay.mdx). Never leaks a private room. */
-  /** Re-attaches this account to the draft/playing seat it still holds (after a reconnect or reload). NOT_IN_ROOM when there is none. */
-  "room:resume": (payload: EmptyAckData, ack: Ack<RoomJoinedAckData>) => void;
+  /** Re-attaches this account to the lobby/draft/playing seat it still holds (after a reconnect or reload), or to its seat in the finished room `code` names. NOT_IN_ROOM when there is none. */
+  "room:resume": (payload: RoomResumePayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:list": (payload: EmptyAckData, ack: Ack<RoomListAckData>) => void;
   /** Quick Match: join a matching public room or create one, auto-starting the draft once it's full. */
   "room:quick": (payload: RoomQuickPayload, ack: Ack<RoomJoinedAckData>) => void;

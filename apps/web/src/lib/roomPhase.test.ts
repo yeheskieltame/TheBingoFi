@@ -13,6 +13,7 @@ function makeLobby(phase: LobbyView["phase"]): LobbyView {
     mode: "casual",
     maxPlayers: 4,
     visibility: "public",
+    autoStart: false,
     players: [],
   };
 }

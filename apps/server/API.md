@@ -95,7 +95,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 |---|---|---|---|
 | `identity:hello` | `{ token?: string }` | `{ playerId, token, wallet }` | Stable identity handshake — see "Identity (stable account)" below. May be called at any time, before or after joining a room; optional (the server automatically falls back to an anonymous identity if it is never called). |
 | `room:create` | `{ nickname: string, mode?: "casual" \| "standard", maxPlayers?: number, isPublic?: boolean }` | `{ code, playerId, view: LobbyView }` | Create a new room; the caller becomes host. `mode` defaults to `"casual"`. `"standard"` is rejected when the chain is not configured on the server (see §4 "Chain Reader" and "Room mode & Loadout" below). `maxPlayers` (2-5, default 5) and `isPublic` (default `false` → private, code-only) — see "Quick Match & Room Browser" below. |
-| `room:join` | `{ code: string, nickname: string }` | `{ code, playerId, view: LobbyView }` | Fails when the room does not exist, is already `playing`/`finished`, or is full (that room's `maxPlayers`, default 5). |
+| `room:join` | `{ code: string, nickname: string }` | `{ code, playerId, view: LobbyView }` | Fails when the room does not exist, is past its `lobby` (drafting, playing or finished), or is full (that room's `maxPlayers`, default 5). |
 | `room:leave` | `{}` | `{}` | When a match is currently `playing`, the match is aborted automatically (see `match:ended`). A VS Bot room (see `room:createBot`) is DELETED outright the moment the player leaves, in any phase. |
 | `room:list` | `{}` | `{ rooms: RoomSummary[] }` | The list of PUBLIC rooms still in the `lobby` phase that still have a free seat. Private rooms never show up. See "Quick Match & Room Browser" below. |
 | `room:quick` | `{ nickname: string, size: number }` | `{ code, playerId, view: LobbyView }` | Quick Match: join a matching casual public quick-match room, or create a new one. `size` = target player count (2-5). See "Quick Match & Room Browser" below. |
@@ -105,7 +105,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `match:call` | `{ number: number }` | `{ view: MatchView }` | Only valid when it is the caller's turn (`match.currentTurnPlayerId`) and the number 1-25 has not been called yet. In a VS Bot room the bot's turn is played automatically by the server (see "VS Bot" below) — the client never sends `match:call` for the bot. |
 | `wallet:nonce` | `{ address: string, purpose: "link" \| "login" }` | `{ nonce: string, message: string }` | Issue a single-use EIP-4361 (SIWE) challenge for `address`, bound to this socket and `purpose` (see "Wallet link" below). Needs an allowlisted `Origin` (`ORIGIN_NOT_ALLOWED` otherwise). |
 | `wallet:link` | `{ message: string, signature: string }` | `{ address: string }` | Verify a signed `"link"` challenge, then link its address to this socket's account (see "Wallet link" below). |
-| `wallet:login` | `{ message: string, signature: string }` | `{ playerId, token, wallet }` | Verify a signed `"login"` challenge and RECOVER the account already linked to its address; the acked `token` is freshly rotated and other sockets still on the old token are disconnected. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket is in a room (see "Wallet login (sessions)" below). |
+| `wallet:login` | `{ message: string, signature: string }` | `{ playerId, token, wallet }` | Verify a signed `"login"` challenge and RECOVER the account already linked to its address; the acked `token` is freshly rotated and other sockets still on the old token are disconnected. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket holds an unfinished seat; a finished room is let go (see "Wallet login (sessions)" below). |
 | `loadout:set` | `{ skillIds: number[] }` | `{ view: LobbyView }` | Set the loadout (0-2 unique skill ids) — only in a `mode: "standard"` room, phase `lobby`/`draft`, requires `wallet:link` first (see "Room mode & Loadout" below). |
 | `skill:use` | `{ effectType: string, args?: { cellIndex?: number, a?: number, b?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn. See "Skill in-match" below. |
 | `skill:respond` | `{ nullify: boolean }` | `{ view: MatchView }` | Answer a Nullify window (`true` = cancel the opponent's skill, `false` = let it through). See "Skill in-match" below. |
@@ -134,6 +134,7 @@ interface LobbyView {
   mode: "casual" | "standard";
   maxPlayers: number;        // room capacity, 2-5 — pair it with players.length to render "2/4"
   visibility: "public" | "private";
+  autoStart: boolean;        // a Quick Match room: starts by itself once full (draft:start refused), rematches by queueing again
   players: {
     playerId: string;
     nickname: string;
@@ -313,15 +314,21 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   calls a random open number for that player. Three auto-called turns in a row forfeit the seat. No clock on a bot's
   turn or while a Nullify window is open.
 - **Draft clock (60 s).** `LobbyView.draftDeadline`; at zero every missing board is auto-arranged and the match starts.
-- **Reconnect grace (60 s).** A dropped socket keeps its draft/playing seat (`connected: false`). The client calls
-  `room:resume` after `identity:hello` on the new socket to take it back (acks like `room:join`, then `room:state` and
-  `match:state` follow). Grace expiry drops a draft seat or forfeits a playing one.
+- **Reconnect grace (60 s).** A dropped socket keeps its lobby/draft/playing seat (`connected: false`; a lobby hands
+  host on to a player who is still there). The client calls `room:resume` after `identity:hello` on the new socket to
+  take it back (acks like `room:join`, then `room:state` and `match:state` follow); `room:resume({ code })` also
+  reaches the player's seat in that room once its match has finished, to show the result. Grace expiry drops a
+  lobby/draft seat or forfeits a playing one, and a seat still away when the draft clock runs out is dropped rather
+  than auto-arranged (a VS Bot room closes). A room whose only seats are away is not listed or matched. While seated,
+  `identity:hello` cannot switch the socket to another account (`ALREADY_IN_ROOM`).
+- **Room lifetime.** A finished room, or a lobby idle for 30 min, is deleted once nobody in it is connected.
 - **Forfeit.** `room:leave` mid-match, an expired grace, or three idle turns take the seat out
   (`MatchPlayerPublicView.forfeited`). The forfeiter gets a played loss; once one player is left they win and
   `match:ended` carries `reason: "forfeit"`. A match never ends without a result anymore.
 - **Who starts.** The first turn is random.
 - **Rate limit.** Every client event spends from a per-socket token bucket (30, refilling 10/s); past it the ack is
-  `RATE_LIMITED`.
+  `RATE_LIMITED`. New guest accounts (a token-less or unknown `identity:hello`, or the automatic fallback) spend from
+  a per-network bucket (30, refilling one per 6 s; the last `X-Forwarded-For` hop, loopback exempt).
 - Room codes are 8 characters.
 
 ### Quick Match & Room Browser (docs/gameplay.mdx)
@@ -507,7 +514,7 @@ the two differ only in what happens AFTER the signature checks out:
 | Direction | attaches an address to the account this socket already has | takes over the account that address is already linked to |
 | Needs an existing link | no (it creates one) | **yes** — `WALLET_NO_ACCOUNT` otherwise |
 | Token | untouched | **rotated** (a new one is acked) |
-| Allowed in a room | yes | no — `WALLET_LOGIN_IN_ROOM` |
+| Allowed in a room | yes | not while the match is unfinished — `WALLET_LOGIN_IN_ROOM` |
 
 1. **`wallet:nonce { address, purpose: "login" }`** — as above.
 2. The client **signs `message`** verbatim.
