@@ -9,7 +9,7 @@
 
 import { type Board, validateBoard } from "../engine/board.ts";
 import { engineError } from "../engine/error.ts";
-import { countCompletedLines } from "../engine/lines.ts";
+import { countCompletedLines, LINES } from "../engine/lines.ts";
 import { LINES_TO_WIN } from "../engine/match.ts";
 
 /**
@@ -46,9 +46,10 @@ export interface ChallengeResult {
   readonly callsToBingo: number;
   readonly score: number;
   /**
-   * Which of the 25 board cells (row-major, same indexing as Board) were
-   * marked by the time BINGO was reached - the share card's grid, without
-   * ever exposing the board's actual numbers.
+   * The cells (row-major, same indexing as Board) on the lines complete at
+   * BINGO - the share card's grid, without the board's numbers. Called cells
+   * off those lines stay false: with the board, they would tell a throwaway
+   * account which numbers come late today.
    */
   readonly markedAtBingo: readonly boolean[];
 }
@@ -57,9 +58,10 @@ export interface ChallengeResult {
  * Score formula - placeholder pending a design decision ("Daily
  * challenge: score by the minimum number of calls, by a timer, or a
  * combination?"). For now: fewer calls to BINGO scores higher, linear in
- * callsToBingo. Revisit once there's real playtest data.
+ * callsToBingo. Revisit once there's real playtest data. Exported so a
+ * "beat my Daily" link can be checked against it (apps/web lib/dailyChallenge.ts).
  */
-function scoreFor(callsToBingo: number): number {
+export function challengeScore(callsToBingo: number): number {
   return (26 - callsToBingo) * 100;
 }
 
@@ -88,10 +90,11 @@ export function playChallenge(board: Board, dateISO: string, sequence: readonly 
     if (countCompletedLines(board, calledSet) >= LINES_TO_WIN) break;
   }
 
+  const onLine = new Set(LINES.filter((line) => line.every((i) => calledSet.has(board[i]!))).flat());
   return {
     number: challengeNumber(dateISO),
     callsToBingo,
-    score: scoreFor(callsToBingo),
-    markedAtBingo: board.map((n) => calledSet.has(n)),
+    score: challengeScore(callsToBingo),
+    markedAtBingo: board.map((_, i) => onLine.has(i)),
   };
 }

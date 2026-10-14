@@ -235,6 +235,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
     },
 
     awardDaily(input) {
+      if (input.nickname && !nicknames.has(input.accountId)) nicknames.set(input.accountId, input.nickname);
       return awardOne(input.accountId, input.at ?? new Date(), "daily", dailySourceId(input), (standing) =>
         dailyChallengeAward(input.score, standing, config()),
       );

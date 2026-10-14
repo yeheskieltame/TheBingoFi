@@ -292,7 +292,14 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
       );
     },
 
-    awardDaily(input) {
+    async awardDaily(input) {
+      if (input.nickname) {
+        // Same first-name-sticks rule as recordMatch, so a Daily-only player isn't a bare wallet.
+        await pg.query(`UPDATE players SET nickname = $2 WHERE id = $1 AND nickname IS NULL`, [
+          input.accountId,
+          input.nickname,
+        ]);
+      }
       return awardOne(input.accountId, input.at ?? new Date(), "daily", dailySourceId(input), (s) =>
         dailyChallengeAward(input.score, s, config()),
       );

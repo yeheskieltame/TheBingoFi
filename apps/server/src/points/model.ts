@@ -63,6 +63,8 @@ export interface DailyAwardInput {
   /** The server's UTC day, "YYYY-MM-DD". */
   readonly date: string;
   readonly score: number;
+  /** The name played under; becomes the account's display name if it has none yet (as a match's does). */
+  readonly nickname?: string;
   readonly at?: Date;
 }
 

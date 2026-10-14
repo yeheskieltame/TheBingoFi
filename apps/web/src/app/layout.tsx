@@ -55,9 +55,18 @@ const geistMono = localFont({
  */
 const OPENING_SCRIPT = `try{var k="${OPENING_SEEN_KEY}",s=sessionStorage;if(location.pathname.indexOf("/play/match")===0)s.setItem(k,"1");if(s.getItem(k))document.documentElement.dataset.openingSeen=""}catch(e){}`;
 
+const DESCRIPTION = "Strategic multiplayer bingo. Web2 gameplay, web3 ownership.";
+
+/** The generic Daily card (app/og/daily, no challenge) is every page's link preview unless a page sets its own. */
 export const metadata: Metadata = {
   title: "TheBingoFi",
-  description: "Strategic multiplayer bingo. Web2 gameplay, web3 ownership.",
+  description: DESCRIPTION,
+  openGraph: {
+    title: "TheBingoFi",
+    description: DESCRIPTION,
+    images: [{ url: "/og/daily", width: 1200, height: 630 }],
+  },
+  twitter: { card: "summary_large_image", title: "TheBingoFi", description: DESCRIPTION, images: ["/og/daily"] },
 };
 
 export default function RootLayout({

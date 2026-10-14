@@ -59,16 +59,31 @@ export function GET(request: Request) {
           </div>
         ))}
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 18, flex: 1 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 18, flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", fontSize: 30, letterSpacing: 8, color: GOLD_DEEP, fontWeight: 700 }}>
           THEBINGOFI
         </div>
         <div style={{ display: "flex", fontSize: 64, fontWeight: 800, color: GOLD }}>
           {challenge ? `Daily #${challenge.number}` : "Daily Challenge"}
         </div>
-        <div style={{ display: "flex", fontSize: 40, lineHeight: 1.25 }}>
+        {/* The name gets its own line, at most two, so a long one can't push past the frame. */}
+        {challenge && (
+          <div
+            style={{
+              display: "block",
+              fontSize: 44,
+              fontWeight: 800,
+              lineHeight: 1.2,
+              lineClamp: 2,
+              wordBreak: "break-word",
+            }}
+          >
+            {challenge.nickname}
+          </div>
+        )}
+        <div style={{ display: "flex", fontSize: 36, lineHeight: 1.25 }}>
           {challenge
-            ? `${challenge.nickname} got BINGO in ${challenge.calls} calls · ${challenge.score} pts`
+            ? `got BINGO in ${challenge.calls} calls · ${challenge.score} pts`
             : "Same numbers for everyone. One shot a day."}
         </div>
         <div

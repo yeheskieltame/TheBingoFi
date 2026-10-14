@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BOARD_SIZE } from "../engine/board.ts";
 import { EngineError } from "../engine/error.ts";
-import { countCompletedLines } from "../engine/lines.ts";
+import { countCompletedLines, LINES } from "../engine/lines.ts";
 import { LINES_TO_WIN } from "../engine/match.ts";
-import { LAUNCH_DATE, challengeNumber, playChallenge } from "./challenge.ts";
+import { LAUNCH_DATE, challengeNumber, challengeScore, playChallenge } from "./challenge.ts";
 
 /** 1..25 in row-major order, as a plain mutable array (some tests mutate a copy). */
 function identityBoard(): number[] {
@@ -62,14 +62,24 @@ test("playChallenge matches an independently computed callsToBingo for a shuffle
   assert.equal(result.number, 5);
 });
 
-test("playChallenge markedAtBingo reflects exactly the numbers called up to callsToBingo", () => {
+test("playChallenge markedAtBingo is only the cells of the lines complete at BINGO", () => {
   const board = [...identityBoard()].reverse();
   const result = playChallenge(board, "2026-08-01", SHUFFLED);
   const calledUpToBingo = new Set(SHUFFLED.slice(0, result.callsToBingo));
+  const complete = LINES.filter((line) => line.every((i) => calledUpToBingo.has(board[i]!)));
+  assert.ok(complete.length >= LINES_TO_WIN);
   assert.deepEqual(
     result.markedAtBingo,
-    board.map((n) => calledUpToBingo.has(n)),
+    board.map((_, i) => complete.some((line) => line.includes(i))),
   );
+  // Called cells off those lines would tell a prober which numbers come late; they stay unmarked.
+  const calledOffLine = board.filter((n, i) => calledUpToBingo.has(n) && !result.markedAtBingo[i]);
+  assert.ok(calledOffLine.length > 0, "precondition: this fixture calls numbers off the complete lines");
+});
+
+test("challengeScore: fewer calls score higher", () => {
+  assert.equal(challengeScore(16), 1000);
+  assert.equal(challengeScore(25), 100);
 });
 
 test("playChallenge is deterministic for the same board and sequence", () => {
