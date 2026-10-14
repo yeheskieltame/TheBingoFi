@@ -63,6 +63,8 @@ export interface PlazaComposerProps {
   readonly onCancel?: () => void;
   readonly cancelLabel?: string;
   readonly autoFocus?: boolean;
+  /** One-tap starters ("GG!", "Nice board!") that fill the box - quick to say, easy to keep friendly. */
+  readonly quickPhrases?: readonly string[];
 }
 
 /**
@@ -96,6 +98,7 @@ export default function PlazaComposer({
   onCancel,
   cancelLabel,
   autoFocus = false,
+  quickPhrases,
 }: PlazaComposerProps) {
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState<PlazaAttachment | undefined>(undefined);
@@ -150,6 +153,20 @@ export default function PlazaComposer({
         <label htmlFor={textId} className="sr-only">
           {placeholder}
         </label>
+        {quickPhrases && quickPhrases.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {quickPhrases.map((phrase) => (
+              <button
+                key={phrase}
+                type="button"
+                onClick={() => setText(phrase)}
+                className="rounded-full bg-hall-deep px-3 py-1 font-display text-xs font-bold text-cream-muted transition-colors hover:bg-card-raised hover:text-cream"
+              >
+                {phrase}
+              </button>
+            ))}
+          </div>
+        )}
         <textarea
           id={textId}
           value={text}

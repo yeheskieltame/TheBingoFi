@@ -32,6 +32,13 @@ import type {
   MatchCallPayload,
   MatchEndReason,
   PlazaHistoryAckData,
+  FeedHistoryAckData,
+  FeedHistoryPayload,
+  FeedReactAckData,
+  FeedReactPayload,
+  LocalizedText,
+  PlazaReportAckData,
+  PlazaReportPayload,
   ReferralClaimAckData,
   ReferralClaimPayload,
   PlazaSendAckData,
@@ -54,7 +61,9 @@ import type {
   WalletPurpose,
 } from "@thebingofi/protocol";
 import { recordEvent } from "../api/questStore.ts";
-import { recordProgressionEvent } from "../api/progressionStore.ts";
+import { getProgression, recordProgressionEvent } from "../api/progressionStore.ts";
+import { levelForXp } from "@thebingofi/engine/progression";
+import { createActivityStore, isStamp, type ActivityInput, type ActivityStore } from "../social/activityStore.ts";
 import { botShouldNullify, MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickBotSkill, pickCall } from "@thebingofi/engine/bot";
 import {
   countCompletedLinesForPlayer,
@@ -237,6 +246,10 @@ export interface RealtimeServerOptions {
   readonly pointsStore?: PointsStore;
   /** Referral codes and claims (referral/referralStore.ts); share one with the HTTP layer's GET /referral. */
   readonly referralStore?: ReferralStore;
+  /** The Clubhouse activity feed (social/activityStore.ts); share one with the HTTP layer, which writes Daily cards. */
+  readonly activityStore?: ActivityStore;
+  /** Finished matches an account needs before it may post in the Plaza (spam/abuse gate). Default 1. */
+  readonly plazaMinMatches?: number;
 }
 
 // -- wire types ---------------------------------------------------------
@@ -584,7 +597,11 @@ function accountIdFor(room: Room, ephemeralPlayerId: string): string | undefined
 }
 
 /** Folds one GameEvent (already carrying an accountId in `playerId` - see accountIdFor) into the shared quest store AND the progression store, then broadcasts quest:completed (to that account's socket(s) only) for anything it newly completes. */
-async function emitQuestEvent(io: RealtimeServer, event: GameEvent, dateISO: string): Promise<void> {
+async function emitQuestEvent(
+  io: RealtimeServer,
+  event: GameEvent,
+  dateISO: string,
+): Promise<readonly LocalizedText[]> {
   const result = await recordEvent(event, dateISO);
   // Progression folds in the SAME place, from the same event: direct
   // match_played/match_won xp plus the rewards of whatever quests this very
@@ -610,6 +627,7 @@ async function emitQuestEvent(io: RealtimeServer, event: GameEvent, dateISO: str
     }
     io.to(accountChannel(event.playerId)).emit("quest:completed", { questId: quest.id, title: quest.title });
   }
+  return result.completed.map((quest) => quest.title);
 }
 
 /**
@@ -652,6 +670,9 @@ async function processQuestEvents(
   if (events.length === 0) return;
 
   const dateISO = today();
+  const activity = activityByServer.get(io);
+  const levelsBefore = new Map<string, number>();
+  const completed = new Map<string, LocalizedText[]>();
   for (const event of events) {
     // Bot's own events (match_played/match_won for the synthetic VS Bot
     // seat) have no accountId - there's nothing persistent to record
@@ -660,12 +681,73 @@ async function processQuestEvents(
     const accountId = accountIdFor(room, event.playerId);
     if (!accountId) continue;
     try {
-      await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
+      if (activity && !levelsBefore.has(accountId)) {
+        levelsBefore.set(accountId, levelForXp((await getProgression(accountId)).xp).level);
+      }
+      const titles = await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
+      if (titles.length > 0) completed.set(accountId, [...(completed.get(accountId) ?? []), ...titles]);
     } catch (err) {
       // A store hiccup must not skip the other players' events or match:ended.
       console.error(`[realtime] quest event ${event.type} failed for ${accountId}:`, err);
     }
   }
+  if (activity) await postProgressCards(activity, room, levelsBefore, completed);
+}
+
+/** One feed card per player for the quests a call completed, and one for a level gained. */
+async function postProgressCards(
+  activity: ActivityStore,
+  room: Room,
+  levelsBefore: ReadonlyMap<string, number>,
+  completed: ReadonlyMap<string, readonly LocalizedText[]>,
+): Promise<void> {
+  for (const [accountId, before] of levelsBefore) {
+    const seat = room.players.find((p) => p.accountId === accountId);
+    if (!seat) continue;
+    const actor = { accountId, nickname: seat.nickname, wallet: seat.wallet };
+    try {
+      const titles = completed.get(accountId) ?? [];
+      if (titles.length > 0) await activity.add({ ...actor, data: { kind: "quest_completed", titles } });
+      const level = levelForXp((await getProgression(accountId)).xp).level;
+      if (level > before) await activity.add({ ...actor, data: { kind: "level_up", level } });
+    } catch (err) {
+      console.error(`[realtime] feed card for ${accountId} failed:`, err);
+    }
+  }
+}
+
+/** VS Bot wins below this level are practice, not news. */
+const FEED_MIN_BOT_LEVEL = 5;
+/** At most one win card per player in this window, so a winning streak doesn't flood the feed. */
+const WIN_CARD_GAP_MS = 10 * 60_000;
+// ponytail: process-wide map; one server process today.
+const lastWinCardAt = new Map<string, number>();
+
+/** The winner's feed card for a BINGO (forfeit wins and easy-bot wins don't make one). */
+async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEndReason | undefined): Promise<void> {
+  const match = room.match;
+  if (!match?.winnerId || reason === "forfeit") return;
+  if (room.bot && room.bot.level < FEED_MIN_BOT_LEVEL) return;
+  const seat = room.players.find((p) => p.playerId === match.winnerId);
+  if (!seat?.accountId) return;
+  const now = Date.now();
+  if (now - (lastWinCardAt.get(seat.accountId) ?? 0) < WIN_CARD_GAP_MS) return;
+  lastWinCardAt.set(seat.accountId, now);
+  const card: ActivityInput = {
+    accountId: seat.accountId,
+    nickname: seat.nickname,
+    wallet: seat.wallet,
+    data: {
+      kind: "match_won",
+      ...(room.bot ? { botLevel: room.bot.level } : {}),
+      opponents: match.players
+        .filter((p) => p.id !== match.winnerId)
+        .map((p) => room.players.find((seatOf) => seatOf.playerId === p.id)?.nickname ?? "?"),
+      calls: match.calledNumbers.length,
+      mode: room.mode,
+    },
+  };
+  await activity.add(card, now).catch((err: unknown) => console.error("[realtime] win card failed:", err));
 }
 
 // -- match end ------------------------------------------------------------
@@ -675,6 +757,7 @@ async function processQuestEvents(
 // Bingo Points, review flags) exactly once and then announces match:ended.
 
 const pointsByServer = new WeakMap<RealtimeServer, PointsStore>();
+const activityByServer = new WeakMap<RealtimeServer, ActivityStore>();
 /** Per server: qualify a finisher's pending referral (needs the server's identity + referral stores). */
 const referralQualifiersByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<void>>();
 
@@ -729,6 +812,8 @@ async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReas
     );
   }
   io.to(roomChannel(room.code)).emit("match:ended", { winnerId: match.winnerId ?? null, reason });
+  const activity = activityByServer.get(io);
+  if (activity) await postWinCard(activity, room, reason);
 }
 
 // -- skills (in-match) ---------------------------------------------------
@@ -1035,6 +1120,10 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   pointsByServer.set(io, points);
   botConfigByServer.set(io, { delayMs: botDelayMs, nullifyTimeoutMs });
   const referrals = opts.referralStore ?? createReferralStore();
+  const activity = opts.activityStore ?? createActivityStore();
+  activityByServer.set(io, activity);
+  activity.subscribe((event) => io.emit("feed:event", event));
+  const plazaMinMatches = opts.plazaMinMatches ?? 1;
   referralQualifiersByServer.set(io, async (accountId) => {
     // Only a wallet-linked finisher counts: guests are free to mint.
     if (!(await identity.walletOf(accountId))) return;
@@ -1740,6 +1829,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // plaza.ts's doc) - Plaza never forces identity creation just to
         // chat (guest play stays guest play).
         if (socket.data.accountId) await assertNotBanned(socket.data.accountId);
+        if (plazaMinMatches > 0) {
+          const played = socket.data.accountId ? (await getProgression(socket.data.accountId)).matchesPlayed : 0;
+          if (played < plazaMinMatches) {
+            throw serverError("PLAY_FIRST", `Finish ${plazaMinMatches} match before posting in the Plaza`);
+          }
+        }
         const message = await plaza.addMessage(
           socket.id,
           payload,
@@ -1775,6 +1870,42 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       "plaza:history",
       safeHandler<EmptyAckData, PlazaHistoryAckData>(async (_payload, ack) => {
         ack({ ok: true, messages: await plaza.getHistory() });
+      }),
+    );
+
+    socket.on(
+      "plaza:report",
+      safeHandler<PlazaReportPayload, PlazaReportAckData>(async (payload, ack) => {
+        const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
+        const result = await plaza.report(payload?.messageId, accountId);
+        if (!result) throw serverError("NOT_FOUND", "No such message");
+        ack({ ok: true, hidden: result.hidden });
+        if (result.hidden) io.emit("plaza:hidden", { messageId: payload.messageId });
+      }),
+    );
+
+    socket.on(
+      "feed:history",
+      safeHandler<FeedHistoryPayload, FeedHistoryAckData>(async (payload, ack) => {
+        const before =
+          typeof payload?.before === "number" && Number.isFinite(payload.before) ? payload.before : undefined;
+        ack({ ok: true, events: await activity.list(socket.data.accountId, before) });
+      }),
+    );
+
+    socket.on(
+      "feed:react",
+      safeHandler<FeedReactPayload, FeedReactAckData>(async (payload, ack) => {
+        const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
+        if (typeof payload?.eventId !== "string" || !isStamp(payload?.stamp)) {
+          throw serverError("INVALID_PAYLOAD", "eventId and a known stamp are required");
+        }
+        const result = await activity.react(payload.eventId, accountId, payload.stamp);
+        if (!result) throw serverError("NOT_FOUND", "No such card");
+        ack({ ok: true, ...result });
+        io.emit("feed:reaction", { eventId: result.eventId, reactions: result.reactions });
       }),
     );
 

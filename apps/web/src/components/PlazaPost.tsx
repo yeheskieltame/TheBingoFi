@@ -13,6 +13,7 @@ import { strings } from "@/i18n";
 import { relativeTime } from "@/lib/relativeTime";
 import type { SkillTier } from "@/lib/skillTier";
 import PlayerLink from "@/components/PlayerLink";
+import MessageActions, { type Moderation } from "@/components/clubhouse/MessageActions";
 
 /** "Top 2 replies" before collapsing the rest behind "See N more replies". */
 const VISIBLE_REPLIES = 2;
@@ -31,6 +32,7 @@ export interface PlazaPostProps {
   readonly sending: boolean;
   /** Fires with the reply's (trimmed text, attachment?) - the caller already knows which post this is (closed over `post.id` in app/clubhouse/page.tsx) and calls usePlaza's `reply`. */
   readonly onReply: (text: string, attachment?: PlazaAttachment) => void;
+  readonly moderation: Moderation;
 }
 
 /**
@@ -52,6 +54,7 @@ export default function PlazaPost({
   nickname,
   sending,
   onReply,
+  moderation,
 }: PlazaPostProps) {
   const locale = useLocale();
   const t = strings[locale].clubhouse;
@@ -107,6 +110,7 @@ export default function PlazaPost({
               {t.replyAction}
               {replies.length > 0 && <span className="tabular-nums">{replies.length}</span>}
             </button>
+            <MessageActions message={post} moderation={moderation} />
           </div>
 
           {replying &&
@@ -134,6 +138,7 @@ export default function PlazaPost({
                 <PlazaReply
                   key={reply.id}
                   reply={reply}
+                  moderation={moderation}
                   skillName={skillName}
                   skillTier={skillTier}
                   skillImage={skillImage}

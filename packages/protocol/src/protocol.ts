@@ -347,6 +347,12 @@ export interface ClientToServerEvents {
   "plaza:history": (payload: EmptyAckData, ack: Ack<PlazaHistoryAckData>) => void;
   /** A new account that arrived through `?ref=CODE` claims it once; needs identity:hello first. */
   "referral:claim": (payload: ReferralClaimPayload, ack: Ack<ReferralClaimAckData>) => void;
+  /** The Clubhouse activity feed, newest first, with the caller's own stamps marked. */
+  "feed:history": (payload: FeedHistoryPayload, ack: Ack<FeedHistoryAckData>) => void;
+  /** Toggles one stamp on a feed card; needs identity:hello first. */
+  "feed:react": (payload: FeedReactPayload, ack: Ack<FeedReactAckData>) => void;
+  /** Reports a Plaza message; enough distinct reports hide it for everyone (plaza:hidden). */
+  "plaza:report": (payload: PlazaReportPayload, ack: Ack<PlazaReportAckData>) => void;
 }
 
 // -- server -> client events -------------------------------------------------
@@ -399,6 +405,12 @@ export interface ServerToClientEvents {
   "skill:resolved": (payload: SkillResolvedPayload) => void;
   /** Broadcast to EVERY connected socket (not room-scoped, see io.emit in realtime/server.ts) whenever any Plaza message is sent. */
   "plaza:message": (message: PlazaMessage) => void;
+  /** A Plaza message was hidden by reports - drop it from the feed. Broadcast to every socket. */
+  "plaza:hidden": (payload: PlazaReportPayload) => void;
+  /** A new activity card. Broadcast to every socket. */
+  "feed:event": (event: ActivityEvent) => void;
+  /** A card's stamp counts changed. Broadcast to every socket. */
+  "feed:reaction": (payload: FeedReactionPayload) => void;
 }
 
 // -- HTTP JSON API (server/API.md section 2) ---------------------------------
@@ -407,6 +419,16 @@ export interface ServerToClientEvents {
 
 import type { ChallengeResult } from "@thebingofi/engine/daily";
 import type { LeaderboardEntry } from "./leaderboard.ts";
+import type {
+  ActivityEvent,
+  FeedHistoryAckData,
+  FeedHistoryPayload,
+  FeedReactAckData,
+  FeedReactPayload,
+  FeedReactionPayload,
+  PlazaReportAckData,
+  PlazaReportPayload,
+} from "./social.ts";
 
 // LeaderboardEntry is deliberately NOT re-exported here: index.ts already
 // exports it from ./leaderboard.ts, and re-exporting the same name twice

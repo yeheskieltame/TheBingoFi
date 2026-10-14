@@ -7,6 +7,8 @@ import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 import type { PlazaThread } from "@/lib/plazaThreads";
 import type { SkillTier } from "@/lib/skillTier";
+import type { Moderation } from "@/components/clubhouse/MessageActions";
+import { muteKey } from "@/hooks/useMutedPlayers";
 
 export interface PlazaFeedProps {
   /** lib/plazaThreads.ts's groupPlazaThreads(messages) - newest post first, replies oldest -> newest. */
@@ -20,6 +22,9 @@ export interface PlazaFeedProps {
   readonly nickname: string;
   readonly sending: boolean;
   readonly onReply: (parentId: string, text: string, attachment?: PlazaAttachment) => void;
+  readonly moderation: Moderation;
+  /** muteKey()s of players this browser muted - their posts and replies are left out. */
+  readonly muted: ReadonlySet<string>;
 }
 
 /**
@@ -37,11 +42,17 @@ export default function PlazaFeed({
   nickname,
   sending,
   onReply,
+  moderation,
+  muted,
 }: PlazaFeedProps) {
   const locale = useLocale();
   const t = strings[locale].clubhouse;
 
-  if (threads.length === 0) {
+  const shown = threads
+    .filter((thread) => !muted.has(muteKey(thread.post)))
+    .map((thread) => ({ ...thread, replies: thread.replies.filter((reply) => !muted.has(muteKey(reply))) }));
+
+  if (shown.length === 0) {
     return (
       <div className="relative flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-16 text-center card-lit">
         {/* An empty feed is ONE card, so it can carry the full frame - the
@@ -67,7 +78,7 @@ export default function PlazaFeed({
     <div className="relative rounded-3xl bg-card card-lit">
       <GiltFrame corners={false} className="rounded-3xl" />
       <ul className="divide-y divide-gold/12">
-        {threads.map((thread) => (
+        {shown.map((thread) => (
           <PlazaPost
             key={thread.post.id}
             post={thread.post}
@@ -78,6 +89,7 @@ export default function PlazaFeed({
             nickname={nickname}
             sending={sending}
             onReply={(text, attachment) => onReply(thread.post.id, text, attachment)}
+            moderation={moderation}
           />
         ))}
       </ul>

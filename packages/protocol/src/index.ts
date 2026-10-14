@@ -4,6 +4,20 @@
 // name (import-x/export).
 export type { ErrorCode, LoadoutFailureCode } from "./errors.ts";
 export { ALL_ERROR_CODES } from "./errors.ts";
+export { STAMPS } from "./social.ts";
+export type {
+  ActivityData,
+  ActivityEvent,
+  ActivityKind,
+  FeedHistoryAckData,
+  FeedHistoryPayload,
+  FeedReactAckData,
+  FeedReactPayload,
+  FeedReactionPayload,
+  PlazaReportAckData,
+  PlazaReportPayload,
+  Stamp,
+} from "./social.ts";
 // The back office quest editor's choices (runtime values, so not under `export type *`).
 export { GAME_EVENT_TYPES, QUEST_WINDOWS } from "@thebingofi/engine/quest";
 // Re-exported for client convenience: QuestCompletedPayload.title and

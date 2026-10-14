@@ -68,6 +68,7 @@ import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
 import { serverError } from "../errors.ts";
+import { cleanText, REPORTS_TO_HIDE } from "../social/moderation.ts";
 import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
 import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 
@@ -127,8 +128,14 @@ export interface PlazaStore {
     accountId?: string,
     wallet?: string,
   ): Promise<PlazaMessage>;
-  /** Buffer contents, oldest -> newest (at most PLAZA_HISTORY_LIMIT). */
+  /** Buffer contents, oldest -> newest (at most PLAZA_HISTORY_LIMIT), hidden messages left out. */
   getHistory(): Promise<PlazaMessage[]>;
+  /**
+   * `reporterId` reports `messageId` (once per reporter). Returns whether it
+   * is now hidden (REPORTS_TO_HIDE distinct reporters), or undefined when no
+   * such visible message exists.
+   */
+  report(messageId: string, reporterId: string): Promise<{ readonly hidden: boolean } | undefined>;
 }
 
 function validateNickname(value: unknown): string {
@@ -307,6 +314,8 @@ function withNormalizedAttachment(message: PlazaMessage): PlazaMessage {
 interface PlazaBackend {
   insert(message: PlazaMessage, accountId: string | undefined): Promise<void>;
   getHistory(): Promise<PlazaMessage[]>;
+  /** Records the report and returns the distinct reporter count, hiding the message at REPORTS_TO_HIDE. */
+  report(messageId: string, reporterId: string): Promise<number>;
   /**
    * Looks up a single message by id, regardless of whether it's still
    * within the PLAZA_HISTORY_LIMIT window returned by getHistory() -
@@ -319,6 +328,8 @@ interface PlazaBackend {
 
 function createInMemoryBackend(): PlazaBackend {
   const history: PlazaMessage[] = [];
+  const reports = new Map<string, Set<string>>();
+  const hidden = (m: PlazaMessage) => (reports.get(m.id)?.size ?? 0) >= REPORTS_TO_HIDE;
 
   return {
     async insert(message) {
@@ -331,11 +342,18 @@ function createInMemoryBackend(): PlazaBackend {
       // legacy-skillId -> attachment normalization (see
       // withNormalizedAttachment) - stored entries themselves are never
       // mutated, only what's returned to a caller.
-      return history.map(withNormalizedAttachment);
+      return history.filter((m) => !hidden(m)).map(withNormalizedAttachment);
     },
 
     async findById(id) {
-      return history.find((m) => m.id === id);
+      return history.find((m) => m.id === id && !hidden(m));
+    },
+
+    async report(messageId, reporterId) {
+      const who = reports.get(messageId) ?? new Set<string>();
+      who.add(reporterId);
+      reports.set(messageId, who);
+      return who.size;
     },
   };
 }
@@ -393,6 +411,7 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
       const result = await pg.query<PlazaMessageRow>(
         `SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
          FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id
+         WHERE m.hidden_at IS NULL
          ORDER BY m.created_at DESC LIMIT $1`,
         [PLAZA_HISTORY_LIMIT],
       );
@@ -403,7 +422,7 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
       try {
         const result = await pg.query<PlazaMessageRow>(
           `SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
-           FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id WHERE m.id = $1`,
+           FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id WHERE m.id = $1 AND m.hidden_at IS NULL`,
           [id],
         );
         return result.rows[0] ? rowToMessage(result.rows[0]) : undefined;
@@ -417,6 +436,22 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
         if ((err as { code?: string }).code === "22P02") return undefined;
         throw err;
       }
+    },
+
+    async report(messageId, reporterId) {
+      await pg.query(`INSERT INTO plaza_reports (message_id, reporter_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+        messageId,
+        reporterId,
+      ]);
+      const { rows } = await pg.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM plaza_reports WHERE message_id = $1`,
+        [messageId],
+      );
+      const count = rows[0]!.n;
+      if (count >= REPORTS_TO_HIDE) {
+        await pg.query(`UPDATE plaza_messages SET hidden_at = now() WHERE id = $1 AND hidden_at IS NULL`, [messageId]);
+      }
+      return count;
     },
   };
 }
@@ -444,7 +479,7 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
 
       const raw = (input ?? {}) as Record<string, unknown>;
       const nickname = validateNickname(raw.nickname);
-      const text = validateText(raw.text);
+      const text = cleanText(validateText(raw.text));
       const skillId = validateSkillId(raw.skillId);
       const replyTo = validateReplyTo(raw.replyTo);
       const attachment = validateAttachment(raw.attachment);
@@ -478,6 +513,12 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
 
     getHistory() {
       return backend.getHistory();
+    },
+
+    async report(messageId, reporterId) {
+      // findById already skips hidden messages and malformed ids.
+      if (typeof messageId !== "string" || !(await backend.findById(messageId))) return undefined;
+      return { hidden: (await backend.report(messageId, reporterId)) >= REPORTS_TO_HIDE };
     },
   };
 }

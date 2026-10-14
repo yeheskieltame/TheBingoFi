@@ -20,6 +20,7 @@ import { createPlazaStore } from "./plaza/plaza.ts";
 import { createPointsStore } from "./points/pointsStore.ts";
 import { createRealtimeServer } from "./realtime/server.ts";
 import { createReferralStore } from "./referral/referralStore.ts";
+import { createActivityStore } from "./social/activityStore.ts";
 
 // Boot only when run directly (node src/index.ts), not when imported as a library.
 if (import.meta.main) {
@@ -51,6 +52,8 @@ if (import.meta.main) {
   const pointsStore = createPointsStore(identityStore);
   // Realtime writes claims, HTTP serves /referral/me.
   const referralStore = createReferralStore();
+  // Realtime writes match/quest cards, HTTP writes Daily cards; one store so both reach the feed.
+  const activityStore = createActivityStore();
   // DI wiring: neither the HTTP nor the realtime layer builds a viem client
   // itself. One SkillService (one client, one catalog cache) backs
   // GET /metadata/:id.json, loadout:set and match start. Undefined (chain
@@ -63,7 +66,14 @@ if (import.meta.main) {
     );
   }
   const httpServer = createServer(
-    createHttpHandler({ resolveSkill: skills?.getSkill, plazaStore, identityStore, pointsStore, referralStore }),
+    createHttpHandler({
+      resolveSkill: skills?.getSkill,
+      plazaStore,
+      identityStore,
+      pointsStore,
+      referralStore,
+      activityStore,
+    }),
   );
   createRealtimeServer(httpServer, {
     verifyLoadout: skills?.verifyLoadout,
@@ -72,6 +82,7 @@ if (import.meta.main) {
     identity: identityStore,
     pointsStore,
     referralStore,
+    activityStore,
   });
   httpServer.listen(PORT, () => {
     console.log(`TheBingoFi realtime server ready on :${PORT}`);

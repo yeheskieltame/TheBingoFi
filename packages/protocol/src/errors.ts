@@ -65,6 +65,7 @@ export type ErrorCode =
   | "MESSAGE_TOO_LONG"
   | "INVALID_ATTACHMENT"
   | "REPLY_TARGET_NOT_FOUND"
+  | "PLAY_FIRST"
   | "REPLY_DEPTH_EXCEEDED"
   // -- infrastructure -------------------------------------------------
   | "CHAIN_UNAVAILABLE"
@@ -152,6 +153,7 @@ export const ALL_ERROR_CODES = [
   "MESSAGE_TOO_LONG",
   "INVALID_ATTACHMENT",
   "REPLY_TARGET_NOT_FOUND",
+  "PLAY_FIRST",
   "REPLY_DEPTH_EXCEEDED",
   // -- infrastructure -------------------------------------------------
   "CHAIN_UNAVAILABLE",
