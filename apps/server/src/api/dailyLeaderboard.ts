@@ -35,8 +35,8 @@ export interface DailySubmitResult {
 export interface LeaderboardStore {
   /** Records `entry` unless its account already played `dateISO`; either way returns the play that counts. */
   submitScore(dateISO: string, entry: DailySubmission): Promise<DailySubmitResult>;
-  /** Top MAX_LEADERBOARD_SIZE plays for `dateISO`: score desc, earlier submission first on ties. */
-  getLeaderboard(dateISO: string): Promise<LeaderboardEntry[]>;
+  /** Top MAX_LEADERBOARD_SIZE plays for `dateISO`: score desc, earlier submission first on ties. `viewerId`'s row gets `me`. */
+  getLeaderboard(dateISO: string, viewerId?: string): Promise<LeaderboardEntry[]>;
   /** Every day (ISO "YYYY-MM-DD") `playerId` (an accountId) played, unordered - GET /daily/streak's input. */
   getPlayedDates(playerId: string): Promise<string[]>;
 }
@@ -65,9 +65,11 @@ function createInMemoryLeaderboardStore(): LeaderboardStore {
       return { inserted: true, play };
     },
 
-    async getLeaderboard(dateISO) {
+    async getLeaderboard(dateISO, viewerId) {
       // Map keeps insertion order and sort is stable, so ties rank by who submitted first.
-      return Array.from(playsByDate.get(dateISO)?.values() ?? [], toEntry)
+      return Array.from(playsByDate.get(dateISO) ?? [], ([accountId, play]) =>
+        accountId === viewerId ? { ...toEntry(play), me: true as const } : toEntry(play),
+      )
         .sort((a, b) => b.score - a.score)
         .slice(0, MAX_LEADERBOARD_SIZE);
     },
@@ -111,20 +113,21 @@ function createPostgresLeaderboardStore(pg: Pool): LeaderboardStore {
       };
     },
 
-    async getLeaderboard(dateISO) {
+    async getLeaderboard(dateISO, viewerId) {
       // Banned accounts drop off (like the BP leaderboard); a back office rename shows on today's entry too.
-      const result = await pg.query<DailyScoreRow>(
+      const result = await pg.query<DailyScoreRow & { readonly me: boolean | null }>(
         `SELECT CASE WHEN p.nickname_pinned THEN p.nickname ELSE d.nickname END AS nickname,
-                d.score, d.calls_to_bingo, p.wallet FROM daily_scores d
+                d.score, d.calls_to_bingo, p.wallet, d.player_id = $3 AS me FROM daily_scores d
          LEFT JOIN players p ON p.id = d.player_id
          WHERE d.date = $1 AND p.banned_at IS NULL ORDER BY d.score DESC, d.submitted_at ASC LIMIT $2`,
-        [dateISO, MAX_LEADERBOARD_SIZE],
+        [dateISO, MAX_LEADERBOARD_SIZE, viewerId ?? null],
       );
       return result.rows.map((row) => ({
         nickname: row.nickname,
         score: row.score,
         callsToBingo: row.calls_to_bingo,
         ...(row.wallet ? { wallet: row.wallet } : {}),
+        ...(row.me ? { me: true } : {}),
       }));
     },
 

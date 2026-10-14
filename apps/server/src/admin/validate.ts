@@ -3,6 +3,7 @@
  * path segment and query value is checked here before it reaches SQL.
  * Pure functions, no I/O.
  */
+import { CELL_SWAP, DOUBLE_CALL, GHOST_CALL, NULLIFY, WILD_DAUB } from "@thebingofi/engine";
 import type { PointsConfig } from "@thebingofi/engine/points";
 import { GAME_EVENT_TYPES, QUEST_WINDOWS, type QuestDef, type QuestFilter } from "@thebingofi/engine/quest";
 import type {
@@ -247,11 +248,26 @@ function requireLocalized(value: unknown, field: string, max: number): QuestDef[
   return { en: requireText(record.en, `${field}.en`, max), ko: requireText(record.ko, `${field}.ko`, max) };
 }
 
-function validateFilter(value: unknown): QuestFilter | undefined {
+/** The effect types a skill_used event can carry (the engine's starter skills). */
+const EFFECT_TYPES: readonly string[] = [WILD_DAUB, DOUBLE_CALL, GHOST_CALL, CELL_SWAP, NULLIFY];
+
+/** Each filter key only ever matches one event type (engine quest.ts's eventMatchesFilter). */
+const FILTER_EVENT_TYPE = {
+  effectType: "skill_used",
+  anyLineIndexIn: "line_completed",
+  minBotLevel: "match_won",
+} as const satisfies Record<keyof QuestFilter, QuestDef["eventType"]>;
+
+/** A filter that can never match `eventType` would publish a quest nobody can complete, so it is refused. */
+function validateFilter(value: unknown, eventType: QuestDef["eventType"]): QuestFilter | undefined {
   if (value === undefined || value === null) return undefined;
   const record = requireObject(value);
+  for (const [key, only] of Object.entries(FILTER_EVENT_TYPE)) {
+    if (record[key] !== undefined && eventType !== only) throw invalid(`filter.${key} only applies to ${only} quests`);
+  }
   const filter: { effectType?: string; anyLineIndexIn?: number[]; minBotLevel?: number } = {};
-  if (record.effectType !== undefined) filter.effectType = requireText(record.effectType, "filter.effectType", 32);
+  if (record.effectType !== undefined)
+    filter.effectType = requireOneOf(record.effectType, "filter.effectType", EFFECT_TYPES);
   if (record.anyLineIndexIn !== undefined) {
     if (!Array.isArray(record.anyLineIndexIn) || record.anyLineIndexIn.length === 0) {
       throw invalid("filter.anyLineIndexIn must be a non-empty array");
@@ -281,12 +297,13 @@ export function validateQuestSave(body: unknown): AdminQuestSaveRequest {
     raw.description === undefined || raw.description === null
       ? undefined
       : requireLocalized(raw.description, "quest.description", MAX_QUEST_DESCRIPTION_LENGTH);
-  const filter = validateFilter(raw.filter);
+  const eventType = requireOneOf(raw.eventType, "quest.eventType", GAME_EVENT_TYPES);
+  const filter = validateFilter(raw.filter, eventType);
   const quest: QuestDef = {
     id: raw.id,
     title: requireLocalized(raw.title, "quest.title", MAX_QUEST_TITLE_LENGTH),
     ...(description ? { description } : {}),
-    eventType: requireOneOf(raw.eventType, "quest.eventType", GAME_EVENT_TYPES),
+    eventType,
     target: requireInt(raw.target, "quest.target", 1, 1000),
     window: requireOneOf(raw.window, "quest.window", QUEST_WINDOWS),
     reward: {

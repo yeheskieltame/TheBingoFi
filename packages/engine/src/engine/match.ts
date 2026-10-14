@@ -24,7 +24,7 @@
 import { type Board, MAX_NUMBER, MIN_NUMBER, validateBoard } from "./board.ts";
 import { engineError } from "./error.ts";
 import { countCompletedLinesForPlayer } from "./lines.ts";
-import { skillNumber } from "./skills.ts";
+import { NULLIFY, skillNumber } from "./skills.ts";
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 5;
@@ -223,23 +223,46 @@ export function checkForWinner(state: MatchState, actingPlayerId: string): Match
   return state;
 }
 
+/**
+ * Every player at LINES_TO_WIN+ lines right now (forfeited seats left out), in
+ * seat order. More than one at the end of a match means a same-call tie,
+ * which turn order broke (see winners).
+ */
+export function playersWithBingo(state: MatchState): readonly string[] {
+  return winners(state, new Set(state.calledNumbers), 0);
+}
+
 /** Numbers no one can call any more because a Ghost Call took them (every player's ghostNumbers). Public. */
 export function lockedNumbers(state: MatchState): readonly number[] {
   return state.players.flatMap((player) => player.ghostNumbers ?? []);
 }
 
+/** How many numbers a match has called: calledNumbers plus Ghost Calls, which take a number out of play too. */
+export function callCount(state: MatchState): number {
+  return state.calledNumbers.length + lockedNumbers(state).length;
+}
+
+/** The numbers `player`'s unplayed cards hold back. NULLIFY holds none: it can only answer a rival's skill, so it may never be played at all. */
+function heldCardNumbers(player: MatchPlayer): number[] {
+  return (player.loadout ?? []).filter((s) => s.chargesLeft > 0 && s.effectType !== NULLIFY).map(skillNumber);
+}
+
 /**
  * Numbers `playerId` may not call because they sit on an opponent's unplayed
  * skill card: a card's number belongs to its holder until the card is played.
- * Empty when honouring that would leave `playerId` nothing to call at all.
+ * Reactive cards (NULLIFY) hold nothing back, and a number on one of
+ * `playerId`'s own cards is never reserved from them. Empty when honouring
+ * that would leave `playerId` nothing to call at all.
  */
 export function reservedNumbersFor(state: MatchState, playerId: string): readonly number[] {
+  const self = state.players.find((player) => player.id === playerId);
+  const own = new Set(self ? heldCardNumbers(self) : []);
   const taken = new Set([...state.calledNumbers, ...lockedNumbers(state)]);
   const reserved = new Set(
     state.players
       .filter((player) => player.id !== playerId && !player.forfeited)
-      .flatMap((player) => (player.loadout ?? []).filter((s) => s.chargesLeft > 0).map(skillNumber))
-      .filter((n) => !taken.has(n)),
+      .flatMap(heldCardNumbers)
+      .filter((n) => !taken.has(n) && !own.has(n)),
   );
   for (let n = MIN_NUMBER; n <= MAX_NUMBER; n++) if (!taken.has(n) && !reserved.has(n)) return [...reserved];
   return [];

@@ -8,6 +8,7 @@ import {
   dailyChallengeAward,
   flagsFor,
   isEligible,
+  matchCounts,
   type MatchAwardInput,
   type MatchAwardParticipant,
   pairKey,
@@ -91,6 +92,13 @@ describe("awardsForMatch: human matches", () => {
   it("a match under minCalls gives nobody match BP", () => {
     assert.deepEqual(awardsForMatch(pvp({ calls: 7 })), []);
     assert.equal(awardsForMatch(pvp({ calls: 8 })).length, 3);
+  });
+
+  it("matchCounts is the one minCalls gate: under it a match counts for nothing, at it it counts", () => {
+    assert.equal(matchCounts(0), false, "a 0-call forfeit");
+    assert.equal(matchCounts(POINTS_CONFIG.minCalls - 1), false);
+    assert.equal(matchCounts(POINTS_CONFIG.minCalls), true);
+    assert.equal(matchCounts(3, { ...POINTS_CONFIG, minCalls: 3 }), true, "the back office's value wins");
   });
 
   it("a forfeited seat earns nothing; the player left standing still wins", () => {
@@ -187,10 +195,12 @@ describe("awardsForMatch: bot matches", () => {
 describe("questAward / dailyChallengeAward", () => {
   const linked = { walletLinked: true, earnedToday: 0 };
 
-  it("a quest's seasonPoints become BP, capped and eligibility-gated", () => {
+  it("a quest's seasonPoints become BP in full, eligibility-gated", () => {
     assert.equal(questAward(20, linked), 20);
-    assert.equal(questAward(20, { ...linked, earnedToday: 290 }), 10);
-    assert.equal(questAward(20, { ...linked, earnedToday: 300 }), 0);
+    // Past the daily cap a quest still pays: it pays once per period, and a
+    // capped-out quest could never be paid again (it is already completed).
+    assert.equal(questAward(20, { ...linked, earnedToday: 290 }), 20);
+    assert.equal(questAward(20, { ...linked, earnedToday: 300 }), 20);
     assert.equal(questAward(20, { walletLinked: false, earnedToday: 0 }), 0);
     assert.equal(questAward(20, { ...linked, banned: true }), 0);
     assert.equal(questAward(0, linked), 0);

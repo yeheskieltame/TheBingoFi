@@ -135,6 +135,27 @@ describe("points store (in-memory): match awards", () => {
     assert.equal((await points.summary("a", AT)).earnedToday, 30);
   });
 
+  it("a quest pays in full past the daily cap; matches after it earn nothing more that day", async () => {
+    const points = store(accounts(), { config: { ...POINTS_CONFIG, dailyCap: 30 } });
+    const quest = { accountId: "a", questId: "q1", periodKey: "p", seasonPoints: 20, at: AT };
+    assert.equal(await points.awardQuest(quest), 20);
+    assert.equal(await points.awardQuest({ ...quest, questId: "q2" }), 20, "not clamped to the 10 left under the cap");
+    const match = await points.recordMatch(pvp("a", "b"));
+    assert.deepEqual(
+      match.awards.filter((x) => x.accountId === "a"),
+      [],
+    );
+    assert.equal(await points.seasonBalance("a"), 40);
+  });
+
+  it("currentSeasonId: the running season, else the latest", async () => {
+    const s1 = { id: "S1", name: "Season 1", startsAt: new Date(0), endsAt: new Date(1), snapshotAt: new Date(1) };
+    const s2 = { id: "S2", name: "Season 2", startsAt: new Date(2), endsAt: null, snapshotAt: null };
+    assert.equal(await store(accounts(), { seasons: [s1, s2] }).currentSeasonId(), "S2");
+    assert.equal(await store(accounts(), { seasons: [s1] }).currentSeasonId(), "S1");
+    assert.equal(await store().currentSeasonId(), "S1");
+  });
+
   it("no running season, or a frozen one, pays nothing but still records", async () => {
     const ended = { id: "S0", name: "Season 0", startsAt: new Date(0), endsAt: new Date(1), snapshotAt: new Date(1) };
     for (const seasons of [[ended], [{ ...ended, endsAt: null }]]) {
@@ -162,6 +183,13 @@ describe("points store (in-memory): quest and daily awards", () => {
     assert.equal(await points.awardDaily({ accountId: "a", date: "2026-10-06", score: 1000, at: AT }), 10);
     assert.equal(await points.awardDaily({ accountId: "a", date: "2026-10-06", score: 1000, at: AT }), 0);
     assert.equal(await points.awardDaily({ accountId: "g", date: "2026-10-06", score: 1000, at: AT }), 0);
+  });
+
+  it("a Daily-only player is listed under their Daily name; the first name sticks", async () => {
+    const points = store();
+    await points.awardDaily({ accountId: "a", date: "2026-10-06", score: 900, nickname: "Ella", at: AT });
+    await points.awardDaily({ accountId: "a", date: "2026-10-07", score: 900, nickname: "Other", at: AT });
+    assert.equal((await points.leaderboard()).entries[0]!.nickname, "Ella");
   });
 });
 

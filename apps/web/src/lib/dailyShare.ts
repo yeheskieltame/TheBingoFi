@@ -1,7 +1,7 @@
 /**
  * Client-side Daily Challenge share card (docs/social-growth.mdx) - a one-line
- * headline plus a 5x5 emoji grid showing which cells were marked by the
- * time BINGO was reached. Board numbers are never included, so sharing a
+ * headline plus a 5x5 emoji grid showing the cells of the lines complete at
+ * BINGO. Board numbers are never included, so sharing a
  * result doesn't spoil the puzzle for friends who haven't played it yet.
  *
  * Moved here from packages/engine/src/daily/share.ts (Phase 2 i18n Task

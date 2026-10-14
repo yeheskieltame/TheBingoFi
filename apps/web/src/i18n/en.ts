@@ -328,6 +328,7 @@ export const en = {
       victory: "Victory",
       defeat: "Defeat",
       reasonForfeit: "Won by forfeit",
+      tieLost: "You hit BINGO on the same call. Ties go to whoever made the call, then turn order.",
       playAgain: "Play Again",
       shareToPlaza: "Share to Clubhouse",
       sharingToPlaza: "Sharing...",
@@ -977,6 +978,13 @@ export const en = {
     statWinRate: "Win rate",
     statPoints: "Season BP",
     statStreak: "Daily streak",
+    /** Quest-reward cosmetics by id (QuestReward.cosmeticId); an id not listed reads as cosmeticFallback. */
+    cosmetics: {
+      badge_bot_lv10_slayer: "Bot Lv10 Slayer",
+      frame_weekly_champion: "Weekly Champion",
+    } as Record<string, string>,
+    cosmeticFallback: "Quest reward",
+    cosmeticsLabel: "Badges",
   },
   /**
    * One player-facing sentence per `ErrorCode` on the wire (see
@@ -1005,7 +1013,7 @@ export const en = {
     MATCH_NOT_STARTED: "This match hasn't started yet.",
     SKILL_PENDING: "Wait for the skill in progress to resolve first.",
     SKILL_NOT_AVAILABLE: "That skill isn't in your loadout, or it's out of charges.",
-    SKILL_INVALID_TARGET: "That isn't a valid target for this skill.",
+    SKILL_INVALID_TARGET: "That card has no effect right now: its number is already marked or called.",
     NOT_AWAITING_RESPONSE: "There's no skill waiting for your answer.",
     INTERNAL: "Something went wrong - please try again.",
     // -- room lifecycle ---------------------------------------------------

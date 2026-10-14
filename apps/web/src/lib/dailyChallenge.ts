@@ -1,11 +1,15 @@
 /**
  * "Beat my Daily" links. Everyone plays the same call sequence each day, so a
  * friend can face exactly the result you got: the link carries your name,
- * the day's number, your score, your calls to BINGO and which cells you had
- * marked (a 25-bit mask - positions only, never numbers, so it spoils
- * nothing). Plain query params, no server round-trip.
+ * the day's number, your score, your calls to BINGO and the cells of your
+ * complete lines (a 25-bit mask - positions only, never numbers, so it
+ * spoils nothing). Plain query params, no server round-trip.
  * // ponytail: the link is unsigned; it only ever powers a bragging banner, never points or rewards.
+ * It still unfurls on our domain, so parseChallenge drops any result the game cannot produce.
  */
+
+import { LINES, LINES_TO_WIN } from "@thebingofi/engine";
+import { challengeNumber, challengeScore } from "@thebingofi/engine/daily";
 
 export interface DailyChallenge {
   readonly nickname: string;
@@ -17,6 +21,10 @@ export interface DailyChallenge {
 }
 
 const FULL_MASK = 2 ** 25 - 1;
+/** Same cap as a server nickname. */
+const MAX_NAME_LENGTH = 24;
+/** The server's hidden-character rule for nicknames (control, bidi, zero-width), plus U+FFFD from a malformed escape. */
+const HIDDEN_CHARS_RE = /[\p{Cc}​‎‏‪-‮⁦-⁩﻿�]/gu;
 
 export function maskOf(marked: readonly boolean[]): number {
   return marked.reduce((mask, on, i) => (on ? mask + 2 ** i : mask), 0);
@@ -43,17 +51,40 @@ const int = (value: string | null, min: number, max: number): number | undefined
   return n >= min && n <= max ? n : undefined;
 };
 
-/** Reads a challenge from a URL's search params; undefined unless every field is present and sane. */
-export function parseChallenge(params: { get(name: string): string | null }): DailyChallenge | undefined {
-  const nickname = params.get("vs")?.trim().slice(0, 24);
-  const number = int(params.get("d"), 1, 1_000_000);
+/** The name as a link may show it: hidden characters gone, whitespace collapsed, at most 24 characters. */
+function cleanName(raw: string | null): string {
+  const name = (raw ?? "").replace(HIDDEN_CHARS_RE, "").replace(/\s+/g, " ").trim();
+  return Array.from(name).slice(0, MAX_NAME_LENGTH).join("").trim();
+}
+
+/**
+ * True when the game could have produced this result: BINGO is 5 complete lines, every
+ * marked cell took one call, and the score follows from the calls.
+ */
+function possible(score: number, calls: number, mask: number): boolean {
+  const cells = cellsOf(mask);
+  const lines = LINES.filter((line) => line.every((i) => cells[i])).length;
+  return lines >= LINES_TO_WIN && cells.filter(Boolean).length <= calls && score === challengeScore(calls);
+}
+
+/**
+ * Reads a challenge from a URL's search params; undefined unless every field is present
+ * and the result is one the game can produce, up to tomorrow's Daily (`now`'s UTC day + 1,
+ * so a viewer's clock skew never hides a fresh link). Undefined means a plain Daily invite.
+ */
+export function parseChallenge(
+  params: { get(name: string): string | null },
+  now: Date = new Date(),
+): DailyChallenge | undefined {
+  const nickname = cleanName(params.get("vs"));
+  const number = int(params.get("d"), 1, challengeNumber(now.toISOString().slice(0, 10)) + 1);
   const score = int(params.get("s"), 0, 100_000);
   const calls = int(params.get("c"), 1, 25);
   const mask = int(params.get("m"), 0, FULL_MASK);
   if (!nickname || number === undefined || score === undefined || calls === undefined || mask === undefined) {
     return undefined;
   }
-  return { nickname, number, score, calls, mask };
+  return possible(score, calls, mask) ? { nickname, number, score, calls, mask } : undefined;
 }
 
 /** How a result stands against the challenge: the higher score wins, fewer calls breaks a tie. */

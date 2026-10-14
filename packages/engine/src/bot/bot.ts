@@ -91,13 +91,22 @@ function scoreCandidate(board: Board, calledSet: ReadonlySet<number>, candidate:
   return total;
 }
 
+export interface PickCallOptions {
+  /** Numbers the bot may not call and that are NOT marked on its board: rivals' Ghost Calls, numbers reserved by rivals' cards. */
+  readonly excluded?: readonly number[];
+  /** Numbers called only when nothing else is open: the bot's own unplayed card numbers (a plain call wastes the card). */
+  readonly avoid?: readonly number[];
+}
+
 /**
  * Picks the bot's next call: candidates are every number 1-25 not yet in
  * `calledNumbers` (the bot may call ANY uncalled number, not just ones on
- * its own board - same as a human player). Epsilon-greedy over
+ * its own board - same as a human player), minus `opts.excluded`, and minus
+ * `opts.avoid` while anything else is open. Epsilon-greedy over
  * `scoreCandidate` per `epsilonForLevel(level)`:
  *  - draws one `rng()` value; if it's < epsilon, calls `rng()` again to pick
- *    a uniformly random candidate (explore).
+ *    a uniformly random candidate (explore). Lv1 alone draws once more first
+ *    and, below LV1_WEAK_SHARE, picks its lowest-scoring candidate instead.
  *  - otherwise (probability 1 - epsilon, and always at Lv10 where epsilon
  *    is exactly 0) picks the candidate with the highest scoreCandidate,
  *    ties broken uniformly at random with one more `rng()` draw.
@@ -114,31 +123,49 @@ export function pickCall(
   rng: Rng,
   /** Numbers already marked for the bot alone (its ghost calls, its daubed cells): never called again, scored as marked. */
   ownMarks: readonly number[] = [],
+  opts: PickCallOptions = {},
 ): number {
   const calledSet = new Set([...calledNumbers, ...ownMarks]);
-  const candidates: number[] = [];
+  const excluded = new Set(opts.excluded ?? []);
+  const open: number[] = [];
   for (let n = MIN_NUMBER; n <= MAX_NUMBER; n++) {
-    if (!calledSet.has(n)) candidates.push(n);
+    if (!calledSet.has(n) && !excluded.has(n)) open.push(n);
   }
-  if (candidates.length === 0) {
+  if (open.length === 0) {
     throw engineError("INTERNAL", "pickCall: no uncalled numbers remain");
   }
+  const avoid = new Set(opts.avoid ?? []);
+  const spare = open.filter((n) => !avoid.has(n));
+  const candidates = spare.length > 0 ? spare : open;
 
   const epsilon = epsilonForLevel(level);
   if (rng() < epsilon) {
+    // Lv1 is the onboarding opponent: most of its loose calls go to its own
+    // weakest number, so a beginner tapping at random usually wins (~70% in sim).
+    if (level <= MIN_BOT_LEVEL && rng() < LV1_WEAK_SHARE) {
+      return pickTop(candidates, (n) => -scoreCandidate(board, calledSet, n), rng);
+    }
     const index = Math.floor(rng() * candidates.length);
     return candidates[index]!;
   }
 
   // Ties are broken with rng: a fixed tie-break let a scripted human board exploit Lv10.
+  return pickTop(candidates, (n) => scoreCandidate(board, calledSet, n), rng);
+}
+
+/** Share of Lv1's explore draws that pick its weakest number instead of a random one. */
+const LV1_WEAK_SHARE = 0.6;
+
+/** The candidate with the highest `value`, ties broken with one `rng()` draw. */
+function pickTop(candidates: readonly number[], value: (n: number) => number, rng: Rng): number {
   let best: number[] = [];
-  let bestScore = -1;
+  let bestValue = -Infinity;
   for (const candidate of candidates) {
-    const score = scoreCandidate(board, calledSet, candidate);
-    if (score > bestScore) {
+    const v = value(candidate);
+    if (v > bestValue) {
       best = [candidate];
-      bestScore = score;
-    } else if (score === bestScore) {
+      bestValue = v;
+    } else if (v === bestValue) {
       best.push(candidate);
     }
   }

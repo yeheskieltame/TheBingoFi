@@ -294,11 +294,18 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
 
     awardQuest(input) {
       return awardOne(input.accountId, input.at ?? new Date(), "quest", questSourceId(input), (s) =>
-        questAward(input.seasonPoints, s, config()),
+        questAward(input.seasonPoints, s),
       );
     },
 
-    awardDaily(input) {
+    async awardDaily(input) {
+      if (input.nickname) {
+        // Same first-name-sticks rule as recordMatch, so a Daily-only player isn't a bare wallet.
+        await pg.query(`UPDATE players SET nickname = $2 WHERE id = $1 AND nickname IS NULL`, [
+          input.accountId,
+          input.nickname,
+        ]);
+      }
       return awardOne(input.accountId, input.at ?? new Date(), "daily", dailySourceId(input), (s) =>
         dailyChallengeAward(input.score, s, config()),
       );
@@ -314,6 +321,10 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
     async seasonBalance(accountId) {
       const season = displaySeason(await loadSeasons(pg));
       return season ? balanceIn(season.id, accountId) : 0;
+    },
+
+    async currentSeasonId() {
+      return displaySeason(await loadSeasons(pg))?.id;
     },
 
     async summary(accountId, at = new Date()) {
