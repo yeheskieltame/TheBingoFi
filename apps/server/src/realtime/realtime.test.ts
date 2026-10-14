@@ -609,7 +609,11 @@ test('room:createBot mode "standard": the bot plays its own skills and the match
       while (state.status !== "finished" && guard < 60) {
         guard++;
         if (state.currentTurnPlayerId === humanId && !state.pendingSkill) {
-          const called = new Set([...(state.calledNumbers as number[]), ...(state.lockedNumbers as number[])]);
+          const called = new Set([
+            ...(state.calledNumbers as number[]),
+            ...(state.lockedNumbers as number[]),
+            ...(state.reservedNumbers as number[]),
+          ]);
           let n = 25;
           while (called.has(n)) n--;
           const res = await emit(human, "match:call", { number: n });

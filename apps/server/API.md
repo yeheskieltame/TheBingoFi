@@ -1542,11 +1542,11 @@ wire with exactly the code the engine threw.
 | `NOT_YOUR_TURN` | It's someone else's turn. |
 | `INVALID_NUMBER` | Called number is outside 1-25. |
 | `NUMBER_ALREADY_CALLED` | That number was already called this match. |
+| `NUMBER_RESERVED` | That number is on an opponent's unplayed skill card (see `reservedNumbers`). |
 | `MATCH_FINISHED` | The match is over; no further actions accepted. |
 | `MATCH_NOT_STARTED` | The room has no match in progress yet. |
 | `SKILL_PENDING` | A Nullify window is still open; wait for it to resolve. |
 | `SKILL_NOT_AVAILABLE` | Not in your loadout, or no charge left. |
-| `SKILL_ALREADY_USED_THIS_TURN` | One skill per turn. |
 | `SKILL_INVALID_TARGET` | `args` don't fit the effect (bad cell index, missing `a`/`b`). |
 | `NOT_AWAITING_RESPONSE` | `skill:respond` from someone not in the pending skill's `awaiting`. |
 | `INTERNAL` | Unexpected server-side failure. `error` is always the generic "Internal server error"; the real one is server-side only. |

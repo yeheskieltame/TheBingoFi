@@ -574,6 +574,10 @@ export async function maybeStartMatch(room: Room, opts: SubmitBoardOptions = {})
   }
   if (room.bot?.loadout?.length) loadouts[room.bot.playerId] = room.bot.loadout;
 
+  if (room.mode === "standard") {
+    const skills = room.players.map((p) => `${p.nickname}=[${(loadouts[p.playerId] ?? []).map((s) => s.effectType)}]`);
+    console.log(`[rooms] ${room.code} starts with skills: ${skills.join(" ")}`);
+  }
   if (rooms.get(room.code) !== room || room.phase !== "draft") return false;
   if (room.players.length < MIN_PLAYERS || !room.players.every((p) => p.board)) return false;
 

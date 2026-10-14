@@ -10,7 +10,7 @@
  * see board.ts for why.
  *
  * Skill system: the skill-shaped state (loadout, daubedCells,
- * ghostNumbers, pendingSkill, skillUsedThisTurn) lives here because
+ * ghostNumbers, pendingSkill) lives here because
  * it's part of MatchState/MatchPlayer's shape, but the skill *actions*
  * (useSkill, respondToSkill, and per-skill effect resolution) live in
  * skills.ts to keep this file focused on the baseline turn/call/win loop.
@@ -24,6 +24,7 @@
 import { type Board, MAX_NUMBER, MIN_NUMBER, validateBoard } from "./board.ts";
 import { engineError } from "./error.ts";
 import { countCompletedLinesForPlayer } from "./lines.ts";
+import { skillNumber } from "./skills.ts";
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 5;
@@ -100,9 +101,6 @@ export interface MatchState {
   /** Set while a skill use is waiting on opponents' Nullify decisions -
    *  see skills.ts. While set, callNumber and useSkill both reject. */
   readonly pendingSkill?: PendingSkill;
-  /** Whether the current turn's player has already used a skill this turn
-   *  (max 1 skill per turn). Reset to false whenever the turn changes. */
-  readonly skillUsedThisTurn: boolean;
 }
 
 export interface CreateMatchOptions {
@@ -161,7 +159,6 @@ export function createMatch(players: readonly MatchPlayer[], opts: CreateMatchOp
     calledNumbers: [],
     currentTurnIndex: firstTurnIndex,
     status: "in_progress",
-    skillUsedThisTurn: false,
   };
 }
 
@@ -232,10 +229,28 @@ export function lockedNumbers(state: MatchState): readonly number[] {
 }
 
 /**
+ * Numbers `playerId` may not call because they sit on an opponent's unplayed
+ * skill card: a card's number belongs to its holder until the card is played.
+ * Empty when honouring that would leave `playerId` nothing to call at all.
+ */
+export function reservedNumbersFor(state: MatchState, playerId: string): readonly number[] {
+  const taken = new Set([...state.calledNumbers, ...lockedNumbers(state)]);
+  const reserved = new Set(
+    state.players
+      .filter((player) => player.id !== playerId && !player.forfeited)
+      .flatMap((player) => (player.loadout ?? []).filter((s) => s.chargesLeft > 0).map(skillNumber))
+      .filter((n) => !taken.has(n)),
+  );
+  for (let n = MIN_NUMBER; n <= MAX_NUMBER; n++) if (!taken.has(n) && !reserved.has(n)) return [...reserved];
+  return [];
+}
+
+/**
  * Plays one turn: `playerId` calls `calledNumber`. Validates, in order,
  * that the match is still running, that no skill is pending a Nullify
  * decision, that it is `playerId`'s turn, and that `calledNumber` is a
- * fresh integer in [1, 25] (not called yet, not locked by a Ghost Call).
+ * fresh integer in [1, 25] (not called yet, not locked by a Ghost Call,
+ * not on an opponent's unplayed skill card - see reservedNumbersFor).
  * The number is marked on every board, every player is checked for a win
  * (turn-order tie-break, see `winners`/`checkForWinner`), and the turn
  * advances. Returns a new MatchState; throws on any invalid call.
@@ -272,6 +287,9 @@ export function callNumber(state: MatchState, playerId: string, calledNumber: nu
   if (lockedNumbers(state).includes(calledNumber)) {
     throw engineError("NUMBER_ALREADY_CALLED", `Number ${calledNumber} was taken by a Ghost Call`);
   }
+  if (reservedNumbersFor(state, playerId).includes(calledNumber)) {
+    throw engineError("NUMBER_RESERVED", `Number ${calledNumber} is on an opponent's skill card`);
+  }
 
   const calledNumbers = [...state.calledNumbers, calledNumber];
   const resolved = checkForWinner({ ...state, calledNumbers }, playerId);
@@ -280,6 +298,5 @@ export function callNumber(state: MatchState, playerId: string, calledNumber: nu
   return {
     ...resolved,
     currentTurnIndex: nextActiveTurnIndex(resolved, callerIndex),
-    skillUsedThisTurn: false,
   };
 }

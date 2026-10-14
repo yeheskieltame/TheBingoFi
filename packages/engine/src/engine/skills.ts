@@ -206,8 +206,7 @@ function resolveSkillEffect(state: MatchState, playerId: string, effectType: str
  * `playerId` uses `effectType` (one of WILD_DAUB/DOUBLE_CALL/GHOST_CALL/
  * CELL_SWAP - NULLIFY is reaction-only, see respondToSkill) with `input`.
  * Requires, in order: the match is in progress, no skill is already
- * pending, it's `playerId`'s turn, they haven't already used a skill this
- * turn, `effectType` is a real usable skill, they hold an available charge
+ * pending, it's `playerId`'s turn, `effectType` is a real usable skill, they hold an available charge
  * of it, and the card's number gives the effect something to do (see
  * validateSkill). The charge is consumed immediately
  * regardless of what happens next (Nullify never refunds it).
@@ -231,9 +230,6 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
   if (callerIndex !== state.currentTurnIndex) {
     const expectedId = state.players[state.currentTurnIndex]!.id;
     throw engineError("NOT_YOUR_TURN", `It is not ${playerId}'s turn, expected ${expectedId}`);
-  }
-  if (state.skillUsedThisTurn) {
-    throw engineError("SKILL_ALREADY_USED_THIS_TURN", `${playerId} has already used a skill this turn`);
   }
 
   if (effectType === NULLIFY) {
@@ -259,7 +255,7 @@ export function useSkill(state: MatchState, playerId: string, effectType: string
   const args: SkillArgs = { cellIndex: input.cellIndex, number };
 
   const players = consumeCharge(state, callerIndex, instanceIndex);
-  const next: MatchState = { ...state, players, skillUsedThisTurn: true };
+  const next: MatchState = { ...state, players };
 
   if (effectType === CELL_SWAP) {
     return resolveSkillEffect(next, playerId, effectType, args);

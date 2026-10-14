@@ -40,7 +40,6 @@ export function forfeitPlayer(state: MatchState, playerId: string): MatchState {
     next = {
       ...next,
       currentTurnIndex: nextActiveTurnIndex(next, index),
-      skillUsedThisTurn: false,
     };
   }
   return next;

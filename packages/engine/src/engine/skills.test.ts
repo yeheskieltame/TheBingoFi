@@ -8,6 +8,7 @@ import {
   createMatch,
   lockedNumbers,
   type MatchPlayer,
+  reservedNumbersFor,
   type MatchState,
   type SkillInstance,
 } from "./match.ts";
@@ -99,7 +100,6 @@ test("createMatch defaults every player's skill state to empty/false when no loa
     { id: "p1", board: identityBoard() },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  assert.equal(state.skillUsedThisTurn, false);
   assert.equal(state.pendingSkill, undefined);
   for (const player of state.players) {
     assert.deepEqual(player.loadout, []);
@@ -173,23 +173,20 @@ test("useSkill consumes the charge immediately - a second use of the same skill 
   ]);
   state = useSkill(state, "p1", WILD_DAUB, {});
   assert.equal(playerIn(state, "p1").loadout![0]!.chargesLeft, 0);
-  state = callNumber(state, "p1", 10); // end the turn so skillUsedThisTurn doesn't mask the real check
+  state = callNumber(state, "p1", 10);
   state = callNumber(state, "p2", 11);
   assert.throws(() => useSkill(state, "p1", WILD_DAUB, {}), /no available charge/);
 });
 
-test("useSkill rejects a second skill in the same turn (max 1 skill per turn)", () => {
+test("both cards can be played in the same turn, and the turn stays with the caster", () => {
   const state = makeMatch([
     { id: "p1", board: identityBoard(), loadout: [skill(WILD_DAUB), skill(CELL_SWAP)] },
     { id: "p2", board: safeOpponentBoard() },
   ]);
-  const afterFirst = useSkill(state, "p1", WILD_DAUB, {});
-  assert.equal(afterFirst.skillUsedThisTurn, true);
-  assert.throws(() => useSkill(afterFirst, "p1", CELL_SWAP, { cellIndex: 1 }), /already used a skill this turn/);
-  assert.throws(
-    () => useSkill(afterFirst, "p1", CELL_SWAP, { cellIndex: 1 }),
-    (err: unknown) => err instanceof EngineError && err.code === "SKILL_ALREADY_USED_THIS_TURN",
-  );
+  const afterBoth = useSkill(useSkill(state, "p1", WILD_DAUB, {}), "p1", CELL_SWAP, { cellIndex: 1 });
+  assert.deepEqual(playerIn(afterBoth, "p1").daubedCells, [6]);
+  assert.equal(playerIn(afterBoth, "p1").board[1], 12);
+  assert.equal(afterBoth.currentTurnIndex, 0);
 });
 
 test("useSkill rejects NULLIFY - it can only be used to respond to a pending skill", () => {
@@ -522,6 +519,32 @@ test("with no skills used, callNumber behaves exactly as the pre-skill-system en
   ]);
   state = callNumber(state, "p1", 1);
   assert.equal(state.currentTurnIndex, 1);
-  assert.equal(state.skillUsedThisTurn, false);
   assert.equal(state.pendingSkill, undefined);
+});
+
+test("an unplayed card's number is its holder's: opponents can't call it until the card is played", () => {
+  let state = makeMatch([
+    { id: "p1", board: identityBoard() },
+    { id: "p2", board: safeOpponentBoard(), loadout: [skill(GHOST_CALL)] },
+  ]);
+  assert.deepEqual(reservedNumbersFor(state, "p1"), [13]);
+  assert.deepEqual(reservedNumbersFor(state, "p2"), []);
+  assert.throws(
+    () => callNumber(state, "p1", 13),
+    (err: unknown) => err instanceof EngineError && err.code === "NUMBER_RESERVED",
+  );
+  state = callNumber(state, "p1", 1);
+  state = useSkill(state, "p2", GHOST_CALL, {});
+  assert.deepEqual(reservedNumbersFor(state, "p1"), [], "a played card frees nothing: 13 is now Ghost-locked instead");
+});
+
+test("reservations lift when they would leave nothing to call", () => {
+  const start = makeMatch([
+    { id: "p1", board: identityBoard() },
+    { id: "p2", board: safeOpponentBoard(), loadout: [skill(WILD_DAUB)] },
+  ]);
+  const state = { ...start, calledNumbers: identityBoard().filter((n) => n !== 7 && n !== 8) };
+  assert.deepEqual(reservedNumbersFor(state, "p1"), [7], "8 is still free");
+  const onlySeven = { ...start, calledNumbers: identityBoard().filter((n) => n !== 7) };
+  assert.deepEqual(reservedNumbersFor(onlySeven, "p1"), []);
 });
