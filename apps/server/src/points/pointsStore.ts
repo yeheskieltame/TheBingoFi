@@ -230,7 +230,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
 
     awardQuest(input) {
       return awardOne(input.accountId, input.at ?? new Date(), "quest", questSourceId(input), (standing) =>
-        questAward(input.seasonPoints, standing, config()),
+        questAward(input.seasonPoints, standing),
       );
     },
 
@@ -247,6 +247,10 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
     async seasonBalance(accountId) {
       const season = displaySeason(seasons);
       return season ? (balances.get(balanceKey(season.id, accountId)) ?? 0) : 0;
+    },
+
+    async currentSeasonId() {
+      return displaySeason(seasons)?.id;
     },
 
     async summary(accountId, at = new Date()) {

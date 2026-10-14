@@ -17,7 +17,7 @@ export interface PointsConfig {
   readonly winVsBot: readonly number[];
   /** Max BP per UTC day from bot matches (played + won). */
   readonly botDailyCap: number;
-  /** Max BP per UTC day from every source except admin adjustments. */
+  /** Max BP per UTC day from matches and the daily challenge; quest BP count toward it but are never cut (see questAward). */
   readonly dailyCap: number;
   /** A match with fewer calls than this earns nothing at all (quick throwaway matches) - see matchCounts. */
   readonly minCalls: number;
@@ -159,14 +159,16 @@ export function awardsForMatch(input: MatchAwardInput, config: PointsConfig = PO
   return awards;
 }
 
-/** A completed quest's reward.seasonPoints as BP, capped; 0 when ineligible. */
-export function questAward(
-  seasonPoints: number,
-  account: AccountStanding,
-  config: PointsConfig = POINTS_CONFIG,
-): number {
+/**
+ * A completed quest's reward.seasonPoints as BP; 0 when ineligible. Paid in
+ * full even past the daily cap: a quest completes once per period, so the
+ * catalog already bounds it, and clamping it would lose it for good (the
+ * quest is completed and never pays again). It still counts toward the day's
+ * earnings, so later match BP only fill what is left under the cap.
+ */
+export function questAward(seasonPoints: number, account: AccountStanding): number {
   if (!isEligible(account)) return 0;
-  return clampToCap(Math.max(0, Math.floor(seasonPoints)), account.earnedToday, config.dailyCap);
+  return Math.max(0, Math.floor(seasonPoints));
 }
 
 /** BP for the day's first daily-challenge play, capped; 0 when ineligible. */

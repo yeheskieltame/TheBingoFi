@@ -52,6 +52,7 @@ import type {
 } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
+import { listCosmetics } from "./cosmeticStore.ts";
 import { getActiveQuests, getSkillMeta, liveOpsVersion } from "../liveops/liveOps.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
@@ -603,9 +604,10 @@ async function handleRequest(
       // `:playerId` here means the stable accountId from identity:hello
       // (see server/API.md's "Identity" section) - kept in the URL/param
       // name for backward compatibility, but it is NOT realtime/rooms.ts's
-      // ephemeral per-room playerId.
+      // ephemeral per-room playerId. Only the current day / ISO week /
+      // season's rows come back, so a client can match rows by questId alone.
       const playerId = requirePlayerId(pathname, "/quests/progress/");
-      ok(res, await getProgress(playerId));
+      ok(res, await getProgress(playerId, daily.today(), await points.currentSeasonId()));
       return;
     }
 
@@ -628,10 +630,11 @@ async function handleRequest(
       const address = requireWalletAddress(pathname, "/profile/");
       const account = await identityStore.accountByWallet(address);
       if (!account) throw new HttpError(404, `No player is linked to ${address}`, "NOT_FOUND");
-      const [state, summary, dates] = await Promise.all([
+      const [state, summary, dates, cosmetics] = await Promise.all([
         getProgression(account.playerId),
         points.summary(account.playerId, daily.now()),
         daily.store.getPlayedDates(account.playerId),
+        listCosmetics(account.playerId),
       ]);
       const view: PublicProfileResponse = {
         ...state,
@@ -640,6 +643,7 @@ async function handleRequest(
         nickname: account.nickname,
         ...(summary.rank === undefined ? {} : { seasonRank: summary.rank }),
         dailyStreak: streakFromDates(dates, daily.today()).streak,
+        cosmetics,
       };
       ok(res, view, "no-store");
       return;

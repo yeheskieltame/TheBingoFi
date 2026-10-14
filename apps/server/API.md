@@ -895,8 +895,8 @@ The server writes **activity cards** on its own (`social/activityStore.ts`):
 
 - `match_won`: a BINGO against players, or against a VS Bot Lv5 or higher. Forfeit wins and easier-bot wins make no card, and each player gets at most one win card per 10 minutes.
 - `daily_played`: the first Daily play of the day.
-- `quest_completed`: one card per call that finished quests.
-- `level_up`.
+- `quest_completed`: one card per call (or skill, shared result, referral) that finished weekly or season quests. Daily quests make no card.
+- `level_up`: only for every 5th level (5, 10, 15, ...), once per level and at most once per 10 minutes per player.
 - `streak`: Daily streaks of 3, 7, 14, 30, 50 or 100 days.
 
 Cards carry the nickname and the linked `wallet` when there is one. They never carry the accountId.
@@ -1122,7 +1122,11 @@ the same time (beating Lv5 → Lv1 + Lv3 + Lv5 all complete together). A win
 against a fellow human never carries a `botLevel`, so it never touches these
 quests. The XP reward scales up per level; Lv10 additionally grants a
 `cosmeticId` (a profile badge, "the highest level you have
-beaten becomes a profile badge").
+beaten becomes a profile badge"). A quest's `cosmeticId` is granted for good
+the moment it completes and listed in `GET /profile/:address`'s `cosmetics`.
+
+Season quests key their period on the current season's id (the running
+season, else the latest), so the ladder restarts with every new season.
 
 ### `GET /referral/me`
 
@@ -1145,7 +1149,11 @@ matches — send the `accountId` from `identity:hello`, not the per-room
 
 That account's quest progress (`QuestProgress[]`) — the SAME store used by
 the realtime layer (one source of truth, see `apps/server/src/api/questStore.ts`),
-so progress gained through matches automatically shows up here.
+so progress gained through matches automatically shows up here. Only the
+CURRENT period of each active quest comes back (the server's UTC day, its ISO
+week, the current season), so there is at most one row per quest and
+yesterday's daily never reads as done today. `count` stops at the quest's
+`target`.
 
 ```bash
 curl http://localhost:3001/quests/progress/<accountId>
@@ -1197,11 +1205,14 @@ records and review flags live in `apps/server/src/points/`.
   earns BP. Guests still get XP and levels.
 - **Awards.** Match played +2; a win against humans +10; a win against a bot
   by level 1–10: 1, 1, 2, 2, 3, 3, 4, 4, 5, 5. A completed quest pays its
-  `reward.seasonPoints` (once per quest period). The day's first daily
+  `reward.seasonPoints` (once per quest period); quest BP finished as a guest
+  are paid when the account links a wallet. The day's first daily
   challenge pays `floor(score / 100)`, at most 10 (the best possible score,
   1000, maps to 10).
 - **Caps (UTC day).** 300 BP a day from all sources; at most 50 of them from
-  bot matches. Admin adjustments don't count toward either cap.
+  bot matches. Admin adjustments don't count toward either cap. Quest BP
+  count toward the 300 but are always paid in full, even past it: a quest pays
+  once per period, and a capped-out quest could never pay again.
 - **Anti-collusion.** No match BP for a match under 8 calls, for a forfeited
   seat, or — between humans — for a pair that already played 3 matches
   together in the last 24h. Review flags are raised (one open flag per kind
@@ -1285,13 +1296,15 @@ curl "http://localhost:3001/wallet/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
 Another player's public card, looked up by the wallet they linked (guests have
 no public profile). Progression (`xp`, `level`, `wins`, `matchesPlayed`, ...
 same fields as `/progression`), the season's Bingo Points and rank, the Daily
-Challenge streak, and the name they last played under. The accountId never
+Challenge streak, the name they last played under, and the `cosmetics` their
+quests granted (ids, oldest first). The accountId never
 appears. `404 NOT_FOUND` when no player is linked to that address; `400
 INVALID_PAYLOAD` for a malformed address. `Cache-Control: no-store`.
 
 ```json
 { "ok": true, "data": { "nickname": "kiel", "xp": 1240, "level": 6, "xpIntoLevel": 90, "xpForNextLevel": 400,
-  "seasonPoints": 320, "seasonRank": 4, "wins": 21, "matchesPlayed": 30, "dailyStreak": 3 } }
+  "seasonPoints": 320, "seasonRank": 4, "wins": 21, "matchesPlayed": 30, "dailyStreak": 3,
+  "cosmetics": ["badge_bot_lv10_slayer"] } }
 ```
 
 ### `GET /metadata/:id.json`

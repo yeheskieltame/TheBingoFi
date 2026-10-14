@@ -79,6 +79,8 @@ export interface PointsStore {
   touchActivity(accountId: string, at?: Date): Promise<void>;
   /** The account's balance in the current season (the running one, else the latest). */
   seasonBalance(accountId: string): Promise<number>;
+  /** The current season's id (the running one, else the latest) - what season-window quests key their period on. */
+  currentSeasonId(): Promise<string | undefined>;
   summary(accountId: string, at?: Date): Promise<PointsSummaryResponse>;
   /** Top LEADERBOARD_SIZE wallet-linked, non-banned positive balances of the current season. */
   leaderboard(): Promise<PointsLeaderboardResponse>;

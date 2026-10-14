@@ -41,7 +41,6 @@ import type {
   ClubGetPayload,
   ClubJoinPayload,
   ClubListAckData,
-  LocalizedText,
   PlazaReportAckData,
   PlazaReportPayload,
   ReferralClaimAckData,
@@ -65,10 +64,13 @@ import type {
   WalletNoncePayload,
   WalletPurpose,
 } from "@thebingofi/protocol";
-import { recordEvent } from "../api/questStore.ts";
+import { getProgress, recordEvent } from "../api/questStore.ts";
 import { getProgression, recordProgressionEvent } from "../api/progressionStore.ts";
-import { levelForXp } from "@thebingofi/engine/progression";
+import { grantCosmetic } from "../api/cosmeticStore.ts";
+import { getActiveQuests } from "../liveops/liveOps.ts";
+import { applyProgression, EMPTY_PROGRESSION } from "@thebingofi/engine/progression";
 import { createActivityStore, isStamp, type ActivityInput, type ActivityStore } from "../social/activityStore.ts";
+import { createLevelCardGate, mergeOutcomes, type ProgressOutcome, progressCards } from "../social/progressCards.ts";
 import { createClubStore, validateClubName, validateClubTag, type ClubStore } from "../social/clubStore.ts";
 import { botShouldNullify, MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickBotSkill, pickCall } from "@thebingofi/engine/bot";
 import {
@@ -96,7 +98,7 @@ import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { createPointsStore, type MatchRecord, type PointsStore } from "../points/pointsStore.ts";
 import { createReferralStore, type ReferralStore } from "../referral/referralStore.ts";
-import { eventsFromCall, type GameEvent, periodKeyFor } from "@thebingofi/engine/quest";
+import { eventsFromCall, type GameEvent, periodKeyFor, type QuestDef } from "@thebingofi/engine/quest";
 import {
   assertCanSetLoadout,
   autoArrangeMissingBoards,
@@ -610,37 +612,81 @@ function accountIdFor(room: Room, ephemeralPlayerId: string): string | undefined
 }
 
 /** Folds one GameEvent (already carrying an accountId in `playerId` - see accountIdFor) into the shared quest store AND the progression store, then broadcasts quest:completed (to that account's socket(s) only) for anything it newly completes. */
-async function emitQuestEvent(
-  io: RealtimeServer,
-  event: GameEvent,
-  dateISO: string,
-): Promise<readonly LocalizedText[]> {
-  const result = await recordEvent(event, dateISO);
+async function emitQuestEvent(io: RealtimeServer, event: GameEvent, dateISO: string): Promise<ProgressOutcome> {
+  const points = pointsByServer.get(io);
+  // Season quests restart every season: key them on the current one, never the engine's "S1" default.
+  const seasonId = await points?.currentSeasonId();
+  const result = await recordEvent(event, dateISO, seasonId);
   // Progression folds in the SAME place, from the same event: direct
   // match_played/match_won xp plus the rewards of whatever quests this very
   // event just completed (see api/progressionStore.ts). Every caller has
   // already mapped the ephemeral seat id to a stable accountId and dropped
   // the synthetic VS Bot seat, so the bot can never accrue progression.
-  await recordProgressionEvent(
-    event,
-    result.completed.map((quest) => quest.reward),
-  );
-  const points = pointsByServer.get(io);
+  const rewards = result.completed.map((quest) => quest.reward);
+  const after = await recordProgressionEvent(event, rewards);
   for (const quest of result.completed) {
+    if (quest.reward.cosmeticId) {
+      await grantCosmetic(event.playerId, quest.reward.cosmeticId).catch((err: unknown) =>
+        console.error(`[realtime] cosmetic for ${event.playerId} failed:`, err),
+      );
+    }
     if (points && quest.reward.seasonPoints > 0) {
-      // A quest's seasonPoints are Bingo Points; the period key makes each period pay once.
-      await points
-        .awardQuest({
-          accountId: event.playerId,
-          questId: quest.id,
-          periodKey: periodKeyFor(quest.window, dateISO),
-          seasonPoints: quest.reward.seasonPoints,
-        })
-        .catch((err: unknown) => console.error(`[realtime] quest BP for ${event.playerId} failed:`, err));
+      await awardQuestPoints(points, event.playerId, quest, dateISO, seasonId);
     }
     io.to(accountChannel(event.playerId)).emit("quest:completed", { questId: quest.id, title: quest.title });
   }
-  return result.completed.map((quest) => quest.title);
+  // Before/after both come from the one atomic XP write, so two overlapping
+  // calls never both see the same level jump.
+  const xpBefore = after.xp - applyProgression(EMPTY_PROGRESSION, event, rewards).xp;
+  return { completed: result.completed, xpBefore, xpAfter: after.xp };
+}
+
+/** A quest's seasonPoints as Bingo Points; the period key makes each period pay once. */
+async function awardQuestPoints(
+  points: PointsStore,
+  accountId: string,
+  quest: QuestDef,
+  dateISO: string,
+  seasonId: string | undefined,
+): Promise<void> {
+  await points
+    .awardQuest({
+      accountId,
+      questId: quest.id,
+      periodKey: periodKeyFor(quest.window, dateISO, seasonId),
+      seasonPoints: quest.reward.seasonPoints,
+    })
+    .catch((err: unknown) => console.error(`[realtime] quest BP for ${accountId} failed:`, err));
+}
+
+/**
+ * Pays the BP of quests this account completed in the current periods while
+ * it could not earn BP (a guest who links a wallet afterwards). Each quest
+ * period's source id is paid at most once, so the ones already paid are no-ops.
+ */
+async function payOwedQuestPoints(io: RealtimeServer, accountId: string): Promise<void> {
+  const points = pointsByServer.get(io);
+  if (!points) return;
+  const dateISO = today();
+  const seasonId = await points.currentSeasonId();
+  const quests = getActiveQuests();
+  for (const row of await getProgress(accountId, dateISO, seasonId)) {
+    const quest = quests.find((q) => q.id === row.questId);
+    if (row.completed && quest && quest.reward.seasonPoints > 0) {
+      await awardQuestPoints(points, accountId, quest, dateISO, seasonId);
+    }
+  }
+}
+
+/** emitQuestEvent for a quest event outside a match call (a skill, a shared result, a referral), with the same feed cards. */
+async function emitQuestEventWithCards(
+  io: RealtimeServer,
+  event: GameEvent,
+  actor: Omit<ActivityInput, "accountId" | "data"> | undefined,
+): Promise<void> {
+  const outcome = await emitQuestEvent(io, event, today());
+  const activity = activityByServer.get(io);
+  if (activity && actor) await postProgressCards(activity, { ...actor, accountId: event.playerId }, outcome);
 }
 
 /**
@@ -707,9 +753,7 @@ async function processQuestEvents(
   if (events.length === 0) return;
 
   const dateISO = today();
-  const activity = activityByServer.get(io);
-  const levelsBefore = new Map<string, number>();
-  const completed = new Map<string, LocalizedText[]>();
+  const outcomes = new Map<string, ProgressOutcome>();
   for (const event of events) {
     // Bot's own events (match_played/match_won for the synthetic VS Bot
     // seat) have no accountId - there's nothing persistent to record
@@ -718,38 +762,34 @@ async function processQuestEvents(
     const accountId = accountIdFor(room, event.playerId);
     if (!accountId) continue;
     try {
-      if (activity && !levelsBefore.has(accountId)) {
-        levelsBefore.set(accountId, levelForXp((await getProgression(accountId)).xp).level);
-      }
-      const titles = await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
-      if (titles.length > 0) completed.set(accountId, [...(completed.get(accountId) ?? []), ...titles]);
+      const outcome = await emitQuestEvent(io, { ...event, playerId: accountId }, dateISO);
+      outcomes.set(accountId, mergeOutcomes(outcomes.get(accountId), outcome));
     } catch (err) {
       // A store hiccup must not skip the other players' events or match:ended.
       console.error(`[realtime] quest event ${event.type} failed for ${accountId}:`, err);
     }
   }
-  if (activity) await postProgressCards(activity, room, levelsBefore, completed);
+  const activity = activityByServer.get(io);
+  if (!activity) return;
+  for (const [accountId, outcome] of outcomes) {
+    const seat = room.players.find((p) => p.accountId === accountId);
+    if (seat) await postProgressCards(activity, { accountId, nickname: seat.nickname, wallet: seat.wallet }, outcome);
+  }
 }
 
-/** One feed card per player for the quests a call completed, and one for a level gained. */
+/** Process-wide, like lastWinCardAt: one level card per level, and per LEVEL_CARD_GAP_MS, per player. */
+const levelCardGate = createLevelCardGate();
+
+/** A player's feed cards for one call's progress (see social/progressCards.ts for what is news). */
 async function postProgressCards(
   activity: ActivityStore,
-  room: Room,
-  levelsBefore: ReadonlyMap<string, number>,
-  completed: ReadonlyMap<string, readonly LocalizedText[]>,
+  actor: Omit<ActivityInput, "data">,
+  outcome: ProgressOutcome,
 ): Promise<void> {
-  for (const [accountId, before] of levelsBefore) {
-    const seat = room.players.find((p) => p.accountId === accountId);
-    if (!seat) continue;
-    const actor = { accountId, nickname: seat.nickname, wallet: seat.wallet };
-    try {
-      const titles = completed.get(accountId) ?? [];
-      if (titles.length > 0) await activity.add({ ...actor, data: { kind: "quest_completed", titles } });
-      const level = levelForXp((await getProgression(accountId)).xp).level;
-      if (level > before) await activity.add({ ...actor, data: { kind: "level_up", level } });
-    } catch (err) {
-      console.error(`[realtime] feed card for ${accountId} failed:`, err);
-    }
+  try {
+    for (const data of progressCards(actor.accountId, outcome, levelCardGate)) await activity.add({ ...actor, data });
+  } catch (err) {
+    console.error(`[realtime] feed card for ${actor.accountId} failed:`, err);
   }
 }
 
@@ -947,16 +987,15 @@ async function announceSkillPlayed(
     effectType: pending.effectType,
     nullified: false,
   });
-  const dateISO = today();
   // pending.playerId is the ephemeral room seat id (public, fine for the
   // broadcast above) - map to accountId before recording quest progress,
   // same as processQuestEvents (see accountIdFor's doc).
-  const accountId = accountIdFor(room, pending.playerId);
-  if (accountId) {
-    await emitQuestEvent(
+  const seat = room.players.find((p) => p.playerId === pending.playerId);
+  if (seat?.accountId) {
+    await emitQuestEventWithCards(
       io,
-      { type: "skill_used", playerId: accountId, effectType: pending.effectType },
-      dateISO,
+      { type: "skill_used", playerId: seat.accountId, effectType: pending.effectType },
+      { nickname: seat.nickname, wallet: seat.wallet },
     ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
   }
 }
@@ -1154,11 +1193,13 @@ async function settleSkillResponse(
       nullified: true,
       nullifiedBy: responderId,
     });
-    const accountId = accountIdFor(room, responderId);
-    if (accountId) {
-      await emitQuestEvent(io, { type: "skill_used", playerId: accountId, effectType: NULLIFY }, today()).catch(
-        (err: unknown) => console.error("[realtime] skill_used quest event failed:", err),
-      );
+    const seat = room.players.find((p) => p.playerId === responderId);
+    if (seat?.accountId) {
+      await emitQuestEventWithCards(
+        io,
+        { type: "skill_used", playerId: seat.accountId, effectType: NULLIFY },
+        { nickname: seat.nickname, wallet: seat.wallet },
+      ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
     }
     // Nullify marks its own number, which can finish lines - and the match - like any call.
     await processQuestEvents(io, room, prevMatch, room.match!);
@@ -1228,7 +1269,15 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     // Only a wallet-linked finisher counts: guests are free to mint.
     if (!(await identity.walletOf(accountId))) return;
     const referrerId = await referrals.qualify(accountId);
-    if (referrerId) await emitQuestEvent(io, { type: "friend_referred", playerId: referrerId }, today());
+    if (!referrerId) return;
+    // The referrer is not in this match: their card carries the name their wallet's profile shows.
+    const wallet = (await identity.walletOf(referrerId)) ?? undefined;
+    const nickname = wallet ? (await identity.accountByWallet(wallet))?.nickname : undefined;
+    await emitQuestEventWithCards(
+      io,
+      { type: "friend_referred", playerId: referrerId },
+      nickname ? { nickname, wallet } : undefined,
+    );
   });
   const turnTimeoutMs = opts.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
   const draftTimeoutMs = opts.draftTimeoutMs ?? DEFAULT_DRAFT_TIMEOUT_MS;
@@ -1663,6 +1712,10 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
         socket.data.walletAddress = linkedAddress;
         ack({ ok: true, address: linkedAddress });
+        // Quests finished as a guest pay their BP now that the account can earn them.
+        await payOwedQuestPoints(io, accountId).catch((err: unknown) =>
+          console.error(`[realtime] owed quest BP for ${accountId} failed:`, err),
+        );
 
         const { roomCode, playerId } = socket.data;
         if (roomCode && playerId) {
@@ -1953,9 +2006,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         io.emit("plaza:message", message);
         const shared = message.attachment?.kind;
         if (socket.data.accountId && (shared === "result" || shared === "board")) {
-          await emitQuestEvent(io, { type: "result_shared", playerId: socket.data.accountId }, today()).catch(
-            (err: unknown) => console.error("[realtime] result_shared quest event failed:", err),
-          );
+          await emitQuestEventWithCards(
+            io,
+            { type: "result_shared", playerId: socket.data.accountId },
+            { nickname: message.nickname, wallet: socket.data.walletAddress },
+          ).catch((err: unknown) => console.error("[realtime] result_shared quest event failed:", err));
         }
       }),
     );

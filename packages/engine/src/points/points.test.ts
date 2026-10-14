@@ -195,10 +195,12 @@ describe("awardsForMatch: bot matches", () => {
 describe("questAward / dailyChallengeAward", () => {
   const linked = { walletLinked: true, earnedToday: 0 };
 
-  it("a quest's seasonPoints become BP, capped and eligibility-gated", () => {
+  it("a quest's seasonPoints become BP in full, eligibility-gated", () => {
     assert.equal(questAward(20, linked), 20);
-    assert.equal(questAward(20, { ...linked, earnedToday: 290 }), 10);
-    assert.equal(questAward(20, { ...linked, earnedToday: 300 }), 0);
+    // Past the daily cap a quest still pays: it pays once per period, and a
+    // capped-out quest could never be paid again (it is already completed).
+    assert.equal(questAward(20, { ...linked, earnedToday: 290 }), 20);
+    assert.equal(questAward(20, { ...linked, earnedToday: 300 }), 20);
     assert.equal(questAward(20, { walletLinked: false, earnedToday: 0 }), 0);
     assert.equal(questAward(20, { ...linked, banned: true }), 0);
     assert.equal(questAward(0, linked), 0);
