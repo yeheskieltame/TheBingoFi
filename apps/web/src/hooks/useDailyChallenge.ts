@@ -16,6 +16,7 @@ import type { UiError } from "@/i18n/errors";
 import { useSession } from "@/components/SessionProvider";
 import { advanceDailyStreak, dailyStreakStatus } from "@/lib/homeDashboard";
 import { resolveStreak, type ResolvedDailyStreak } from "@/lib/dailyStreakSource";
+import { getSessionSnapshot } from "@/lib/sessionStore";
 import { activeSessionToken } from "@/lib/sessionToken";
 import {
   getStoredAccountId,
@@ -89,27 +90,35 @@ export function useDailyChallenge() {
     readonly data: DailyStreakResponse;
   } | null>(null);
 
-  const loadLeaderboard = useCallback(async () => {
-    const res = await getDailyLeaderboard();
+  /** `token` tags the viewer's own row (`me`); without one the board is anonymous. */
+  const loadLeaderboard = useCallback(async (token: string | undefined) => {
+    const res = await getDailyLeaderboard(token);
     if (res.ok) setLeaderboard(res.data);
     else setError({ message: res.error, code: res.code });
   }, []);
 
-  // Inlined (rather than calling loadLeaderboard()) so both mount-time
-  // fetches run as a single effect body - loadLeaderboard is reused as a
-  // plain async function from `play` below, after the challenge is played.
   useEffect(() => {
     (async () => {
       const res = await getDailyToday();
       if (res.ok) setToday(res.data);
       else setError({ message: res.error, code: res.code });
     })();
+  }, []);
+
+  // Refetched per ACTIVE account, with its stored token (never minting one just to read):
+  // a wallet connect/disconnect moves the "You" row with it. `play` reloads it below.
+  useEffect(() => {
+    let cancelled = false;
     (async () => {
-      const res = await getDailyLeaderboard();
+      const res = await getDailyLeaderboard(getSessionSnapshot().active.slot?.token);
+      if (cancelled) return;
       if (res.ok) setLeaderboard(res.data);
       else setError({ message: res.error, code: res.code });
     })();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
 
   // Opportunistic, same as `play` below: no accountId is a normal guest
   // state, not an error, so the fetch is simply skipped and `serverStreak`
@@ -154,7 +163,8 @@ export function useDailyChallenge() {
     async (nickname: string, board: readonly number[]) => {
       setPending(true);
       setError(null);
-      const res = await postDailyPlay({ nickname, board }, await activeSessionToken());
+      const token = await activeSessionToken();
+      const res = await postDailyPlay({ nickname, board }, token);
       setPending(false);
       if (!res.ok) {
         setError({ message: res.error, code: res.code });
@@ -178,7 +188,7 @@ export function useDailyChallenge() {
       // `setResult` above already forces a re-render, which is enough for
       // `localRecord`'s useSyncExternalStore to pick this write up.
       if (today) setStoredDailyRecord(advanceDailyStreak(getStoredDailyRecord(), today.date));
-      await loadLeaderboard();
+      await loadLeaderboard(token);
     },
     [loadLeaderboard, today, accountId],
   );

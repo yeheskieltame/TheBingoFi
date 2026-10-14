@@ -64,9 +64,18 @@ const OPENING_SCRIPT = `try{var k="${OPENING_SEEN_KEY}",s=sessionStorage;if(loca
  */
 const LOCALE_SCRIPT = `try{var l=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)});if(${JSON.stringify(LOCALES)}.indexOf(l)>=0)document.documentElement.lang=l}catch(e){}`;
 
+const DESCRIPTION = "Strategic multiplayer bingo. Web2 gameplay, web3 ownership.";
+
+/** The generic Daily card (app/og/daily, no challenge) is every page's link preview unless a page sets its own. */
 export const metadata: Metadata = {
   title: "TheBingoFi",
-  description: "Strategic multiplayer bingo. Web2 gameplay, web3 ownership.",
+  description: DESCRIPTION,
+  openGraph: {
+    title: "TheBingoFi",
+    description: DESCRIPTION,
+    images: [{ url: "/og/daily", width: 1200, height: 630 }],
+  },
+  twitter: { card: "summary_large_image", title: "TheBingoFi", description: DESCRIPTION, images: ["/og/daily"] },
 };
 
 export default function RootLayout({

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE } from "./board.ts";
 import { EngineError } from "./error.ts";
 import { countCompletedLines } from "./lines.ts";
-import { callNumber, createMatch, type MatchPlayer, type MatchState } from "./match.ts";
+import { callCount, callNumber, createMatch, type MatchPlayer, type MatchState, playersWithBingo } from "./match.ts";
 
 /** 1..25 in row-major order. */
 function identityBoard(): Board {
@@ -236,4 +236,23 @@ test("when multiple players reach 5 lines on the same call, the caller wins the 
   assert.ok(countCompletedLines(p1.board, calledSet) >= 5, "p1 really did reach 5 lines");
   assert.ok(countCompletedLines(p2.board, calledSet) >= 5, "p2 also reached 5 lines on this call");
   assert.equal(after.winnerId, "p1", "the caller wins ties");
+  assert.deepEqual(playersWithBingo(after), ["p1", "p2"], "the result can tell p2 they tied and lost on turn order");
+  assert.deepEqual(playersWithBingo(before), []);
 });
+
+test("playersWithBingo leaves a forfeited seat out", () => {
+  const finished = callNumber(playAscending(createMatch([p("p1"), p("p2", shiftedBoard())]), 20), "p1", 21);
+  const p2Out = { ...finished, players: finished.players.map((pl) => ({ ...pl, forfeited: pl.id === "p2" })) };
+  assert.deepEqual(playersWithBingo(p2Out), ["p1"]);
+});
+
+test("callCount counts Ghost Calls with the called numbers", () => {
+  const state = playAscending(createMatch([p("p1"), p("p2")]), 3);
+  assert.equal(callCount(state), 3);
+  const ghosted = { ...state, players: state.players.map((pl, i) => (i === 0 ? { ...pl, ghostNumbers: [13] } : pl)) };
+  assert.equal(callCount(ghosted), 4);
+});
+
+function p(id: string, board: Board = identityBoard()): MatchPlayer {
+  return { id, board };
+}

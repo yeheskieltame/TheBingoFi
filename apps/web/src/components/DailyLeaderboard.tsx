@@ -5,20 +5,19 @@ import { strings } from "@/i18n";
 import PlayerLink from "@/components/PlayerLink";
 
 export interface DailyLeaderboardProps {
+  /** The viewer's own row (`me`, tagged by the server) gets a "You" tag. */
   readonly entries: readonly DailyLeaderboardEntry[];
-  /** The viewer's nickname: their row gets a "You" tag. */
-  readonly you?: string;
 }
 
 /** Medals for the top 3; the rest use plain rank numbers. */
 const MEDALS = ["🥇", "🥈", "🥉"] as const;
 
 /**
- * Dumb: GET /daily/leaderboard results, best score per nickname, already
+ * Dumb: GET /daily/leaderboard results, one row per account, already
  * sorted by the server. The top three are made to stand out (podium) since
  * that's what brings people back every day; the rest is a dense list.
  */
-export default function DailyLeaderboard({ entries, you }: DailyLeaderboardProps) {
+export default function DailyLeaderboard({ entries }: DailyLeaderboardProps) {
   const locale = useLocale();
   const t = strings[locale].daily.leaderboard;
   const podium = entries.slice(0, 3);
@@ -33,7 +32,7 @@ export default function DailyLeaderboard({ entries, you }: DailyLeaderboardProps
           <ol className="space-y-2">
             {podium.map((entry, index) => (
               <li
-                key={entry.nickname}
+                key={`${index}-${entry.nickname}`}
                 // The podium is ranked by VALUE, not by rings (spec
                 // 2026-09-04 §1): the leader sits one surface step up on
                 // `bg-card-raised` with a gold score, the other two on the
@@ -52,7 +51,7 @@ export default function DailyLeaderboard({ entries, you }: DailyLeaderboardProps
                 </span>
                 <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">
                   <PlayerLink nickname={entry.nickname} wallet={entry.wallet} />
-                  {entry.nickname === you && <YouTag label={t.you} />}
+                  {entry.me && <YouTag label={t.you} />}
                 </span>
                 <span className="text-right">
                   <span
@@ -88,11 +87,11 @@ export default function DailyLeaderboard({ entries, you }: DailyLeaderboardProps
               </thead>
               <tbody>
                 {rest.map((entry, index) => (
-                  <tr key={entry.nickname} className="border-t border-cream/10">
+                  <tr key={`${index}-${entry.nickname}`} className="border-t border-cream/10">
                     <td className="py-1.5 pr-2 font-display font-bold text-cream-muted">{index + 4}</td>
                     <td className="py-1.5 pr-2 font-medium text-cream">
                       <PlayerLink nickname={entry.nickname} wallet={entry.wallet} />
-                      {entry.nickname === you && <YouTag label={t.you} />}
+                      {entry.me && <YouTag label={t.you} />}
                     </td>
                     <td className="py-1.5 pr-2 text-right font-display font-bold text-cream">{entry.score}</td>
                     <td className="py-1.5 text-right text-cream-muted">{entry.callsToBingo}</td>

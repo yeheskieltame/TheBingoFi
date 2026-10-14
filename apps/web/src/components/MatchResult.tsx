@@ -37,7 +37,7 @@ export interface MatchResultPlayer {
 
 /**
  * The two numbers this card counts up. Both come STRAIGHT off the finished
- * MatchView (`me.lineCount`, `view.calledNumbers.length`) - the same pair
+ * MatchView (`me.lineCount`, called plus Ghost-Called numbers) - the same pair
  * /play/match already sends to the Clubhouse. There is no XP or season-point figure to
  * show: nothing the server sends a client carries one (MatchEndedPayload is
  * `{ winnerId, reason? }`, QuestCompletedPayload is `{ questId, title }`), and
@@ -66,6 +66,8 @@ export interface MatchResultJuice {
 export interface MatchResultProps {
   readonly winnerId: string | null;
   readonly reason?: MatchEndReason;
+  /** The viewer completed BINGO on the winning call too and lost the tie (match:ended's `tiedWith`). */
+  readonly tieLost?: boolean;
   readonly players: readonly MatchResultPlayer[];
   /** The viewer, so the card knows whether this is a win or a defeat. Omitted -> neither, and the card stays in its settled state. */
   readonly viewerPlayerId?: string | null;
@@ -137,6 +139,7 @@ const BOARD_REVEAL_MS = 450;
 export default function MatchResult({
   winnerId,
   reason,
+  tieLost,
   players,
   viewerPlayerId,
   stats,
@@ -322,6 +325,7 @@ export default function MatchResult({
             {headline}
           </motion.h2>
           {reasonKey && <p className="mt-2 text-sm text-cream-muted">{t[reasonKey]}</p>}
+          {tieLost && !iWon && <p className="mt-2 max-w-sm text-sm text-cream-muted">{t.tieLost}</p>}
         </div>
 
         {winnerId && !iWon && (

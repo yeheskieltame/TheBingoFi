@@ -36,6 +36,7 @@ import { levelForXp } from "@thebingofi/engine/progression";
 import { sharedLeaderboardStore, type DailyPlay, type LeaderboardStore } from "./dailyLeaderboard.ts";
 import { dailyCallSequence, resolveDailySalt } from "./dailySequence.ts";
 import type {
+  DailyLeaderboardResponse,
   DailyPlayResponse,
   DailyStreakResponse,
   DailyTodayResponse,
@@ -51,6 +52,7 @@ import type {
 } from "@thebingofi/protocol";
 import { getProgress } from "./questStore.ts";
 import { getProgression } from "./progressionStore.ts";
+import { listCosmetics } from "./cosmeticStore.ts";
 import { getActiveQuests, getSkillMeta, liveOpsVersion } from "../liveops/liveOps.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
@@ -205,12 +207,17 @@ class HttpError extends Error {
 
 /** The calling account, from `Authorization: Bearer <identity token>` - a read-only lookup that never mints an account. */
 async function requireAccount(req: IncomingMessage, identityStore: IdentityStore): Promise<string> {
-  const token = BEARER_RE.exec(req.headers.authorization ?? "")?.[1];
-  const account = token === undefined ? undefined : await identityStore.resolveToken(token);
-  if (!account) {
+  const accountId = await optionalAccount(req, identityStore);
+  if (!accountId) {
     throw new HttpError(401, "A valid identity token is required (Authorization: Bearer <token>)", "UNAUTHORIZED");
   }
-  return account.playerId;
+  return accountId;
+}
+
+/** Like requireAccount, but no token or a dead one is just an anonymous caller. */
+async function optionalAccount(req: IncomingMessage, identityStore: IdentityStore): Promise<string | undefined> {
+  const token = BEARER_RE.exec(req.headers.authorization ?? "")?.[1];
+  return token === undefined ? undefined : (await identityStore.resolveToken(token))?.playerId;
 }
 
 /** A repeat play's response: rebuilt from the stored first play, never from the new board. */
@@ -322,6 +329,9 @@ async function postDailyCards(
   result: { readonly number: number; readonly score: number; readonly callsToBingo: number },
   date: string,
 ): Promise<void> {
+  // Anyone may play, but only an account past the Plaza's PLAY_FIRST gate reaches the
+  // shared feed: guests are free to mint, so a script could flood it otherwise.
+  if ((await getProgression(accountId)).matchesPlayed < daily.feedMinMatches) return;
   const actor = { accountId, nickname };
   await activity.add({
     ...actor,
@@ -407,6 +417,8 @@ export interface HttpHandlerOptions {
   readonly plazaStore?: PlazaStore;
   /** Clubhouse feed: a first Daily play and a streak milestone each post a card (social/activityStore.ts). */
   readonly activityStore?: ActivityStore;
+  /** Finished matches an account needs before its Daily play posts a feed card - the realtime Plaza gate. Default 1. */
+  readonly plazaMinMatches?: number;
   /**
    * Stable identity store (../identity/identity.ts) for GET
    * /wallet/:address. When injected (production index.ts), it is the SAME
@@ -443,6 +455,7 @@ interface DailyDeps {
   readonly now: () => Date;
   readonly today: () => string;
   readonly store: LeaderboardStore;
+  readonly feedMinMatches: number;
 }
 
 // -- router ---------------------------------------------------------
@@ -536,7 +549,7 @@ async function handleRequest(
       if (inserted) {
         // The play already counts; a ledger hiccup must not turn it into an error.
         await points
-          .awardDaily({ accountId, date, score: result.score, at: daily.now() })
+          .awardDaily({ accountId, date, score: result.score, nickname, at: daily.now() })
           .catch((err: unknown) => console.error(`[http] daily BP for ${accountId} failed:`, err));
         if (activity) {
           await postDailyCards(activity, daily, accountId, nickname, result, date).catch((err: unknown) =>
@@ -545,7 +558,13 @@ async function handleRequest(
         }
       }
 
-      // Fields picked one by one so nothing order-revealing can ride along.
+      // Fields picked one by one so nothing order-revealing can ride along, and markedAtBingo
+      // holds only the complete lines' cells (engine daily/challenge.ts).
+      // ponytail: callsToBingo itself still leaks. N throwaway guests are N tries at today's
+      // board and the real account replays the best one (sim: ~19 calls after 10-30 probes vs
+      // ~21-22 for one honest play; the line cells add about one call more). Upgrade path if the
+      // board gets farmed: the per-IP guest-minting throttle, ranking only accounts past
+      // PLAY_FIRST or wallet-linked ones, or holding scores back until the UTC day ends.
       const response: DailyPlayResponse = {
         number: counted.number,
         score: counted.score,
@@ -558,7 +577,10 @@ async function handleRequest(
     }
 
     if (method === "GET" && pathname === "/daily/leaderboard") {
-      ok(res, await daily.store.getLeaderboard(daily.today()));
+      // Nicknames aren't unique, so the viewer's own row is tagged here, from their token.
+      const viewer = await optionalAccount(req, identityStore);
+      const entries: DailyLeaderboardResponse = await daily.store.getLeaderboard(daily.today(), viewer);
+      ok(res, entries, "no-store");
       return;
     }
 
@@ -582,9 +604,10 @@ async function handleRequest(
       // `:playerId` here means the stable accountId from identity:hello
       // (see server/API.md's "Identity" section) - kept in the URL/param
       // name for backward compatibility, but it is NOT realtime/rooms.ts's
-      // ephemeral per-room playerId.
+      // ephemeral per-room playerId. Only the current day / ISO week /
+      // season's rows come back, so a client can match rows by questId alone.
       const playerId = requirePlayerId(pathname, "/quests/progress/");
-      ok(res, await getProgress(playerId));
+      ok(res, await getProgress(playerId, daily.today(), await points.currentSeasonId()));
       return;
     }
 
@@ -607,10 +630,11 @@ async function handleRequest(
       const address = requireWalletAddress(pathname, "/profile/");
       const account = await identityStore.accountByWallet(address);
       if (!account) throw new HttpError(404, `No player is linked to ${address}`, "NOT_FOUND");
-      const [state, summary, dates] = await Promise.all([
+      const [state, summary, dates, cosmetics] = await Promise.all([
         getProgression(account.playerId),
         points.summary(account.playerId, daily.now()),
         daily.store.getPlayedDates(account.playerId),
+        listCosmetics(account.playerId),
       ]);
       const view: PublicProfileResponse = {
         ...state,
@@ -619,6 +643,7 @@ async function handleRequest(
         nickname: account.nickname,
         ...(summary.rank === undefined ? {} : { seasonRank: summary.rank }),
         dailyStreak: streakFromDates(dates, daily.today()).streak,
+        cosmetics,
       };
       ok(res, view, "no-store");
       return;
@@ -749,6 +774,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
     now,
     today: () => now().toISOString().slice(0, 10),
     store: opts.leaderboardStore ?? sharedLeaderboardStore,
+    feedMinMatches: opts.plazaMinMatches ?? 1,
   };
 
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();

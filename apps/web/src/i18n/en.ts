@@ -268,7 +268,7 @@ export const en = {
       walletNotLinked: "Wallet not linked",
       loadoutLabel: "Skills",
       loadoutNote:
-        "No loadout? You can still play, just without skills. An opponent's card number is theirs until they play the card, so you can't call it.",
+        "No loadout? You can still play, just without skills. An opponent's card number (Nullify aside) is theirs until they play the card, so you can't call it.",
       linkWallet: "Link Wallet to Room",
       linkWalletPending: "Linking wallet...",
       walletLinked: "Wallet linked",
@@ -332,6 +332,7 @@ export const en = {
       reasonForfeitWon: "Won by forfeit",
       reasonForfeitLost: "Lost by forfeit",
       reasonForfeit: "Ended by forfeit",
+      tieLost: "You hit BINGO on the same call. Ties go to whoever made the call, then turn order.",
       playAgain: "Play Again",
       shareToPlaza: "Share to Clubhouse",
       sharingToPlaza: "Sharing...",
@@ -473,7 +474,7 @@ export const en = {
     },
     skillsTitle: "Skills",
     skillsBody:
-      "Skills are on in Standard rooms, and in VS Bot and Quick Match with Skills On. Bring up to 2, usually 1 charge each, and play them on your turn before you call: a skill never ends your turn, and both can go down in the same turn. Each card has a number that belongs to you until you play the card, so rivals can't call it. Casual has no skills, so pure strategy decides.",
+      "Skills are on in Standard rooms, and in VS Bot and Quick Match with Skills On. Bring up to 2, usually 1 charge each, and play them on your turn before you call: a skill never ends your turn, and both can go down in the same turn. Each card has a number that belongs to you until you play the card, so rivals can't call it (Nullify's stays open). Casual has no skills, so pure strategy decides.",
     skills: {
       WILD_DAUB: "The number on the card is marked on your board right away.",
       DOUBLE_CALL: "Calls the card's number for everyone, then you still make your normal call.",
@@ -628,7 +629,7 @@ export const en = {
       strengthsTitle: "Strengths",
       counterTitle: "Counterplay",
       modesNote:
-        "Skills work in Standard rooms, and in VS Bot and Quick Match with Skills On. Casual is always skill-free. Until you play a card, its number is yours: rivals can't call it.",
+        "Skills work in Standard rooms, and in VS Bot and Quick Match with Skills On. Casual is always skill-free. Until you play a card, its number is yours: rivals can't call it. Nullify's number stays open.",
       notFoundTitle: "No such page in the codex",
       notFoundBody: "This skill id isn't in the catalog (yet). New drops get their page the moment they're registered.",
       fallback: {
@@ -982,6 +983,13 @@ export const en = {
     statWinRate: "Win rate",
     statPoints: "Season BP",
     statStreak: "Daily streak",
+    /** Quest-reward cosmetics by id (QuestReward.cosmeticId); an id not listed reads as cosmeticFallback. */
+    cosmetics: {
+      badge_bot_lv10_slayer: "Bot Lv10 Slayer",
+      frame_weekly_champion: "Weekly Champion",
+    } as Record<string, string>,
+    cosmeticFallback: "Quest reward",
+    cosmeticsLabel: "Badges",
   },
   /** The app's 404 (app/not-found.tsx); its link home reuses `common.back`. */
   notFound: {
@@ -1015,7 +1023,7 @@ export const en = {
     MATCH_NOT_STARTED: "This match hasn't started yet.",
     SKILL_PENDING: "Wait for the skill in progress to resolve first.",
     SKILL_NOT_AVAILABLE: "That skill isn't in your loadout, or it's out of charges.",
-    SKILL_INVALID_TARGET: "That isn't a valid target for this skill.",
+    SKILL_INVALID_TARGET: "That card has no effect right now: its number is already marked or called.",
     NOT_AWAITING_RESPONSE: "There's no skill waiting for your answer.",
     INTERNAL: "Something went wrong - please try again.",
     // -- room lifecycle ---------------------------------------------------

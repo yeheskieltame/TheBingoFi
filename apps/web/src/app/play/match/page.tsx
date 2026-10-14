@@ -41,6 +41,11 @@ const MAX_LOADOUT_SIZE = 2;
  */
 const PHASE_FADE_SECONDS = 0.175;
 
+/** A match's calls as the server counts them (engine callCount): called numbers plus Ghost-Called (locked) ones. */
+function callCountOf(view: { calledNumbers: readonly number[]; lockedNumbers?: readonly number[] }): number {
+  return view.calledNumbers.length + (view.lockedNumbers?.length ?? 0);
+}
+
 /**
  * The actual /play/match screen. Split out from the default export purely so
  * useSearchParams (reading ?code=/?mode=) has a Suspense boundary above it,
@@ -252,7 +257,7 @@ function PlayScreen() {
         text: t.result.shareText,
         won,
         lines: me.lineCount,
-        calls: view.calledNumbers.length,
+        calls: callCountOf(view),
         opponent,
       })
       .then(() => router.push("/clubhouse"))
@@ -318,7 +323,7 @@ function PlayScreen() {
   const finishedView = room.state.match;
   const finishedMe = finishedView?.players.find((player) => player.playerId === room.state.playerId);
   const finishedStats =
-    finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: finishedView.calledNumbers.length } : undefined;
+    finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: callCountOf(finishedView) } : undefined;
   const finishedBoard = finishedView?.board
     ? {
         numbers: finishedView.board,
@@ -570,6 +575,7 @@ function PlayScreen() {
             <MatchResult
               winnerId={room.state.matchEnded?.winnerId ?? room.state.match?.winnerId ?? null}
               reason={room.state.matchEnded?.reason}
+              tieLost={!!room.state.playerId && !!room.state.matchEnded?.tiedWith?.includes(room.state.playerId)}
               players={room.state.match?.players ?? room.state.lobby?.players ?? []}
               viewerPlayerId={room.state.playerId}
               // The same two real numbers handleShareToPlaza sends to the

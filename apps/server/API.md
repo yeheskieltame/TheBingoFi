@@ -123,7 +123,7 @@ The Clubhouse feed and club events (`feed:history`, `feed:react`, `plaza:report`
 |---|---|---|
 | `room:state` | `LobbyView` | Broadcast to every socket in the room whenever the lobby/draft state changes (join, start draft, submit board, wallet:link, loadout:set). A `room:quick`/`room:createBot` that CREATES a new room on its own does NOT trigger this broadcast (there is nobody else to notify, exactly like `room:create`) — only the side that really JOINS (including a `room:quick` that finds a matching room) triggers it, exactly like `room:join`. |
 | `match:state` | `MatchView` | Broadcast **per viewer** (see below) on every successful `match:call`/`skill:use`/`skill:respond` (including a bot turn played automatically), and once when the room has just moved to `playing`. |
-| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason }` | The match is over, and the server always fills `winnerId` in (the `null` in the type is never sent). No `reason`: a BINGO, through a call, a skill effect or a bot's turn. When one action gives several boards their 5th line, the player who acted wins, then the next in turn order. `reason: "forfeit"`: every other seat forfeited (left, reconnect grace expired, or idle) and `winnerId` is the last player standing. `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union, today only `"forfeit"`, so a client maps each case to a localized sentence and the compiler catches one it forgot. |
+| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason, tiedWith?: string[] }` | The match is over, and the server always fills `winnerId` in (the `null` in the type is never sent). No `reason`: a BINGO, through a call, a skill effect or a bot's turn. When one action gives several boards their 5th line, the player who acted wins, then the next in turn order; `tiedWith` lists the other players who completed BINGO on that action (absent without a tie). `reason: "forfeit"`: every other seat forfeited (left, reconnect grace expired, or idle) and `winnerId` is the last player standing. `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union, today only `"forfeit"`, so a client maps each case to a localized sentence and the compiler catches one it forgot. |
 | `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Sent to **that player's own socket only** (not a room broadcast) whenever one of that player's quests has just completed — including quests of type `skill_used` and bot ladder quests (`minBotLevel`, see "Quest bot ladder" below). Targeted through the stable `accountId` (see "Identity" above) — transparent for the FE (the same socket still receives it), but it does mean progress is now consistent across matches/reconnects instead of resetting every match as it used to. `title` is a `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — an `{ en, ko }` object, NOT a single string; the client picks the language with `pickText(title, locale)`, the server never decides the language. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast to the room when a skill use opens a Nullify window (once, when the window opens — see "Skill in-match" below). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast to the room when a pending skill finishes — either cancelled (`nullified: true`, `nullifiedBy` filled in) or successful (`nullified: false`), including when the 15-second window expires with no answer. |
@@ -331,6 +331,12 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
 - **Forfeit.** `room:leave` mid-match, an expired grace, or a third timed-out turn in a row take the seat out
   (`MatchPlayerPublicView.forfeited`). The forfeiter gets a played loss; once one player is left they win and
   `match:ended` carries `reason: "forfeit"`. A match never ends without a result anymore.
+- **Matches that don't count.** A match that ends with fewer calls than the points config's `minCalls` (default 8;
+  Ghost Calls count) is recorded but credits nothing: no XP, `wins`/`matchesPlayed`, quest progress (so it can't
+  pass `PLAY_FIRST`), referral qualification, club win or feed card. Once every human has dropped, nobody is
+  credited the win. The draft clock starts no match while no human is connected.
+- **Ties.** When one call or skill gives several players 5 lines, the actor wins, then turn order;
+  `match:ended.tiedWith` lists the others. Actions after the end ack `MATCH_FINISHED`.
 - **Who starts.** The first turn is random.
 - **Rate limit.** Every client event spends from a per-socket token bucket (30, refilling 10/s); past it the ack is
   `RATE_LIMITED`.
@@ -707,9 +713,10 @@ resolve.**
 **Reserved card numbers.** A card's number N belongs to its holder until
 the card's last charge is spent: a `match:call` with an opponent's unplayed
 card number is refused with `NUMBER_RESERVED`. `MatchView.reservedNumbers`
-lists the numbers the viewer can't call (a forfeited seat's cards and
-numbers already called or locked are never in it). When honouring the
-reservations would leave the caller nothing to call, the list is empty.
+lists the numbers the viewer can't call (a forfeited seat's cards, Nullify
+cards, numbers also on the viewer's own cards, and numbers already called or
+locked are never in it). When honouring the reservations would leave the
+caller nothing to call, the list is empty.
 
 **Cell Swap and marks.** Called numbers and the caster's own Ghost Call
 numbers stay marked wherever they move; a Wild Daub or Nullify mark belongs
@@ -929,8 +936,8 @@ The server writes **activity cards** on its own (`social/activityStore.ts`):
 
 - `match_won`: a BINGO against players, or against a VS Bot Lv5 or higher. Forfeit wins and easier-bot wins make no card, and each player gets at most one win card per 10 minutes.
 - `daily_played`: the first Daily play of the day.
-- `quest_completed`: one card per call that finished quests.
-- `level_up`.
+- `quest_completed`: one card per call (or skill, shared result, referral) that finished weekly or season quests. Daily quests make no card.
+- `level_up`: only for every 5th level (5, 10, 15, ...), once per level and at most once per 10 minutes per player.
 - `streak`: Daily streaks of 3, 7, 14, 30, 50 or 100 days.
 - `club_joined`: a player founded or joined a club.
 - `club_goal`: the win that reached a club's weekly goal.
@@ -1054,9 +1061,12 @@ the day is final**: a repeat from the same account is not scored again — it
 gets the stored first result back with `alreadyPlayed: true` (its new
 nickname and board are ignored).
 
-The response carries only what the result and share cards need. The share
-card itself (headline + 5x5 emoji grid) is rendered client-side from the
-active locale (`apps/web/src/lib/dailyShare.ts`).
+The response carries only what the result and share cards need.
+`markedAtBingo` marks the cells of the lines complete at BINGO, not every
+called number: with the board, the other called cells would tell a throwaway
+account which numbers come late that day. The share card itself (headline +
+5x5 emoji grid) is rendered client-side from the active locale
+(`apps/web/src/lib/dailyShare.ts`).
 
 ```bash
 curl -X POST http://localhost:3001/daily/play \
@@ -1082,14 +1092,20 @@ Nicknames are 1–24 characters after trimming, with no control or invisible
 bidi/zero-width characters (`INVALID_NICKNAME`).
 
 The day's first play pays `floor(score / 100)` Bingo Points, at most 10 (see
-"Bingo Points" below); a repeat pays nothing. A banned account gets **403
+"Bingo Points" below); a repeat pays nothing. It also names an account that
+has no name yet (the first name sticks, as with a match), and posts a
+Clubhouse `daily_played` card only once the account has finished a match
+(the Plaza's `PLAY_FIRST` gate) - playing itself needs no match. A banned account gets **403
 `BANNED`** and nothing is recorded.
 
 ### `GET /daily/leaderboard`
 
 Today's top 50, one row per account (two accounts may share a nickname),
 sorted by `score` desc; on a tie the earlier submission ranks first. `wallet`
-is present when the player linked one (their `/profile/:address`).
+is present when the player linked one (their `/profile/:address`). With an
+optional `Authorization: Bearer <token>`, the caller's own row carries
+`"me": true` (nicknames are not unique); no token or a dead one is just an
+anonymous read, never a 401. Not cached (`Cache-Control: no-store`).
 
 ```bash
 curl "http://localhost:3001/daily/leaderboard"
@@ -1149,7 +1165,11 @@ the same time (beating Lv5 → Lv1 + Lv3 + Lv5 all complete together). A win
 against a fellow human never carries a `botLevel`, so it never touches these
 quests. The XP reward scales up per level; Lv10 additionally grants a
 `cosmeticId` (a profile badge, "the highest level you have
-beaten becomes a profile badge").
+beaten becomes a profile badge"). A quest's `cosmeticId` is granted for good
+the moment it completes and listed in `GET /profile/:address`'s `cosmetics`.
+
+Season quests key their period on the current season's id (the running
+season, else the latest), so the ladder restarts with every new season.
 
 ### `GET /referral/me`
 
@@ -1172,7 +1192,11 @@ matches — send the `accountId` from `identity:hello`, not the per-room
 
 That account's quest progress (`QuestProgress[]`) — the SAME store used by
 the realtime layer (one source of truth, see `apps/server/src/api/questStore.ts`),
-so progress gained through matches automatically shows up here.
+so progress gained through matches automatically shows up here. Only the
+CURRENT period of each active quest comes back (the server's UTC day, its ISO
+week, the current season), so there is at most one row per quest and
+yesterday's daily never reads as done today. `count` stops at the quest's
+`target`.
 
 ```bash
 curl http://localhost:3001/quests/progress/<accountId>
@@ -1224,11 +1248,14 @@ records and review flags live in `apps/server/src/points/`.
   earns BP. Guests still get XP and levels.
 - **Awards.** Match played +2; a win against humans +10; a win against a bot
   by level 1–10: 1, 1, 2, 2, 3, 3, 4, 4, 5, 5. A completed quest pays its
-  `reward.seasonPoints` (once per quest period). The day's first daily
+  `reward.seasonPoints` (once per quest period); quest BP finished as a guest
+  are paid when the account links a wallet. The day's first daily
   challenge pays `floor(score / 100)`, at most 10 (the best possible score,
   1000, maps to 10).
 - **Caps (UTC day).** 300 BP a day from all sources; at most 50 of them from
-  bot matches. Admin adjustments don't count toward either cap.
+  bot matches. Admin adjustments don't count toward either cap. Quest BP
+  count toward the 300 but are always paid in full, even past it: a quest pays
+  once per period, and a capped-out quest could never pay again.
 - **Anti-collusion.** No match BP for a match under 8 calls, for a forfeited
   seat, or — between humans — for a pair that already played 3 matches
   together in the last 24h. Review flags are raised (one open flag per kind
@@ -1312,13 +1339,15 @@ curl "http://localhost:3001/wallet/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
 Another player's public card, looked up by the wallet they linked (guests have
 no public profile). Progression (`xp`, `level`, `wins`, `matchesPlayed`, ...
 same fields as `/progression`), the season's Bingo Points and rank, the Daily
-Challenge streak, and the name they last played under. The accountId never
+Challenge streak, the name they last played under, and the `cosmetics` their
+quests granted (ids, oldest first). The accountId never
 appears. `404 NOT_FOUND` when no player is linked to that address; `400
 INVALID_PAYLOAD` for a malformed address. `Cache-Control: no-store`.
 
 ```json
 { "ok": true, "data": { "nickname": "kiel", "xp": 1240, "level": 9, "xpIntoLevel": 40, "xpForNextLevel": 150,
-  "seasonPoints": 320, "seasonRank": 4, "wins": 21, "matchesPlayed": 30, "dailyStreak": 3 } }
+  "seasonPoints": 320, "seasonRank": 4, "wins": 21, "matchesPlayed": 30, "dailyStreak": 3,
+  "cosmetics": ["badge_bot_lv10_slayer"] } }
 ```
 
 ### `GET /metadata/:id.json`
@@ -1647,7 +1676,7 @@ wire with exactly the code the engine threw.
 | `NOT_YOUR_TURN` | It's someone else's turn. |
 | `INVALID_NUMBER` | Called number is outside 1-25. |
 | `NUMBER_ALREADY_CALLED` | That number was already called this match. |
-| `NUMBER_RESERVED` | That number is on an opponent's unplayed skill card (see `reservedNumbers`). |
+| `NUMBER_RESERVED` | That number is on an opponent's unplayed skill card (see `reservedNumbers`). Nullify reserves nothing, and your own card's number is never reserved from you. |
 | `MATCH_FINISHED` | The match is over; no further actions accepted. |
 | `MATCH_NOT_STARTED` | The room has no match in progress yet. |
 | `SKILL_PENDING` | A Nullify window is still open; wait for it to resolve. |

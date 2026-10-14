@@ -181,7 +181,7 @@ export const ko: AppDictionary = {
       walletNotLinked: "지갑이 연결되지 않았습니다",
       loadoutLabel: "스킬",
       loadoutNote:
-        "로드아웃이 없어도 스킬 없이 플레이할 수 있습니다. 단, 상대 카드의 숫자는 그 카드를 쓰기 전까지 상대의 것이라 부를 수 없습니다.",
+        "로드아웃이 없어도 스킬 없이 플레이할 수 있습니다. 단, 상대 카드의 숫자는 그 카드를 쓰기 전까지 상대의 것이라 부를 수 없습니다(Nullify 제외).",
       linkWallet: "이 방에 지갑 연결",
       linkWalletPending: "지갑을 연결하는 중...",
       walletLinked: "지갑 연결 완료",
@@ -241,6 +241,8 @@ export const ko: AppDictionary = {
       reasonForfeitWon: "기권승",
       reasonForfeitLost: "기권패",
       reasonForfeit: "기권으로 종료",
+      tieLost:
+        "같은 콜에 BINGO를 완성했습니다. 동시 BINGO는 숫자를 부른 플레이어가, 그다음은 차례 순서대로 승리합니다.",
       playAgain: "다시 플레이",
       shareToPlaza: "클럽하우스에 공유",
       sharingToPlaza: "공유하는 중...",
@@ -370,7 +372,7 @@ export const ko: AppDictionary = {
     },
     skillsTitle: "스킬",
     skillsBody:
-      "스킬은 스탠다드 방, 그리고 스킬을 켠 VS 봇과 퀵 매치에서 사용할 수 있습니다. 최대 2개까지 가져갈 수 있고 보통 각각 1회씩 쓸 수 있으며, 내 차례에 숫자를 부르기 전에 사용합니다. 스킬을 써도 차례는 끝나지 않고, 한 차례에 두 장을 모두 쓸 수도 있습니다. 카드마다 숫자가 있는데, 카드를 쓰기 전까지 그 숫자는 내 것이라 상대가 부를 수 없습니다. 캐주얼에는 스킬이 없어 순수한 전략으로 승부합니다.",
+      "스킬은 스탠다드 방, 그리고 스킬을 켠 VS 봇과 퀵 매치에서 사용할 수 있습니다. 최대 2개까지 가져갈 수 있고 보통 각각 1회씩 쓸 수 있으며, 내 차례에 숫자를 부르기 전에 사용합니다. 스킬을 써도 차례는 끝나지 않고, 한 차례에 두 장을 모두 쓸 수도 있습니다. 카드마다 숫자가 있는데, 카드를 쓰기 전까지 그 숫자는 내 것이라 상대가 부를 수 없습니다(Nullify의 숫자는 예외). 캐주얼에는 스킬이 없어 순수한 전략으로 승부합니다.",
     skills: {
       WILD_DAUB: "카드에 적힌 숫자가 내 보드에 바로 마킹됩니다.",
       DOUBLE_CALL: "카드의 숫자를 모두에게 부르고, 평소처럼 한 번 더 부릅니다.",
@@ -522,7 +524,7 @@ export const ko: AppDictionary = {
       strengthsTitle: "강점",
       counterTitle: "카운터플레이",
       modesNote:
-        "스킬은 스탠다드 방, 그리고 스킬을 켠 VS 봇과 퀵 매치에서 작동합니다. 캐주얼은 언제나 스킬 없이 진행됩니다. 카드를 쓰기 전까지 그 숫자는 내 것이라 상대가 부를 수 없습니다.",
+        "스킬은 스탠다드 방, 그리고 스킬을 켠 VS 봇과 퀵 매치에서 작동합니다. 캐주얼은 언제나 스킬 없이 진행됩니다. 카드를 쓰기 전까지 그 숫자는 내 것이라 상대가 부를 수 없습니다. Nullify의 숫자는 예외입니다.",
       notFoundTitle: "코덱스에 없는 페이지입니다",
       notFoundBody: "이 스킬 ID는 아직 카탈로그에 없습니다. 새 스킬은 등록되는 순간 자기 페이지가 생깁니다.",
       fallback: {
@@ -849,6 +851,12 @@ export const ko: AppDictionary = {
     statWinRate: "승률",
     statPoints: "시즌 BP",
     statStreak: "데일리 연속",
+    cosmetics: {
+      badge_bot_lv10_slayer: "봇 Lv10 슬레이어",
+      frame_weekly_champion: "주간 챔피언",
+    },
+    cosmeticFallback: "퀘스트 보상",
+    cosmeticsLabel: "배지",
   },
   notFound: {
     title: "페이지를 찾을 수 없습니다",
@@ -867,7 +875,7 @@ export const ko: AppDictionary = {
     MATCH_NOT_STARTED: "아직 시작되지 않은 매치입니다.",
     SKILL_PENDING: "진행 중인 스킬이 끝날 때까지 기다려 주세요.",
     SKILL_NOT_AVAILABLE: "로드아웃에 없는 스킬이거나 차지를 모두 사용했습니다.",
-    SKILL_INVALID_TARGET: "이 스킬로는 지정할 수 없는 대상입니다.",
+    SKILL_INVALID_TARGET: "지금은 효과가 없는 카드입니다. 카드의 숫자가 이미 표시되었거나 콜되었습니다.",
     NOT_AWAITING_RESPONSE: "응답을 기다리는 스킬이 없습니다.",
     INTERNAL: "문제가 발생했습니다. 다시 시도해 주세요.",
     // -- room lifecycle ---------------------------------------------------

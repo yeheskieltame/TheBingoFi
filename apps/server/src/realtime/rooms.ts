@@ -681,6 +681,9 @@ export interface CallNumberResult {
 export function callNumberInRoom(code: string, playerId: string, calledNumber: number): CallNumberResult {
   const room = rooms.get(code);
   if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
+  if (room.phase === "finished") {
+    return { ok: false, error: `The match in room ${code} is already over`, code: "MATCH_FINISHED" };
+  }
   if (room.phase !== "playing" || !room.match) {
     return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
@@ -709,6 +712,9 @@ export type SkillActionResult = CallNumberResult;
 export function useSkillInRoom(code: string, playerId: string, effectType: string, args: SkillArgs): SkillActionResult {
   const room = rooms.get(code);
   if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
+  if (room.phase === "finished") {
+    return { ok: false, error: `The match in room ${code} is already over`, code: "MATCH_FINISHED" };
+  }
   if (room.phase !== "playing" || !room.match) {
     return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
@@ -734,6 +740,9 @@ export function useSkillInRoom(code: string, playerId: string, effectType: strin
 export function respondToSkillInRoom(code: string, playerId: string, nullify: boolean): SkillActionResult {
   const room = rooms.get(code);
   if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
+  if (room.phase === "finished") {
+    return { ok: false, error: `The match in room ${code} is already over`, code: "MATCH_FINISHED" };
+  }
   if (room.phase !== "playing" || !room.match) {
     return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
