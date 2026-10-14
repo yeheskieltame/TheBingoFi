@@ -158,6 +158,27 @@ test("verify rejects an expired challenge", async () => {
   );
 });
 
+test("an expired challenge still says EXPIRED after another socket's wallet:nonce sweeps the store", async () => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  const clock = fakeClock();
+  const challenges = createSiweChallenges(eoaVerifier, { now: clock.now });
+  const { message: text } = challenges.issue({
+    owner: "s1",
+    purpose: "link",
+    address: account.address,
+    origin: ORIGIN,
+  });
+  const signature = await account.signMessage({ message: text });
+
+  clock.advance(SIWE_TTL_MS + 10_000);
+  challenges.issue({ owner: "s2", purpose: "link", address: account.address, origin: ORIGIN });
+  challenges.issue({ owner: "s1", purpose: "link", address: account.address, origin: ORIGIN });
+  await rejectsWith(
+    challenges.verify({ owner: "s1", purpose: "link", message: text, signature }),
+    "WALLET_NONCE_EXPIRED",
+  );
+});
+
 test("verify rejects a challenge from another socket, and the wrong purpose", async () => {
   const account = privateKeyToAccount(generatePrivateKey());
   const challenges = createSiweChallenges(eoaVerifier);

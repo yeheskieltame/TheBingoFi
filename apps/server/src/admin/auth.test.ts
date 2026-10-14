@@ -14,7 +14,7 @@ import {
   newSessionToken,
   parseAdminWallets,
 } from "./auth.ts";
-import { ADMIN_ROUTES, matchRoute } from "./routes.ts";
+import { ADMIN_ROUTES, allowedMethods, matchRoute } from "./routes.ts";
 import { AdminHttpError } from "./validate.ts";
 
 const ORIGIN = "https://admin.thebingofi.xyz";
@@ -144,7 +144,9 @@ test("challenge: a verifier that throws (RPC down, malformed signature) is a fai
 
 test("routes: reads need viewer; player/flag/plaza/announcement/quest writes admin; admins/seasons/settings writes owner", () => {
   for (const route of ADMIN_ROUTES) {
-    if (route.name.startsWith("auth.")) {
+    if (route.name === "auth.logout") {
+      assert.equal(route.role, "viewer", "sign-out needs a session, any role");
+    } else if (route.name.startsWith("auth.")) {
       assert.equal(route.role, null, route.name);
     } else if (route.method === "GET") {
       assert.equal(route.role, "viewer", route.name);
@@ -167,4 +169,30 @@ test("matchRoute resolves method + path and decodes params", () => {
   assert.equal(matchRoute("DELETE", "/players"), undefined);
   assert.equal(matchRoute("GET", "/nope"), undefined);
   assert.throws(() => matchRoute("GET", "/players/%zz"), URIError);
+});
+
+test("allowedMethods lists what a known path answers to (the 405's Allow), nothing for an unknown one", () => {
+  assert.deepEqual(allowedMethods("/announcement").sort(), ["DELETE", "POST"]);
+  assert.deepEqual(allowedMethods("/players"), ["GET"]);
+  assert.deepEqual(allowedMethods("/nope"), []);
+});
+
+test("challenge: a flood of requests for other wallets never evicts a staff wallet's open challenge", async () => {
+  const challenges = createAdminChallenges(() => eoaVerifier, { now: clock().now });
+  const owner = privateKeyToAccount(generatePrivateKey());
+  const message = challenges.issue(owner.address, ORIGIN, true);
+  for (let i = 0; i < 1100; i++) challenges.issue(privateKeyToAccount(generatePrivateKey()).address, ORIGIN);
+  assert.equal(await challenges.verify(message, await owner.signMessage({ message })), owner.address.toLowerCase());
+});
+
+test("challenge: a staff wallet keeps its 8 newest open challenges", async () => {
+  const challenges = createAdminChallenges(() => eoaVerifier, { now: clock().now });
+  const owner = privateKeyToAccount(generatePrivateKey());
+  const messages = Array.from({ length: 9 }, () => challenges.issue(owner.address, ORIGIN, true));
+  await rejectsWith(
+    challenges.verify(messages[0]!, await owner.signMessage({ message: messages[0]! })),
+    "WALLET_NONCE_MISSING",
+  );
+  const last = messages[8]!;
+  assert.equal(await challenges.verify(last, await owner.signMessage({ message: last })), owner.address.toLowerCase());
 });

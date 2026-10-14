@@ -47,6 +47,28 @@ export interface MatchRecordResult {
   readonly recorded: boolean;
   readonly awards: readonly MatchAward[];
   readonly flags: readonly RaisedFlag[];
+  /**
+   * Accounts that had already played repeatPairLimit human matches with an
+   * opponent at this table in the last 24h: no match BP, and their win
+   * doesn't count for the Club Battle either (realtime/server.ts).
+   */
+  readonly repeatPair: readonly string[];
+}
+
+/** The participants of a human match that hit the repeat-pair limit (engine points' awardsForMatch dampening). */
+export function repeatPairAccounts(
+  participants: readonly MatchParticipantRecord[],
+  earlierPairMatches: Readonly<Record<string, number>>,
+  limit: number,
+): string[] {
+  return participants
+    .filter((p) =>
+      participants.some(
+        (other) =>
+          other.accountId !== p.accountId && (earlierPairMatches[pairKey(p.accountId, other.accountId)] ?? 0) >= limit,
+      ),
+    )
+    .map((p) => p.accountId);
 }
 
 export interface QuestAwardInput {

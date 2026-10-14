@@ -96,14 +96,32 @@ export interface IdentityStore {
   /**
    * Whether the back office banned this account (players.banned_at). A banned
    * account may still say hello, but can't play, chat or earn Bingo Points.
-   * The Postgres answer may be up to BAN_CACHE_MS stale.
+   * The Postgres answer is cached up to BAN_CACHE_MS; the back office's ban
+   * and unban drop it at once (forgetBan).
    */
   isBanned(playerId: string): Promise<boolean>;
+  /**
+   * The name to show for `requested`, the nickname a client sent: the
+   * account's own name when a back office rename pinned it
+   * (players.nickname_pinned), else `requested`. With `remember` (default)
+   * and an already validated `requested`, also stores it as the account's
+   * name when it has none yet, so the back office can find a player who
+   * never finished a match.
+   */
+  nicknameFor(playerId: string, requested: string, remember?: boolean): Promise<string>;
 }
 
-/** How long a Postgres ban lookup is reused; a ban takes effect within this window. */
+/** How long a Postgres ban lookup is reused; ban and unban in this process skip it (forgetBan). */
 export const BAN_CACHE_MS = 30_000;
 const BAN_CACHE_MAX_ENTRIES = 10_000;
+
+/** One per process: every Postgres identity store reads the same `players` table. */
+const banCache = new Map<string, { readonly banned: boolean; readonly expiresAt: number }>();
+
+/** Drops a cached ban lookup, so a back office ban or unban applies to the next request. */
+export function forgetBan(playerId: string): void {
+  banCache.delete(playerId);
+}
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -201,6 +219,11 @@ function createInMemoryIdentityStore(): IdentityStore {
     async isBanned() {
       return false;
     },
+
+    // So are renames.
+    async nicknameFor(_playerId, requested) {
+      return requested;
+    },
   };
 }
 
@@ -213,8 +236,6 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 function createPostgresIdentityStore(pg: Pool): IdentityStore {
-  const banCache = new Map<string, { readonly banned: boolean; readonly expiresAt: number }>();
-
   return {
     async hello(token) {
       if (token) {
@@ -307,6 +328,22 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
       if (banCache.size >= BAN_CACHE_MAX_ENTRIES) banCache.clear(); // crude bound; a miss is one cheap query
       banCache.set(playerId, { banned, expiresAt: now + BAN_CACHE_MS });
       return banned;
+    },
+
+    async nicknameFor(playerId, requested, remember = true) {
+      const { rows } = await pg.query<{ nickname: string | null; nickname_pinned: boolean }>(
+        `SELECT nickname, nickname_pinned FROM players WHERE id = $1`,
+        [playerId],
+      );
+      const row = rows[0];
+      if (row?.nickname_pinned && row.nickname !== null) return row.nickname;
+      if (remember && row && row.nickname === null) {
+        // Best effort: a name the back office can't search for is no reason to refuse a seat.
+        await pg
+          .query(`UPDATE players SET nickname = $2 WHERE id = $1 AND nickname IS NULL`, [playerId, requested])
+          .catch((err: unknown) => console.error("[identity] storing a first nickname failed:", err));
+      }
+      return requested;
     },
   };
 }

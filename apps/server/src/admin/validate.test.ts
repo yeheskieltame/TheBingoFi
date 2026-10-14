@@ -25,6 +25,7 @@ import {
   validateLogin,
   validateNickname,
   validatePointsAdjust,
+  validateClubRename,
   validateQuery,
   validateReason,
   validateSeasonCreate,
@@ -159,6 +160,15 @@ test("search query: trimmed, empty is no filter, capped", () => {
   assert.equal(validateQuery("   "), null);
   assert.equal(validateQuery(" kiel "), "kiel");
   throwsCode(() => validateQuery("x".repeat(65)), "INVALID_PAYLOAD");
+  throwsCode(() => validateQuery("a\u0000b"), "INVALID_PAYLOAD", "Postgres can't hold NUL");
+  assert.equal(validateQuery("a‮b"), "a‮b", "an RTL override stays searchable");
+});
+
+test("club rename: the game's club name and tag rules", () => {
+  assert.deepEqual(validateClubRename({ name: "  Kind   Name ", tag: "kind" }), { name: "Kind Name", tag: "KIND" });
+  throwsCode(() => validateClubRename({ name: "shit squad", tag: "OK" }), "INVALID_CLUB_NAME");
+  throwsCode(() => validateClubRename({ name: "Fine", tag: "TOOLONG" }), "INVALID_CLUB_NAME");
+  throwsCode(() => validateClubRename(null), "INVALID_PAYLOAD");
 });
 
 test("escapeLike escapes wildcards and the escape character", () => {

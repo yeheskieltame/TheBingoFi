@@ -360,7 +360,7 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.deepEqual({ ...standing }, { id: alpha, name: "Alpha", tag: "AAA", members: 2, score: 2, rank: 1 });
 
     const view = (await clubs.detail(alpha, week, b))!;
-    assert.deepEqual(view.goal, { target: 10, progress: 2 });
+    assert.deepEqual(view.goal, { target: 10, progress: 2, reached: false });
     assert.deepEqual(
       view.roster.map((m) => [m.nickname, m.wins, m.owner, m.me]),
       [
@@ -377,6 +377,153 @@ test("db.test.ts setup", { skip }, async (t) => {
     await clubs.leave(b);
     assert.equal(await clubs.detail(alpha, week, undefined), undefined);
     await assert.rejects(clubs.leave(b), /not in a club/);
+  });
+
+  // -- clubs under concurrency (social/clubStore.ts's club row lock) -----------
+
+  const freshAccounts = async (n: number): Promise<string[]> => {
+    const identity = createIdentityStore(pool);
+    return Promise.all(Array.from({ length: n }, async () => (await identity.hello()).playerId));
+  };
+  const tagOf = () => randomBytes(2).toString("hex").toUpperCase();
+  const isCode = (code: string) => (err: unknown) => (err as { code?: string }).code === code;
+
+  await t.test("clubs: the 30-member cap holds when the last seat is raced", async () => {
+    const clubs = createClubStore(pool);
+    const [owner, ...rest] = await freshAccounts(34);
+    const tag = tagOf();
+    const id = await clubs.create({ accountId: owner!, nickname: "Owner" }, `Cap ${tag}`, tag);
+    for (const accountId of rest.slice(0, 28)) await clubs.join({ accountId, nickname: "M" }, id);
+    const racers = rest.slice(28);
+    const results = await Promise.allSettled(racers.map((accountId) => clubs.join({ accountId, nickname: "R" }, id)));
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.ok(results.every((r) => r.status === "fulfilled" || isCode("CLUB_FULL")(r.reason)));
+    assert.equal((await clubs.detail(id, "2026-W42", undefined))!.members, 30);
+    await assert.rejects(clubs.join({ accountId: rest[0]!, nickname: "M" }, id), isCode("ALREADY_IN_CLUB"));
+  });
+
+  await t.test(
+    "clubs: the last two leaving at once close the club; owner and heir leaving at once hand it on",
+    async () => {
+      const clubs = createClubStore(pool);
+      const [a, b, c, d, e] = await freshAccounts(5);
+      const tagA = tagOf();
+      const pair = await clubs.create({ accountId: a!, nickname: "A" }, `Pair ${tagA}`, tagA);
+      await clubs.join({ accountId: b!, nickname: "B" }, pair);
+      await Promise.all([clubs.leave(a!), clubs.leave(b!)]);
+      assert.equal(await clubs.detail(pair, "2026-W42", undefined), undefined, "no empty zombie club");
+
+      const tagC = tagOf();
+      const trio = await clubs.create({ accountId: c!, nickname: "C" }, `Trio ${tagC}`, tagC);
+      await clubs.join({ accountId: d!, nickname: "D" }, trio);
+      await clubs.join({ accountId: e!, nickname: "E" }, trio);
+      await Promise.all([clubs.leave(c!), clubs.leave(d!)]);
+      assert.deepEqual(
+        (await clubs.detail(trio, "2026-W42", e!))!.roster.map((m) => [m.nickname, m.owner]),
+        [["E", true]],
+      );
+    },
+  );
+
+  await t.test("clubs: a join racing the last member's leave is NOT_FOUND or a join, never INTERNAL", async () => {
+    const clubs = createClubStore(pool);
+    for (let i = 0; i < 5; i++) {
+      const [owner, joiner] = await freshAccounts(2);
+      const tag = tagOf();
+      const id = await clubs.create({ accountId: owner!, nickname: "O" }, `Race ${tag}`, tag);
+      const [, joined] = await Promise.allSettled([
+        clubs.leave(owner!),
+        clubs.join({ accountId: joiner!, nickname: "J" }, id),
+      ]);
+      if (joined.status === "rejected") assert.ok(isCode("NOT_FOUND")(joined.reason), String(joined.reason));
+    }
+  });
+
+  await t.test("clubs: an upper-case id is the same club; a dashless one is none; a taken tag says so", async () => {
+    const clubs = createClubStore(pool);
+    const [a, b, c] = await freshAccounts(3);
+    const tag = tagOf();
+    const id = await clubs.create({ accountId: a!, nickname: "A" }, `Case ${tag}`, tag);
+    assert.equal(await clubs.join({ accountId: b!, nickname: "B" }, id.toUpperCase()), id);
+    assert.equal((await clubs.detail(id.toUpperCase(), "2026-W42", b!))?.id, id);
+    await assert.rejects(clubs.join({ accountId: c!, nickname: "C" }, id.replace(/-/g, "")), isCode("NOT_FOUND"));
+    await assert.rejects(clubs.create({ accountId: c!, nickname: "C" }, `Other ${tag}`, tag), isCode("CLUB_TAG_TAKEN"));
+  });
+
+  await t.test(
+    "clubs: the goal card fires once under simultaneous wins, once per week, and after a shrink",
+    async () => {
+      const clubs = createClubStore(pool);
+      const week = "2026-W43";
+      for (let round = 0; round < 4; round++) {
+        const [a, b] = await freshAccounts(2);
+        const tag = tagOf();
+        const id = await clubs.create({ accountId: a!, nickname: "A" }, `Goal ${tag}`, tag);
+        await clubs.join({ accountId: b!, nickname: "B" }, id);
+        for (let i = 0; i < 9; i++) await clubs.recordWin(a!, week);
+        const both = await Promise.all([clubs.recordWin(a!, week), clubs.recordWin(b!, week)]);
+        assert.equal(both.filter((r) => r?.reachedGoal).length, 1, `round ${round}`);
+        assert.equal((await clubs.recordWin(b!, week))?.reachedGoal, false);
+      }
+
+      const [a, b, c] = await freshAccounts(3);
+      const tag = tagOf();
+      const id = await clubs.create({ accountId: a!, nickname: "A" }, `Shrink ${tag}`, tag);
+      await clubs.join({ accountId: b!, nickname: "B" }, id);
+      await clubs.join({ accountId: c!, nickname: "C" }, id);
+      for (let i = 0; i < 12; i++) assert.equal((await clubs.recordWin(a!, week))?.reachedGoal, false);
+      await clubs.leave(c!);
+      assert.equal((await clubs.recordWin(b!, week))?.reachedGoal, true, "13/10 after the shrink: sealed now");
+      await clubs.join({ accountId: c!, nickname: "C" }, id);
+      for (let i = 0; i < 3; i++)
+        assert.equal((await clubs.recordWin(c!, week))?.reachedGoal, false, "no re-fire at 15");
+      assert.deepEqual((await clubs.detail(id, week, undefined))!.goal, { target: 10, progress: 16, reached: true });
+    },
+  );
+
+  await t.test("clubs: only current members' wins count toward the score and the goal", async () => {
+    const clubs = createClubStore(pool);
+    const week = "2026-W44";
+    const [a, b] = await freshAccounts(2);
+    const tag = tagOf();
+    const id = await clubs.create({ accountId: a!, nickname: "A" }, `Roster ${tag}`, tag);
+    await clubs.join({ accountId: b!, nickname: "B" }, id);
+    for (let i = 0; i < 3; i++) await clubs.recordWin(a!, week);
+    for (let i = 0; i < 2; i++) await clubs.recordWin(b!, week);
+    await clubs.leave(b!);
+    const view = (await clubs.detail(id, week, undefined))!;
+    assert.deepEqual([view.score, view.goal.progress, view.roster.reduce((n, m) => n + m.wins, 0)], [3, 3, 3]);
+  });
+
+  await t.test("clubs: the club feed keeps to its own cards and its members' cards since they joined", async () => {
+    const clubs = createClubStore(pool);
+    const activity = createActivityStore(pool);
+    const [a, b] = await freshAccounts(2);
+    const tag = tagOf();
+    await activity.add({ accountId: a!, nickname: "A", data: { kind: "level_up", level: 2 } }, Date.now() - 60_000);
+    const id = await clubs.create({ accountId: a!, nickname: "A" }, `Feed ${tag}`, tag);
+    await activity.add({ accountId: a!, nickname: "A", data: { kind: "club_joined", club: "Feed", tag } });
+    await activity.add({ accountId: b!, nickname: "B", data: { kind: "club_joined", club: "Elsewhere", tag: "ZZZZ" } });
+    await clubs.join({ accountId: b!, nickname: "B" }, id);
+    await activity.add({ accountId: b!, nickname: "B", data: { kind: "level_up", level: 5 } });
+    await clubs.leave(b!);
+    const events = await activity.clubFeed(undefined, (await clubs.feedScope(id))!);
+    assert.deepEqual(
+      events.map((e) => `${e.nickname}:${e.data.kind}`),
+      ["A:club_joined"],
+      "B's cards left with B; A's card from before the club and B's other club never showed",
+    );
+  });
+
+  await t.test("identity: nicknameFor stores a first name and returns a pinned one", async () => {
+    const identity = createIdentityStore(pool);
+    const { playerId } = await identity.hello();
+    assert.equal(await identity.nicknameFor(playerId, "Doyun"), "Doyun");
+    assert.equal(await identity.nicknameFor(playerId, "Later"), "Later", "the client's name until pinned");
+    const stored = await pool!.query(`SELECT nickname FROM players WHERE id = $1`, [playerId]);
+    assert.equal(stored.rows[0].nickname, "Doyun", "the first one is stored, so the back office finds it");
+    await pool!.query(`UPDATE players SET nickname = 'Pinned', nickname_pinned = true WHERE id = $1`, [playerId]);
+    assert.equal(await identity.nicknameFor(playerId, "Troll"), "Pinned");
   });
 
   await t.test(
@@ -584,7 +731,7 @@ test("db.test.ts setup", { skip }, async (t) => {
     const first = await store.recordMatch(record);
     assert.equal(first.recorded, true);
     assert.equal(first.awards.length, 3);
-    assert.deepEqual(await store.recordMatch(record), { recorded: false, awards: [], flags: [] });
+    assert.deepEqual(await store.recordMatch(record), { recorded: false, awards: [], flags: [], repeatPair: [] });
 
     const participants = await pool!.query(`SELECT 1 FROM match_participants WHERE match_id = $1`, [record.matchId]);
     assert.equal(participants.rows.length, 2);
@@ -668,6 +815,23 @@ test("db.test.ts setup", { skip }, async (t) => {
     );
     assert.equal(open.rows.length, 2, "11 matches still leave one open flag each");
     assert.equal(open.rows.find((r) => r.account_id === a)!.detail.opponent, b);
+  });
+
+  await t.test("points: a resolved repeat_opponent flag stays quiet for that pair for 24h", async () => {
+    const [a, b, c] = [await linkedAccount(), await linkedAccount(), await linkedAccount()];
+    const store = points();
+    for (let i = 0; i < 10; i++) await store.recordMatch(pvp(a, b));
+    await pool!.query(
+      `UPDATE account_flags SET status = 'dismissed', resolved_at = $2 WHERE account_id = ANY($1::uuid[])`,
+      [[a, b], AT],
+    );
+    assert.deepEqual((await store.recordMatch(pvp(a, b))).flags, [], "the same pair, just after the dismissal");
+    const raised = [];
+    for (let i = 0; i < 10; i++) raised.push(...(await store.recordMatch(pvp(a, c))).flags);
+    assert.ok(
+      raised.some((f) => f.accountId === a && f.kind === "repeat_opponent" && f.detail.opponent === c),
+      "a new opponent is new evidence",
+    );
   });
 
   await t.test("points: bot_farm is raised once while open, and again after a dismissal", async () => {

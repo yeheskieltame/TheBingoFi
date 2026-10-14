@@ -96,7 +96,7 @@ export interface ClubSummary {
 export interface ClubMemberView {
   readonly nickname: string;
   readonly wallet?: string;
-  /** Wins brought to the club this week. */
+  /** Wins brought to the club this week; only current members' wins count for the club. */
   readonly wins: number;
   readonly owner: boolean;
   /** This member is the viewer. */
@@ -104,8 +104,12 @@ export interface ClubMemberView {
 }
 
 export interface ClubDetail extends ClubSummary {
-  /** The shared weekly goal: every member's wins count toward `target`. */
-  readonly goal: { readonly target: number; readonly progress: number };
+  /**
+   * The shared weekly goal: every current member's wins count toward
+   * `target`. Once a win meets it the week is sealed: `reached` stays true and
+   * `target` stays the one it was met at, whoever joins or leaves later.
+   */
+  readonly goal: { readonly target: number; readonly progress: number; readonly reached: boolean };
   readonly roster: readonly ClubMemberView[];
 }
 

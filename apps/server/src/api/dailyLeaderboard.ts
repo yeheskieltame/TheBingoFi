@@ -112,10 +112,12 @@ function createPostgresLeaderboardStore(pg: Pool): LeaderboardStore {
     },
 
     async getLeaderboard(dateISO) {
+      // Banned accounts drop off (like the BP leaderboard); a back office rename shows on today's entry too.
       const result = await pg.query<DailyScoreRow>(
-        `SELECT d.nickname, d.score, d.calls_to_bingo, p.wallet FROM daily_scores d
+        `SELECT CASE WHEN p.nickname_pinned THEN p.nickname ELSE d.nickname END AS nickname,
+                d.score, d.calls_to_bingo, p.wallet FROM daily_scores d
          LEFT JOIN players p ON p.id = d.player_id
-         WHERE d.date = $1 ORDER BY d.score DESC, d.submitted_at ASC LIMIT $2`,
+         WHERE d.date = $1 AND p.banned_at IS NULL ORDER BY d.score DESC, d.submitted_at ASC LIMIT $2`,
         [dateISO, MAX_LEADERBOARD_SIZE],
       );
       return result.rows.map((row) => ({

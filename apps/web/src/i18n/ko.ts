@@ -657,6 +657,7 @@ export const ko: AppDictionary = {
       clubFeed: "클럽 활동",
       leave: "클럽 탈퇴",
       confirmLeave: "한 번 더 누르면 탈퇴합니다",
+      playFirst: "먼저 매치를 한 번 끝내면 클럽을 만들거나 가입할 수 있습니다.",
     },
     feed: {
       tabActivity: "활동",
@@ -900,11 +901,13 @@ export const ko: AppDictionary = {
     INVALID_ATTACHMENT: "첨부가 올바르지 않습니다.",
     REPLY_TARGET_NOT_FOUND: "답장하려는 메시지가 사라졌습니다.",
     PLAY_FIRST: "먼저 매치를 한 번 끝내면 클럽하우스에 글을 쓸 수 있습니다. 스탬프는 바로 사용할 수 있습니다.",
-    CLUB_NAME_TAKEN: "이미 사용 중인 클럽 이름 또는 태그입니다.",
+    CLUB_NAME_TAKEN: "이미 사용 중인 클럽 이름입니다.",
+    CLUB_TAG_TAKEN: "이미 사용 중인 클럽 태그입니다.",
     CLUB_FULL: "클럽 정원(30명)이 가득 찼습니다.",
     ALREADY_IN_CLUB: "이미 클럽에 가입되어 있습니다. 먼저 탈퇴해 주세요.",
     NOT_IN_CLUB: "가입한 클럽이 없습니다.",
-    INVALID_CLUB_NAME: "클럽 이름은 3-24자의 글자, 숫자, 공백이고 태그는 2-4자의 영문 대문자나 숫자입니다.",
+    INVALID_CLUB_NAME:
+      "클럽 이름은 3-24자의 글자, 숫자, 공백, _, -로 만들고 금지어는 쓸 수 없습니다. 태그는 2-4자의 영문이나 숫자입니다.",
     REPLY_DEPTH_EXCEEDED: "답장에는 답장할 수 없습니다.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "지금은 온체인 데이터를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",

@@ -16,7 +16,9 @@ import { parseSiweMessage } from "viem/siwe";
 import { giwaSepolia } from "@thebingofi/chain";
 
 import { createRealtimeServer, type LoadoutVerifier, type RealtimeServerOptions } from "./server.ts";
+import { recordProgressionEvent } from "../api/progressionStore.ts";
 import type { SignatureVerifier } from "../identity/siwe.ts";
+import { createReferralStore } from "../referral/referralStore.ts";
 
 type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
 
@@ -348,5 +350,38 @@ test("wallet:login disconnects other sockets still bound to the account's old to
     assert.ok(fresh.connected, "the signing socket stays");
     assert.ok(bystander.connected, "other accounts are untouched");
     expectOk(await emit(bystander, "room:list", {}), "bystander still served");
+  });
+});
+
+test("a referral the landing guest claimed follows wallet:login, or is dropped when that account can't take it", async () => {
+  const referrals = createReferralStore(null);
+  await withServer({ referralStore: referrals }, async ({ connect }) => {
+    const referrer = await connect();
+    const referrerId = expectOk(await emit(referrer, "identity:hello", {}), "hello").playerId as string;
+    const { code } = await referrals.view(referrerId);
+
+    // A fresh wallet account that never played: the claim moves to it.
+    const newcomer = privateKeyToAccount(generatePrivateKey());
+    const setup = await connect();
+    expectOk(await emit(setup, "identity:hello", {}), "hello");
+    expectOk(await link(setup, newcomer), "link");
+    const device = await connect();
+    expectOk(await emit(device, "identity:hello", {}), "landing guest hello");
+    assert.deepEqual(await emit(device, "referral:claim", { code }), { ok: true, result: "claimed" });
+    const signedIn = expectOk(await login(device, newcomer), "login").playerId as string;
+    assert.equal((await referrals.view(signedIn)).referredBy, true);
+
+    // An account that already finished a match: the guest's claim is dropped, not stranded in `joined`.
+    const veteran = privateKeyToAccount(generatePrivateKey());
+    const veteranSetup = await connect();
+    const veteranId = expectOk(await emit(veteranSetup, "identity:hello", {}), "hello").playerId as string;
+    expectOk(await link(veteranSetup, veteran), "link");
+    await recordProgressionEvent({ type: "match_played", playerId: veteranId }, []);
+    const other = await connect();
+    expectOk(await emit(other, "identity:hello", {}), "landing guest hello");
+    assert.deepEqual(await emit(other, "referral:claim", { code }), { ok: true, result: "claimed" });
+    expectOk(await login(other, veteran), "login");
+    assert.equal((await referrals.view(veteranId)).referredBy, false);
+    assert.equal((await referrals.view(referrerId)).joined, 1, "only the account that moved in counts");
   });
 });

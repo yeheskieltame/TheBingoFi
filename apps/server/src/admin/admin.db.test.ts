@@ -12,8 +12,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { verifyMessage } from "viem";
@@ -21,6 +22,8 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 import type {
   AdminAdminListResponse,
   AdminAuditListResponse,
+  AdminClubListResponse,
+  AdminClubRow,
   AdminFlagListResponse,
   AdminFlagRow,
   AdminMatchListResponse,
@@ -76,6 +79,8 @@ test("admin.db.test.ts", { skip }, async (t) => {
   await pool.query(`UPDATE seasons SET starts_at = $1 WHERE id = 'S1'`, [new Date(NOW.getTime() - 24 * HOUR)]);
 
   let clock = NOW;
+  /** What the handler told the realtime layer to drop from open Plaza screens. */
+  const removedFromPlaza: string[] = [];
   const owner = privateKeyToAccount(generatePrivateKey());
   const adminAccount = privateKeyToAccount(generatePrivateKey());
   const viewerAccount = privateKeyToAccount(generatePrivateKey());
@@ -93,6 +98,8 @@ test("admin.db.test.ts", { skip }, async (t) => {
         adminWallets: owner.address.toUpperCase().replace("0X", "0x"),
         now: () => clock,
         liveRoomStats: () => ({ rooms: 3, players: 5 }),
+        onPlazaRemoved: (messageIds) => removedFromPlaza.push(...messageIds),
+        resolveSkill: async (skillId) => (skillId < 100 ? { skillId } : undefined),
       },
     }),
   );
@@ -729,6 +736,7 @@ test("admin.db.test.ts", { skip }, async (t) => {
       data<{ deleted: number }>("DELETE", `/admin/plaza/${post}`, { token: adminToken }),
     );
     assert.deepEqual(result, { deleted: 2 });
+    assert.deepEqual(removedFromPlaza.sort(), [post, reply].sort(), "open Plaza screens are told to drop both");
     assert.equal((await lastAudit()).detail.replies, 1);
     const left = await data<AdminPlazaListResponse>("GET", "/admin/plaza", { token: viewerToken });
     assert.deepEqual(
@@ -969,6 +977,217 @@ test("admin.db.test.ts", { skip }, async (t) => {
       [[a, "TESTCODE", 1, 1]],
     );
     assert.equal(view.recent[0]!.referred.id, b);
+  });
+
+  // -- moderation follow-through ------------------------------------------------------
+
+  await t.test(
+    "plaza: rows name the real author account, show report-hidden posts, and unhide clears reports",
+    async () => {
+      const troll = await insertPlayer({ nickname: "Dahye", wallet: `0x${"7".repeat(40)}`, createdAt: NOW });
+      const victim = await insertPlayer({ nickname: "Jaehyun", createdAt: NOW });
+      const post = randomUUID();
+      await pool.query(
+        `INSERT INTO plaza_messages (id, player_id, nickname, text, created_at, hidden_at)
+       VALUES ($1, $2, 'Jaehyun', 'rude message', '2026-10-06T12:30:00Z', '2026-10-06T12:31:00Z')`,
+        [post, troll],
+      );
+      for (const reporter of [victim, ids.a!, ids.d!]) {
+        await pool.query(`INSERT INTO plaza_reports (message_id, reporter_id) VALUES ($1, $2)`, [post, reporter]);
+      }
+      const row = (await data<AdminPlazaListResponse>("GET", "/admin/plaza", { token: adminToken })).messages.find(
+        (m) => m.id === post,
+      )!;
+      assert.equal(row.nickname, "Jaehyun", "the name the post was sent under");
+      assert.deepEqual(
+        [row.accountId, row.accountNickname, row.accountWallet, row.hidden, row.reports],
+        [troll, "Dahye", `0x${"7".repeat(40)}`, true, 3],
+      );
+
+      const unhidden = await audited("plaza.unhide", post, adminWallet, () =>
+        data<{ reportsCleared: number }>("POST", `/admin/plaza/${post}/unhide`, { token: adminToken }),
+      );
+      assert.deepEqual(unhidden, { reportsCleared: 3 });
+      const after = (await data<AdminPlazaListResponse>("GET", "/admin/plaza", { token: adminToken })).messages.find(
+        (m) => m.id === post,
+      )!;
+      assert.deepEqual([after.hidden, after.reports], [false, 0]);
+      await expectError(call("POST", `/admin/plaza/${randomUUID()}/unhide`, { token: adminToken }), 404, "NOT_FOUND");
+
+      await pool.query(`INSERT INTO plaza_reports (message_id, reporter_id) VALUES ($1, $2)`, [post, victim]);
+      await data("DELETE", `/admin/plaza/${post}`, { token: adminToken });
+      const orphans = await pool.query(`SELECT 1 FROM plaza_reports WHERE message_id = $1`, [post]);
+      assert.equal(orphans.rowCount, 0, "a deleted post takes its reports along");
+    },
+  );
+
+  await t.test(
+    "rename pins the name for rooms, Plaza and clubs; the Daily board shows it; bans apply at once",
+    async () => {
+      const identity = createIdentityStore(pool);
+      const player = await insertPlayer({ nickname: "Soojin", createdAt: NOW });
+      assert.equal(await identity.nicknameFor(player, "Soojin_ad"), "Soojin_ad", "the client's name before a rename");
+      const daily = createLeaderboardStore(pool);
+      await daily.submitScore("2026-10-06", {
+        accountId: player,
+        nickname: "Offensive",
+        score: 600,
+        callsToBingo: 20,
+        board: [],
+      });
+
+      await data("POST", `/admin/players/${player}/rename`, { token: adminToken, body: { nickname: "Renamed" } });
+      assert.equal(await identity.nicknameFor(player, "Soojin_ad"), "Renamed");
+      assert.deepEqual(
+        (await daily.getLeaderboard("2026-10-06")).map((e) => e.nickname),
+        ["Renamed"],
+      );
+
+      assert.equal(await identity.isBanned(player), false, "a cached answer...");
+      await data("POST", `/admin/players/${player}/ban`, { token: adminToken, body: { reason: "abuse" } });
+      assert.equal(await identity.isBanned(player), true, "...that the ban replaces at once");
+      assert.deepEqual(await daily.getLeaderboard("2026-10-06"), [], "a banned account leaves the Daily board");
+      await data("POST", `/admin/players/${player}/unban`, { token: adminToken });
+      assert.equal(await identity.isBanned(player), false);
+    },
+  );
+
+  await t.test("points adjust past the int ceiling is 409; a search with NUL is 400", async () => {
+    await pool.query(
+      `INSERT INTO points_balances (account_id, season_id, balance)
+       SELECT $1, id, 2147483000 FROM seasons WHERE ends_at IS NULL
+       ON CONFLICT (account_id, season_id) DO UPDATE SET balance = EXCLUDED.balance`,
+      [ids.g],
+    );
+    await noAudit(() =>
+      expectError(
+        call("POST", `/admin/players/${ids.g}/points`, { token: adminToken, body: { delta: 1_000_000, reason: "x" } }),
+        409,
+        "INVALID_PAYLOAD",
+      ),
+    );
+    await expectError(call("GET", "/admin/players?q=a%00b", { token: adminToken }), 400, "INVALID_PAYLOAD");
+  });
+
+  await t.test("clubs: list, rename (its feed cards follow), delete (members and cards go), all audited", async () => {
+    const [x, y] = [await insertPlayer({ createdAt: NOW }), await insertPlayer({ createdAt: NOW })];
+    const clubId = randomUUID();
+    const founded = new Date("2026-10-06T12:00:00Z");
+    await pool.query(
+      `INSERT INTO clubs (id, name, tag, owner_id, created_at) VALUES ($1, 'Rude Name', 'RUDE', $2, $3)`,
+      [clubId, x, founded],
+    );
+    await pool.query(
+      `INSERT INTO club_members (account_id, club_id, nickname) VALUES ($1, $3, 'Xan'), ($2, $3, 'Yu')`,
+      [x, y, clubId],
+    );
+    const card = randomUUID();
+    await pool.query(
+      `INSERT INTO activity_events (id, account_id, nickname, data, created_at) VALUES ($1, $2, 'Yu', $3, $4)`,
+      [card, y, { kind: "club_joined", club: "Rude Name", tag: "RUDE" }, new Date(founded.getTime() + 1000)],
+    );
+
+    const list = await data<AdminClubListResponse>("GET", "/admin/clubs", { token: adminToken });
+    const listed = list.clubs.find((c) => c.id === clubId)!;
+    assert.deepEqual(
+      [listed.name, listed.tag, listed.members, listed.ownerId, listed.ownerNickname],
+      ["Rude Name", "RUDE", 2, x, "Xan"],
+    );
+
+    const renamed = await audited("club.rename", clubId, adminWallet, () =>
+      data<AdminClubRow>("POST", `/admin/clubs/${clubId}/rename`, {
+        token: adminToken,
+        body: { name: "Kind Name", tag: "kind" },
+      }),
+    );
+    assert.deepEqual([renamed.name, renamed.tag], ["Kind Name", "KIND"]);
+    const cardData = await pool.query(`SELECT data FROM activity_events WHERE id = $1`, [card]);
+    assert.deepEqual(cardData.rows[0].data, { kind: "club_joined", club: "Kind Name", tag: "KIND" });
+    await expectError(
+      call("POST", `/admin/clubs/${clubId}/rename`, { token: adminToken, body: { name: "shit squad", tag: "OK" } }),
+      400,
+      "INVALID_CLUB_NAME",
+    );
+
+    const deleted = await audited("club.delete", clubId, adminWallet, () =>
+      data<{ members: number }>("DELETE", `/admin/clubs/${clubId}`, { token: adminToken }),
+    );
+    assert.deepEqual(deleted, { members: 2 });
+    assert.equal((await pool.query(`SELECT 1 FROM club_members WHERE club_id = $1`, [clubId])).rowCount, 0);
+    assert.equal((await pool.query(`SELECT 1 FROM activity_events WHERE id = $1`, [card])).rowCount, 0);
+    await expectError(call("DELETE", `/admin/clubs/${clubId}`, { token: adminToken }), 404, "NOT_FOUND");
+  });
+
+  await t.test("skill meta is only saved for a token id the catalog knows", async () => {
+    const body = { name: "Ghost token", description: null, image: null, featuredNumber: 5 };
+    await noAudit(() =>
+      expectError(call("POST", "/admin/skills/999/meta", { token: adminToken, body }), 404, "NOT_FOUND"),
+    );
+  });
+
+  await t.test("wrong methods are 405 with Allow; HEAD reads like GET", async () => {
+    const res = await call("PUT", "/admin/players", { token: adminToken });
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get("allow"), "GET, HEAD");
+    const head = await fetch(`${baseUrl}/admin/me`, {
+      method: "HEAD",
+      headers: { origin: ADMIN_ORIGIN, authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(head.status, 200);
+  });
+
+  await t.test(
+    "nonce: a flood from one client is rate limited and never evicts a staff wallet's challenge",
+    async () => {
+      const nonce = (address: string, client: string) =>
+        fetch(`${baseUrl}/admin/auth/nonce`, {
+          method: "POST",
+          headers: { origin: ADMIN_ORIGIN, "content-type": "application/json", "x-forwarded-for": client },
+          body: JSON.stringify({ address }),
+        });
+      const { data: pending } = (await (await nonce(owner.address, "198.51.100.1")).json()) as {
+        data: { message: string };
+      };
+      const statuses: number[] = [];
+      for (let i = 0; i < 25; i++)
+        statuses.push((await nonce(privateKeyToAccount(generatePrivateKey()).address, "203.0.113.7")).status);
+      assert.equal(statuses.filter((s) => s === 429).length, 5, "20 a minute per client");
+      const signature = await owner.signMessage({ message: pending.message });
+      const session = await data<AdminSessionResponse>("POST", "/admin/auth/login", {
+        body: { message: pending.message, signature },
+      });
+      assert.equal(session.wallet, ownerWallet);
+    },
+  );
+
+  await t.test("a client hanging up mid-body is not logged as an unhandled error", async () => {
+    const logged: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args);
+    try {
+      const { hostname, port } = new URL(baseUrl);
+      const socket = connect(Number(port), hostname);
+      await once(socket, "connect");
+      socket.write(
+        `POST /admin/auth/nonce HTTP/1.1\r\nHost: x\r\nOrigin: ${ADMIN_ORIGIN}\r\nX-Forwarded-For: 192.0.2.5\r\n` +
+          `Content-Type: application/json\r\nContent-Length: 200\r\n\r\n{"address":`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      socket.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      console.error = original;
+    }
+    assert.deepEqual(logged, []);
+  });
+
+  await t.test("sign-out revokes the session token at once", async () => {
+    const session = await login(adminAccount);
+    await audited("auth.logout", adminWallet, adminWallet, () =>
+      data("POST", "/admin/auth/logout", { token: session.token }),
+    );
+    await expectError(call("GET", "/admin/me", { token: session.token }), 401, "UNAUTHORIZED");
+    await data("GET", "/admin/me", { token: adminToken });
   });
 
   await t.test("a session ends 12h after sign-in", async () => {
