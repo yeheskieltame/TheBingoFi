@@ -141,6 +141,27 @@ export interface ApplyEventResult {
   readonly progress: QuestProgress[];
   /** Quests that transitioned from not-completed to completed on this event (never repeated). */
   readonly completed: QuestDef[];
+  /** The entries this event created or changed - the only ones a store has to write back. */
+  readonly updated: QuestProgress[];
+}
+
+/** The period keys current on ctx's day: today, its ISO week and the season (they never collide). */
+export function currentPeriodKeys(ctx: ApplyEventContext): string[] {
+  return QUEST_WINDOWS.map((window) => periodKeyFor(window, ctx.dateISO, ctx.seasonId));
+}
+
+/**
+ * The rows of `progress` that belong to their quest's CURRENT period (per
+ * the quest's window and ctx), so yesterday's daily or last season's ladder
+ * never reads as today's. Rows of quests not in `defs` are dropped.
+ */
+export function currentProgress(
+  defs: readonly QuestDef[],
+  progress: readonly QuestProgress[],
+  ctx: ApplyEventContext,
+): QuestProgress[] {
+  const keyByQuest = new Map(defs.map((def) => [def.id, periodKeyFor(def.window, ctx.dateISO, ctx.seasonId)]));
+  return progress.filter((entry) => keyByQuest.get(entry.questId) === entry.periodKey);
 }
 
 /**
@@ -150,9 +171,10 @@ export interface ApplyEventResult {
  * For every QuestDef whose eventType and filter match the event: finds (or
  * creates) that player's QuestProgress for the quest's *current* period
  * (per periodKeyFor + ctx), increments its count, and flags it completed
- * the moment count reaches target. A quest already marked completed is
- * only ever reported in the returned `completed` list on the event that
- * first crosses the target - never again afterwards.
+ * the moment count reaches target. A completed entry is left exactly as it
+ * is (its count never runs past the target, and it is not in `updated`), so
+ * a quest is only ever reported in `completed` on the event that first
+ * crosses the target - never again afterwards.
  */
 export function applyEvent(
   defs: readonly QuestDef[],
@@ -162,6 +184,7 @@ export function applyEvent(
 ): ApplyEventResult {
   let nextProgress = progress.slice();
   const completed: QuestDef[] = [];
+  const updated: QuestProgress[] = [];
 
   for (const def of defs) {
     if (def.eventType !== event.type) continue;
@@ -183,19 +206,21 @@ export function applyEvent(
         completed: isNowCompleted,
       };
       nextProgress = [...nextProgress, entry];
+      updated.push(entry);
       if (isNowCompleted) completed.push(def);
     } else {
       const existing = nextProgress[index]!;
-      const wasCompleted = existing.completed;
+      if (existing.completed) continue;
       const count = existing.count + 1;
-      const isNowCompleted = wasCompleted || count >= def.target;
-      const updated: QuestProgress = { ...existing, count, completed: isNowCompleted };
-      nextProgress = [...nextProgress.slice(0, index), updated, ...nextProgress.slice(index + 1)];
-      if (!wasCompleted && isNowCompleted) completed.push(def);
+      const isNowCompleted = count >= def.target;
+      const entry: QuestProgress = { ...existing, count, completed: isNowCompleted };
+      nextProgress = [...nextProgress.slice(0, index), entry, ...nextProgress.slice(index + 1)];
+      updated.push(entry);
+      if (isNowCompleted) completed.push(def);
     }
   }
 
-  return { progress: nextProgress, completed };
+  return { progress: nextProgress, completed, updated };
 }
 
 /**
@@ -215,10 +240,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_play_3_matches",
     title: { en: "Play 3 matches", ko: "매치 3회 플레이" },
-    description: {
-      en: "Finish 3 matches in any mode, VS Bot included.",
-      ko: "VS 봇을 포함해 어떤 모드든 매치 3회를 끝내면 완료됩니다.",
-    },
     eventType: "match_played",
     target: 3,
     window: "daily",
@@ -227,10 +248,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_win_1_match",
     title: { en: "Win a match", ko: "매치 1회 승리" },
-    description: {
-      en: "Win a match against players or any bot.",
-      ko: "플레이어나 봇을 상대로 매치 1회를 이기면 완료됩니다.",
-    },
     eventType: "match_won",
     target: 1,
     window: "daily",
@@ -239,10 +256,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_complete_diagonal",
     title: { en: "Complete a diagonal line", ko: "대각선 라인 완성" },
-    description: {
-      en: "Complete either diagonal on your board during a match.",
-      ko: "매치 중 내 보드의 대각선 라인 하나를 완성하면 완료됩니다.",
-    },
     eventType: "line_completed",
     target: 1,
     window: "daily",
@@ -252,7 +265,7 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_skill_1",
     title: { en: "Use a skill", ko: "스킬 1회 사용" },
-    description: { en: "Use any skill once in a match.", ko: "매치에서 아무 스킬이나 1회 사용하면 완료됩니다." },
+    description: { en: "Use any skill once in a match.", ko: "매치에서 스킬을 1회 사용하세요." },
     eventType: "skill_used",
     target: 1,
     window: "daily",
@@ -261,10 +274,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "weekly_win_10_matches",
     title: { en: "Win 10 matches", ko: "매치 10회 승리" },
-    description: {
-      en: "Win 10 matches this week, against players or bots.",
-      ko: "이번 주에 플레이어나 봇을 상대로 매치 10회를 이기면 완료됩니다.",
-    },
     eventType: "match_won",
     target: 10,
     window: "weekly",
@@ -272,11 +281,7 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "weekly_invite_1_friend",
-    title: { en: "Host a friend", ko: "친구와 함께 플레이" },
-    description: {
-      en: "Create a private room, share its code, and finish a match there with a friend.",
-      ko: "비공개 방을 만들어 코드를 공유하고, 그 방에서 친구와 매치를 끝내면 완료됩니다.",
-    },
+    title: { en: "Invite a friend", ko: "친구 1명 초대" },
     eventType: "friend_invited",
     target: 1,
     window: "weekly",
@@ -284,11 +289,8 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "daily_share_result",
-    title: { en: "Share a result to the Clubhouse", ko: "클럽하우스에 결과 공유" },
-    description: {
-      en: "Share a match result or your board to the Clubhouse.",
-      ko: "매치 결과나 보드를 클럽하우스에 공유하면 완료됩니다.",
-    },
+    title: { en: "Share a result to the Plaza", ko: "광장에 결과 공유" },
+    description: { en: "Post a match result or your board to the Plaza.", ko: "매치 결과나 보드를 광장에 올리세요." },
     eventType: "result_shared",
     target: 1,
     window: "daily",
@@ -297,7 +299,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv1",
     title: { en: "Beat Bot Lv1", ko: "봇 Lv1 격파" },
-    description: { en: "Win against a Lv1 bot or any harder one.", ko: "봇 Lv1 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -307,7 +308,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv3",
     title: { en: "Beat Bot Lv3", ko: "봇 Lv3 격파" },
-    description: { en: "Win against a Lv3 bot or any harder one.", ko: "봇 Lv3 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -317,7 +317,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv5",
     title: { en: "Beat Bot Lv5", ko: "봇 Lv5 격파" },
-    description: { en: "Win against a Lv5 bot or any harder one.", ko: "봇 Lv5 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -327,7 +326,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv7",
     title: { en: "Beat Bot Lv7", ko: "봇 Lv7 격파" },
-    description: { en: "Win against a Lv7 bot or any harder one.", ko: "봇 Lv7 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -337,7 +335,6 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv10",
     title: { en: "Beat Bot Lv10", ko: "봇 Lv10 격파" },
-    description: { en: "Win against a Lv10 bot.", ko: "봇 Lv10에게 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
