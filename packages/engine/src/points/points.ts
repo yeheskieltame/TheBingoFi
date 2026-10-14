@@ -19,7 +19,7 @@ export interface PointsConfig {
   readonly botDailyCap: number;
   /** Max BP per UTC day from every source except admin adjustments. */
   readonly dailyCap: number;
-  /** A match with fewer calls than this earns no match BP (quick throwaway matches). */
+  /** A match with fewer calls than this earns nothing at all (quick throwaway matches) - see matchCounts. */
   readonly minCalls: number;
   /** A pair that already played this many human matches together in the last 24h earns no match BP from another. */
   readonly repeatPairLimit: number;
@@ -102,6 +102,16 @@ export function clampToCap(raw: number, earned: number, cap: number): number {
   return Math.max(0, Math.min(raw, cap - earned));
 }
 
+/**
+ * Whether a finished match counts at all. Under minCalls calls (ghost calls
+ * included) it is history only: no match BP here, and the realtime layer
+ * credits no XP, played/won tally, quest progress, referral or club win
+ * either - a quick forfeit is not a played match.
+ */
+export function matchCounts(calls: number, config: PointsConfig = POINTS_CONFIG): boolean {
+  return calls >= config.minCalls;
+}
+
 /** BP for beating a bot of `level`; 0 for a level outside the table. */
 export function botWinPoints(level: number, config: PointsConfig = POINTS_CONFIG): number {
   return Number.isInteger(level) ? (config.winVsBot[level - 1] ?? 0) : 0;
@@ -123,7 +133,7 @@ function isDampened(accountId: string, input: MatchAwardInput, config: PointsCon
  * before won, so a cap trims the win first.
  */
 export function awardsForMatch(input: MatchAwardInput, config: PointsConfig = POINTS_CONFIG): MatchAward[] {
-  if (input.calls < config.minCalls) return [];
+  if (!matchCounts(input.calls, config)) return [];
   const vsBot = input.botLevel !== null;
   const winPoints = vsBot ? botWinPoints(input.botLevel!, config) : config.winVsHuman;
   const awards: MatchAward[] = [];

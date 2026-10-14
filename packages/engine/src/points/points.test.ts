@@ -8,6 +8,7 @@ import {
   dailyChallengeAward,
   flagsFor,
   isEligible,
+  matchCounts,
   type MatchAwardInput,
   type MatchAwardParticipant,
   pairKey,
@@ -91,6 +92,13 @@ describe("awardsForMatch: human matches", () => {
   it("a match under minCalls gives nobody match BP", () => {
     assert.deepEqual(awardsForMatch(pvp({ calls: 7 })), []);
     assert.equal(awardsForMatch(pvp({ calls: 8 })).length, 3);
+  });
+
+  it("matchCounts is the one minCalls gate: under it a match counts for nothing, at it it counts", () => {
+    assert.equal(matchCounts(0), false, "a 0-call forfeit");
+    assert.equal(matchCounts(POINTS_CONFIG.minCalls - 1), false);
+    assert.equal(matchCounts(POINTS_CONFIG.minCalls), true);
+    assert.equal(matchCounts(3, { ...POINTS_CONFIG, minCalls: 3 }), true, "the back office's value wins");
   });
 
   it("a forfeited seat earns nothing; the player left standing still wins", () => {

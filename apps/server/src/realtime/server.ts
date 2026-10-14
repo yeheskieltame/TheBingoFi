@@ -72,10 +72,12 @@ import { createActivityStore, isStamp, type ActivityInput, type ActivityStore } 
 import { createClubStore, validateClubName, validateClubTag, type ClubStore } from "../social/clubStore.ts";
 import { botShouldNullify, MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickBotSkill, pickCall } from "@thebingofi/engine/bot";
 import {
+  callCount,
   countCompletedLinesForPlayer,
   EngineError,
   lockedNumbers,
   MIN_PLAYERS,
+  playersWithBingo,
   reservedNumbersFor,
   NULLIFY,
   skillNumber,
@@ -84,6 +86,8 @@ import {
   type SkillArgs,
   type SkillInstance,
 } from "@thebingofi/engine";
+import { matchCounts } from "@thebingofi/engine/points";
+import { getPointsConfig } from "../liveops/liveOps.ts";
 import { createChainClient, loadChainConfig } from "../chain/config.ts";
 import { serverError } from "../errors.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
@@ -669,13 +673,37 @@ export function withFriendInvites(room: Room, events: readonly GameEvent[]): rea
   return [...events, ...friends.map((): GameEvent => ({ type: "friend_invited", playerId: room.hostId }))];
 }
 
+/**
+ * The one crediting rule (engine matchCounts): a finished match under the
+ * back office's minCalls is history only - no XP, played/won tally (so no
+ * PLAY_FIRST pass), quest progress, referral, club win or win card.
+ */
+function matchCountsFor(match: MatchState): boolean {
+  return matchCounts(callCount(match), getPointsConfig());
+}
+
+/** Whose win is credited: nobody's in a match that doesn't count, nor once every human has dropped (no win for an absent player). */
+function creditedWinnerId(room: Room, match: MatchState): string | undefined {
+  return matchCountsFor(match) && hasConnectedHuman(room) ? match.winnerId : undefined;
+}
+
+/** Drops the match_played/match_won events a finished match doesn't credit; friend_invited follows match_played. */
+function creditedEvents(room: Room, match: MatchState, events: readonly GameEvent[]): readonly GameEvent[] {
+  const counts = matchCountsFor(match);
+  const winnerId = creditedWinnerId(room, match);
+  return events.filter((event) =>
+    event.type === "match_played" ? counts : event.type === "match_won" ? event.playerId === winnerId : true,
+  );
+}
+
 async function processQuestEvents(
   io: RealtimeServer,
   room: Room,
   prevMatch: MatchState,
   nextMatch: MatchState,
 ): Promise<void> {
-  const events = withFriendInvites(room, augmentEventsForBot(room, eventsFromCall(prevMatch, nextMatch)));
+  const derived = creditedEvents(room, nextMatch, eventsFromCall(prevMatch, nextMatch));
+  const events = withFriendInvites(room, augmentEventsForBot(room, derived));
   if (events.length === 0) return;
 
   const dateISO = today();
@@ -738,7 +766,7 @@ function newsworthyWinner(
   reason: MatchEndReason | undefined,
 ): (RoomPlayer & { accountId: string }) | undefined {
   const match = room.match;
-  if (!match?.winnerId || reason === "forfeit") return undefined;
+  if (!match?.winnerId || reason === "forfeit" || creditedWinnerId(room, match) !== match.winnerId) return undefined;
   if (room.bot && room.bot.level < FEED_MIN_BOT_LEVEL) return undefined;
   const seat = room.players.find((p) => p.playerId === match.winnerId);
   return seat?.accountId ? (seat as RoomPlayer & { accountId: string }) : undefined;
@@ -762,7 +790,7 @@ async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEnd
       opponents: match.players
         .filter((p) => p.id !== match.winnerId)
         .map((p) => room.players.find((seatOf) => seatOf.playerId === p.id)?.nickname ?? "?"),
-      calls: match.calledNumbers.length,
+      calls: callCount(match),
       mode: room.mode,
     },
   };
@@ -781,7 +809,7 @@ const clubsByServer = new WeakMap<RealtimeServer, ClubStore>();
 /** Per server: qualify a finisher's pending referral (needs the server's identity + referral stores). */
 const referralQualifiersByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<void>>();
 
-/** What the points store records for a finished match; bot seats have no account and are left out. */
+/** What the points store records for a finished match; bot seats have no account and are left out. Once every human has dropped, nobody is recorded as the winner. */
 function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt: Date): MatchRecord | undefined {
   const match = room.match;
   if (!match || !room.matchId) return undefined;
@@ -792,7 +820,7 @@ function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt:
     participants.push({
       accountId: seat.accountId,
       nickname: seat.nickname,
-      won: match.winnerId === player.id,
+      won: match.winnerId === player.id && hasConnectedHuman(room),
       forfeited: player.forfeited === true,
     });
   }
@@ -801,7 +829,7 @@ function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt:
     roomCode: room.code,
     mode: room.mode,
     botLevel: room.bot?.level ?? null,
-    calls: match.calledNumbers.length + match.players.reduce((n, p) => n + (p.ghostNumbers?.length ?? 0), 0),
+    calls: callCount(match),
     endReason: reason === "forfeit" ? "forfeit" : "bingo",
     startedAt: new Date(room.matchStartedAt ?? endedAt.getTime()),
     endedAt,
@@ -825,13 +853,19 @@ async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReas
     }
   }
   const qualify = referralQualifiersByServer.get(io);
-  for (const participant of qualify ? (record?.participants ?? []) : []) {
+  for (const participant of qualify && matchCountsFor(match) ? (record?.participants ?? []) : []) {
     if (participant.forfeited) continue;
     await qualify!(participant.accountId).catch((err: unknown) =>
       console.error(`[realtime] referral qualify for ${participant.accountId} failed:`, err),
     );
   }
-  io.to(roomChannel(room.code)).emit("match:ended", { winnerId: match.winnerId ?? null, reason });
+  // Same-call BINGOs the turn order broke, so the result can say why they lost.
+  const tiedWith = playersWithBingo(match).filter((id) => id !== match.winnerId);
+  io.to(roomChannel(room.code)).emit("match:ended", {
+    winnerId: match.winnerId ?? null,
+    reason,
+    ...(tiedWith.length > 0 ? { tiedWith } : {}),
+  });
   const activity = activityByServer.get(io);
   if (activity) await postWinCard(activity, room, reason);
   const clubs = clubsByServer.get(io);
@@ -897,6 +931,17 @@ async function announceSkillResolved(
   nextMatch: MatchState,
   pending: Pick<PendingSkill, "playerId" | "effectType">,
 ): Promise<void> {
+  await announceSkillPlayed(io, room, pending);
+  await processQuestEvents(io, room, prevMatch, nextMatch);
+  await finishMatch(io, room);
+}
+
+/** skill:resolved (not Nullified) plus the caster's skill_used quest event - also used when a forfeit closes the window (afterTransition). */
+async function announceSkillPlayed(
+  io: RealtimeServer,
+  room: Room,
+  pending: Pick<PendingSkill, "playerId" | "effectType">,
+): Promise<void> {
   io.to(roomChannel(room.code)).emit("skill:resolved", {
     playerId: pending.playerId,
     effectType: pending.effectType,
@@ -914,8 +959,6 @@ async function announceSkillResolved(
       dateISO,
     ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
   }
-  await processQuestEvents(io, room, prevMatch, nextMatch);
-  await finishMatch(io, room);
 }
 
 /** Fires once a room's Nullify window (see armNullifyTimer) expires: every opponent still in `awaiting` auto-passes, in order - respondToSkill only needs each id to still be in the (shrinking) awaiting list, which holds regardless of order since every id here started out in it exactly once. */
@@ -1023,13 +1066,13 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
   }
 
   const ownMarks = [...ghostNumbers, ...daubedCells.map((i) => botPlayer.board[i]!)];
-  // Ghost-locked numbers and the human's unplayed card numbers are off limits for the bot too.
-  const taken = [
-    ...prevMatch.calledNumbers,
-    ...lockedNumbers(prevMatch),
-    ...reservedNumbersFor(prevMatch, bot.playerId),
-  ];
-  const number = pickCall(botPlayer.board, taken, bot.level, Math.random, ownMarks);
+  // Ghost-locked numbers and the human's unplayed card numbers are off limits
+  // for the bot too, but not marked on its board; its own card numbers are
+  // kept for its cards (like the idle auto-call, onTurnTimeout).
+  const number = pickCall(botPlayer.board, prevMatch.calledNumbers, bot.level, Math.random, ownMarks, {
+    excluded: [...lockedNumbers(prevMatch), ...reservedNumbersFor(prevMatch, bot.playerId)],
+    avoid: (botPlayer.loadout ?? []).filter((s) => s.chargesLeft > 0 && s.effectType !== NULLIFY).map(skillNumber),
+  });
 
   const result = callNumberInRoom(code, bot.playerId, number);
   if (!result.ok || !result.room) return; // unreachable in practice: pickCall only ever returns a legal, uncalled number
@@ -1117,6 +1160,9 @@ async function settleSkillResponse(
         (err: unknown) => console.error("[realtime] skill_used quest event failed:", err),
       );
     }
+    // Nullify marks its own number, which can finish lines - and the match - like any call.
+    await processQuestEvents(io, room, prevMatch, room.match!);
+    await finishMatch(io, room);
     return;
   }
 
@@ -1293,6 +1339,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   /** Broadcast, quest events, and match:ended after any server-driven match change. */
   async function afterTransition(room: Room, prevMatch: MatchState, reason?: MatchEndReason): Promise<void> {
     broadcastMatchState(io, room);
+    // A forfeit by the last awaited responder resolves the open skill (forfeitPlayer passes for them).
+    const pending = prevMatch.pendingSkill;
+    const caster = room.match?.players.find((p) => p.id === pending?.playerId);
+    if (pending && !room.match?.pendingSkill && caster && !caster.forfeited) {
+      clearNullifyTimer(room.code);
+      await announceSkillPlayed(io, room, pending);
+    }
     if (room.match) await processQuestEvents(io, room, prevMatch, room.match);
     if (room.match?.status === "finished" && prevMatch.status !== "finished") {
       await finishMatch(io, room, reason);
@@ -1307,6 +1360,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     draftTimers.delete(code);
     const room = getRoom(code);
     if (!room || room.phase !== "draft") return;
+    // Nobody left at the table: no ghost match. Grace expiry drops the seats; a resume re-arms the clock.
+    if (!hasConnectedHuman(room)) return;
     autoArrangeMissingBoards(room, rng);
     const started = await maybeStartMatch(room, startOpts);
     broadcastLobby(io, room);
@@ -1754,6 +1809,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
 
         const updatedRoom = result.room;
+        syncClocks(io, updatedRoom); // so the ack view carries the restarted (or paused) turn deadline
         const view = matchViewFor(updatedRoom, ctx.playerId);
         if (!view) {
           // Unreachable in practice: callNumberInRoom only succeeds when
@@ -1796,6 +1852,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
 
         const updatedRoom = result.room;
+        syncClocks(io, updatedRoom); // so the ack view carries the restarted (or paused) turn deadline
         const view = matchViewFor(updatedRoom, ctx.playerId);
         if (!view) {
           // Unreachable in practice - see match:call's identical guard above.
@@ -1845,6 +1902,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         }
 
         const updatedRoom = result.room;
+        syncClocks(io, updatedRoom); // so the ack view carries the restarted (or paused) turn deadline
         const view = matchViewFor(updatedRoom, ctx.playerId);
         if (!view) {
           // Unreachable in practice - see match:call's identical guard above.
