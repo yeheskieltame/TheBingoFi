@@ -1,6 +1,7 @@
 import BingoLetters from "@/components/BingoLetters";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
+import { countText } from "@/lib/plural";
 
 export interface PlazaResultAttachmentProps {
   readonly won: boolean;
@@ -37,7 +38,7 @@ export default function PlazaResultAttachment({ won, lines, calls, opponent }: P
           <BingoLetters count={lines} compact />
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-cream-muted">
-          <span>{t.resultCalls.replace("{count}", String(calls))}</span>
+          <span>{countText(t.resultCalls, calls)}</span>
           {opponent && (
             <span className="truncate">
               {t.resultOpponentPrefix}

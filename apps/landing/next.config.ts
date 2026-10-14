@@ -19,6 +19,7 @@ const APP_PATHS = [
   ["/daily", "/daily"],
   ["/quests", "/quests"],
   ["/market", "/market"],
+  ["/learn", "/learn"],
   ["/plaza", "/clubhouse"],
   ["/clubhouse", "/clubhouse"],
   ["/profile/:path*", "/profile/:path*"],

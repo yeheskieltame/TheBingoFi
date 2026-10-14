@@ -7,6 +7,7 @@ import { SKILL_ART, SkillArt } from "@thebingofi/ui";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 import { handCardTransform } from "@/lib/handFan";
+import { countText } from "@/lib/plural";
 
 export interface SkillHandProps {
   /** The VIEWER'S OWN loadout (MatchView.loadout) - the server never sends anyone else's. */
@@ -100,7 +101,7 @@ export default function SkillHand({ loadout, disabled, isBlocked, onPlay }: Skil
                     how many charges are left - the pips below are decoration
                     for the same fact. */}
                 <span className="sr-only">
-                  {t.use} {name}, {spent ? t.spent : t.chargesLeft.replace("{count}", String(instance.chargesLeft))}
+                  {t.use} {name}, {spent ? t.spent : countText(t.chargesLeft, instance.chargesLeft)}
                 </span>
 
                 <span

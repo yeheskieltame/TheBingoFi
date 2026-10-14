@@ -6,6 +6,7 @@ import { LuScrollText } from "react-icons/lu";
 import GiltFrame, { GiltGradients } from "@/components/ornament/GiltFrame";
 import InviteFriends from "@/components/InviteFriends";
 import QuestList from "@/components/QuestList";
+import { useSession } from "@/components/SessionProvider";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useQuests } from "@/hooks/useQuests";
 import { strings } from "@/i18n";
@@ -38,6 +39,8 @@ export default function QuestsPage() {
   const locale = useLocale();
   const t = strings[locale].quests;
   const { quests, progress, accountId, error } = useQuests();
+  // Quest rewards list Bingo Points, which only a wallet-linked account earns.
+  const guest = useSession().kind === "guest";
   // ONE <defs> for all four brackets, the same economy GiltFrame practises.
   const id = useId();
   const metalId = `${id}-metal`;
@@ -106,6 +109,7 @@ export default function QuestsPage() {
               <span className="text-gold"> {t.warning.split(".").slice(1).join(".").trim()}</span>
             </p>
             {!accountId && <p className="text-xs text-cream-muted">{t.noPlayerYet}</p>}
+            {guest && <p className="text-xs text-cream-muted">{strings[locale].points.linkWallet}</p>}
           </footer>
         </div>
       </section>

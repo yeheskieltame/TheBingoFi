@@ -1030,9 +1030,9 @@ async function autoPassNullify(io: RealtimeServer, code: string): Promise<void> 
 
 // -- bot (VS Bot turns, docs/gameplay.mdx) ----------------------------------
 //
-// A VS Bot room (room.bot set, see rooms.ts's createBotRoom) is casual-only
-// (no skills), so the bot only ever needs to play match:call - never
-// skill:use/skill:respond. Every place a human's call could hand the turn
+// A VS Bot room (room.bot set, see rooms.ts's createBotRoom) may be casual or
+// standard; in standard the bot also plays its own skills and answers Nullify
+// windows (see playBotTurn). Every place a human's call could hand the turn
 // to the bot (draft:submit completing the match, match:call itself) calls
 // maybeScheduleBotTurn, which is a no-op unless it's actually the bot's
 // turn right now. One timer per room code is enough for the same reason
@@ -1061,7 +1061,11 @@ function isBotsTurn(room: Room): boolean {
 function maybeScheduleBotTurn(io: RealtimeServer, room: Room, delayMs: number): void {
   if (!isBotsTurn(room)) return;
   clearBotTimer(room.code);
-  const timer = setTimeout(() => void playBotTurn(io, room.code, delayMs).catch(logTimerError), delayMs);
+  // +/-40% jitter so the bot doesn't answer like a metronome (a 0 delay in tests stays 0).
+  const timer = setTimeout(
+    () => void playBotTurn(io, room.code, delayMs).catch(logTimerError),
+    delayMs * (0.6 + Math.random() * 0.8),
+  );
   timer.unref?.(); // never keep the process alive just for a scheduled bot turn
   botTimers.set(room.code, timer);
 }

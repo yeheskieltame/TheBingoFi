@@ -21,7 +21,7 @@ Every skill acts on the number printed on its card (Wild Daub 7, Double Call 22,
 | 4 | **Cell Swap** | `CELL_SWAP` | Move the card's number to any cell you pick on your own board (the two numbers trade places) | 1×/match | None (resolves immediately) |
 | 5 | **Nullify** | `NULLIFY` | Not used proactively; spent as a *response* to cancel one skill an opponent just used, and the card's number is marked on your board | 1×/match | timing |
 
-Skins (a separate, purely cosmetic line: board themes, daub effects, avatar frames, victory animations) carry no gameplay effect at all.
+Skins (a separate, purely cosmetic line: board themes, daub effects, avatar frames, victory animations) are planned and not on sale yet. They will carry no gameplay effect at all.
 
 <CardGroup cols={3}>
   <Card title="Wild Daub" img="https://thebingofi.vercel.app/assets/skills/wild-daub.png">
@@ -51,9 +51,19 @@ Skins (a separate, purely cosmetic line: board themes, daub effects, avatar fram
   </Card>
 </CardGroup>
 
+## Where skills work
+
+Skills are on in **Standard** rooms, in **VS Bot** with skills on (the bot brings a starter skill from Level 4 and a Nullify from Level 8), and in **Quick Match** with Skills On, a separate queue matched only with other Standard players. Casual is always skill-free.
+
 ## Playing a card
 
-Skills are played on your own turn, before or after your call, and both cards in a loadout can go down in the same turn. Playing a card never ends your turn, and it restarts your turn clock. Cell Swap resolves immediately; Wild Daub, Double Call, and Ghost Call each open a Nullify window (see below) before resolving, if an opponent is holding a Nullify charge.
+Skills are played on your own turn, **before your normal call**: calling a number passes the turn, so a card can't follow it. Both cards in a loadout can go down in the same turn, and playing a card never ends your turn (it restarts your turn clock). Cell Swap resolves immediately; Wild Daub, Double Call, and Ghost Call each open a Nullify window (see below) before resolving, if an opponent is holding a Nullify charge.
+
+Cell Swap moves numbers, and marks from calls (or your own Ghost Call) move with them. A Wild Daub or Nullify mark belongs to its cell, so it stays where it is.
+
+## Reserved card numbers
+
+A card's number belongs to its holder until the card is played. While an opponent still holds an unplayed card, nobody else can call its number (the call is refused with `NUMBER_RESERVED`). Nullify reserves nothing, since it can only answer a rival's skill, and a number that is also on one of your own cards is never reserved from you. Once the card is played (its last charge spent), or its holder forfeits, the number is open to everyone again, unless a Ghost Call locked it. If honouring every reservation would leave a player nothing to call at all, the reservations are lifted for that turn.
 
 ## Nullify: the counterplay window
 
@@ -77,12 +87,12 @@ sequenceDiagram
     Note over S,B: 15-second response window starts
 
     alt B nullifies in time
-        B->>S: nullify:respond (use Nullify charge)
+        B->>S: skill:respond (nullify: true)
         S->>S: cancel pending skill<br/>(A's charge still spent)
-        S-->>A: skill:nullified
-        S-->>B: skill:nullified (Nullify charge consumed)
+        S-->>A: skill:resolved (nullified)
+        S-->>B: skill:resolved (nullified, Nullify charge consumed)
     else B passes in time
-        B->>S: nullify:respond (pass)
+        B->>S: skill:respond (nullify: false)
         S->>S: resolve original skill effect
         S-->>A: skill:resolved
         S-->>B: skill:resolved
@@ -104,14 +114,14 @@ Each player can equip **at most 2 skills** per match. Setting a loadout requires
 2. The player has linked a wallet (via a sign-a-nonce flow; no plaintext address is ever trusted).
 3. The chosen skill IDs pass **on-chain verification**: the server checks actual NFT ownership (`SkillCollection.balanceOfBatch`), that the skill is marked `active` in the `SkillRegistry`, and that it respects that skill's `maxPerLoadout`, before the loadout is accepted.
 
-Loadouts are frozen the moment the match starts (`playing` phase): no swapping skills mid-match. Players who don't set a loadout still play normally, without skills, same as a Casual room. **Free players remain fully competitive**, since Casual mode (no skills, no wallet required) is a complete, equal-footing way to play.
+Loadouts are frozen the moment the match starts (`playing` phase): no swapping skills mid-match. Players who don't set a loadout still play normally, without skills; opponents' reserved card numbers (above) apply to them like to everyone else. **Free players remain fully competitive**, since Casual mode (no skills, no wallet required) is a complete, equal-footing way to play.
 
 ## Why it isn't pay-to-win
 
 Two design choices keep this from becoming pay-to-win:
 
 - **Effect strength is flat across rarity tiers.** A common copy of a skill and a rare copy of the *same* skill do exactly the same thing in a match. Rarity changes *flavor* (visual identity, animation, cosmetic flourishes), never raw power.
-- **Hard caps everywhere.** Max 2 skills per loadout, typically 1 charge per skill per match, and a direct counter (Nullify) to every proactive skill. Owning more NFTs does not let a player stack more advantage into a single match than these caps allow.
+- **Hard caps everywhere.** Max 2 skills per loadout, typically 1 charge per skill per match, and a direct counter (Nullify) to Wild Daub, Double Call and Ghost Call. Cell Swap can't be countered, but it only rearranges your own board. Owning more NFTs does not let a player stack more advantage into a single match than these caps allow.
 
 ### Premium identity per skill
 
