@@ -36,6 +36,11 @@ import type {
   FeedHistoryPayload,
   FeedReactAckData,
   FeedReactPayload,
+  ClubCreatePayload,
+  ClubGetAckData,
+  ClubGetPayload,
+  ClubJoinPayload,
+  ClubListAckData,
   LocalizedText,
   PlazaReportAckData,
   PlazaReportPayload,
@@ -64,6 +69,7 @@ import { recordEvent } from "../api/questStore.ts";
 import { getProgression, recordProgressionEvent } from "../api/progressionStore.ts";
 import { levelForXp } from "@thebingofi/engine/progression";
 import { createActivityStore, isStamp, type ActivityInput, type ActivityStore } from "../social/activityStore.ts";
+import { createClubStore, validateClubName, validateClubTag, type ClubStore } from "../social/clubStore.ts";
 import { botShouldNullify, MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickBotSkill, pickCall } from "@thebingofi/engine/bot";
 import {
   countCompletedLinesForPlayer,
@@ -111,6 +117,7 @@ import {
   respondToSkillInRoom,
   resumeSeat,
   type Room,
+  type RoomPlayer,
   type RoomMode,
   setPlayerLoadout,
   setPlayerWallet,
@@ -248,8 +255,10 @@ export interface RealtimeServerOptions {
   readonly referralStore?: ReferralStore;
   /** The Clubhouse activity feed (social/activityStore.ts); share one with the HTTP layer, which writes Daily cards. */
   readonly activityStore?: ActivityStore;
-  /** Finished matches an account needs before it may post in the Plaza (spam/abuse gate). Default 1. */
+  /** Finished matches an account needs before it may post in the Plaza or found/join a club (spam/abuse gate). Default 1. */
   readonly plazaMinMatches?: number;
+  /** Clubs and the weekly Club Battle (social/clubStore.ts). */
+  readonly clubStore?: ClubStore;
 }
 
 // -- wire types ---------------------------------------------------------
@@ -723,13 +732,23 @@ const WIN_CARD_GAP_MS = 10 * 60_000;
 // ponytail: process-wide map; one server process today.
 const lastWinCardAt = new Map<string, number>();
 
-/** The winner's feed card for a BINGO (forfeit wins and easy-bot wins don't make one). */
-async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEndReason | undefined): Promise<void> {
+/** The winner's seat when the win counts socially: a BINGO (not a forfeit) against players or a Bot of FEED_MIN_BOT_LEVEL+. */
+function newsworthyWinner(
+  room: Room,
+  reason: MatchEndReason | undefined,
+): (RoomPlayer & { accountId: string }) | undefined {
   const match = room.match;
-  if (!match?.winnerId || reason === "forfeit") return;
-  if (room.bot && room.bot.level < FEED_MIN_BOT_LEVEL) return;
+  if (!match?.winnerId || reason === "forfeit") return undefined;
+  if (room.bot && room.bot.level < FEED_MIN_BOT_LEVEL) return undefined;
   const seat = room.players.find((p) => p.playerId === match.winnerId);
-  if (!seat?.accountId) return;
+  return seat?.accountId ? (seat as RoomPlayer & { accountId: string }) : undefined;
+}
+
+/** The winner's feed card for a newsworthy win, at most one per WIN_CARD_GAP_MS. */
+async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEndReason | undefined): Promise<void> {
+  const match = room.match!;
+  const seat = newsworthyWinner(room, reason);
+  if (!seat) return;
   const now = Date.now();
   if (now - (lastWinCardAt.get(seat.accountId) ?? 0) < WIN_CARD_GAP_MS) return;
   lastWinCardAt.set(seat.accountId, now);
@@ -758,6 +777,7 @@ async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEnd
 
 const pointsByServer = new WeakMap<RealtimeServer, PointsStore>();
 const activityByServer = new WeakMap<RealtimeServer, ActivityStore>();
+const clubsByServer = new WeakMap<RealtimeServer, ClubStore>();
 /** Per server: qualify a finisher's pending referral (needs the server's identity + referral stores). */
 const referralQualifiersByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<void>>();
 
@@ -814,6 +834,23 @@ async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReas
   io.to(roomChannel(room.code)).emit("match:ended", { winnerId: match.winnerId ?? null, reason });
   const activity = activityByServer.get(io);
   if (activity) await postWinCard(activity, room, reason);
+  const clubs = clubsByServer.get(io);
+  const winner = newsworthyWinner(room, reason);
+  if (clubs && winner) {
+    try {
+      const credited = await clubs.recordWin(winner.accountId, periodKeyFor("weekly", today()));
+      if (credited?.reachedGoal && activity) {
+        await activity.add({
+          accountId: winner.accountId,
+          nickname: winner.nickname,
+          wallet: winner.wallet,
+          data: { kind: "club_goal", club: credited.name, tag: credited.tag, target: credited.target },
+        });
+      }
+    } catch (err) {
+      console.error(`[realtime] club win for ${winner.accountId} failed:`, err);
+    }
+  }
 }
 
 // -- skills (in-match) ---------------------------------------------------
@@ -1124,6 +1161,23 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   activityByServer.set(io, activity);
   activity.subscribe((event) => io.emit("feed:event", event));
   const plazaMinMatches = opts.plazaMinMatches ?? 1;
+  const clubs = opts.clubStore ?? createClubStore();
+  clubsByServer.set(io, clubs);
+
+  /** The spam/abuse gate for free text and clubs: the account must have finished plazaMinMatches matches. */
+  async function assertPlayed(accountId: string | undefined): Promise<void> {
+    if (plazaMinMatches <= 0) return;
+    const played = accountId ? (await getProgression(accountId)).matchesPlayed : 0;
+    if (played < plazaMinMatches) throw serverError("PLAY_FIRST", `Finish ${plazaMinMatches} match first`);
+  }
+
+  /** A club with its members' recent feed cards, as the viewer sees it. */
+  async function clubView(clubId: string, viewerId: string | undefined): Promise<ClubGetAckData> {
+    const week = periodKeyFor("weekly", today());
+    const club = await clubs.detail(clubId, week, viewerId);
+    if (!club) throw serverError("NOT_FOUND", "No such club");
+    return { club, events: await activity.list(viewerId, undefined, await clubs.memberIds(clubId)) };
+  }
   referralQualifiersByServer.set(io, async (accountId) => {
     // Only a wallet-linked finisher counts: guests are free to mint.
     if (!(await identity.walletOf(accountId))) return;
@@ -1829,12 +1883,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // plaza.ts's doc) - Plaza never forces identity creation just to
         // chat (guest play stays guest play).
         if (socket.data.accountId) await assertNotBanned(socket.data.accountId);
-        if (plazaMinMatches > 0) {
-          const played = socket.data.accountId ? (await getProgression(socket.data.accountId)).matchesPlayed : 0;
-          if (played < plazaMinMatches) {
-            throw serverError("PLAY_FIRST", `Finish ${plazaMinMatches} match before posting in the Plaza`);
-          }
-        }
+        await assertPlayed(socket.data.accountId);
         const message = await plaza.addMessage(
           socket.id,
           payload,
@@ -1882,6 +1931,61 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         if (!result) throw serverError("NOT_FOUND", "No such message");
         ack({ ok: true, hidden: result.hidden });
         if (result.hidden) io.emit("plaza:hidden", { messageId: payload.messageId });
+      }),
+    );
+
+    socket.on(
+      "club:list",
+      safeHandler<EmptyAckData, ClubListAckData>(async (_payload, ack) => {
+        const mine = socket.data.accountId ? await clubs.clubOf(socket.data.accountId) : undefined;
+        ack({ ok: true, clubs: await clubs.list(periodKeyFor("weekly", today())), ...(mine ? { mine } : {}) });
+      }),
+    );
+
+    socket.on(
+      "club:get",
+      safeHandler<ClubGetPayload, ClubGetAckData>(async (payload, ack) => {
+        if (typeof payload?.clubId !== "string") throw serverError("INVALID_PAYLOAD", "clubId is required");
+        ack({ ok: true, ...(await clubView(payload.clubId, socket.data.accountId)) });
+      }),
+    );
+
+    socket.on(
+      "club:create",
+      safeHandler<ClubCreatePayload, ClubGetAckData>(async (payload, ack) => {
+        const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
+        await assertPlayed(accountId);
+        const member = { accountId, nickname: validateNickname(payload?.nickname), wallet: socket.data.walletAddress };
+        const name = validateClubName(payload?.name);
+        const tag = validateClubTag(payload?.tag);
+        const clubId = await clubs.create(member, name, tag);
+        await activity.add({ ...member, data: { kind: "club_joined", club: name, tag } });
+        ack({ ok: true, ...(await clubView(clubId, accountId)) });
+      }),
+    );
+
+    socket.on(
+      "club:join",
+      safeHandler<ClubJoinPayload, ClubGetAckData>(async (payload, ack) => {
+        const accountId = await ensureAccountId(socket, identity);
+        await assertNotBanned(accountId);
+        await assertPlayed(accountId);
+        if (typeof payload?.clubId !== "string") throw serverError("INVALID_PAYLOAD", "clubId is required");
+        const member = { accountId, nickname: validateNickname(payload?.nickname), wallet: socket.data.walletAddress };
+        await clubs.join(member, payload.clubId);
+        const view = await clubView(payload.clubId, accountId);
+        await activity.add({ ...member, data: { kind: "club_joined", club: view.club.name, tag: view.club.tag } });
+        ack({ ok: true, ...view });
+      }),
+    );
+
+    socket.on(
+      "club:leave",
+      safeHandler<EmptyAckData, EmptyAckData>(async (_payload, ack) => {
+        const accountId = await ensureAccountId(socket, identity);
+        await clubs.leave(accountId);
+        ack({ ok: true });
       }),
     );
 

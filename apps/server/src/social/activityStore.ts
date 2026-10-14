@@ -28,8 +28,8 @@ export interface ActivityInput {
 
 export interface ActivityStore {
   add(input: ActivityInput, now?: number): Promise<ActivityEvent>;
-  /** Newest first, FEED_PAGE at most, older than `before` when given; `mine` is the viewer's stamps. */
-  list(viewerId: string | undefined, before?: number): Promise<ActivityEvent[]>;
+  /** Newest first, FEED_PAGE at most, older than `before` when given, only `authors`' cards when given; `mine` is the viewer's stamps. */
+  list(viewerId: string | undefined, before?: number, authors?: readonly string[]): Promise<ActivityEvent[]>;
   /** Toggles `stamp` for `accountId`; undefined when the card doesn't exist. */
   react(eventId: string, accountId: string, stamp: Stamp): Promise<FeedReactAckData | undefined>;
   /** Called with every new card - realtime/server.ts broadcasts it as feed:event. */
@@ -83,9 +83,9 @@ function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Om
       notify(event);
       return event;
     },
-    async list(viewerId, before) {
+    async list(viewerId, before, authors) {
       return events
-        .filter((e) => before === undefined || e.at < before)
+        .filter((e) => (before === undefined || e.at < before) && (!authors || authors.includes(e.accountId)))
         .slice(-FEED_PAGE)
         .reverse()
         .map((e) => view(e, viewerId));
@@ -158,10 +158,12 @@ function createPostgresActivityStore(
       notify(event);
       return event;
     },
-    async list(viewerId, before) {
+    async list(viewerId, before, authors) {
       const { rows } = await pg.query<EventRow>(
-        `${SELECT_EVENTS} WHERE ($2::timestamptz IS NULL OR e.created_at < $2) ORDER BY e.created_at DESC LIMIT $3`,
-        [viewerId ?? null, before === undefined ? null : new Date(before), FEED_PAGE],
+        `${SELECT_EVENTS}
+         WHERE ($2::timestamptz IS NULL OR e.created_at < $2) AND ($4::uuid[] IS NULL OR e.account_id = ANY($4))
+         ORDER BY e.created_at DESC LIMIT $3`,
+        [viewerId ?? null, before === undefined ? null : new Date(before), FEED_PAGE, authors ?? null],
       );
       return rows.map(rowToEvent);
     },

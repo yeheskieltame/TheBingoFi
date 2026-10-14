@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import type { IconType } from "react-icons";
-import { LuCalendarCheck, LuFlame, LuScrollText, LuStar, LuTrophy } from "react-icons/lu";
+import { LuCalendarCheck, LuFlag, LuFlame, LuScrollText, LuShield, LuStar, LuTrophy } from "react-icons/lu";
 
 import { STAMPS, type ActivityEvent, type ActivityKind, type Stamp } from "@thebingofi/protocol";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -20,6 +20,8 @@ const KIND_ICONS: Record<ActivityKind, IconType> = {
   quest_completed: LuScrollText,
   level_up: LuStar,
   streak: LuFlame,
+  club_joined: LuShield,
+  club_goal: LuFlag,
 };
 
 const STAMP_EMOJI: Record<Stamp, string> = { bingo: "🎉", gg: "🤝", fire: "🔥", clap: "👏" };
@@ -91,6 +93,10 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
         return fill(f.levelUp, { level: d.level });
       case "streak":
         return fill(f.streak, { days: d.days });
+      case "club_joined":
+        return fill(f.clubJoined, { tag: d.tag, club: d.club });
+      case "club_goal":
+        return fill(f.clubGoal, { tag: d.tag, club: d.club, target: d.target });
     }
   }
 

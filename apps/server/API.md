@@ -913,6 +913,23 @@ The server also guards free text:
 - Blocked words in Plaza text are replaced with asterisks (`social/moderation.ts`).
 - Muting a player happens in the client only.
 
+### Clubs
+
+Clubs live in `social/clubStore.ts`. A club holds 30 players at most, and each player can be in one club.
+
+- **Wins:** a newsworthy win counts for the winner's club. That means a BINGO against players or a VS Bot Lv5+, not a forfeit.
+- **Weekly goal:** every member's wins count toward a shared target of 5 per member, between 10 and 100. The win that reaches it posts a `club_goal` feed card.
+- **Club Battle:** the weekly score is the sum of the top 10 members' wins. Weeks are ISO weeks in UTC.
+- **Leaving:** when the owner leaves, the oldest remaining member takes over. When the last member leaves, the club closes.
+
+| Event | Payload | Ack / data | Notes |
+|---|---|---|---|
+| `club:list` | `{}` | `{ clubs: ClubSummary[], mine?: string }` | This week's standings, best first (top 50). `mine` is the caller's club id. |
+| `club:get` | `{ clubId }` | `{ club: ClubDetail, events: ActivityEvent[] }` | Goal, roster with this week's wins (`me` marks the caller) and the members' feed cards. `NOT_FOUND` for an unknown club. |
+| `club:create` | `{ name, tag, nickname }` | same as `club:get` | Requires one finished match (`PLAY_FIRST`). Can fail with `INVALID_CLUB_NAME`, `CLUB_NAME_TAKEN` or `ALREADY_IN_CLUB`. Names are 3-24 letters (any script), digits, spaces, `_` or `-`. Tags are 2-4 characters, A-Z or 0-9, stored in upper case. |
+| `club:join` | `{ clubId, nickname }` | same as `club:get` | Requires one finished match. Can fail with `CLUB_FULL`, `ALREADY_IN_CLUB` or `NOT_FOUND`. Posts a `club_joined` card. |
+| `club:leave` | `{}` | `{}` | Fails with `NOT_IN_CLUB` when the caller has no club. |
+
 ## 2. HTTP JSON API
 
 Every response uses one uniform JSON envelope:
@@ -1662,6 +1679,11 @@ wire with exactly the code the engine threw.
 | `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
 | `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
 | `PLAY_FIRST` | Posting in the Plaza needs one finished match on the account (`plazaMinMatches`). |
+| `INVALID_CLUB_NAME` | Club name or tag breaks the naming rules, or contains a blocked word. |
+| `NOT_IN_CLUB` | The caller has no club. |
+| `ALREADY_IN_CLUB` | The caller is in a club; leave it first. |
+| `CLUB_FULL` | The club already has 30 members. |
+| `CLUB_NAME_TAKEN` | A club with that name (any case) or tag exists. |
 | `REPLY_DEPTH_EXCEEDED` | Can't reply to a reply — max thread depth is 1. |
 
 ### Infrastructure

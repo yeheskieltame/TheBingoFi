@@ -25,7 +25,9 @@ export type ActivityData =
   | { readonly kind: "daily_played"; readonly number: number; readonly score: number; readonly callsToBingo: number }
   | { readonly kind: "quest_completed"; readonly titles: readonly LocalizedText[] }
   | { readonly kind: "level_up"; readonly level: number }
-  | { readonly kind: "streak"; readonly days: number };
+  | { readonly kind: "streak"; readonly days: number }
+  | { readonly kind: "club_joined"; readonly club: string; readonly tag: string }
+  | { readonly kind: "club_goal"; readonly club: string; readonly tag: string; readonly target: number };
 
 export type ActivityKind = ActivityData["kind"];
 
@@ -74,4 +76,63 @@ export interface PlazaReportPayload {
 export interface PlazaReportAckData {
   /** True once enough players reported it and it is hidden for everyone. */
   readonly hidden: boolean;
+}
+
+// -- clubs -------------------------------------------------------------------
+
+/** A club in this week's Club Battle standings. */
+export interface ClubSummary {
+  readonly id: string;
+  readonly name: string;
+  /** 2-4 capital letters or digits, unique. */
+  readonly tag: string;
+  readonly members: number;
+  /** This week's Club Battle score: the wins of its top 10 members. */
+  readonly score: number;
+  /** 1-based place in this week's standings. */
+  readonly rank: number;
+}
+
+export interface ClubMemberView {
+  readonly nickname: string;
+  readonly wallet?: string;
+  /** Wins brought to the club this week. */
+  readonly wins: number;
+  readonly owner: boolean;
+  /** This member is the viewer. */
+  readonly me: boolean;
+}
+
+export interface ClubDetail extends ClubSummary {
+  /** The shared weekly goal: every member's wins count toward `target`. */
+  readonly goal: { readonly target: number; readonly progress: number };
+  readonly roster: readonly ClubMemberView[];
+}
+
+export interface ClubListAckData {
+  readonly clubs: readonly ClubSummary[];
+  /** The caller's own club id, if they are in one. */
+  readonly mine?: string;
+}
+
+export interface ClubGetPayload {
+  readonly clubId: string;
+}
+
+export interface ClubGetAckData {
+  readonly club: ClubDetail;
+  /** The members' recent feed cards, newest first. */
+  readonly events: readonly ActivityEvent[];
+}
+
+export interface ClubCreatePayload {
+  readonly name: string;
+  readonly tag: string;
+  /** The name the creator shows on the roster. */
+  readonly nickname: string;
+}
+
+export interface ClubJoinPayload {
+  readonly clubId: string;
+  readonly nickname: string;
 }
