@@ -21,8 +21,9 @@ a called number is marked on every board. First to 5 lines wins. 2–5 players; 
 Ghost Call, Cell Swap, Nullify.
 
 Social loop (the GASOK Consumer/Social track judges this): Daily Challenge (seeded by date + server salt), data-driven
-quests evaluated from engine events, leaderboards, Plaza. Not built yet: friends/referral, clubs, spectator, emotes,
-weekend events/tournaments, season pass, P2P marketplace.
+quests evaluated from engine events, leaderboards, Clubhouse (auto activity feed + stamps, Plaza posts, clubs with a
+weekly goal and Club Battle), Daily challenge links, referrals. Not built yet: friends, spectator, emotes, weekend
+events/tournaments, season pass, P2P marketplace.
 
 ## Layout
 

@@ -271,6 +271,13 @@ export const ko: AppDictionary = {
     },
   },
   daily: {
+    challenge: {
+      dare: "{name}님이 데일리 #{n}에서 {calls}번 만에 BINGO({score}점)를 달성했습니다. 이길 수 있을까요?",
+      won: "{name}님을 이겼습니다! {calls}번 만의 {score}점을 넘어섰습니다.",
+      lost: "이번에는 {name}님의 승리입니다({calls}번, {score}점). 재대결 링크를 공유해 보세요!",
+      tied: "{name}님과 동점입니다: 둘 다 {calls}번 만에 {score}점.",
+      otherDay: "도전장은 데일리 #{n} 기준입니다. 오늘(#{today})은 새 숫자이니 새로운 승부입니다.",
+    },
     headerLabel: "솔로 플레이",
     title: "데일리 챌린지",
     subtitle: "하루에 한 문제, 모든 플레이어가 같은 퍼즐을 풉니다. 기회는 한 번, 첫 점수가 최종 기록입니다.",
@@ -294,6 +301,8 @@ export const ko: AppDictionary = {
       score: "점수",
       callsToBingo: "BINGO까지 콜 수",
       shareHint: "이 카드를 캡처하거나 아래 버튼으로 공유하세요.",
+      challengeFriend: "친구에게 도전장 보내기",
+      challengeCopied: "도전 링크를 복사했습니다",
       shareX: "X에 공유",
       shareTelegram: "텔레그램",
       copyText: "텍스트 복사",
