@@ -11,7 +11,7 @@ Skills are active ability cards used during a match, modeled after chess pieces 
   Skill effects are executed entirely on the **game server**, never on-chain. On-chain, a skill is only an `effectType` identifier (e.g. `"WILD_DAUB"`); the server maps that identifier to real game logic. See [Architecture](/architecture).
 </Note>
 
-Every skill acts on the number printed on its card (Wild Daub 7, Double Call 22, Cell Swap 12, Ghost Call 13, Nullify 25 for the launch cards).
+Every skill acts on the number printed on its card (Wild Daub 7, Double Call 22, Cell Swap 12, Ghost Call 13, Nullify 25 for the launch cards). Until a card is played, opponents can't call its number as a normal call. Nullify is the exception: it can only answer a rival's skill, so its number stays open to everyone.
 
 | # | Skill | `effectType` | Effect | Charge | Countered by |
 |---|---|---|---|---|---|

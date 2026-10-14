@@ -344,7 +344,8 @@ export default function MatchBoard({
                   </span>
                   {player.forfeited && <span className="text-[10px] uppercase text-ice/50">{t.forfeited}</span>}
                 </span>
-                <BingoLetters count={player.lineCount} compact />
+                {/* A forfeited seat's board keeps getting marked; its lines stop meaning anything. */}
+                {!player.forfeited && <BingoLetters count={player.lineCount} compact />}
               </li>
             );
           })}

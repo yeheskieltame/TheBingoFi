@@ -118,7 +118,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 |---|---|---|
 | `room:state` | `LobbyView` | Broadcast to every socket in the room whenever the lobby/draft state changes (join, start draft, submit board, wallet:link, loadout:set). A `room:quick`/`room:createBot` that CREATES a new room on its own does NOT trigger this broadcast (there is nobody else to notify, exactly like `room:create`) — only the side that really JOINS (including a `room:quick` that finds a matching room) triggers it, exactly like `room:join`. |
 | `match:state` | `MatchView` | Broadcast **per viewer** (see below) on every successful `match:call`/`skill:use`/`skill:respond` (including a bot turn played automatically), and once when the room has just moved to `playing`. |
-| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason }` | The match is over — either through a win (`winnerId` filled in, including a win through a skill effect OR a win on a bot's turn) or aborted because a player left/disconnected (`winnerId: null`, `reason` filled in). `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union — `"player_left" \| "player_disconnected"`, not a free `string` — so a client can map each case to a localized sentence and the compiler catches one it forgot. |
+| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason, tiedWith?: string[] }` | The match is over — either through a win (`winnerId` filled in, including a win through a skill effect OR a win on a bot's turn) or aborted because a player left/disconnected (`winnerId: null`, `reason` filled in). `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union — `"player_left" \| "player_disconnected"`, not a free `string` — so a client can map each case to a localized sentence and the compiler catches one it forgot. |
 | `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Sent to **that player's own socket only** (not a room broadcast) whenever one of that player's quests has just completed — including quests of type `skill_used` and bot ladder quests (`minBotLevel`, see "Quest bot ladder" below). Targeted through the stable `accountId` (see "Identity" above) — transparent for the FE (the same socket still receives it), but it does mean progress is now consistent across matches/reconnects instead of resetting every match as it used to. `title` is a `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — an `{ en, ko }` object, NOT a single string; the client picks the language with `pickText(title, locale)`, the server never decides the language. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast to the room when a skill use opens a Nullify window (once, when the window opens — see "Skill in-match" below). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast to the room when a pending skill finishes — either cancelled (`nullified: true`, `nullifiedBy` filled in) or successful (`nullified: false`), including when the 15-second window expires with no answer. |
@@ -319,6 +319,12 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
 - **Forfeit.** `room:leave` mid-match, an expired grace, or three idle turns take the seat out
   (`MatchPlayerPublicView.forfeited`). The forfeiter gets a played loss; once one player is left they win and
   `match:ended` carries `reason: "forfeit"`. A match never ends without a result anymore.
+- **Matches that don't count.** A match that ends with fewer calls than the points config's `minCalls` (default 8;
+  Ghost Calls count) is recorded but credits nothing: no XP, `wins`/`matchesPlayed`, quest progress (so it can't
+  pass `PLAY_FIRST`), referral qualification, club win or feed card. Once every human has dropped, nobody is
+  credited the win. The draft clock starts no match while no human is connected.
+- **Ties.** When one call or skill gives several players 5 lines, the actor wins, then turn order;
+  `match:ended.tiedWith` lists the others. Actions after the end ack `MATCH_FINISHED`.
 - **Who starts.** The first turn is random.
 - **Rate limit.** Every client event spends from a per-socket token bucket (30, refilling 10/s); past it the ack is
   `RATE_LIMITED`.
@@ -1605,7 +1611,7 @@ wire with exactly the code the engine threw.
 | `NOT_YOUR_TURN` | It's someone else's turn. |
 | `INVALID_NUMBER` | Called number is outside 1-25. |
 | `NUMBER_ALREADY_CALLED` | That number was already called this match. |
-| `NUMBER_RESERVED` | That number is on an opponent's unplayed skill card (see `reservedNumbers`). |
+| `NUMBER_RESERVED` | That number is on an opponent's unplayed skill card (see `reservedNumbers`). Nullify reserves nothing, and your own card's number is never reserved from you. |
 | `MATCH_FINISHED` | The match is over; no further actions accepted. |
 | `MATCH_NOT_STARTED` | The room has no match in progress yet. |
 | `SKILL_PENDING` | A Nullify window is still open; wait for it to resolve. |

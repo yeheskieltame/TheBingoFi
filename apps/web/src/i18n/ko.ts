@@ -234,6 +234,7 @@ export const ko: AppDictionary = {
       victory: "승리",
       defeat: "패배",
       reasonForfeit: "기권승",
+      tieLost: "같은 콜에 BINGO를 완성했습니다. 동시 BINGO는 콜한 플레이어가, 그다음은 턴 순서대로 승리합니다.",
       playAgain: "다시 플레이",
       shareToPlaza: "클럽하우스에 공유",
       sharingToPlaza: "공유하는 중...",
@@ -856,7 +857,7 @@ export const ko: AppDictionary = {
     MATCH_NOT_STARTED: "아직 시작되지 않은 매치입니다.",
     SKILL_PENDING: "진행 중인 스킬이 끝날 때까지 기다려 주세요.",
     SKILL_NOT_AVAILABLE: "로드아웃에 없는 스킬이거나 차지를 모두 사용했습니다.",
-    SKILL_INVALID_TARGET: "이 스킬로는 지정할 수 없는 대상입니다.",
+    SKILL_INVALID_TARGET: "지금은 효과가 없는 카드입니다. 카드의 숫자가 이미 표시되었거나 콜되었습니다.",
     NOT_AWAITING_RESPONSE: "응답을 기다리는 스킬이 없습니다.",
     INTERNAL: "문제가 발생했습니다. 다시 시도해 주세요.",
     // -- room lifecycle ---------------------------------------------------
