@@ -261,6 +261,21 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.deepEqual(names, ["Zed", "Amy", "Kim"]);
   });
 
+  await t.test("dailyLeaderboard: only the viewer's row carries `me`, whatever its nickname", async () => {
+    const store = createLeaderboardStore(pool);
+    const [a, b] = [
+      (await createIdentityStore(pool).hello()).playerId,
+      (await createIdentityStore(pool).hello()).playerId,
+    ];
+    await store.submitScore("2026-02-04", { nickname: "Ella", score: 700, callsToBingo: 19, accountId: a, board });
+    await store.submitScore("2026-02-04", { nickname: "Ella", score: 600, callsToBingo: 20, accountId: b, board });
+    assert.deepEqual(
+      (await store.getLeaderboard("2026-02-04", b)).map((e) => e.me),
+      [undefined, true],
+    );
+    assert.ok((await store.getLeaderboard("2026-02-04")).every((e) => e.me === undefined));
+  });
+
   // -- plaza ---------------------------------------------------------------
 
   await t.test(
@@ -647,6 +662,15 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.deepEqual((await store.recordMatch(pvp(banned, guest))).awards, []);
     assert.equal(await store.awardDaily({ accountId: guest, date: "2026-10-06", score: 1000, at: AT }), 0);
     assert.equal((await store.summary(banned, AT)).eligible, false);
+  });
+
+  await t.test("points: a Daily play names an unnamed account; the first name sticks", async () => {
+    const accountId = await linkedAccount();
+    const store = points();
+    await store.awardDaily({ accountId, date: "2026-10-06", score: 900, nickname: "Ella", at: AT });
+    await store.awardDaily({ accountId, date: "2026-10-07", score: 900, nickname: "Other", at: AT });
+    const { rows } = await pool!.query(`SELECT nickname FROM players WHERE id = $1`, [accountId]);
+    assert.equal(rows[0].nickname, "Ella");
   });
 
   await t.test("points: a pair pays 3 matches a day, then nothing; 10 together flags both", async () => {

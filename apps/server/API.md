@@ -1012,9 +1012,12 @@ the day is final**: a repeat from the same account is not scored again — it
 gets the stored first result back with `alreadyPlayed: true` (its new
 nickname and board are ignored).
 
-The response carries only what the result and share cards need. The share
-card itself (headline + 5x5 emoji grid) is rendered client-side from the
-active locale (`apps/web/src/lib/dailyShare.ts`).
+The response carries only what the result and share cards need.
+`markedAtBingo` marks the cells of the lines complete at BINGO, not every
+called number: with the board, the other called cells would tell a throwaway
+account which numbers come late that day. The share card itself (headline +
+5x5 emoji grid) is rendered client-side from the active locale
+(`apps/web/src/lib/dailyShare.ts`).
 
 ```bash
 curl -X POST http://localhost:3001/daily/play \
@@ -1040,14 +1043,20 @@ Nicknames are 1–24 characters after trimming, with no control or invisible
 bidi/zero-width characters (`INVALID_NICKNAME`).
 
 The day's first play pays `floor(score / 100)` Bingo Points, at most 10 (see
-"Bingo Points" below); a repeat pays nothing. A banned account gets **403
+"Bingo Points" below); a repeat pays nothing. It also names an account that
+has no name yet (the first name sticks, as with a match), and posts a
+Clubhouse `daily_played` card only once the account has finished a match
+(the Plaza's `PLAY_FIRST` gate) - playing itself needs no match. A banned account gets **403
 `BANNED`** and nothing is recorded.
 
 ### `GET /daily/leaderboard`
 
 Today's top 50, one row per account (two accounts may share a nickname),
 sorted by `score` desc; on a tie the earlier submission ranks first. `wallet`
-is present when the player linked one (their `/profile/:address`).
+is present when the player linked one (their `/profile/:address`). With an
+optional `Authorization: Bearer <token>`, the caller's own row carries
+`"me": true` (nicknames are not unique); no token or a dead one is just an
+anonymous read, never a 401. Not cached (`Cache-Control: no-store`).
 
 ```bash
 curl "http://localhost:3001/daily/leaderboard"

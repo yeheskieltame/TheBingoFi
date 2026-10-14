@@ -10,8 +10,10 @@ import { strings } from "@/i18n";
 export interface DailyReplayProps {
   /** The board the challenge was played with, row-major. */
   readonly numbers: readonly number[];
-  /** Cells marked by the time BINGO was reached (one per call - a board holds every number once). */
+  /** The cells of the complete lines at BINGO (calls off those lines are never revealed). */
   readonly marked: readonly boolean[];
+  /** Calls it took to reach BINGO - the counter's end. */
+  readonly calls: number;
   /** Replay the calls one by one (a result that just came in); false shows the finished board at once. */
   readonly animate: boolean;
   /** Fired when the last call has landed (immediately when not animating). */
@@ -23,14 +25,13 @@ const STEP_MS = 120;
 
 /**
  * Dumb: the Daily Challenge's "what just happened" - the player's own board
- * on the 3D tray, its called cells turning gold one per beat under a live
- * call counter. The server never reveals the day's call ORDER, so the flips
- * run in board order; which cells end up gold, and how many calls it took,
- * are the real result.
+ * on the 3D tray, its winning lines' cells turning gold under a live call
+ * counter, one call per beat. The server never reveals the day's call ORDER,
+ * so the flips run in board order, spread over the calls; which cells end up
+ * gold, and how many calls it took, are the real result.
  */
-export default function DailyReplay({ numbers, marked, animate, onDone }: DailyReplayProps) {
+export default function DailyReplay({ numbers, marked, calls: total, animate, onDone }: DailyReplayProps) {
   const t = strings[useLocale()].daily;
-  const total = marked.filter(Boolean).length;
   const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const play = animate && !reduced;
   const [step, setStep] = useState(play ? 0 : total);
@@ -54,9 +55,10 @@ export default function DailyReplay({ numbers, marked, animate, onDone }: DailyR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Each marked cell's position in the flip order.
+  // The beat each marked cell flips on: board order, spread so the last lands on the last call.
+  const count = marked.filter(Boolean).length;
   let order = 0;
-  const flipAt = marked.map((m) => (m ? ++order : 0));
+  const flipAt = marked.map((m) => (m ? Math.ceil((++order * total) / count) : 0));
 
   return (
     <div className="flex flex-col items-center gap-3">

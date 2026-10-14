@@ -159,6 +159,13 @@ describe("points store (in-memory): quest and daily awards", () => {
     assert.equal(await points.awardDaily({ accountId: "a", date: "2026-10-06", score: 1000, at: AT }), 0);
     assert.equal(await points.awardDaily({ accountId: "g", date: "2026-10-06", score: 1000, at: AT }), 0);
   });
+
+  it("a Daily-only player is listed under their Daily name; the first name sticks", async () => {
+    const points = store();
+    await points.awardDaily({ accountId: "a", date: "2026-10-06", score: 900, nickname: "Ella", at: AT });
+    await points.awardDaily({ accountId: "a", date: "2026-10-07", score: 900, nickname: "Other", at: AT });
+    assert.equal((await points.leaderboard()).entries[0]!.nickname, "Ella");
+  });
 });
 
 describe("points store (in-memory): review flags", () => {

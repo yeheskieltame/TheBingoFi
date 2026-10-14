@@ -13,7 +13,7 @@ import type { AddressInfo } from "node:net";
 
 import type { SkillDef } from "../chain/reader.ts";
 import { chainUnavailable } from "../chain/catalogCache.ts";
-import { BOARD_SIZE, type Board } from "@thebingofi/engine";
+import { BOARD_SIZE, LINES, type Board } from "@thebingofi/engine";
 import { challengeNumber, playChallenge } from "@thebingofi/engine/daily";
 import { createLeaderboardStore, type LeaderboardStore } from "./dailyLeaderboard.ts";
 import { dailyCallSequence } from "./dailySequence.ts";
@@ -22,6 +22,7 @@ import { recordProgressionEvent } from "./progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
+import { createActivityStore } from "../social/activityStore.ts";
 import type { PointsLeaderboardResponse, PointsSummaryResponse } from "@thebingofi/protocol";
 
 type Envelope = { ok: true; data: unknown } | { ok: false; error: string; code?: string };
@@ -220,6 +221,18 @@ test("POST /daily/play returns only the result card's fields - never the call or
   assert.equal(data.shareCard, undefined);
 });
 
+test("POST /daily/play marks only the complete lines' cells, not every called number", async () => {
+  const { token } = await newAccount();
+  const { body } = await post("/daily/play", { nickname: "Prober", board: identityBoard() }, token);
+  if (!body.ok) throw new Error("unreachable");
+  const data = body.data as { callsToBingo: number; markedAtBingo: boolean[] };
+  // Every called cell off those lines would tell a throwaway account which numbers come late.
+  assert.ok(data.markedAtBingo.filter(Boolean).length < data.callsToBingo);
+  const onCompleteLine = (i: number) =>
+    LINES.some((line) => line.includes(i) && line.every((j) => data.markedAtBingo[j]));
+  data.markedAtBingo.forEach((marked, i) => assert.equal(marked, onCompleteLine(i), `cell ${i}`));
+});
+
 test("POST /daily/play scores against the server's day, ignoring a backdated body date", async () => {
   const { accountId, token } = await newAccount();
   const { body } = await post(
@@ -237,15 +250,15 @@ test("POST /daily/play scores against the server's day, ignoring a backdated bod
 
 test("POST /daily/play: the first play of the day is final; a repeat gets the stored result back", async () => {
   const { token } = await newAccount();
-  const reversed = [...identityBoard()].reverse();
-  const reversedResult = playChallenge(reversed, SERVER_DAY, dailyCallSequence(TEST_SALT, SERVER_DAY));
+  const shifted = identityBoard().map((n) => (n % 25) + 1);
+  const shiftedResult = playChallenge(shifted, SERVER_DAY, dailyCallSequence(TEST_SALT, SERVER_DAY));
 
   const first = await post("/daily/play", { nickname: "First", board: identityBoard() }, token);
-  const second = await post("/daily/play", { nickname: "Second", board: reversed }, token);
+  const second = await post("/daily/play", { nickname: "Second", board: shifted }, token);
   if (!first.body.ok || !second.body.ok) throw new Error("unreachable");
   const firstData = first.body.data as { markedAtBingo: boolean[]; alreadyPlayed: boolean };
   // Precondition: the second board really would have produced a different card.
-  assert.notDeepEqual(reversedResult.markedAtBingo, firstData.markedAtBingo);
+  assert.notDeepEqual(shiftedResult.markedAtBingo, firstData.markedAtBingo);
 
   assert.equal(firstData.alreadyPlayed, false);
   assert.deepEqual(second.body.data, { ...firstData, alreadyPlayed: true });
@@ -340,6 +353,60 @@ test("GET /daily/leaderboard is today's board, keyed by account; ?date= is ignor
       ["Alice", "Alice"],
     );
   }
+});
+
+test("GET /daily/leaderboard tags only the viewer's own row, even when another account shares the name", async () => {
+  const first = await newAccount();
+  const second = await newAccount();
+  await post("/daily/play", { nickname: "Ella", board: identityBoard() }, first.token);
+  await post("/daily/play", { nickname: "Ella", board: [...identityBoard()].reverse() }, second.token);
+
+  const asSecond = await getAuthed("/daily/leaderboard", second.token);
+  if (!asSecond.body.ok) throw new Error("unreachable");
+  assert.deepEqual(
+    (asSecond.body.data as { me?: true }[]).map((e) => e.me === true),
+    [false, true],
+  );
+  assert.equal(asSecond.headers.get("cache-control"), "no-store");
+
+  // No token, or a dead one, is an anonymous viewer - never a 401.
+  for (const token of [undefined, "not-a-real-token"]) {
+    const res = await fetch(
+      `${baseUrl}/daily/leaderboard`,
+      token ? { headers: { Authorization: `Bearer ${token}` } } : {},
+    );
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Envelope;
+    if (!body.ok) throw new Error("unreachable");
+    assert.ok((body.data as { me?: true }[]).every((e) => e.me === undefined));
+  }
+});
+
+test("a Daily play reaches the Clubhouse feed only past the PLAY_FIRST gate; playing stays open", async () => {
+  const activityStore = createActivityStore(null);
+  const fresh = await newAccount();
+  const veteran = await newAccount();
+  await recordProgressionEvent({ type: "match_played", playerId: veteran.accountId }, []);
+  const opts = { identityStore, leaderboardStore, pointsStore, activityStore, dailySalt: TEST_SALT, now: () => clock };
+  await withHandler(opts, async (url) => {
+    for (const [nickname, { token }] of [
+      ["Fresh", fresh],
+      ["Veteran", veteran],
+    ] as const) {
+      const res = await fetch(`${url}/daily/play`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ nickname, board: identityBoard() }),
+      });
+      assert.equal(res.status, 200);
+    }
+  });
+  const cards = (await activityStore.list(undefined)).filter((e) => e.data.kind === "daily_played");
+  assert.deepEqual(
+    cards.map((e) => e.nickname),
+    ["Veteran"],
+  );
+  assert.equal((await leaderboardStore.getLeaderboard(SERVER_DAY)).length, 2);
 });
 
 test("GET /daily/leaderboard on a day nobody played yet returns an empty array", async () => {
@@ -1077,6 +1144,14 @@ test("GET /points/leaderboard ranks wallet-linked balances and leaves guests out
   );
   // Never played a match, so no nickname yet: a short wallet stands in.
   assert.equal(board.entries[0]!.nickname, "0xbbbb...bbbb");
+});
+
+test("a Daily-only wallet player is listed under the name they played the Daily with", async () => {
+  const linked = await linkedAccount(WALLET_A);
+  await post("/daily/play", { nickname: "Ella", board: identityBoard() }, linked.token);
+  const { body } = await get("/points/leaderboard");
+  if (!body.ok) throw new Error("unreachable");
+  assert.equal((body.data as PointsLeaderboardResponse).entries[0]!.nickname, "Ella");
 });
 
 test("a banned account can't play the daily challenge (403 BANNED)", async () => {
