@@ -17,6 +17,7 @@ import { getDailyLeaderboard, type DailyLeaderboardEntry } from "@/lib/api";
 import { avatarTint } from "@/lib/avatarTint";
 import { homeCardState } from "@/lib/homeDashboard";
 import { relativeTime } from "@/lib/relativeTime";
+import PlayerLink from "@/components/PlayerLink";
 
 /**
  * The shell's second rail (`xl:` and wider only): who you are, plus the two
@@ -113,7 +114,11 @@ function LeaderboardModule() {
           {top.map((entry, index) => (
             <li key={`${index}-${entry.nickname}`} className="flex items-center gap-2 text-sm">
               <span className="w-3 shrink-0 font-display text-xs font-bold text-cream-muted">{index + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-cream/85">{entry.nickname}</span>
+              <PlayerLink
+                nickname={entry.nickname}
+                wallet={entry.wallet}
+                className="min-w-0 flex-1 truncate text-cream/85"
+              />
               <span className="shrink-0 font-display font-bold text-cream">{entry.score}</span>
             </li>
           ))}
@@ -173,7 +178,9 @@ export default function RightRail() {
     // TRANSPARENT rail: it is a column of floating cards over the hall canvas,
     // not the detached full-height slab it used to be (spec 2026-09-04 §1).
     <aside className="fixed inset-y-0 right-0 hidden w-72 flex-col gap-3 overflow-y-auto p-3 xl:flex">
-      <PlayerChip />
+      <div data-tour="player-chip">
+        <PlayerChip />
+      </div>
       <LeaderboardModule />
       <ClubhouseModule />
     </aside>

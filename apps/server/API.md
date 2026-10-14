@@ -722,6 +722,7 @@ interface PlazaMessage {
   replyTo?: string;              // id of the parent message being replied to — absent means this is a top-level POST, see "Replies" below
   at: number;                    // Date.now() when the server stored the message
   attachment?: PlazaAttachment;  // structured attachment — see below
+  wallet?: string;               // the author's linked wallet (lowercase) — their GET /profile/:address
 }
 
 type PlazaAttachment =
@@ -998,14 +999,15 @@ The day's first play pays `floor(score / 100)` Bingo Points, at most 10 (see
 ### `GET /daily/leaderboard`
 
 Today's top 50, one row per account (two accounts may share a nickname),
-sorted by `score` desc; on a tie the earlier submission ranks first.
+sorted by `score` desc; on a tie the earlier submission ranks first. `wallet`
+is present when the player linked one (their `/profile/:address`).
 
 ```bash
 curl "http://localhost:3001/daily/leaderboard"
 ```
 
 ```json
-{ "ok": true, "data": [ { "nickname": "Alice", "score": 800, "callsToBingo": 18 } ] }
+{ "ok": true, "data": [ { "nickname": "Alice", "score": 800, "callsToBingo": 18, "wallet": "0xabc…" } ] }
 ```
 
 ### `GET /daily/streak/:playerId`
@@ -1214,6 +1216,20 @@ curl "http://localhost:3001/wallet/0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
 
 ```json
 { "ok": true, "data": { "linked": true } }
+```
+
+### `GET /profile/:address`
+
+Another player's public card, looked up by the wallet they linked (guests have
+no public profile). Progression (`xp`, `level`, `wins`, `matchesPlayed`, ...
+same fields as `/progression`), the season's Bingo Points and rank, the Daily
+Challenge streak, and the name they last played under. The accountId never
+appears. `404 NOT_FOUND` when no player is linked to that address; `400
+INVALID_PAYLOAD` for a malformed address. `Cache-Control: no-store`.
+
+```json
+{ "ok": true, "data": { "nickname": "kiel", "xp": 1240, "level": 6, "xpIntoLevel": 90, "xpForNextLevel": 400,
+  "seasonPoints": 320, "seasonRank": 4, "wins": 21, "matchesPlayed": 30, "dailyStreak": 3 } }
 ```
 
 ### `GET /metadata/:id.json`

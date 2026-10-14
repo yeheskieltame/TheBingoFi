@@ -85,6 +85,8 @@ interface DailyScoreRow {
   readonly score: number;
   readonly calls_to_bingo: number;
   readonly board: number[] | null;
+  /** Only selected by getLeaderboard (joined from players). */
+  readonly wallet?: string | null;
 }
 
 function createPostgresLeaderboardStore(pg: Pool): LeaderboardStore {
@@ -111,11 +113,17 @@ function createPostgresLeaderboardStore(pg: Pool): LeaderboardStore {
 
     async getLeaderboard(dateISO) {
       const result = await pg.query<DailyScoreRow>(
-        `SELECT nickname, score, calls_to_bingo FROM daily_scores WHERE date = $1
-         ORDER BY score DESC, submitted_at ASC LIMIT $2`,
+        `SELECT d.nickname, d.score, d.calls_to_bingo, p.wallet FROM daily_scores d
+         LEFT JOIN players p ON p.id = d.player_id
+         WHERE d.date = $1 ORDER BY d.score DESC, d.submitted_at ASC LIMIT $2`,
         [dateISO, MAX_LEADERBOARD_SIZE],
       );
-      return result.rows.map((row) => ({ nickname: row.nickname, score: row.score, callsToBingo: row.calls_to_bingo }));
+      return result.rows.map((row) => ({
+        nickname: row.nickname,
+        score: row.score,
+        callsToBingo: row.calls_to_bingo,
+        ...(row.wallet ? { wallet: row.wallet } : {}),
+      }));
     },
 
     async getPlayedDates(playerId) {

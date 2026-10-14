@@ -13,3 +13,17 @@ export interface ProgressionView {
   readonly wins: number;
   readonly matchesPlayed: number;
 }
+
+/**
+ * GET /profile/:address - another player's public card, looked up by the
+ * wallet they linked (guests have no public profile). Never carries the
+ * account id.
+ */
+export interface PublicProfileResponse extends ProgressionView {
+  /** The name they last played under; null before their first match. */
+  readonly nickname: string | null;
+  /** 1-based season rank by Bingo Points; absent while their balance is zero. */
+  readonly seasonRank?: number;
+  /** Consecutive days of Daily Challenge play. */
+  readonly dailyStreak: number;
+}

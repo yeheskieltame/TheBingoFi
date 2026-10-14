@@ -31,6 +31,8 @@ export interface PlazaMessage {
   readonly at: number;
   /** Structured showcase attachment (skill card / result card / board snapshot) - see PlazaAttachment and apps/server/src/plaza/plaza.ts's module doc on `skillId` normalization. */
   readonly attachment?: PlazaAttachment;
+  /** The author's linked wallet (lowercase), if any - their public profile lives at /profile/<wallet>. */
+  readonly wallet?: string;
 }
 
 /**

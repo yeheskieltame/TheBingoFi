@@ -12,6 +12,7 @@ import Lobby from "@/components/Lobby";
 import LoadoutPicker from "@/components/LoadoutPicker";
 import MatchBoard from "@/components/MatchBoard";
 import MatchResult from "@/components/MatchResult";
+import MatchCoach from "@/components/tour/MatchCoach";
 import PlayerList from "@/components/PlayerList";
 import QuestNotifications from "@/components/QuestNotifications";
 import SkillPanel from "@/components/SkillPanel";
@@ -80,6 +81,8 @@ function PlayScreen() {
   const botLevelParam = searchParams.get("bot");
   const maxPlayersParam = searchParams.get("maxPlayers");
   const isPublicParam = searchParams.get("public") === "1";
+  /** The new-player tour's first match (lib/tour.ts TUTORIAL_MATCH_HREF): the coach talks the player through it. */
+  const tutorial = searchParams.get("tutorial") === "1";
 
   // Once room:state arrives the server is authoritative on `mode` (joining
   // via code, the room may already be "standard" regardless of the ?mode=
@@ -489,16 +492,18 @@ function PlayScreen() {
                       {t.draft.autoArrange.replace("{seconds}", String(draftSeconds))}
                     </p>
                   )}
-                  <DraftBoard
-                    numbers={draft.numbers}
-                    selectedIndex={draft.selectedIndex}
-                    onSelectCell={draft.selectCell}
-                    onSwapCells={draft.swapCells}
-                    onShuffle={draft.shuffle}
-                    valid={draft.validation.valid}
-                    validationError={draft.validation.error}
-                    skins={boardSkins}
-                  />
+                  <div data-tour="draft-board">
+                    <DraftBoard
+                      numbers={draft.numbers}
+                      selectedIndex={draft.selectedIndex}
+                      onSelectCell={draft.selectCell}
+                      onSwapCells={draft.swapCells}
+                      onShuffle={draft.shuffle}
+                      valid={draft.validation.valid}
+                      validationError={draft.validation.error}
+                      skins={boardSkins}
+                    />
+                  </div>
                   {/*
                    * The stamp is on this WRAPPER, not on the button: clicking
                    * sets `room.state.pending` synchronously, so the button is
@@ -508,6 +513,7 @@ function PlayScreen() {
                    * while the request is in flight.
                    */}
                   <span
+                    data-tour="lock-board"
                     className={`mx-auto block w-fit rounded-full ${lockStamped ? "animate-stamp" : ""}`}
                     onAnimationEnd={() => setLockStamped(false)}
                   >
@@ -589,6 +595,19 @@ function PlayScreen() {
           )}
         </motion.div>
       </AnimatePresence>
+
+      {tutorial && (
+        <MatchCoach
+          phase={room.phase === "draft" || room.phase === "playing" || room.phase === "finished" ? room.phase : "other"}
+          boardLocked={me?.hasSubmittedBoard ?? false}
+          myTurn={room.state.match?.currentTurnPlayerId === room.state.playerId}
+          lineCount={room.state.match?.players.find((p) => p.playerId === room.state.playerId)?.lineCount ?? 0}
+          won={
+            (room.state.matchEnded?.winnerId ?? room.state.match?.winnerId) === room.state.playerId &&
+            room.state.playerId !== null
+          }
+        />
+      )}
     </main>
   );
 }

@@ -30,6 +30,7 @@ import type {
   PointsSummaryResponse,
   ReferralView,
   ProgressionView,
+  PublicProfileResponse,
   QuestDef,
   QuestProgress,
   WalletLinkedResponse,
@@ -43,6 +44,7 @@ export type {
   LeaderboardEntry,
   PlazaRecentItem,
   ProgressionView,
+  PublicProfileResponse,
   QuestDef,
   QuestProgress,
 };
@@ -156,6 +158,13 @@ export function getProgression(playerId: string): Promise<ApiResult<ProgressionV
  */
 export function getWalletLinked(address: string): Promise<ApiResult<WalletLinkedResponse>> {
   return request<WalletLinkedResponse>(`/wallet/${encodeURIComponent(address)}`);
+}
+
+// -- GET /profile/:address --------------------------------------------
+
+/** Another player's public stats, by the wallet they linked (server/API.md "GET /profile/:address"). NOT_FOUND = that wallet never played. */
+export function getPublicProfile(address: string): Promise<ApiResult<PublicProfileResponse>> {
+  return request<PublicProfileResponse>(`/profile/${encodeURIComponent(address)}`);
 }
 
 // -- GET /plaza/recent -------------------------------------------------

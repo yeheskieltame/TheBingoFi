@@ -8,13 +8,16 @@ import { FaXTwitter } from "react-icons/fa6";
 
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
+import PlazaAvatar from "@/components/PlazaAvatar";
 import ProfileSkillCard from "@/components/ProfileSkillCard";
 import { useLocale } from "@thebingofi/i18n/react";
 import { useMarketplaceSales } from "@/hooks/useMarketplaceSales";
+import { usePublicProfile } from "@/hooks/usePublicProfile";
 import { useSkillCatalog } from "@/hooks/useSkillCatalog";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { strings } from "@/i18n";
 import { truncateAddress } from "@/lib/chain";
+import { winRatePercent } from "@/lib/profileStats";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
 export interface ProfileViewProps {
@@ -36,6 +39,21 @@ export default function ProfileView({ address }: ProfileViewProps) {
   const catalogSkillIds = useMemo(() => catalog.catalog?.map((entry) => entry.skillId) ?? [], [catalog.catalog]);
   const ownership = useSkillOwnership(address as Address, catalogSkillIds);
   const sales = useMarketplaceSales(catalogSkillIds);
+  const { profile } = usePublicProfile(address);
+  const name = profile?.nickname ?? truncateAddress(address);
+  const winRate = profile ? winRatePercent(profile.wins, profile.matchesPlayed) : null;
+  const stats = profile
+    ? [
+        { label: t.statLevel, value: String(profile.level) },
+        { label: t.statWins, value: `${profile.wins}/${profile.matchesPlayed}` },
+        { label: t.statWinRate, value: winRate === null ? "-" : `${winRate}%` },
+        {
+          label: t.statPoints,
+          value: profile.seasonRank ? `${profile.seasonPoints} · #${profile.seasonRank}` : String(profile.seasonPoints),
+        },
+        { label: t.statStreak, value: String(profile.dailyStreak) },
+      ]
+    : [];
 
   const [copied, setCopied] = useState(false);
 
@@ -83,16 +101,17 @@ export default function ProfileView({ address }: ProfileViewProps) {
             outward, so it is the one on the page that earns the full frame. */}
         <GiltFrame className="rounded-3xl" />
         <div className="relative flex flex-wrap items-end justify-between gap-3 sm:gap-4">
-          <div className="space-y-1">
-            {/* The page title takes the regal face in cream, exactly as
-                `shell/PageHeader` prints every other surface's title - gold
-                stays on the collection numeral beside it. */}
-            <h1 className="font-regal text-xl font-bold uppercase tracking-[0.06em] text-cream sm:text-3xl">
-              {t.heading}
-            </h1>
-            <p className="font-mono text-sm text-cream-muted" title={address}>
-              {truncateAddress(address)}
-            </p>
+          <div className="flex items-center gap-3">
+            <PlazaAvatar nickname={name} className="size-14 text-lg sm:size-16 sm:text-xl" />
+            <div className="min-w-0 space-y-1">
+              {/* The player's name is the page title; the address stays as the verifiable id under it. */}
+              <h1 className="truncate font-regal text-xl font-bold uppercase tracking-[0.06em] text-cream sm:text-3xl">
+                {name}
+              </h1>
+              <p className="font-mono text-sm text-cream-muted" title={address}>
+                {truncateAddress(address)}
+              </p>
+            </div>
           </div>
 
           <div className="text-right">
@@ -102,6 +121,17 @@ export default function ProfileView({ address }: ProfileViewProps) {
             <p className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{t.totalItemsLabel}</p>
           </div>
         </div>
+
+        {stats.length > 0 && (
+          <dl className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {stats.map((stat) => (
+              <div key={stat.label} className="rounded-2xl bg-hall-deep/70 px-3 py-2.5 text-center">
+                <dt className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{stat.label}</dt>
+                <dd className="mt-1 font-display text-lg font-bold text-cream tabular-nums">{stat.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
         <div className="relative mt-5 flex flex-wrap items-center gap-2">
           <button
@@ -133,6 +163,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
       </section>
 
       <section className="space-y-3">
+        <h2 className="font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold">{t.heading}</h2>
         {catalog.loading && (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (

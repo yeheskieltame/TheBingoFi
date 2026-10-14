@@ -2,6 +2,7 @@ import GiltFrame from "@/components/ornament/GiltFrame";
 import type { DailyLeaderboardEntry } from "@/lib/api";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
+import PlayerLink from "@/components/PlayerLink";
 
 export interface DailyLeaderboardProps {
   readonly entries: readonly DailyLeaderboardEntry[];
@@ -50,7 +51,7 @@ export default function DailyLeaderboard({ entries, you }: DailyLeaderboardProps
                   {MEDALS[index]}
                 </span>
                 <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">
-                  {entry.nickname}
+                  <PlayerLink nickname={entry.nickname} wallet={entry.wallet} />
                   {entry.nickname === you && <YouTag label={t.you} />}
                 </span>
                 <span className="text-right">
@@ -90,7 +91,7 @@ export default function DailyLeaderboard({ entries, you }: DailyLeaderboardProps
                   <tr key={entry.nickname} className="border-t border-cream/10">
                     <td className="py-1.5 pr-2 font-display font-bold text-cream-muted">{index + 4}</td>
                     <td className="py-1.5 pr-2 font-medium text-cream">
-                      {entry.nickname}
+                      <PlayerLink nickname={entry.nickname} wallet={entry.wallet} />
                       {entry.nickname === you && <YouTag label={t.you} />}
                     </td>
                     <td className="py-1.5 pr-2 text-right font-display font-bold text-cream">{entry.score}</td>

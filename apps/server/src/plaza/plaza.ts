@@ -104,7 +104,8 @@ export interface PlazaStore {
    * next (valid) attempt. `now` defaults to Date.now(), overridable for
    * tests. `accountId`, if the caller's socket already has one, is
    * persisted alongside the message (see this module's doc) but never
-   * appears in the returned PlazaMessage itself.
+   * appears in the returned PlazaMessage itself. `wallet` (the socket's
+   * linked wallet) does - it is what links a post to its author's profile.
    *
    * If `input.replyTo` is set, it's resolved against the store: missing ->
    * rejected ("Parent message not found"); resolves to a message that is
@@ -119,7 +120,13 @@ export interface PlazaStore {
    * plaza:message) always has `attachment` normalized - see
    * withNormalizedAttachment - so a caller only needs to render one field.
    */
-  addMessage(socketId: string, input: unknown, now?: number, accountId?: string): Promise<PlazaMessage>;
+  addMessage(
+    socketId: string,
+    input: unknown,
+    now?: number,
+    accountId?: string,
+    wallet?: string,
+  ): Promise<PlazaMessage>;
   /** Buffer contents, oldest -> newest (at most PLAZA_HISTORY_LIMIT). */
   getHistory(): Promise<PlazaMessage[]>;
 }
@@ -342,6 +349,8 @@ interface PlazaMessageRow {
   readonly created_at: Date;
   /** jsonb column - already parsed into a plain object (or null) by `pg`'s built-in jsonb type parser, no manual JSON.parse needed. */
   readonly attachment: PlazaAttachment | null;
+  /** The author's current wallet, joined from players (null for guests). */
+  readonly wallet: string | null;
 }
 
 function rowToMessage(row: PlazaMessageRow): PlazaMessage {
@@ -353,6 +362,7 @@ function rowToMessage(row: PlazaMessageRow): PlazaMessage {
     replyTo: row.reply_to ?? undefined,
     at: row.created_at.getTime(),
     attachment: row.attachment ?? undefined,
+    wallet: row.wallet ?? undefined,
   });
 }
 
@@ -381,7 +391,9 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
 
     async getHistory() {
       const result = await pg.query<PlazaMessageRow>(
-        `SELECT id, nickname, text, skill_id, reply_to, attachment, created_at FROM plaza_messages ORDER BY created_at DESC LIMIT $1`,
+        `SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
+         FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id
+         ORDER BY m.created_at DESC LIMIT $1`,
         [PLAZA_HISTORY_LIMIT],
       );
       return result.rows.map(rowToMessage).reverse(); // DESC (most-recent-first query) -> ASC (oldest -> newest, matching the in-memory backend's order).
@@ -390,7 +402,8 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
     async findById(id) {
       try {
         const result = await pg.query<PlazaMessageRow>(
-          `SELECT id, nickname, text, skill_id, reply_to, attachment, created_at FROM plaza_messages WHERE id = $1`,
+          `SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
+           FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id WHERE m.id = $1`,
           [id],
         );
         return result.rows[0] ? rowToMessage(result.rows[0]) : undefined;
@@ -420,7 +433,7 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
   const lastSentAt = new Map<string, number>();
 
   return {
-    async addMessage(socketId, input, now = Date.now(), accountId) {
+    async addMessage(socketId, input, now = Date.now(), accountId, wallet) {
       const last = lastSentAt.get(socketId);
       if (last !== undefined && now - last < PLAZA_RATE_LIMIT_MS) {
         throw serverError(
@@ -444,7 +457,16 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
         }
       }
 
-      const message: PlazaMessage = { id: randomUUID(), nickname, text, skillId, replyTo, attachment, at: now };
+      const message: PlazaMessage = {
+        id: randomUUID(),
+        nickname,
+        text,
+        skillId,
+        replyTo,
+        attachment,
+        at: now,
+        ...(wallet ? { wallet } : {}),
+      };
       lastSentAt.set(socketId, now);
       await backend.insert(message, accountId);
       // Normalized on the way out (this file's doc) - the ack AND the

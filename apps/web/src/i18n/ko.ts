@@ -658,6 +658,103 @@ export const ko: AppDictionary = {
     shareNote: "공유는 공개 컬렉션 페이지에서 합니다. 지갑 주소만 표시되며 계정 정보는 노출되지 않습니다.",
     walletGuestNote: "지갑 없이도 게스트로 모든 플레이가 가능합니다. 지갑은 스킬/스킨 NFT를 소유할 때만 필요합니다.",
   },
+  tour: {
+    next: "다음",
+    back: "이전",
+    skip: "투어 건너뛰기",
+    later: "나중에",
+    start: "첫 매치 시작",
+    resume: "투어 계속하기",
+    replay: "투어 다시 보기",
+    progress: "{n} / {total}",
+    needName: "먼저 위 칸에 닉네임을 입력해 주세요. 다른 플레이어에게 보이는 이름입니다. 그다음 바로 플레이합니다!",
+    steps: {
+      welcome: {
+        title: "TheBingoFi에 오신 것을 환영합니다!",
+        body: "저는 여러분의 가이드입니다. 1분 동안 곳곳을 안내해 드리고, 그다음 첫 매치를 함께 플레이합니다.",
+      },
+      learnDemo: {
+        title: "20초 만에 보는 매치",
+        body: "모두가 자신의 보드에 1-25 숫자를 배치하고, 차례대로 숫자를 하나씩 부릅니다. 불린 숫자는 모든 보드에 마킹됩니다.",
+      },
+      learnLines: {
+        title: "라인을 만드세요",
+        body: "가로, 세로, 대각선으로 5칸이 마킹되면 라인이 됩니다. 5라인을 먼저 완성하는 플레이어가 승리합니다. 바로 BINGO입니다.",
+      },
+      learnSkills: {
+        title: "스킬로 규칙을 바꾸세요",
+        body: "스킬 카드는 카드에 적힌 숫자에 작용합니다. 무료로 마킹하거나, 두 번 부르거나, 나만 쓰도록 지킬 수 있습니다. 플레이할 때 스킬을 켜 보세요.",
+      },
+      home: {
+        title: "홈",
+        body: "레벨, 오늘의 데일리 챌린지, 퀘스트, 상위 플레이어를 한눈에 볼 수 있는 로비입니다. 언제든 여기를 눌러 돌아올 수 있습니다.",
+      },
+      play: {
+        title: "플레이 방식 선택",
+        body: "퀵 매치는 실제 플레이어를 찾아 주고, VS 봇은 Lv1부터 Lv10까지 연습용이며, 방 만들기로 친구와 함께 플레이할 수 있습니다.",
+      },
+      quests: {
+        title: "퀘스트",
+        body: "일일 및 주간 목표입니다. 완료하면 XP와 시즌 랭킹에 반영되는 Bingo Points를 받습니다.",
+      },
+      market: {
+        title: "마켓",
+        body: "매치에서 사용할 스킬 카드를 모으세요. 여기서는 능력을 구매할 뿐, 베팅은 없습니다. TheBingoFi는 무료로 플레이할 수 있습니다.",
+      },
+      clubhouse: {
+        title: "클럽하우스",
+        body: "승리와 보드를 공유하고, 다른 플레이어에게 답글을 남기고, 이름을 눌러 프로필을 확인하세요.",
+      },
+      profile: {
+        title: "내 프로필",
+        body: "이름, 레벨, 컬렉션이 여기에 있습니다. 지갑을 연결하면 계정을 안전하게 지키고 Bingo Points를 받을 수 있습니다.",
+      },
+      ready: {
+        title: "첫 매치를 시작할까요?",
+        body: "VS 봇 Lv1과 플레이하며, 단계마다 무엇을 눌러야 하는지 알려 드립니다.",
+      },
+    },
+  },
+  coach: {
+    gotIt: "확인",
+    skip: "팁 건너뛰기",
+    home: "홈",
+    playAgain: "퀵 매치",
+    tips: {
+      draft: {
+        title: "내 보드입니다",
+        body: "두 칸을 눌러 숫자를 바꾸거나 섞기를 누르세요. 나중에 직접 숫자를 부르게 되니, 좋아하는 숫자를 같은 라인에 모아 두면 유리합니다.",
+      },
+      lock: {
+        title: "보드 확정",
+        body: "보드가 마음에 드시나요? 보드 확정을 누르면 매치가 시작됩니다.",
+      },
+      firstCall: {
+        title: "내 차례입니다!",
+        body: "보드에서 아무 숫자나 눌러 부르세요. 그 숫자는 봇의 보드를 포함한 모든 보드에 마킹됩니다.",
+      },
+      botTurn: {
+        title: "봇의 차례",
+        body: "이제 봇이 숫자를 부릅니다. 내 보드에서도 그 숫자가 켜지는 것을 확인하세요.",
+      },
+      strategy: {
+        title: "전략적으로 부르세요",
+        body: "내 라인을 완성하는 숫자를 고르세요. 라인을 완성할 때마다 보드 위의 B-I-N-G-O 글자가 하나씩 켜집니다.",
+      },
+      line: {
+        title: "첫 라인 완성!",
+        body: "BINGO의 한 글자입니다. 라인 네 개만 더 완성하면 승리합니다.",
+      },
+      won: {
+        title: "BINGO! 승리했습니다!",
+        body: "이제 감을 잡으셨습니다. 다음에는 퀵 매치에서 실제 플레이어와 겨루거나, 스킬을 켜고 플레이해 보세요.",
+      },
+      lost: {
+        title: "아깝습니다!",
+        body: "이번에는 봇이 먼저 완성했습니다. 매치마다 배우는 것이 있습니다. 다시 도전하거나 퀵 매치에서 실제 플레이어와 겨뤄 보세요.",
+      },
+    },
+  },
   profile: {
     heading: "스킬 컬렉션",
     totalItemsLabel: "전체 아이템",
@@ -669,6 +766,11 @@ export const ko: AppDictionary = {
     shareX: "X에 공유",
     shareTelegram: "텔레그램에 공유",
     shareText: "제 TheBingoFi 스킬 컬렉션을 확인해 보세요",
+    statLevel: "레벨",
+    statWins: "승리",
+    statWinRate: "승률",
+    statPoints: "시즌 BP",
+    statStreak: "데일리 연속",
   },
   errors: {
     // -- engine ----------------------------------------------------------
@@ -753,4 +855,6 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   "play.skills.effectNames.NULLIFY",
   "daily.leaderboard.rank",
   "quests.table.reward",
+  // A bare "3 / 11" step counter - no words to translate.
+  "tour.progress",
 ];

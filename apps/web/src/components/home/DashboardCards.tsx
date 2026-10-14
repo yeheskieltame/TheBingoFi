@@ -32,6 +32,7 @@ import { strings } from "@/i18n";
 import type { UiError } from "@/i18n/errors";
 import type { DailyLeaderboardEntry, DailyToday, QuestDef, QuestProgress } from "@/lib/api";
 import { homeCardState, nextStreakGoal, questSnapshot } from "@/lib/homeDashboard";
+import PlayerLink from "@/components/PlayerLink";
 
 /**
  * The five cards of the Home dashboard, all dumb: app/page.tsx owns every
@@ -377,7 +378,11 @@ export function LeaderboardPeekCard({ entries, error, className }: LeaderboardPe
                   >
                     {index + 1}
                   </span>
-                  <span className="min-w-0 flex-1 truncate font-display font-bold text-cream">{entry.nickname}</span>
+                  <PlayerLink
+                    nickname={entry.nickname}
+                    wallet={entry.wallet}
+                    className="min-w-0 flex-1 truncate font-display font-bold text-cream"
+                  />
                   <span className="shrink-0 font-game text-[#ffe9a3]">{entry.score}</span>
                 </li>
               ))}

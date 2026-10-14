@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { LuGraduationCap } from "react-icons/lu";
+import { LuCompass, LuGraduationCap } from "react-icons/lu";
 import { SkillArt } from "@thebingofi/ui";
 
 import LearnDemo from "@/components/LearnDemo";
 import GiltButton from "@/components/ornament/GiltButton";
+import { saveTourState } from "@/components/tour/TourGuide";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 
@@ -31,9 +32,18 @@ function LineGrid({ lit, label }: { readonly lit: readonly number[]; readonly la
   );
 }
 
-function Panel({ title, children }: { readonly title: string; readonly children: React.ReactNode }) {
+function Panel({
+  title,
+  tour,
+  children,
+}: {
+  readonly title: string;
+  /** `data-tour` hook for the new-player tour (lib/tour.ts). */
+  readonly tour?: string;
+  readonly children: React.ReactNode;
+}) {
   return (
-    <section className="game-card rise-in space-y-4 p-5 sm:p-7">
+    <section data-tour={tour} className="game-card rise-in space-y-4 p-5 sm:p-7">
       <h2 className="title-game text-2xl uppercase sm:text-3xl">{title}</h2>
       {children}
     </section>
@@ -54,9 +64,17 @@ export default function LearnPage() {
         </p>
         <h1 className="title-game text-4xl uppercase sm:text-5xl">{t.title}</h1>
         <p className="mx-auto max-w-2xl font-display text-sm font-bold text-cream/85">{t.subtitle}</p>
+        <button
+          type="button"
+          onClick={() => saveTourState({ status: "active", step: 0 })}
+          className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-hall-deep/70 px-4 py-1.5 font-display text-sm font-bold text-gold-bright transition-colors hover:bg-card"
+        >
+          <LuCompass aria-hidden className="size-4" />
+          {strings[locale].tour.replay}
+        </button>
       </header>
 
-      <Panel title={t.demoTitle}>
+      <Panel title={t.demoTitle} tour="learn-demo">
         <p className="text-sm leading-relaxed text-cream-muted">{t.demoBody}</p>
         <LearnDemo />
       </Panel>
@@ -77,7 +95,7 @@ export default function LearnPage() {
         </ol>
       </Panel>
 
-      <Panel title={t.linesTitle}>
+      <Panel title={t.linesTitle} tour="learn-lines">
         <p className="text-sm leading-relaxed text-cream-muted">{t.linesBody}</p>
         <div className="flex flex-wrap justify-center gap-6">
           <LineGrid lit={[10, 11, 12, 13, 14]} label={t.rows} />
@@ -97,7 +115,7 @@ export default function LearnPage() {
         </ul>
       </Panel>
 
-      <Panel title={t.skillsTitle}>
+      <Panel title={t.skillsTitle} tour="learn-skills">
         <p className="text-sm leading-relaxed text-cream-muted">{t.skillsBody}</p>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {SKILLS.map((effect) => (
