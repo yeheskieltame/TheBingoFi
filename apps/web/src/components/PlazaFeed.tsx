@@ -21,7 +21,7 @@ export interface PlazaFeedProps {
   /** Current visitor's nickname, "" when not set yet - threaded down to each PlazaPost so its inline reply composer can gate itself (see app/clubhouse/page.tsx point 4). */
   readonly nickname: string;
   readonly sending: boolean;
-  readonly onReply: (parentId: string, text: string, attachment?: PlazaAttachment) => void;
+  readonly onReply: (parentId: string, text: string, attachment?: PlazaAttachment) => Promise<boolean>;
   readonly moderation: Moderation;
   /** muteKey()s of players this browser muted - their posts and replies are left out. */
   readonly muted: ReadonlySet<string>;

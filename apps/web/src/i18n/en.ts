@@ -1018,7 +1018,8 @@ export const en = {
     NOT_ENOUGH_PLAYERS: "You need at least 2 players to start.",
     WRONG_PHASE: "You can't do that at this point in the match.",
     // -- payload / form validation ----------------------------------------
-    INVALID_NICKNAME: "Pick a nickname between 1 and 24 characters.",
+    INVALID_NICKNAME:
+      "Pick a nickname of 1-24 visible characters, with no blocked words and not posing as the game or a bot.",
     INVALID_ROOM_CODE: "That room code doesn't look right.",
     INVALID_BOT_LEVEL: "Pick a bot difficulty from 1 to 10.",
     INVALID_PAYLOAD: "Something went wrong - please try again.",

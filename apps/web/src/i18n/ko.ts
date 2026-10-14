@@ -870,7 +870,8 @@ export const ko: AppDictionary = {
     NOT_ENOUGH_PLAYERS: "시작하려면 최소 2명이 필요합니다.",
     WRONG_PHASE: "지금 단계에서는 할 수 없습니다.",
     // -- payload / form validation ----------------------------------------
-    INVALID_NICKNAME: "닉네임은 1~24자로 입력하세요.",
+    INVALID_NICKNAME:
+      "닉네임은 보이는 문자 1~24자로 입력하세요. 게임이나 봇을 사칭하는 이름과 금칙어는 사용할 수 없습니다.",
     INVALID_ROOM_CODE: "방 코드 형식이 올바르지 않습니다.",
     INVALID_BOT_LEVEL: "봇 난이도는 1~10 중에서 고르세요.",
     INVALID_PAYLOAD: "문제가 발생했습니다. 다시 시도해 주세요.",

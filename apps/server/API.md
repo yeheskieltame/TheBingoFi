@@ -734,26 +734,37 @@ type PlazaAttachment =
 - **`plaza:send { nickname, text, skillId?, replyTo?, attachment? }`** —
   the server fills in `id`/`at` (the client cannot forge them). Validation
   (in `apps/server/src/plaza/plaza.ts`, pure & unit-tested separately from the socket):
-  - `nickname`: 1-24 characters after `trim()`.
-  - `text`: 1-280 characters after `trim()`.
+  - Requires one finished match (`PLAY_FIRST`); a banned account gets `BANNED`.
+  - `nickname`: the game's nickname rule (see "Nicknames" below). When the
+    account has taken a seat since the server started, the post carries
+    THAT name and the payload's `nickname` is ignored, so one account can't
+    post as another player.
+  - `text`: 1-280 characters after tidying: control and invisible characters
+    are dropped (newlines stay; an emoji's joiner stays), at most 4 combining
+    marks per letter, at most one blank line in a row and 10 lines. Blocked
+    words are masked with `*`. Text that tidies to nothing is `MESSAGE_EMPTY`.
   - `skillId` (optional, **LEGACY** — see "Structured attachments" below):
-    an integer ≥ 1. Ownership is **not** verified server-side at the
-    moment — it is purely a "show off / promote a skill card" signal
-    (docs/social-growth.mdx: "selling a rare Wild Daub, check my profile"), the
-    FE renders the card; real ownership verification comes later together
-    with the P2P marketplace.
+    an integer 1..2147483647. A skill card (this or `attachment.kind:
+    "skill"`) needs a linked wallet that owns the skill: the server checks
+    the catalog and a fresh ownership read, else `INVALID_ATTACHMENT` (and
+    `CHAIN_UNAVAILABLE` when the chain can't answer).
   - `attachment` (optional — see "Structured attachments" below for the
     full rules per `kind`).
   - `replyTo` (optional, see "Replies" below): the id of a message that
     still EXISTS in the store at that moment, and that message must not
     itself be a reply (max depth 1 level).
   - **Rate limit**: at least 2000ms between messages from the same socket
-    (per `socket.id`, not per nickname/wallet) — it applies EQUALLY to
-    posts and replies. A message rejected for an invalid payload (including
-    an invalid `replyTo` **and** `attachment`) does NOT consume a rate
-    limit slot (you may retry immediately with a correct payload) —
-    `attachment` validation runs BEFORE the rate limit clock is touched,
-    the same pattern as `replyTo`.
+    AND from the same account on any socket (extra tabs or a reconnect
+    don't reset it) — it applies EQUALLY to posts and replies, including
+    a burst sent without waiting for acks (exactly one gets through). A
+    message rejected for an invalid payload (including an invalid
+    `replyTo`, `attachment` or skill ownership) does NOT consume a rate
+    limit slot (you may retry immediately with a correct payload).
+  - The ack and the broadcast carry the stored values: the tidied text and
+    the parent's canonical (lower-case) `replyTo`.
+  - A `result` or `board` card completes the daily "Share a result" quest
+    only when it shows the sender's own last finished match (same
+    `won`/`calls`, or the same board).
   - A validation failure OR hitting the rate limit → ack
     `{ ok: false, error }` with a clear message, e.g.:
     - `"You're sending messages too fast - wait a moment (1230ms left)"`
@@ -787,8 +798,8 @@ half-valid) when a single field does not pass:
 
 | `kind` | Field | Validation rule |
 |---|---|---|
-| `"skill"` | `skillId: number` | An integer ≥ 1 (same as the legacy `skillId` above). |
-| `"result"` | `won: boolean`<br>`lines: number`<br>`calls: number`<br>`opponent?: string` | `won` boolean, required. `lines` an integer 0-12 (the maximum number of lines that can be completed at once on a 5×5 board — 5 rows + 5 columns + 2 diagonals). `calls` an integer 1-25. `opponent` optional, `trim()`ed, 24 characters at most. |
+| `"skill"` | `skillId: number` | An integer 1..2147483647 that the sender's linked wallet owns (same as the legacy `skillId` above). |
+| `"result"` | `won: boolean`<br>`lines: number`<br>`calls: number`<br>`opponent?: string` | `won` boolean, required. `lines` an integer 0-12 (the maximum number of lines that can be completed at once on a 5×5 board — 5 rows + 5 columns + 2 diagonals). `calls` an integer 1-25. `opponent` optional, tidied (control/invisible characters dropped) and word-filtered, 24 characters at most. |
 | `"board"` | `numbers: number[]`<br>`marked?: number[]` | `numbers` MUST be a valid board — checked with the SAME `validateBoard` function used by `draft:submit` (25 unique numbers 1-25, row-major). `marked` optional: an array of integers 1-25, unique, **25 elements at most** (a longer array is rejected on its length alone, before its contents are ever validated — so a giant payload is never processed). |
 
 A `kind` outside these three values (or an `attachment` that is not an
@@ -875,11 +886,11 @@ socket.emit("plaza:send", { nickname: "Alice", text: "selling a rare Wild Daub, 
 });
 ```
 
-// ponytail: an in-memory buffer per server process (lost on restart), one
-instance per server (`createPlazaStore()`, not a module singleton) so every
-server/test has its own history & rate limit. Report/mute moderation comes
-later (docs/social-growth.mdx) — for now it is only the rate limit + the message
-length cap.
+Plaza messages live in Postgres (`plaza_messages`) when `DATABASE_URL` is set,
+else in an in-memory buffer per server process (lost on restart). The rate
+limit is always in memory, one per server (`createPlazaStore()`). Moderation:
+the rate limit, the length cap and tidying, the word filter, `PLAY_FIRST`,
+bans, and reports (see "Clubhouse feed and moderation" below).
 
 ---
 
@@ -897,9 +908,9 @@ Cards carry the nickname and the linked `wallet` when there is one. They never c
 
 | Event | Payload | Ack / data | Notes |
 |---|---|---|---|
-| `feed:history` | `{ before?: number }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). `mine` lists the caller's own stamps. |
-| `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`). `NOT_FOUND` for an unknown card. |
-| `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player. Three distinct reporters hide the message for everyone. |
+| `feed:history` | `{ before?: number, beforeId?: string }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). For the next page send the last card's `at` and `id`: the id breaks ties, so cards from the same millisecond aren't skipped. `INVALID_PAYLOAD` for a `before` outside the Date range or a malformed `beforeId`. `mine` lists the caller's own stamps. |
+| `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`); two quick toggles cancel out. `eventId` comes back (and is broadcast) as stored, lower-case. `NOT_FOUND` for an unknown card. |
+| `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player; needs `identity:hello` and one finished match (`PLAY_FIRST`), like posting. Three distinct reporters hide the message (and its replies) for everyone. `hidden` is true only for the report that hid it. |
 
 Broadcasts go to every socket:
 
@@ -909,9 +920,33 @@ Broadcasts go to every socket:
 
 The server also guards free text:
 
-- `plaza:send` needs one finished match on the account, or it answers `PLAY_FIRST`. Stamps don't need one.
-- Blocked words in Plaza text are replaced with asterisks (`social/moderation.ts`).
+- `plaza:send` and `plaza:report` need one finished match on the account, or they answer `PLAY_FIRST`. Stamps don't need one.
+- Blocked words in Plaza text and result-card opponents are replaced with asterisks (`social/moderation.ts`). Matching folds case, full-width and accented letters, look-alike Cyrillic/Greek letters, leetspeak, `_ - .` and zero-width characters inside a word, spaced-out letters and glued words; a short allowlist keeps innocent compounds (출시발표, 시발점, Scunthorpe) intact.
+- Nicknames and club names with a blocked word are refused.
 - Muting a player happens in the client only.
+
+#### Nicknames
+
+Every event that takes a `nickname` (`room:create`, `room:join`, `room:quick`,
+`room:createBot`, `plaza:send`, `club:create`, `club:join`) and `POST
+/daily/play` apply one rule (`social/nickname.ts`), else `INVALID_NICKNAME`:
+
+- Trimmed, runs of spaces collapsed, 1-24 characters (code points, so emoji count once).
+- No control or invisible characters: NUL, newlines, zero-width and bidi
+  characters, soft hyphen, word joiner, Hangul fillers, the blank Braille
+  cell. Emoji sequences (a ZWJ between pictographs, VS16) are fine.
+- At least one visible letter, number or symbol; at most 4 combining marks on a letter.
+- No Latin mixed with Cyrillic or Greek letters (look-alikes).
+- Reserved: names starting with "Bot Lv", "Admin" or "Moderator", or containing
+  "TheBingoFi", in any case or spacing.
+- No blocked words.
+
+The back office rename (`POST /admin/players/:id/rename`) applies the same rule
+minus the reserved names and blocked words. Club names are NFKC-folded first
+(a full-width copy of a name is that name, so it's taken) and refuse the same
+invisible, look-alike and blocked characters (`INVALID_CLUB_NAME`). Plaza
+posts and club rosters use the name the account last took a seat under, when
+the server knows it.
 
 ### Clubs
 
@@ -1215,8 +1250,9 @@ accounts) is present only while `balance > 0`. `Cache-Control: no-store`.
 ### `GET /points/leaderboard`
 
 The current season's top 50 positive balances of wallet-linked, unbanned
-accounts (`PointsLeaderboardResponse`). `nickname` is the first one the
-account played a match under, or a shortened wallet before that.
+accounts (`PointsLeaderboardResponse`). `nickname` is the last one the
+account played a match under (or the back office's rename, which then
+sticks), or a shortened wallet before that.
 
 ```json
 { "ok": true, "data": { "seasonId": "S1", "seasonName": "Season 1", "entries": [ { "rank": 1, "nickname": "Alice", "wallet": "0xabc...", "balance": 120 } ] } }

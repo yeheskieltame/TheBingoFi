@@ -45,8 +45,10 @@ export interface ActivityEvent {
 }
 
 export interface FeedHistoryPayload {
-  /** Epoch ms: only cards older than this (paging). */
+  /** Epoch ms: only cards older than this (paging) - the previous page's last card's `at`. */
   readonly before?: number;
+  /** That last card's `id`: cards sharing its millisecond still come on this page instead of being skipped. */
+  readonly beforeId?: string;
 }
 
 export interface FeedHistoryAckData {

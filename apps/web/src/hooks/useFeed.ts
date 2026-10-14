@@ -50,7 +50,8 @@ export function useFeed() {
   const loadMore = useCallback(() => {
     const oldest = events?.at(-1);
     if (!oldest) return;
-    socketRef.current.emit("feed:history", { before: oldest.at }, (res) => {
+    // The id breaks ties, so cards from the same millisecond as `oldest` aren't skipped.
+    socketRef.current.emit("feed:history", { before: oldest.at, beforeId: oldest.id }, (res) => {
       if (!res.ok) return setError({ message: res.error, code: res.code });
       setEvents((prev) => [...(prev ?? []), ...res.events.filter((e) => !prev?.some((p) => p.id === e.id))]);
       setHasMore(res.events.length === PAGE);

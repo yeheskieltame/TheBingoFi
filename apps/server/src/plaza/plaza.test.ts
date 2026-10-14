@@ -558,3 +558,119 @@ test("getHistory is empty for a fresh store", async () => {
   const plaza = createPlazaStore();
   assert.deepEqual(await plaza.getHistory(), []);
 });
+
+// -- safety: rate limit, tidy text, nicknames, hidden threads ----------------
+
+test("concurrent replies from one socket: exactly one gets the rate-limit slot", async () => {
+  const plaza = createPlazaStore();
+  const parent = await plaza.addMessage("author", { nickname: "Alice", text: "top" }, 1000);
+  const burst = await Promise.allSettled(
+    Array.from({ length: 20 }, (_, i) =>
+      plaza.addMessage("flooder", { nickname: "Bob", text: `reply ${i}`, replyTo: parent.id }, 5000),
+    ),
+  );
+  assert.equal(burst.filter((r) => r.status === "fulfilled").length, 1);
+  for (const r of burst)
+    if (r.status === "rejected") assert.equal((r.reason as { code?: string }).code, "RATE_LIMITED");
+});
+
+test("the rate limit follows the account across sockets", async () => {
+  const plaza = createPlazaStore();
+  await plaza.addMessage("tab-1", { nickname: "Alice", text: "one" }, 1000, "account-a");
+  await assert.rejects(
+    () => plaza.addMessage("tab-2", { nickname: "Alice", text: "two" }, 1500, "account-a"),
+    rejectsWithCode("RATE_LIMITED"),
+  );
+  await plaza.addMessage("tab-3", { nickname: "Bob", text: "other account" }, 1500, "account-b");
+});
+
+test("a send rejected after the slot was taken (skill not owned) hands the slot back", async () => {
+  const plaza = createPlazaStore();
+  const notOwned = async () => false;
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "x", skillId: 3 }, 1000, "a", undefined, notOwned),
+    rejectsWithCode("INVALID_ATTACHMENT"),
+  );
+  const owned = async (id: number) => id === 3;
+  const msg = await plaza.addMessage("s1", { nickname: "Alice", text: "mine", skillId: 3 }, 1000, "a", "0xw", owned);
+  assert.equal(msg.attachment?.kind, "skill");
+});
+
+test("a skillId past the int4 column is a clean INVALID_ATTACHMENT, not an insert failure", async () => {
+  const plaza = createPlazaStore();
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "x", skillId: 2 ** 31 }, 1000),
+    rejectsWithCode("INVALID_ATTACHMENT"),
+  );
+  await assert.rejects(
+    () =>
+      plaza.addMessage("s2", { nickname: "Alice", text: "x", attachment: { kind: "skill", skillId: 2 ** 31 } }, 1000),
+    rejectsWithCode("INVALID_ATTACHMENT"),
+  );
+});
+
+test("text is tidied: control and invisible characters go, newline walls and mark floods are capped", async () => {
+  const plaza = createPlazaStore();
+  const nul = await plaza.addMessage("s1", { nickname: "Alice", text: "hello\u{0}world \u{D800}\u{202E}!" }, 1000);
+  assert.equal(nul.text, "helloworld !");
+  const wall = await plaza.addMessage("s2", { nickname: "Alice", text: `top${"\n".repeat(270)}bottom` }, 1000);
+  assert.equal(wall.text, "top\n\nbottom");
+  const lines = await plaza.addMessage("s3", { nickname: "Alice", text: Array(30).fill("a").join("\n") }, 1000);
+  assert.equal(lines.text.split("\n").length, 10);
+  const zalgo = await plaza.addMessage("s4", { nickname: "Alice", text: `Z${"\u{301}".repeat(276)}` }, 1000);
+  assert.equal(zalgo.text, `Z${"\u{301}".repeat(4)}`);
+  const emoji = await plaza.addMessage("s5", { nickname: "Alice", text: "gg \u{1F469}\u{200D}\u{1F4BB}" }, 1000);
+  assert.equal(emoji.text, "gg \u{1F469}\u{200D}\u{1F4BB}", "emoji sequences keep their joiner");
+  for (const [i, blank] of [
+    "\u{200B}\u{200B}",
+    "\u{200D}",
+    "\u{3164}\u{3164}",
+    "\u{2800}\u{2800}",
+    "\u{AD}",
+  ].entries()) {
+    await assert.rejects(
+      () => plaza.addMessage(`blank-${i}`, { nickname: "Alice", text: blank }, 1000),
+      rejectsWithCode("MESSAGE_EMPTY"),
+      JSON.stringify(blank),
+    );
+  }
+});
+
+test("Plaza nicknames follow the shared rule: no NUL, invisible, reserved or blocked names", async () => {
+  const plaza = createPlazaStore();
+  const bad = ["Bad\u{0}Nick", "\u{200B}\u{200B}", "\u{3164}", "TheBingoFi Admin", "Bot Lv10", "fuck_you"];
+  for (const [i, nickname] of bad.entries()) {
+    await assert.rejects(
+      () => plaza.addMessage(`s${i}`, { nickname, text: "hi" }, 1000),
+      rejectsWithCode("INVALID_NICKNAME"),
+      JSON.stringify(nickname),
+    );
+  }
+});
+
+test("a result card's opponent is tidied and word-filtered like post text", async () => {
+  const plaza = createPlazaStore();
+  const attachment = { kind: "result", won: true, lines: 5, calls: 14, opponent: "fucking\u{0} idiot" };
+  const msg = await plaza.addMessage("s1", { nickname: "Alice", text: "gg", attachment }, 1000);
+  assert.deepEqual(msg.attachment, { kind: "result", won: true, lines: 5, calls: 14, opponent: "****ing idiot" });
+});
+
+test("the returned reply carries the parent's canonical id, whatever case the client sent", async () => {
+  const plaza = createPlazaStore();
+  const parent = await plaza.addMessage("s1", { nickname: "Alice", text: "top" }, 1000);
+  const reply = await plaza.addMessage("s2", { nickname: "Bob", text: "re", replyTo: parent.id.toUpperCase() }, 1000);
+  assert.equal(reply.replyTo, parent.id);
+});
+
+test("a hidden post takes its replies out of history, and only the report that hid it says so", async () => {
+  const plaza = createPlazaStore();
+  const post = await plaza.addMessage("s1", { nickname: "Theo", text: "scam link" }, 1000);
+  await plaza.addMessage("s2", { nickname: "Minjun", text: "this is a scam", replyTo: post.id }, 1001);
+  const other = await plaza.addMessage("s3", { nickname: "Haeun", text: "gg all" }, 1002);
+  const reports = await Promise.all(["r1", "r2", "r3", "r4", "r5"].map((who) => plaza.report(post.id, who)));
+  assert.equal(reports.filter((r) => r?.hidden).length, 1, JSON.stringify(reports));
+  assert.deepEqual(
+    (await plaza.getHistory()).map((m) => m.id),
+    [other.id],
+  );
+});

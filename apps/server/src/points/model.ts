@@ -14,7 +14,7 @@ import type {
 
 export interface MatchParticipantRecord {
   readonly accountId: string;
-  /** The nickname used in this match; becomes the account's display name if it has none yet. */
+  /** The nickname used in this match; becomes the account's display name unless the back office renamed it. */
   readonly nickname: string;
   readonly won: boolean;
   readonly forfeited: boolean;

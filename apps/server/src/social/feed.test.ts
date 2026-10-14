@@ -142,6 +142,7 @@ test("three distinct reports hide a Plaza message for everyone", async () => {
 
     const hidden = once<{ messageId: string }>(author, "plaza:hidden");
     const reporters = [await connect(), await connect(), await connect()];
+    for (const reporter of reporters) assert.ok((await emit(reporter, "identity:hello", {})).ok);
     const results = [];
     for (const reporter of reporters) results.push(await emit(reporter, "plaza:report", { messageId: message.id }));
     assert.deepEqual(

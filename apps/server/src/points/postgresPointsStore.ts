@@ -234,11 +234,14 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
             p.accountId,
             day,
           ]);
-          // First nickname sticks, so a back-office rename isn't undone by the next match.
-          await client.query(`UPDATE players SET nickname = $2 WHERE id = $1 AND nickname IS NULL`, [
-            p.accountId,
-            p.nickname,
-          ]);
+          // The name they last played under, unless the back office renamed them (that name sticks).
+          // NUL can't be stored; seat names are validated, this just keeps one bad string from voiding the whole record.
+          await client.query(
+            `UPDATE players SET nickname = $2
+             WHERE id = $1 AND nickname IS DISTINCT FROM $2
+               AND NOT EXISTS (SELECT 1 FROM admin_audit WHERE action = 'player.rename' AND target = $1::text)`,
+            [p.accountId, p.nickname.replaceAll("\0", "")],
+          );
         }
 
         const awards: MatchAward[] = [];

@@ -56,14 +56,12 @@ import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOp
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
+import { validateNickname } from "../social/nickname.ts";
 import type { ActivityStore } from "../social/activityStore.ts";
 import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
 import { createReferralStore, type ReferralStore } from "../referral/referralStore.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
-const MAX_NICKNAME_LENGTH = 24;
-/** Control and invisible bidi/zero-width characters - they let one leaderboard name pose as another. */
-const HIDDEN_CHARS_RE = /[\p{Cc}\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
 const BEARER_RE = /^Bearer\s+(\S+)$/i;
 
 /** Every :playerId route keys stores by the uuid accountId (players.id) - reject garbage before it can 500 the Postgres path (uuid column comparison). */
@@ -223,19 +221,6 @@ function storedResult(play: DailyPlay, date: string, sequence: readonly number[]
     callsToBingo: play.callsToBingo,
     markedAtBingo: new Array<boolean>(BOARD_SIZE).fill(false),
   };
-}
-
-function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw new HttpError(400, "nickname must be a string", "INVALID_NICKNAME");
-  const trimmed = value.trim();
-  if (trimmed.length === 0) throw new HttpError(400, "nickname must not be empty", "INVALID_NICKNAME");
-  if (trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw new HttpError(400, `nickname must be at most ${MAX_NICKNAME_LENGTH} characters`, "INVALID_NICKNAME");
-  }
-  if (HIDDEN_CHARS_RE.test(trimmed)) {
-    throw new HttpError(400, "nickname must not contain control or invisible characters", "INVALID_NICKNAME");
-  }
-  return trimmed;
 }
 
 function validateBoardNumbers(value: unknown): number[] {
