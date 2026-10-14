@@ -353,6 +353,16 @@ export interface ClientToServerEvents {
   "feed:react": (payload: FeedReactPayload, ack: Ack<FeedReactAckData>) => void;
   /** Reports a Plaza message; enough distinct reports hide it for everyone (plaza:hidden). */
   "plaza:report": (payload: PlazaReportPayload, ack: Ack<PlazaReportAckData>) => void;
+  /** This week's Club Battle standings, and the caller's club. */
+  "club:list": (payload: EmptyAckData, ack: Ack<ClubListAckData>) => void;
+  /** One club: goal, roster with this week's wins, and its members' feed cards. */
+  "club:get": (payload: ClubGetPayload, ack: Ack<ClubGetAckData>) => void;
+  /** Founds a club with the caller as owner; needs one finished match. */
+  "club:create": (payload: ClubCreatePayload, ack: Ack<ClubGetAckData>) => void;
+  /** Joins a club with room (30 at most); needs one finished match and no current club. */
+  "club:join": (payload: ClubJoinPayload, ack: Ack<ClubGetAckData>) => void;
+  /** Leaves the caller's club; the oldest member takes over an owner's club, and an empty club closes. */
+  "club:leave": (payload: EmptyAckData, ack: Ack<EmptyAckData>) => void;
 }
 
 // -- server -> client events -------------------------------------------------
@@ -421,6 +431,11 @@ import type { ChallengeResult } from "@thebingofi/engine/daily";
 import type { LeaderboardEntry } from "./leaderboard.ts";
 import type {
   ActivityEvent,
+  ClubCreatePayload,
+  ClubGetAckData,
+  ClubGetPayload,
+  ClubJoinPayload,
+  ClubListAckData,
   FeedHistoryAckData,
   FeedHistoryPayload,
   FeedReactAckData,

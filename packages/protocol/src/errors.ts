@@ -66,6 +66,11 @@ export type ErrorCode =
   | "INVALID_ATTACHMENT"
   | "REPLY_TARGET_NOT_FOUND"
   | "PLAY_FIRST"
+  | "CLUB_NAME_TAKEN"
+  | "CLUB_FULL"
+  | "ALREADY_IN_CLUB"
+  | "NOT_IN_CLUB"
+  | "INVALID_CLUB_NAME"
   | "REPLY_DEPTH_EXCEEDED"
   // -- infrastructure -------------------------------------------------
   | "CHAIN_UNAVAILABLE"
@@ -154,6 +159,11 @@ export const ALL_ERROR_CODES = [
   "INVALID_ATTACHMENT",
   "REPLY_TARGET_NOT_FOUND",
   "PLAY_FIRST",
+  "CLUB_NAME_TAKEN",
+  "CLUB_FULL",
+  "ALREADY_IN_CLUB",
+  "NOT_IN_CLUB",
+  "INVALID_CLUB_NAME",
   "REPLY_DEPTH_EXCEEDED",
   // -- infrastructure -------------------------------------------------
   "CHAIN_UNAVAILABLE",

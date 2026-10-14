@@ -7,6 +7,8 @@ import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaFeed from "@/components/PlazaFeed";
 import ActivityFeed from "@/components/clubhouse/ActivityFeed";
+import ClubPanel from "@/components/clubhouse/ClubPanel";
+import { useClubs } from "@/hooks/useClubs";
 import { useFeed } from "@/hooks/useFeed";
 import { muteKey, useMutedPlayers } from "@/hooks/useMutedPlayers";
 import PageHeader from "@/components/shell/PageHeader";
@@ -39,8 +41,9 @@ export default function PlazaPage() {
   const wallet = useWallet();
   const plaza = usePlaza();
   const feed = useFeed();
+  const clubs = useClubs();
   const mutes = useMutedPlayers();
-  const [tab, setTab] = useState<"activity" | "posts">("activity");
+  const [tab, setTab] = useState<"activity" | "club" | "posts">("activity");
 
   // Session-scoped identity (Phase 17): posts/replies carry the ACTIVE
   // account's nickname (components/SessionProvider.tsx). The draft below is
@@ -149,7 +152,7 @@ export default function PlazaPage() {
       )}
 
       <div role="tablist" aria-label={t.title} className="flex gap-2 rounded-full bg-hall-deep/80 p-1">
-        {(["activity", "posts"] as const).map((key) => (
+        {(["activity", "club", "posts"] as const).map((key) => (
           <button
             key={key}
             type="button"
@@ -162,7 +165,7 @@ export default function PlazaPage() {
                 : "text-cream-muted hover:text-cream"
             }`}
           >
-            {key === "activity" ? t.feed.tabActivity : t.feed.tabPosts}
+            {key === "activity" ? t.feed.tabActivity : key === "club" ? t.clubs.tab : t.feed.tabPosts}
           </button>
         ))}
       </div>
@@ -188,6 +191,10 @@ export default function PlazaPage() {
           onLoadMore={feed.loadMore}
           onStamp={feed.react}
         />
+      )}
+
+      {tab === "club" && (
+        <ClubPanel clubs={clubs} nickname={nickname} muted={mutes.muted} onSetNickname={session.setNickname} />
       )}
 
       {tab === "posts" && (

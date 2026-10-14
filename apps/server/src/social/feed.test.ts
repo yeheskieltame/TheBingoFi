@@ -156,3 +156,44 @@ test("three distinct reports hide a Plaza message for everyone", async () => {
     assert.equal(again.ok, false, "a hidden message can't be reported again");
   });
 });
+
+test("clubs over sockets: found, join, a PvP win counts for the club, and the club feed shows its members", async () => {
+  await withServer({ plazaMinMatches: 0 }, async (connect) => {
+    const [host, guest] = [await connect(), await connect()];
+    const created = await emit(host, "club:create", { name: "Bingo Bears", tag: "bear", nickname: "Host" });
+    assert.ok(created.ok, JSON.stringify(created));
+    const clubId = (created.club as { id: string }).id;
+    assert.equal((created.club as { tag: string }).tag, "BEAR");
+
+    const taken = await emit(guest, "club:create", { name: "bingo bears", tag: "BB", nickname: "Guest" });
+    assert.equal(!taken.ok && taken.code, "CLUB_NAME_TAKEN");
+    assert.ok((await emit(guest, "club:join", { clubId, nickname: "Guest" })).ok);
+
+    await playPvp(host, guest);
+    const view = await emit(guest, "club:get", { clubId });
+    assert.ok(view.ok);
+    const club = view.club as { goal: { progress: number }; roster: { nickname: string; wins: number; me: boolean }[] };
+    assert.equal(club.goal.progress, 1);
+    assert.deepEqual(
+      club.roster.map((m) => [m.nickname, m.wins, m.me]),
+      [
+        ["Host", 1, false],
+        ["Guest", 0, true],
+      ],
+    );
+    const kinds = (view.events as { data: { kind: string } }[]).map((e) => e.data.kind);
+    assert.ok(kinds.includes("club_joined") && kinds.includes("match_won"), kinds.join());
+
+    const list = await emit(guest, "club:list", {});
+    assert.ok(list.ok);
+    assert.equal(list.mine, clubId);
+    assert.deepEqual(
+      (list.clubs as { tag: string; score: number }[]).map((c) => [c.tag, c.score]),
+      [["BEAR", 1]],
+    );
+
+    assert.ok((await emit(guest, "club:leave", {})).ok);
+    const after = await emit(guest, "club:list", {});
+    assert.ok(after.ok && after.mine === undefined);
+  });
+});

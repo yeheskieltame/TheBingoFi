@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ActivityEvent, Stamp } from "@thebingofi/protocol";
+import type { ActivityEvent, FeedReactionPayload, Stamp } from "@thebingofi/protocol";
 
 import type { UiError } from "@/i18n/errors";
 import { ensureIdentity } from "@/lib/identity";
@@ -25,12 +25,12 @@ export function useFeed() {
   useEffect(() => {
     const socket = socketRef.current;
     socket.connect();
-    socket.on("feed:event", (event) =>
-      setEvents((prev) => (prev?.some((e) => e.id === event.id) ? prev : [event, ...(prev ?? [])])),
-    );
-    socket.on("feed:reaction", ({ eventId, reactions }) =>
-      setEvents((prev) => prev?.map((e) => (e.id === eventId ? { ...e, reactions } : e)) ?? prev),
-    );
+    const onEvent = (event: ActivityEvent) =>
+      setEvents((prev) => (prev?.some((e) => e.id === event.id) ? prev : [event, ...(prev ?? [])]));
+    const onReaction = ({ eventId, reactions }: FeedReactionPayload) =>
+      setEvents((prev) => prev?.map((e) => (e.id === eventId ? { ...e, reactions } : e)) ?? prev);
+    socket.on("feed:event", onEvent);
+    socket.on("feed:reaction", onReaction);
     // Identity first, so the server can mark which cards this player already stamped.
     void ensureIdentity(socket)
       .catch(() => undefined)
@@ -42,8 +42,8 @@ export function useFeed() {
         }),
       );
     return () => {
-      socket.off("feed:event");
-      socket.off("feed:reaction");
+      socket.off("feed:event", onEvent);
+      socket.off("feed:reaction", onReaction);
     };
   }, []);
 

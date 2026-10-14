@@ -31,6 +31,7 @@ import { createQuestStore } from "../api/questStore.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 import { createActivityStore } from "../social/activityStore.ts";
+import { createClubStore } from "../social/clubStore.ts";
 import { createPointsStore, type MatchRecord } from "../points/pointsStore.ts";
 import { createProgressionStore } from "../api/progressionStore.ts";
 import { POINTS_CONFIG } from "@thebingofi/engine/points";
@@ -334,6 +335,48 @@ test("db.test.ts setup", { skip }, async (t) => {
     for (const reporter of reporters) hidden.push((await plaza.report(message.id, reporter))?.hidden);
     assert.deepEqual(hidden, [false, false, true]);
     assert.ok((await plaza.getHistory()).every((m) => m.id !== message.id));
+  });
+
+  await t.test("clubs: found, join, credit wins, standings, ownership hand-over and closing", async () => {
+    const identity = createIdentityStore(pool);
+    const [a, b, c] = [
+      (await identity.hello()).playerId,
+      (await identity.hello()).playerId,
+      (await identity.hello()).playerId,
+    ];
+    const clubs = createClubStore(pool);
+    const week = "2026-W42";
+    const alpha = await clubs.create({ accountId: a, nickname: "Ann" }, "Alpha", "AAA");
+    await clubs.join({ accountId: b, nickname: "Ben" }, alpha);
+    await assert.rejects(clubs.create({ accountId: c, nickname: "Cy" }, "ALPHA", "ZZZ"), /taken/);
+    await assert.rejects(clubs.create({ accountId: b, nickname: "Ben" }, "Other", "OTH"), /Leave your club/);
+    await assert.rejects(clubs.join({ accountId: c, nickname: "Cy" }, "not-a-uuid"), /No such club/);
+    assert.equal(await clubs.clubOf(b), alpha);
+
+    await clubs.recordWin(a, week);
+    const credited = await clubs.recordWin(b, week);
+    assert.deepEqual(credited, { name: "Alpha", tag: "AAA", target: 10, reachedGoal: false });
+    const [standing] = await clubs.list(week);
+    assert.deepEqual({ ...standing }, { id: alpha, name: "Alpha", tag: "AAA", members: 2, score: 2, rank: 1 });
+
+    const view = (await clubs.detail(alpha, week, b))!;
+    assert.deepEqual(view.goal, { target: 10, progress: 2 });
+    assert.deepEqual(
+      view.roster.map((m) => [m.nickname, m.wins, m.owner, m.me]),
+      [
+        ["Ann", 1, true, false],
+        ["Ben", 1, false, true],
+      ],
+    );
+
+    await clubs.leave(a);
+    assert.deepEqual(
+      (await clubs.detail(alpha, week, undefined))!.roster.map((m) => [m.nickname, m.owner]),
+      [["Ben", true]],
+    );
+    await clubs.leave(b);
+    assert.equal(await clubs.detail(alpha, week, undefined), undefined);
+    await assert.rejects(clubs.leave(b), /not in a club/);
   });
 
   await t.test(
