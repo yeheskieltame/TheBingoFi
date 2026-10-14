@@ -26,4 +26,6 @@ export interface PublicProfileResponse extends ProgressionView {
   readonly seasonRank?: number;
   /** Consecutive days of Daily Challenge play. */
   readonly dailyStreak: number;
+  /** Cosmetic ids earned from quests (a quest reward's cosmeticId, e.g. "badge_bot_lv10_slayer"), oldest first. */
+  readonly cosmetics: readonly string[];
 }

@@ -19,6 +19,8 @@ import { createLeaderboardStore, type LeaderboardStore } from "./dailyLeaderboar
 import { dailyCallSequence } from "./dailySequence.ts";
 import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
 import { recordProgressionEvent } from "./progressionStore.ts";
+import { recordEvent } from "./questStore.ts";
+import { grantCosmetic } from "./cosmeticStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
@@ -420,6 +422,36 @@ test("GET /quests/progress/:playerId with valid UUID still returns 200", async (
   if (body.ok) assert.deepEqual(body.data, []);
 });
 
+test("GET /quests/progress/:playerId serves only the server day's, ISO week's and running season's rows", async () => {
+  const { accountId } = await newAccount();
+  const s1 = { id: "S1", name: "Season 1", startsAt: new Date(0), endsAt: new Date(1), snapshotAt: new Date(1) };
+  const s2 = { id: "S2", name: "Season 2", startsAt: new Date(2), endsAt: null, snapshotAt: null };
+  const won = { type: "match_won" as const, playerId: accountId, botLevel: 1 };
+  // Last week (SERVER_DAY 2026-08-10 is a Monday) and last season: all done.
+  await recordEvent(won, "2026-08-09", "S1");
+  await recordEvent({ type: "match_played", playerId: accountId }, SERVER_DAY, "S2");
+
+  await withHandler(
+    {
+      identityStore,
+      pointsStore: createPointsStore(identityStore, undefined, { seasons: [s1, s2] }),
+      dailySalt: TEST_SALT,
+      now: () => clock,
+    },
+    async (url) => {
+      const body = (await (await fetch(`${url}/quests/progress/${accountId}`)).json()) as Envelope;
+      assert.equal(body.ok, true);
+      if (!body.ok) return;
+      const rows = body.data as { questId: string; periodKey: string; count: number; completed: boolean }[];
+      assert.deepEqual(
+        rows.map((row) => [row.questId, row.periodKey, row.count, row.completed]),
+        [["daily_play_3_matches", SERVER_DAY, 1, false]],
+        "yesterday's Win a match, last week's Win 10 and S1's ladder are not today's progress",
+      );
+    },
+  );
+});
+
 test("GET /quests/progress/:playerId returns [] for a player with no recorded progress", async () => {
   const { status, body } = await get("/quests/progress/550e8400-e29b-41d4-a716-446655440002");
   assert.equal(status, 200);
@@ -731,6 +763,20 @@ test("GET /profile/:address serves a linked player's public stats, never the acc
     assert.equal(data.level >= 1, true);
     assert.equal(data.dailyStreak, 0);
     assert.ok(!JSON.stringify(body).includes(playerId), "the accountId must never reach the response");
+  });
+});
+
+test("GET /profile/:address lists the cosmetics quests granted", async () => {
+  const identityStore = createIdentityStore(undefined);
+  const { playerId } = await identityStore.hello();
+  await identityStore.linkWallet(playerId, PROBE_ADDRESS);
+  await grantCosmetic(playerId, "badge_bot_lv10_slayer");
+  await grantCosmetic(playerId, "badge_bot_lv10_slayer");
+
+  await withHandler({ identityStore }, async (baseUrl) => {
+    const body = (await (await fetch(`${baseUrl}/profile/${PROBE_ADDRESS}`)).json()) as Envelope;
+    assert.equal(body.ok, true);
+    if (body.ok) assert.deepEqual((body.data as { cosmetics: string[] }).cosmetics, ["badge_bot_lv10_slayer"]);
   });
 });
 

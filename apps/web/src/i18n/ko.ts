@@ -842,6 +842,12 @@ export const ko: AppDictionary = {
     statWinRate: "승률",
     statPoints: "시즌 BP",
     statStreak: "데일리 연속",
+    cosmetics: {
+      badge_bot_lv10_slayer: "봇 Lv10 슬레이어",
+      frame_weekly_champion: "주간 챔피언",
+    },
+    cosmeticFallback: "퀘스트 보상",
+    cosmeticsLabel: "배지",
   },
   errors: {
     // -- engine ----------------------------------------------------------

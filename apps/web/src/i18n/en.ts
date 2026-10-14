@@ -976,6 +976,13 @@ export const en = {
     statWinRate: "Win rate",
     statPoints: "Season BP",
     statStreak: "Daily streak",
+    /** Quest-reward cosmetics by id (QuestReward.cosmeticId); an id not listed reads as cosmeticFallback. */
+    cosmetics: {
+      badge_bot_lv10_slayer: "Bot Lv10 Slayer",
+      frame_weekly_champion: "Weekly Champion",
+    } as Record<string, string>,
+    cosmeticFallback: "Quest reward",
+    cosmeticsLabel: "Badges",
   },
   /**
    * One player-facing sentence per `ErrorCode` on the wire (see

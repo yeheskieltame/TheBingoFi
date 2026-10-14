@@ -28,6 +28,12 @@
  *    see the method's own comment. `getProgress` is a plain read and stays
  *    on the pool.
  *
+ * Both only ever read the CURRENT period of each window (today, this ISO
+ * week, the current season - quest.ts's currentPeriodKeys), and an event
+ * writes back only the rows it changed. Older periods' rows are history:
+ * never returned, locked or rewritten, so a player's growing pile of past
+ * days costs nothing per event.
+ *
  * // ponytail: in-memory backend resets on restart - same caveat as
  * realtime/rooms.ts. Only the Postgres backend actually persists.
  */
@@ -35,32 +41,47 @@ import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
 import { getActiveQuests } from "../liveops/liveOps.ts";
-import { applyEvent, type ApplyEventResult, type GameEvent, type QuestProgress } from "@thebingofi/engine/quest";
+import {
+  applyEvent,
+  type ApplyEventResult,
+  currentPeriodKeys,
+  currentProgress,
+  type GameEvent,
+  type QuestProgress,
+} from "@thebingofi/engine/quest";
 
 export interface QuestStore {
-  /** A player's current quest progress across every window (daily/weekly/season). */
-  getProgress(playerId: string): Promise<QuestProgress[]>;
   /**
-   * Folds one GameEvent into the store for `event.playerId`, using
-   * `dateISO` to resolve which daily/weekly/season period it belongs to
-   * (see quest/quest.ts's periodKeyFor). Returns the same shape as
-   * quest.ts's applyEvent, including the quests newly completed by this
-   * event.
+   * A player's progress on each active quest in its CURRENT period: `dateISO`'s
+   * day and ISO week, and `seasonId`'s season (quest.ts's periodKeyFor; the
+   * engine's "S1" when absent). Yesterday's daily or last season's ladder is
+   * never returned, so it can't read as done today.
    */
-  recordEvent(event: GameEvent, dateISO: string): Promise<ApplyEventResult>;
+  getProgress(playerId: string, dateISO: string, seasonId?: string): Promise<QuestProgress[]>;
+  /**
+   * Folds one GameEvent into the store for `event.playerId`, using `dateISO`
+   * and `seasonId` to resolve which daily/weekly/season period it belongs to
+   * (see quest/quest.ts's periodKeyFor). Returns the same shape as
+   * quest.ts's applyEvent (over the current periods' rows only), including
+   * the quests newly completed by this event.
+   */
+  recordEvent(event: GameEvent, dateISO: string, seasonId?: string): Promise<ApplyEventResult>;
 }
 
 function createInMemoryQuestStore(): QuestStore {
   const progressByPlayer = new Map<string, QuestProgress[]>();
 
   return {
-    async getProgress(playerId) {
-      return progressByPlayer.get(playerId) ?? [];
+    async getProgress(playerId, dateISO, seasonId) {
+      return currentProgress(getActiveQuests(), progressByPlayer.get(playerId) ?? [], { dateISO, seasonId });
     },
 
-    async recordEvent(event, dateISO) {
-      const progress = progressByPlayer.get(event.playerId) ?? [];
-      const result = applyEvent(getActiveQuests(), progress, event, { dateISO });
+    async recordEvent(event, dateISO, seasonId) {
+      const ctx = { dateISO, seasonId };
+      // Past periods are dropped here, so the map never holds more than the current ones.
+      const keys = currentPeriodKeys(ctx);
+      const progress = (progressByPlayer.get(event.playerId) ?? []).filter((p) => keys.includes(p.periodKey));
+      const result = applyEvent(getActiveQuests(), progress, event, ctx);
       progressByPlayer.set(event.playerId, result.progress);
       return result;
     },
@@ -86,16 +107,16 @@ function rowToProgress(row: QuestProgressRow): QuestProgress {
 }
 
 function createPostgresQuestStore(pg: Pool): QuestStore {
-  async function loadProgress(playerId: string): Promise<QuestProgress[]> {
-    const result = await pg.query<QuestProgressRow>(
-      `SELECT quest_id, player_id, period_key, count, completed FROM quest_progress WHERE player_id = $1`,
-      [playerId],
-    );
-    return result.rows.map(rowToProgress);
-  }
-
   return {
-    getProgress: loadProgress,
+    async getProgress(playerId, dateISO, seasonId) {
+      const ctx = { dateISO, seasonId };
+      const result = await pg.query<QuestProgressRow>(
+        `SELECT quest_id, player_id, period_key, count, completed FROM quest_progress
+         WHERE player_id = $1 AND period_key = ANY($2::text[])`,
+        [playerId, currentPeriodKeys(ctx)],
+      );
+      return currentProgress(getActiveQuests(), result.rows.map(rowToProgress), ctx);
+    },
 
     /**
      * Unlike progressionStore's, this fold genuinely READS the current rows
@@ -119,20 +140,24 @@ function createPostgresQuestStore(pg: Pool): QuestStore {
      * before this player has any quest progress, so the second transaction
      * blocks on THIS lock until the first commits, and then sees the rows
      * the first just inserted.
+     *
+     * Only the current periods' rows are read and locked, and only the rows
+     * the event created or changed (applyEvent's `updated`) are written.
      */
-    async recordEvent(event, dateISO) {
+    async recordEvent(event, dateISO, seasonId) {
+      const ctx = { dateISO, seasonId };
       const client = await pg.connect();
       try {
         await client.query("BEGIN");
         await client.query("SELECT id FROM players WHERE id = $1 FOR UPDATE", [event.playerId]);
         const locked = await client.query<QuestProgressRow>(
           `SELECT quest_id, player_id, period_key, count, completed
-           FROM quest_progress WHERE player_id = $1 FOR UPDATE`,
-          [event.playerId],
+           FROM quest_progress WHERE player_id = $1 AND period_key = ANY($2::text[]) FOR UPDATE`,
+          [event.playerId, currentPeriodKeys(ctx)],
         );
-        const result = applyEvent(getActiveQuests(), locked.rows.map(rowToProgress), event, { dateISO });
+        const result = applyEvent(getActiveQuests(), locked.rows.map(rowToProgress), event, ctx);
 
-        for (const entry of result.progress) {
+        for (const entry of result.updated) {
           await client.query(
             `INSERT INTO quest_progress (player_id, quest_id, period_key, count, completed)
              VALUES ($1, $2, $3, $4, $5)
@@ -168,10 +193,15 @@ export function createQuestStore(pg: Pool | undefined = defaultPool): QuestStore
 
 const store = createQuestStore();
 
-export function getProgress(playerId: string): Promise<QuestProgress[]> {
-  return store.getProgress(playerId);
+/** See QuestStore.getProgress; `dateISO` defaults to today (UTC). */
+export function getProgress(
+  playerId: string,
+  dateISO: string = new Date().toISOString().slice(0, 10),
+  seasonId?: string,
+): Promise<QuestProgress[]> {
+  return store.getProgress(playerId, dateISO, seasonId);
 }
 
-export function recordEvent(event: GameEvent, dateISO: string): Promise<ApplyEventResult> {
-  return store.recordEvent(event, dateISO);
+export function recordEvent(event: GameEvent, dateISO: string, seasonId?: string): Promise<ApplyEventResult> {
+  return store.recordEvent(event, dateISO, seasonId);
 }

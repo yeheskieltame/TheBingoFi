@@ -135,6 +135,18 @@ test("quest save: every exampleQuest round-trips; bad ids, event types and targe
   throwsCode(() => validateQuestSave({ ...base, active: "yes" }), "INVALID_PAYLOAD");
 });
 
+test("quest save: a filter that can never match the quest's event type is refused", () => {
+  const save = (eventType: string, filter: unknown) =>
+    validateQuestSave({ quest: { ...exampleQuests[0], eventType, filter }, active: true, sort: 0 });
+  throwsCode(() => save("match_played", { effectType: "WILD_DAUB" }), "INVALID_PAYLOAD");
+  throwsCode(() => save("match_played", { minBotLevel: 3 }), "INVALID_PAYLOAD");
+  throwsCode(() => save("match_won", { anyLineIndexIn: [10] }), "INVALID_PAYLOAD");
+  throwsCode(() => save("skill_used", { effectType: "NOT_A_SKILL" }), "INVALID_PAYLOAD");
+  assert.deepEqual(save("skill_used", { effectType: "NULLIFY" }).quest.filter, { effectType: "NULLIFY" });
+  assert.deepEqual(save("match_won", { minBotLevel: 3 }).quest.filter, { minBotLevel: 3 });
+  assert.deepEqual(save("line_completed", { anyLineIndexIn: [10, 11] }).quest.filter, { anyLineIndexIn: [10, 11] });
+});
+
 test("points settings: POINTS_CONFIG round-trips; winVsBot needs 10 values; divisor at least 1", () => {
   assert.deepEqual(validatePointsConfig(POINTS_CONFIG), POINTS_CONFIG);
   throwsCode(() => validatePointsConfig({ ...POINTS_CONFIG, winVsBot: [1, 2] }), "INVALID_PAYLOAD");
