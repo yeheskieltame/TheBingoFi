@@ -368,6 +368,13 @@ export const en = {
     },
   },
   daily: {
+    challenge: {
+      dare: "{name} got BINGO on Daily #{n} in {calls} calls ({score} pts). Can you beat it?",
+      won: "You beat {name}! Their {score} pts in {calls} calls didn't stand a chance.",
+      lost: "{name} wins this one with {score} pts in {calls} calls. Share a rematch link!",
+      tied: "Dead heat with {name}: {score} pts in {calls} calls each.",
+      otherDay: "That was Daily #{n}; today's numbers are new (#{today}), so it's a fresh race.",
+    },
     /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
     headerLabel: "Solo play",
     title: "Daily Challenge",
@@ -395,6 +402,8 @@ export const en = {
       callsToBingo: "Calls to Bingo",
       // Result card meant to be screenshotted / shared.
       shareHint: "Screenshot this card, or share it with the buttons below.",
+      challengeFriend: "Challenge a friend",
+      challengeCopied: "Challenge link copied",
       shareX: "Share on X",
       shareTelegram: "Telegram",
       copyText: "Copy text",

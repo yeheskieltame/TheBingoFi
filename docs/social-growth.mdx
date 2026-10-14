@@ -33,9 +33,37 @@ A **global** chat room (not scoped to any match room) where anyone connected, gu
   <img src="/images/plaza.png" alt="TheBingoFi Plaza chat screen" />
 </Frame>
 
+### "Beat my Daily" challenge links
+
+A finished Daily result can be sent as a dare. The link (`/daily?vs=…`) carries your name, the day's number, your score and calls, and which cells you had marked. It carries positions only, never numbers, so it spoils nothing.
+
+A friend who opens it sees your result above today's board. Once they play, a banner tells them whether they beat you, and they can send a rematch link back. In X and Telegram the link unfurls as a preview image of your marked grid and score.
+
+### Clubhouse: activity feed, posts and clubs
+
+The Clubhouse has three tabs.
+
+- **Activity:** cards the server writes on its own when something happens in play:
+  - a BINGO against players or a VS Bot Lv5+
+  - a Daily score
+  - finished quests
+  - a level-up
+  - a Daily streak of 3, 7, 14, 30 or more days
+  - joining a club, or reaching a club's weekly goal
+
+  Players react with one-tap stamps (BINGO!, GG, On fire, Nice), and the counts update live for everyone. Kudos instead of comments keeps the loop light and needs no moderation.
+- **Posts:** the Plaza chat described above, with quick phrases.
+- **Club:** a club is up to 30 players. Every member's wins count toward a shared weekly goal (5 per member), and clubs are ranked each week in the **Club Battle** by their top 10 members' wins, so a big club can't win on headcount alone.
+
+**Safety:**
+- Blocked words are masked.
+- Three reports from different players hide a post for everyone.
+- Muting a player hides them in your own browser.
+- Posting needs one finished match. Stamps work right away.
+
 ### Public shareable profiles
 
-`/profile/<address>` shows a player's on-chain skill/skin collection (grouped by rarity tier) plus copy-link/X/Telegram share buttons, meant to work as a player's shareable "business card."
+`/profile/<address>` is a player's shareable "business card." It shows their level, wins, win rate, season Bingo Points and rank, and Daily streak, above their on-chain skill/skin collection (grouped by rarity tier). It has copy-link, X and Telegram share buttons. Player names across the Clubhouse and the leaderboards link to it.
 
 ## Design ideas: not yet live
 
@@ -44,9 +72,6 @@ The following are part of the original social-layer design (docs/social-growth.m
 <CardGroup cols={2}>
   <Card title="Friends & referral" icon="user-plus">
     Friend graph, invite links, and referral quests.
-  </Card>
-  <Card title="Club/Guild" icon="people-group">
-    Club membership, club quests, and club leaderboards.
   </Card>
   <Card title="Spectator mode" icon="eye">
     Watching a friend's or tournament match live.
@@ -61,7 +86,7 @@ The following are part of the original social-layer design (docs/social-growth.m
     A free cosmetic progression track (with an optional cosmetic-only premium track).
   </Card>
   <Card title="Broader leaderboards" icon="ranking-star">
-    Global / weekly / friends-only / club leaderboards. Only the **Daily Challenge** leaderboard exists today.
+    Global / weekly / friends-only leaderboards. The **Daily Challenge** board and the weekly **Club Battle** exist today.
   </Card>
   <Card title="Peer-to-peer marketplace" icon="handshake">
     User-to-user escrowed secondary listings, distinct from the primary sale covered in [Economy & Business Model](/economy).

@@ -1,8 +1,10 @@
 "use client";
 
-import { LuCheck, LuCopy, LuSend } from "react-icons/lu";
+import { useState } from "react";
+import { LuCheck, LuCopy, LuSend, LuSwords } from "react-icons/lu";
 import { FaXTwitter } from "react-icons/fa6";
 
+import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
@@ -17,6 +19,8 @@ export interface DailyResultProps {
   readonly markedAtBingo: readonly boolean[];
   readonly copied: boolean;
   readonly onCopy: () => void;
+  /** This result as a "beat my Daily" link query (lib/dailyChallenge.ts); shared links and the challenge button use it. */
+  readonly challengeQuery?: string;
 }
 
 /**
@@ -38,13 +42,22 @@ export default function DailyResult({
   markedAtBingo,
   copied,
   onCopy,
+  challengeQuery,
 }: DailyResultProps) {
   const locale = useLocale();
   const t = strings[locale].daily.result;
   const brand = strings[locale].landing.title;
 
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  /** Shares dare friends to beat this exact result, not just "play the Daily". */
   function shareUrl(): string {
-    return typeof window !== "undefined" ? `${window.location.origin}/daily` : "";
+    if (typeof window === "undefined") return "";
+    return `${window.location.origin}/daily${challengeQuery ? `?${challengeQuery}` : ""}`;
+  }
+
+  function handleCopyChallenge() {
+    void navigator.clipboard.writeText(shareUrl()).then(() => setLinkCopied(true));
   }
 
   function handleShareX() {
@@ -96,6 +109,12 @@ export default function DailyResult({
       <p className="text-center text-xs text-cream-muted">{t.shareHint}</p>
 
       <div className="flex flex-wrap items-center justify-center gap-2">
+        {challengeQuery && (
+          <GiltButton type="button" onClick={handleCopyChallenge} className="w-full justify-center sm:w-auto">
+            {linkCopied ? <LuCheck aria-hidden className="size-4" /> : <LuSwords aria-hidden className="size-4" />}
+            {linkCopied ? t.challengeCopied : t.challengeFriend}
+          </GiltButton>
+        )}
         <button
           type="button"
           onClick={handleShareX}
