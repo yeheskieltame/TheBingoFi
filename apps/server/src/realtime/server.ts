@@ -1740,7 +1740,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // plaza.ts's doc) - Plaza never forces identity creation just to
         // chat (guest play stays guest play).
         if (socket.data.accountId) await assertNotBanned(socket.data.accountId);
-        const message = await plaza.addMessage(socket.id, payload, undefined, socket.data.accountId);
+        const message = await plaza.addMessage(
+          socket.id,
+          payload,
+          undefined,
+          socket.data.accountId,
+          socket.data.walletAddress,
+        );
         ack({ ok: true, message });
         io.emit("plaza:message", message);
         const shared = message.attachment?.kind;

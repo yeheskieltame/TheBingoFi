@@ -44,6 +44,7 @@ import type {
   PointsSummaryResponse,
   ReferralView,
   ProgressionView,
+  PublicProfileResponse,
   PlazaRecentItem,
   SkillMetadataResponse,
   WalletLinkedResponse,
@@ -569,6 +570,27 @@ async function handleRequest(
       // are the account's Bingo Points balance in the current season.
       const view: ProgressionView = { ...state, ...levelForXp(state.xp), seasonPoints };
       ok(res, view);
+      return;
+    }
+
+    if (method === "GET" && pathname.startsWith("/profile/")) {
+      const address = requireWalletAddress(pathname, "/profile/");
+      const account = await identityStore.accountByWallet(address);
+      if (!account) throw new HttpError(404, `No player is linked to ${address}`, "NOT_FOUND");
+      const [state, summary, dates] = await Promise.all([
+        getProgression(account.playerId),
+        points.summary(account.playerId, daily.now()),
+        daily.store.getPlayedDates(account.playerId),
+      ]);
+      const view: PublicProfileResponse = {
+        ...state,
+        ...levelForXp(state.xp),
+        seasonPoints: summary.balance,
+        nickname: account.nickname,
+        ...(summary.rank === undefined ? {} : { seasonRank: summary.rank }),
+        dailyStreak: streakFromDates(dates, daily.today()).streak,
+      };
+      ok(res, view, "no-store");
       return;
     }
 

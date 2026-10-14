@@ -3,4 +3,6 @@ export interface LeaderboardEntry {
   readonly nickname: string;
   readonly score: number;
   readonly callsToBingo: number;
+  /** The player's linked wallet, if any - links the row to /profile/<wallet>. */
+  readonly wallet?: string;
 }

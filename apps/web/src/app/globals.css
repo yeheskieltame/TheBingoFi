@@ -1013,3 +1013,35 @@ html[data-opening-seen] .opening-film {
 .world .text-gilt {
   background-image: linear-gradient(180deg, #fff6d0 0%, #ffd66b 40%, #f2a93b 72%, #c4740f 100%);
 }
+
+/* The new-player guide (components/tour/CoachBubble.tsx): the mascot bobs
+   while it talks, and the ring around what it points at breathes. */
+.coach-mascot {
+  transform-origin: 50% 100%;
+  animation: mascot-bob 3.2s ease-in-out infinite;
+}
+
+@keyframes coach-ring {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(243 205 115 / 0.55),
+      var(--coach-dim, 0 0 0 0 transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 10px rgb(243 205 115 / 0),
+      var(--coach-dim, 0 0 0 0 transparent);
+  }
+}
+
+.coach-ring {
+  animation: coach-ring 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-mascot,
+  .coach-ring {
+    animation: none;
+  }
+}

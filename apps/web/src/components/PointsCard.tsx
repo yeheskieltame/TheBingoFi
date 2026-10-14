@@ -8,6 +8,7 @@ import GiltFrame from "@/components/ornament/GiltFrame";
 import { strings } from "@/i18n";
 import type { UiError } from "@/i18n/errors";
 import { dailyCapPercent, shortWallet } from "@/lib/points";
+import PlayerLink from "@/components/PlayerLink";
 
 const LABEL_CLASS = "font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold";
 
@@ -71,7 +72,7 @@ export default function PointsCard({ summary, leaderboard, error }: PointsCardPr
               <li key={entry.wallet} className="flex items-center justify-between gap-3 text-sm">
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="w-6 font-mono text-xs text-cream-muted">{entry.rank}</span>
-                  <span className="truncate text-cream">{entry.nickname}</span>
+                  <PlayerLink nickname={entry.nickname} wallet={entry.wallet} className="truncate text-cream" />
                   <span className="hidden font-mono text-[11px] text-cream-muted sm:inline">
                     {shortWallet(entry.wallet)}
                   </span>

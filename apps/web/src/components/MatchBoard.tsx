@@ -235,7 +235,10 @@ export default function MatchBoard({
               {/* This wrapper is exactly the grid box, so LineSweep's percentage
                   geometry (lib/lineGeometry.ts) lands on the right cells. */}
               <div className="relative [transform-style:preserve-3d]">
-                <div className="grid grid-cols-5 gap-1.5 [transform-style:preserve-3d] sm:gap-2">
+                <div
+                  data-tour="match-board"
+                  className="grid grid-cols-5 gap-1.5 [transform-style:preserve-3d] sm:gap-2"
+                >
                   {marks.map((marked, index) => {
                     const number = view.board![index]!;
                     const skin = skins?.get(number);

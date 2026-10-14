@@ -12,6 +12,7 @@ import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 import { relativeTime } from "@/lib/relativeTime";
 import type { SkillTier } from "@/lib/skillTier";
+import PlayerLink from "@/components/PlayerLink";
 
 /** "Top 2 replies" before collapsing the rest behind "See N more replies". */
 const VISIBLE_REPLIES = 2;
@@ -72,7 +73,7 @@ export default function PlazaPost({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-display font-bold text-cream">{post.nickname}</span>
+            <PlayerLink nickname={post.nickname} wallet={post.wallet} className="font-display font-bold text-cream" />
             <span className="text-xs text-cream-muted">
               {relativeTime(post.at, {
                 justNow: t.timeJustNow,

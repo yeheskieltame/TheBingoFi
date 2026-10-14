@@ -712,6 +712,40 @@ test("GET /wallet/:address rejects anything that is not a 0x-prefixed 20-byte ad
   }
 });
 
+// -- GET /profile/:address -------------------------------------------------
+
+test("GET /profile/:address serves a linked player's public stats, never the accountId", async () => {
+  const identityStore = createIdentityStore(undefined);
+  const { playerId } = await identityStore.hello();
+  await identityStore.linkWallet(playerId, PROBE_ADDRESS);
+  await recordProgressionEvent({ type: "match_won", playerId }, []);
+
+  await withHandler({ identityStore }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/profile/${PROBE_ADDRESS}`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Envelope;
+    assert.equal(body.ok, true);
+    if (!body.ok) return;
+    const data = body.data as { wins: number; level: number; dailyStreak: number; nickname: string | null };
+    assert.equal(data.wins, 1);
+    assert.equal(data.level >= 1, true);
+    assert.equal(data.dailyStreak, 0);
+    assert.ok(!JSON.stringify(body).includes(playerId), "the accountId must never reach the response");
+  });
+});
+
+test("GET /profile/:address answers 404 NOT_FOUND for a wallet no player linked", async () => {
+  const identityStore = createIdentityStore(undefined);
+  await withHandler({ identityStore }, async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/profile/${PROBE_ADDRESS}`);
+    assert.equal(res.status, 404);
+    const body = (await res.json()) as Envelope;
+    assert.equal(body.ok, false);
+    if (body.ok) return;
+    assert.equal(body.code, "NOT_FOUND");
+  });
+});
+
 // -- GET /metadata/:id.json ------------------------------------------------
 //
 // Uses its own server per test (via withHandler) rather than the shared

@@ -289,6 +289,25 @@ test("db.test.ts setup", { skip }, async (t) => {
     },
   );
 
+  await t.test("profile links: a wallet-linked author shows its wallet on plaza posts and daily rows", async () => {
+    const identity = createIdentityStore(pool);
+    const accountId = (await identity.hello()).playerId;
+    const wallet = "0x1111111111111111111111111111111111111111";
+    await identity.linkWallet(accountId, wallet);
+    assert.deepEqual(await identity.accountByWallet(wallet), { playerId: accountId, nickname: null });
+    assert.equal(await identity.accountByWallet("0x2222222222222222222222222222222222222222"), undefined);
+
+    await createPlazaStore(pool).addMessage("socket-w", { nickname: "Wally", text: "linked post" }, 3_000, accountId);
+    const post = (await createPlazaStore(pool).getHistory()).find((m) => m.text === "linked post");
+    assert.equal(post?.wallet, wallet);
+
+    const scores = createLeaderboardStore(pool);
+    await scores.submitScore("2026-02-09", { nickname: "Wally", score: 400, callsToBingo: 20, accountId, board });
+    assert.deepEqual(await scores.getLeaderboard("2026-02-09"), [
+      { nickname: "Wally", score: 400, callsToBingo: 20, wallet },
+    ]);
+  });
+
   await t.test(
     "plaza: a reply's replyTo round-trips through Postgres (reply_to column, added via idempotent ALTER)",
     async () => {

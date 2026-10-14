@@ -16,6 +16,7 @@ import AnnouncementBanner from "@/components/AnnouncementBanner";
 import OpeningFilm from "@/components/OpeningFilm";
 import WorldBackdrop from "@/components/home/WorldBackdrop";
 import RightRail from "@/components/shell/RightRail";
+import TourGuide from "@/components/tour/TourGuide";
 import { strings } from "@/i18n";
 import { isImmersive, isNavActive, SHELL_NAV_ITEMS, type ShellNavKey } from "@/lib/shellNav";
 
@@ -159,6 +160,7 @@ export default function GameShell({ children }: { readonly children: React.React
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  data-tour={`nav-${item.key}`}
                   aria-current={active ? "page" : undefined}
                   // Named for assistive tech at every width; from lg: the
                   // label stops rendering as text, so this is all there is.
@@ -257,11 +259,12 @@ export default function GameShell({ children }: { readonly children: React.React
         </div>
       </nav>
 
-      <div className="fixed right-3 top-3 z-40 xl:hidden">
+      <div data-tour="player-chip" className="fixed right-3 top-3 z-40 xl:hidden">
         <PlayerChip compact />
       </div>
 
       <RightRail />
+      <TourGuide />
 
       {/* pb clears the tab bar (plus its safe-area inset), pt clears the floating chip. */}
       <div className="flex-1 lg:pl-[4.5rem] xl:pr-72">

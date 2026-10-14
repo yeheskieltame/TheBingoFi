@@ -793,6 +793,103 @@ export const en = {
     /** Shown in place of the collection while no wallet is linked; guest play needs none (CLAUDE.md). */
     walletGuestNote: "Guest play works fully without a wallet - one is only needed to own Skill & Skin NFTs.",
   },
+  tour: {
+    next: "Next",
+    back: "Back",
+    skip: "Skip the tour",
+    later: "Maybe later",
+    start: "Start my first match",
+    resume: "Continue the tour",
+    replay: "Take the tour",
+    progress: "{n} / {total}",
+    needName: "First, type a nickname in the box above. It's the name other players see. Then we'll play!",
+    steps: {
+      welcome: {
+        title: "Welcome to TheBingoFi!",
+        body: "I'm your guide. In one minute I'll show you around, then we'll play your first match together.",
+      },
+      learnDemo: {
+        title: "A match in 20 seconds",
+        body: "Everyone arranges the numbers 1-25 on their own board, then players take turns calling one. A called number is marked on every board.",
+      },
+      learnLines: {
+        title: "Make lines",
+        body: "Five marks in a row, a column or a diagonal make a line. The first player to finish 5 lines wins - that's BINGO.",
+      },
+      learnSkills: {
+        title: "Skills bend the rules",
+        body: "Skill cards act on the number printed on them: mark it for free, call it twice, or keep it for yourself. Turn Skills On when you play.",
+      },
+      home: {
+        title: "Home",
+        body: "Your lobby: level, today's Daily Challenge, quests and the top players at a glance. Tap here any time to come back.",
+      },
+      play: {
+        title: "Pick how to play",
+        body: "Quick Match finds real players, VS Bot is for practice from Lv1 to Lv10, and a private room is for playing with friends.",
+      },
+      quests: {
+        title: "Quests",
+        body: "Daily and weekly goals. Finish them for XP and Bingo Points that count toward the season leaderboard.",
+      },
+      market: {
+        title: "Market",
+        body: "Collect Skill cards to use in matches. You buy abilities here, never bets - TheBingoFi is free to play.",
+      },
+      clubhouse: {
+        title: "Clubhouse",
+        body: "Share your wins and boards, reply to other players, and tap anyone's name to see their profile.",
+      },
+      profile: {
+        title: "Your profile",
+        body: "Your name, level and collection live here. Link a wallet to keep your account safe and earn Bingo Points.",
+      },
+      ready: {
+        title: "Ready for your first match?",
+        body: "We'll play VS Bot Lv1 and I'll tell you what to tap at every step.",
+      },
+    },
+  },
+  coach: {
+    gotIt: "Got it",
+    skip: "Skip the tips",
+    home: "Home",
+    playAgain: "Quick Match",
+    tips: {
+      draft: {
+        title: "This is your board",
+        body: "Tap two cells to swap their numbers, or press Shuffle. You call numbers yourself later, so keeping your favourite numbers in the same line helps.",
+      },
+      lock: {
+        title: "Lock it in",
+        body: "Happy with your board? Tap Lock Board and the match starts.",
+      },
+      firstCall: {
+        title: "Your turn!",
+        body: "Tap any number on your board to call it. It gets marked on every board - the bot's too.",
+      },
+      botTurn: {
+        title: "The bot's turn",
+        body: "Now the bot calls a number. Watch it light up on your board as well.",
+      },
+      strategy: {
+        title: "Call with a plan",
+        body: "Pick numbers that finish YOUR lines. Each line you complete lights a letter of B-I-N-G-O above the board.",
+      },
+      line: {
+        title: "Your first line!",
+        body: "That's one letter of BINGO. Four more lines and you win.",
+      },
+      won: {
+        title: "BINGO! You won!",
+        body: "You've got it. Next, try Quick Match against real players, or turn Skills On for a twist.",
+      },
+      lost: {
+        title: "So close!",
+        body: "The bot got there first this time. Every match teaches you something - try again, or face real players in Quick Match.",
+      },
+    },
+  },
   profile: {
     heading: "Skill Collection",
     totalItemsLabel: "Total items",
@@ -804,6 +901,11 @@ export const en = {
     shareX: "Share on X",
     shareTelegram: "Share on Telegram",
     shareText: "Check out my TheBingoFi skill collection",
+    statLevel: "Level",
+    statWins: "Wins",
+    statWinRate: "Win rate",
+    statPoints: "Season BP",
+    statStreak: "Daily streak",
   },
   /**
    * One player-facing sentence per `ErrorCode` on the wire (see

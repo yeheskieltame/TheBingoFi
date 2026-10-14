@@ -259,13 +259,14 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
           asked for once here instead of four times. Each dialog repeats the
           field (same stored value) so a player who skipped it can still fill
           it in without closing the dialog. */}
-      <div className="relative mx-auto w-full max-w-sm rounded-2xl bg-card p-4 card-lit">
+      <div data-tour="nickname" className="relative mx-auto w-full max-w-sm rounded-2xl bg-card p-4 card-lit">
         <GiltFrame className="rounded-2xl" />
         <NicknameField id="nickname-hub" value={nickname} onChange={handleNicknameChange} />
       </div>
 
       <section
         aria-label={t.modePickerLabel}
+        data-tour="play-modes"
         className="mx-auto grid w-full max-w-xs grid-cols-1 gap-4 sm:max-w-2xl sm:grid-cols-2"
       >
         {/* Each card is a collectible slab tilting after the pointer - the

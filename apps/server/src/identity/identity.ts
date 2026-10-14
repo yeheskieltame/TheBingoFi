@@ -77,6 +77,8 @@ export interface IdentityStore {
   loginByWallet(wallet: string): Promise<IdentityHelloResult>;
   /** The wallet linked to `playerId` (lowercase), or null for a guest or unknown id. Read-only. */
   walletOf(playerId: string): Promise<string | null>;
+  /** The account linked to `wallet` (lowercase) and its nickname, for the public profile. Read-only; the id never leaves the server. */
+  accountByWallet(wallet: string): Promise<{ readonly playerId: string; readonly nickname: string | null } | undefined>;
   /**
    * Whether ANY account is linked to `wallet` (already-lowercased). A pure
    * probe with no side effects - it exists so a client can decide whether
@@ -181,6 +183,11 @@ function createInMemoryIdentityStore(): IdentityStore {
       return byId.get(playerId)?.wallet ?? null;
     },
 
+    async accountByWallet(wallet) {
+      const playerId = playerIdByWallet.get(wallet);
+      return playerId ? { playerId, nickname: null } : undefined;
+    },
+
     async isWalletLinked(wallet) {
       return playerIdByWallet.has(wallet);
     },
@@ -263,6 +270,15 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
     async walletOf(playerId) {
       const found = await pg.query<{ wallet: string | null }>(`SELECT wallet FROM players WHERE id = $1`, [playerId]);
       return found.rows[0]?.wallet ?? null;
+    },
+
+    async accountByWallet(wallet) {
+      const found = await pg.query<{ id: string; nickname: string | null }>(
+        `SELECT id, nickname FROM players WHERE wallet = $1`,
+        [wallet],
+      );
+      const row = found.rows[0];
+      return row ? { playerId: row.id, nickname: row.nickname } : undefined;
     },
 
     async isWalletLinked(wallet) {
