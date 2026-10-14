@@ -141,27 +141,6 @@ export interface ApplyEventResult {
   readonly progress: QuestProgress[];
   /** Quests that transitioned from not-completed to completed on this event (never repeated). */
   readonly completed: QuestDef[];
-  /** The entries this event created or changed - the only ones a store has to write back. */
-  readonly updated: QuestProgress[];
-}
-
-/** The period keys current on ctx's day: today, its ISO week and the season (they never collide). */
-export function currentPeriodKeys(ctx: ApplyEventContext): string[] {
-  return QUEST_WINDOWS.map((window) => periodKeyFor(window, ctx.dateISO, ctx.seasonId));
-}
-
-/**
- * The rows of `progress` that belong to their quest's CURRENT period (per
- * the quest's window and ctx), so yesterday's daily or last season's ladder
- * never reads as today's. Rows of quests not in `defs` are dropped.
- */
-export function currentProgress(
-  defs: readonly QuestDef[],
-  progress: readonly QuestProgress[],
-  ctx: ApplyEventContext,
-): QuestProgress[] {
-  const keyByQuest = new Map(defs.map((def) => [def.id, periodKeyFor(def.window, ctx.dateISO, ctx.seasonId)]));
-  return progress.filter((entry) => keyByQuest.get(entry.questId) === entry.periodKey);
 }
 
 /**
@@ -171,10 +150,9 @@ export function currentProgress(
  * For every QuestDef whose eventType and filter match the event: finds (or
  * creates) that player's QuestProgress for the quest's *current* period
  * (per periodKeyFor + ctx), increments its count, and flags it completed
- * the moment count reaches target. A completed entry is left exactly as it
- * is (its count never runs past the target, and it is not in `updated`), so
- * a quest is only ever reported in `completed` on the event that first
- * crosses the target - never again afterwards.
+ * the moment count reaches target. A quest already marked completed is
+ * only ever reported in the returned `completed` list on the event that
+ * first crosses the target - never again afterwards.
  */
 export function applyEvent(
   defs: readonly QuestDef[],
@@ -184,7 +162,6 @@ export function applyEvent(
 ): ApplyEventResult {
   let nextProgress = progress.slice();
   const completed: QuestDef[] = [];
-  const updated: QuestProgress[] = [];
 
   for (const def of defs) {
     if (def.eventType !== event.type) continue;
@@ -206,21 +183,19 @@ export function applyEvent(
         completed: isNowCompleted,
       };
       nextProgress = [...nextProgress, entry];
-      updated.push(entry);
       if (isNowCompleted) completed.push(def);
     } else {
       const existing = nextProgress[index]!;
-      if (existing.completed) continue;
+      const wasCompleted = existing.completed;
       const count = existing.count + 1;
-      const isNowCompleted = count >= def.target;
-      const entry: QuestProgress = { ...existing, count, completed: isNowCompleted };
-      nextProgress = [...nextProgress.slice(0, index), entry, ...nextProgress.slice(index + 1)];
-      updated.push(entry);
-      if (isNowCompleted) completed.push(def);
+      const isNowCompleted = wasCompleted || count >= def.target;
+      const updated: QuestProgress = { ...existing, count, completed: isNowCompleted };
+      nextProgress = [...nextProgress.slice(0, index), updated, ...nextProgress.slice(index + 1)];
+      if (!wasCompleted && isNowCompleted) completed.push(def);
     }
   }
 
-  return { progress: nextProgress, completed, updated };
+  return { progress: nextProgress, completed };
 }
 
 /**
