@@ -61,7 +61,9 @@ import {
   EngineError,
   lockedNumbers,
   MIN_PLAYERS,
+  reservedNumbersFor,
   NULLIFY,
+  skillNumber,
   type MatchState,
   type PendingSkill,
   type SkillArgs,
@@ -876,33 +878,35 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
 
   // Standard mode: a skill first, when one finishes a line now. Whatever it
   // leads to (a Nullify window, a bonus call) re-enters through driveBot.
-  if (!prevMatch.skillUsedThisTurn) {
-    const self = { board: botPlayer.board, loadout: botPlayer.loadout ?? [], daubedCells, ghostNumbers };
-    const move = pickBotSkill(self, prevMatch.calledNumbers, bot.level, Math.random, lockedNumbers(prevMatch));
-    const used = move && useSkillInRoom(code, bot.playerId, move.effectType, move.args);
-    if (move && used?.ok && used.room) {
-      const next = used.room.match!;
-      broadcastMatchState(io, used.room);
-      if (next.pendingSkill) {
-        io.to(roomChannel(code)).emit("skill:pending", {
-          playerId: bot.playerId,
-          effectType: move.effectType,
-          awaiting: next.pendingSkill.awaiting,
-        });
-        armNullifyTimer(io, code, botConfigByServer.get(io)?.nullifyTimeoutMs ?? DEFAULT_NULLIFY_TIMEOUT_MS);
-        return;
-      }
-      await announceSkillResolved(io, used.room, prevMatch, next, {
+  const self = { board: botPlayer.board, loadout: botPlayer.loadout ?? [], daubedCells, ghostNumbers };
+  const move = pickBotSkill(self, prevMatch.calledNumbers, bot.level, Math.random, lockedNumbers(prevMatch));
+  const used = move && useSkillInRoom(code, bot.playerId, move.effectType, move.args);
+  if (move && used?.ok && used.room) {
+    const next = used.room.match!;
+    broadcastMatchState(io, used.room);
+    if (next.pendingSkill) {
+      io.to(roomChannel(code)).emit("skill:pending", {
         playerId: bot.playerId,
         effectType: move.effectType,
+        awaiting: next.pendingSkill.awaiting,
       });
+      armNullifyTimer(io, code, botConfigByServer.get(io)?.nullifyTimeoutMs ?? DEFAULT_NULLIFY_TIMEOUT_MS);
       return;
     }
+    await announceSkillResolved(io, used.room, prevMatch, next, {
+      playerId: bot.playerId,
+      effectType: move.effectType,
+    });
+    return;
   }
 
   const ownMarks = [...ghostNumbers, ...daubedCells.map((i) => botPlayer.board[i]!)];
-  // Locked (Ghost-Called) numbers count as taken for the bot too.
-  const taken = [...prevMatch.calledNumbers, ...lockedNumbers(prevMatch)];
+  // Ghost-locked numbers and the human's unplayed card numbers are off limits for the bot too.
+  const taken = [
+    ...prevMatch.calledNumbers,
+    ...lockedNumbers(prevMatch),
+    ...reservedNumbersFor(prevMatch, bot.playerId),
+  ];
   const number = pickCall(botPlayer.board, taken, bot.level, Math.random, ownMarks);
 
   const result = callNumberInRoom(code, bot.playerId, number);
@@ -1063,10 +1067,10 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     return timer;
   };
 
-  /** Changes whenever the turn moves on or the current player calls (Double Call gets a fresh clock). */
+  /** Changes whenever the turn moves on, the current player calls, or anyone spends a skill charge - a played card gets a fresh clock. */
   function turnKey(match: MatchState): string {
-    const ghosts = match.players.reduce((n, p) => n + (p.ghostNumbers?.length ?? 0), 0);
-    return `${match.currentTurnIndex}:${match.calledNumbers.length}:${ghosts}`;
+    const charges = match.players.reduce((n, p) => n + (p.loadout ?? []).reduce((m, s) => m + s.chargesLeft, 0), 0);
+    return `${match.currentTurnIndex}:${match.calledNumbers.length}:${charges}`;
   }
 
   function clearTurnClock(room: Room): void {
@@ -1184,8 +1188,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       return;
     }
 
-    const taken = new Set([...match.calledNumbers, ...lockedNumbers(match)]);
+    const taken = new Set([...match.calledNumbers, ...lockedNumbers(match), ...reservedNumbersFor(match, current.id)]);
     const open = Array.from({ length: 25 }, (_, i) => i + 1).filter((n) => !taken.has(n));
+    // Never burn the idle player's own unplayed card numbers when anything else is left.
+    const cards = new Set((current.loadout ?? []).filter((s) => s.chargesLeft > 0).map(skillNumber));
+    const spare = open.filter((n) => !cards.has(n));
+    if (spare.length > 0) open.splice(0, open.length, ...spare);
     const result = callNumberInRoom(code, current.id, open[Math.floor(rng() * open.length)]!);
     if (result.ok && result.room) await afterTransition(result.room, match);
   }

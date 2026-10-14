@@ -6,7 +6,7 @@
  * few fields".
  */
 
-import { countCompletedLinesForPlayer, lockedNumbers } from "@thebingofi/engine";
+import { countCompletedLinesForPlayer, lockedNumbers, reservedNumbersFor } from "@thebingofi/engine";
 import type { LobbyView, MatchView, PendingSkillView, RoomSummary } from "@thebingofi/protocol";
 import type { Room } from "./rooms.ts";
 
@@ -115,6 +115,7 @@ export function matchViewFor(room: Room, viewerId: string): MatchView | undefine
     ghostNumbers: viewerMatchPlayer?.ghostNumbers,
     pendingSkill,
     lockedNumbers: lockedNumbers(match),
+    reservedNumbers: viewerMatchPlayer ? reservedNumbersFor(match, viewerMatchPlayer.id) : undefined,
     turnDeadline: room.turnDeadline,
   };
 }

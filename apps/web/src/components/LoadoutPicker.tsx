@@ -7,7 +7,7 @@ const MAX_LOADOUT_SIZE = 2;
 export interface LoadoutPickerProps {
   readonly catalog: readonly SkillCatalogEntry[];
   readonly ownedSkillIds: ReadonlySet<number>;
-  /** In-progress selection (before onSave commits it via loadout:set) - see /play/match's page.tsx. */
+  /** Current selection; every change is sent as loadout:set right away. */
   readonly selected: readonly number[];
   /** Already-saved loadout for the viewer, from LobbyView.players[].loadout, if any. */
   readonly savedLoadout: readonly number[] | undefined;
@@ -17,8 +17,8 @@ export interface LoadoutPickerProps {
   readonly ownershipLoading: boolean;
   readonly ownershipError: string | null;
   readonly saving: boolean;
+  /** Equips/unequips at once (loadout:set) - see /play/match's page.tsx. */
   readonly onToggle: (skillId: number) => void;
-  readonly onSave: () => void;
   readonly onRetryCatalog: () => void;
   readonly onRetryOwnership: () => void;
 }
@@ -40,7 +40,6 @@ export default function LoadoutPicker({
   ownershipError,
   saving,
   onToggle,
-  onSave,
   onRetryCatalog,
   onRetryOwnership,
 }: LoadoutPickerProps) {
@@ -120,15 +119,6 @@ export default function LoadoutPicker({
           })}
         </ul>
       )}
-
-      <button
-        type="button"
-        onClick={onSave}
-        disabled={saving}
-        className="rounded-full bg-glacier-deep px-5 py-2 font-display text-sm font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
-      >
-        {saving ? t.loadoutSaving : t.loadoutSave}
-      </button>
     </div>
   );
 }

@@ -89,6 +89,8 @@ export default function MatchBoard({
   const canCall = isMyTurn && !selecting && !pending;
   /** Numbers a Ghost Call took - nobody can call them any more. */
   const locked = new Set(view.lockedNumbers ?? []);
+  /** Numbers on an opponent's unplayed skill card - only they can use them. */
+  const reserved = new Set(view.reservedNumbers ?? []);
   /** A card whose number gives it nothing to do right now (already marked / already called) - the server would refuse it. */
   const skillBlocked = (instance: SkillInstance): boolean => {
     const n = skillNumber(instance);
@@ -254,16 +256,17 @@ export default function MatchBoard({
                       );
                     }
                     const isLocked = !marked && locked.has(number);
-                    const callable = canCall && !marked && !isLocked;
+                    const isReserved = !marked && !isLocked && reserved.has(number);
+                    const callable = canCall && !marked && !isLocked && !isReserved;
                     return (
                       <Tile3D
                         key={index}
                         number={number}
                         marked={marked}
                         skin={skin}
-                        title={isLocked ? t.lockedCell : title}
+                        title={isLocked ? t.lockedCell : isReserved ? t.reservedCell : title}
                         tone={callable ? "live" : "idle"}
-                        className={`${daubedNow.has(index) ? "animate-daub" : ""} ${isLocked ? "opacity-35 grayscale" : ""}`}
+                        className={`${daubedNow.has(index) ? "animate-daub" : ""} ${isLocked || isReserved ? "opacity-35 grayscale" : ""}`}
                         aria-pressed={marked}
                         disabled={!callable}
                         onClick={callable ? () => onCall(number) : undefined}

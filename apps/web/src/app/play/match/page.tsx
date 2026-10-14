@@ -1,6 +1,7 @@
 "use client";
 
 import { CELL_SWAP, markedCellsFor, MIN_PLAYERS } from "@thebingofi/engine";
+import type { Address } from "viem";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -91,7 +92,12 @@ function PlayScreen() {
   // Skins are cosmetic: only skills can go into a loadout.
   const equippable = catalog.catalog?.filter((entry) => entry.kind === KIND_SKILL) ?? [];
   const catalogSkillIds = equippable.map((entry) => entry.skillId);
-  const ownership = useSkillOwnership(isStandard ? wallet.address : undefined, catalogSkillIds);
+  const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
+  // The room's wallet is what the server checks the loadout against - the browser wallet may not even be connected.
+  const ownership = useSkillOwnership(
+    isStandard ? ((me?.wallet as Address | undefined) ?? wallet.address) : undefined,
+    catalogSkillIds,
+  );
   const ownedSkillIds = new Set(
     Array.from(ownership.balances.entries())
       .filter(([, balance]) => balance > 0n)
@@ -261,16 +267,14 @@ function PlayScreen() {
     }
   }
 
+  /** Tapping a card equips it on the spot - there is no separate Save step to forget before Lock Board. */
   function toggleLoadoutSkill(skillId: number) {
-    setSelectedSkillIds((prev) => {
-      if (prev.includes(skillId)) return prev.filter((id) => id !== skillId);
-      if (prev.length >= MAX_LOADOUT_SIZE) return prev;
-      return [...prev, skillId];
-    });
-  }
-
-  function handleSaveLoadout() {
-    room.setLoadout(selectedSkillIds);
+    const next = selectedSkillIds.includes(skillId)
+      ? selectedSkillIds.filter((id) => id !== skillId)
+      : [...selectedSkillIds, skillId];
+    if (next.length > MAX_LOADOUT_SIZE) return;
+    setSelectedSkillIds(next);
+    room.setLoadout(next);
   }
 
   function handleLinkWallet() {
@@ -278,8 +282,25 @@ function PlayScreen() {
     room.linkWallet(wallet.address, wallet.signMessage);
   }
 
-  const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
   const isHost = room.state.lobby?.hostId === room.state.playerId;
+
+  // Skills On means skills on: once the wallet is linked and ownership is read,
+  // equip the skills this wallet owns (up to the loadout cap) without asking.
+  const autoEquipped = useRef(false);
+  const ownedActiveIds = equippable
+    .filter((entry) => entry.active && ownedSkillIds.has(entry.skillId))
+    .map((entry) => entry.skillId)
+    .join(",");
+  const canEquip = room.phase === "lobby" || room.phase === "draft";
+  useEffect(() => {
+    if (autoEquipped.current || !isStandard || !canEquip || !me?.wallet || !ownedActiveIds) return;
+    autoEquipped.current = true;
+    const pick = me.loadout?.length
+      ? [...me.loadout]
+      : ownedActiveIds.split(",").map(Number).slice(0, MAX_LOADOUT_SIZE);
+    setSelectedSkillIds(pick);
+    if (!me.loadout?.length) room.setLoadout(pick);
+  }, [isStandard, canEquip, me?.wallet, me?.loadout, ownedActiveIds, room]);
 
   /*
    * What the result card counts up. Both numbers come STRAIGHT off the
@@ -317,7 +338,6 @@ function PlayScreen() {
       ownershipError={ownership.error}
       saving={room.state.pending}
       onToggle={toggleLoadoutSkill}
-      onSave={handleSaveLoadout}
       onRetryCatalog={catalog.reload}
       onRetryOwnership={ownership.reload}
     />

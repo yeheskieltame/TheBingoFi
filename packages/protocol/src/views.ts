@@ -88,6 +88,8 @@ export interface MatchView {
   readonly pendingSkill?: PendingSkillView;
   /** Public: numbers taken by a Ghost Call - nobody can call them any more. */
   readonly lockedNumbers?: readonly number[];
+  /** The viewer can't call these: they sit on an opponent's unplayed skill card (engine reservedNumbersFor). */
+  readonly reservedNumbers?: readonly number[];
   /** Epoch ms when the current turn auto-calls (absent on a bot's turn or while a Nullify window is open). */
   readonly turnDeadline?: number;
 }
