@@ -8,7 +8,8 @@ scoring) is re-validated on the server — the client is never trusted.
 Two API surfaces:
 
 1. **Realtime (Socket.IO)** — rooms/matchmaking, draft phase, live match,
-   plus the global social Plaza chat (not per room).
+   plus the global Clubhouse: posts (the `plaza:*` events), the activity
+   feed and clubs (not per room).
 2. **HTTP JSON** — daily challenge (read/play/leaderboard/streak), quests,
    progression, the linked-wallet probe, and skill NFT metadata, without
    needing a persistent socket connection.
@@ -96,21 +97,25 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `identity:hello` | `{ token?: string }` | `{ playerId, token, wallet }` | Stable identity handshake — see "Identity (stable account)" below. May be called at any time, before or after joining a room; optional (the server automatically falls back to an anonymous identity if it is never called). |
 | `room:create` | `{ nickname: string, mode?: "casual" \| "standard", maxPlayers?: number, isPublic?: boolean }` | `{ code, playerId, view: LobbyView }` | Create a new room; the caller becomes host. `mode` defaults to `"casual"`. `"standard"` is rejected when the chain is not configured on the server (see §4 "Chain Reader" and "Room mode & Loadout" below). `maxPlayers` (2-5, default 5) and `isPublic` (default `false` → private, code-only) — see "Quick Match & Room Browser" below. |
 | `room:join` | `{ code: string, nickname: string }` | `{ code, playerId, view: LobbyView }` | Fails when the room does not exist, is already `playing`/`finished`, or is full (that room's `maxPlayers`, default 5). |
-| `room:leave` | `{}` | `{}` | When a match is currently `playing`, the match is aborted automatically (see `match:ended`). A VS Bot room (see `room:createBot`) is DELETED outright the moment the player leaves, in any phase. |
+| `room:leave` | `{}` | `{}` | In `lobby` and `draft` the seat is removed (a VS Bot room is deleted). Mid-match (`playing`) the leaver **forfeits**: a played loss for them, and the match goes on for everyone else; once one player is left, `match:ended` fires with them as `winnerId` and `reason: "forfeit"`. See "Clocks, disconnects and forfeits" below. |
 | `room:list` | `{}` | `{ rooms: RoomSummary[] }` | The list of PUBLIC rooms still in the `lobby` phase that still have a free seat. Private rooms never show up. See "Quick Match & Room Browser" below. |
-| `room:quick` | `{ nickname: string, size: number }` | `{ code, playerId, view: LobbyView }` | Quick Match: join a matching casual public quick-match room, or create a new one. `size` = target player count (2-5). See "Quick Match & Room Browser" below. |
-| `room:createBot` | `{ nickname: string, level: number }` | `{ code, playerId, view: LobbyView }` | VS Bot: a private casual 1v1 room against a bot, straight into the `draft` phase. `level` 1-10. See "VS Bot" below. |
+| `room:quick` | `{ nickname: string, size: number, mode?: "casual" \| "standard" }` | `{ code, playerId, view: LobbyView }` | Quick Match: join a matching public quick-match room of the same `mode` (default `"casual"`), or create a new one. `size` = target player count (2-5). `"standard"` is the Skills On queue, matched only with other standard rooms. See "Quick Match & Room Browser" below. |
+| `room:createBot` | `{ nickname: string, level: number, mode?: "casual" \| "standard" }` | `{ code, playerId, view: LobbyView }` | VS Bot: a private 1v1 room against a bot, straight into the `draft` phase. `level` 1-10. `mode` defaults to `"casual"`; `"standard"` gives the bot starter skills (Lv4+) and lets you set a loadout. See "VS Bot" below. |
+| `room:resume` | `{}` | `{ code, playerId, view: LobbyView }` | Takes back the `draft`/`playing` seat this account still holds after a reconnect or reload (call it after `identity:hello`); `room:state` and `match:state` follow. `NOT_IN_ROOM` when there is none. See "Clocks, disconnects and forfeits" below. |
+| `room:rematch` | `{}` | `{ view: LobbyView }` | After a match in a code room (Create Room): the SAME room goes back to `lobby`, same code, keeping the seats that are still connected (the host role passes on if the host left). Any seated player may call it; the host then starts the next draft as usual, and everyone in the room gets `room:state`. `WRONG_PHASE` before the match has ended, and in Quick Match and VS Bot rooms (the client starts a fresh room of the same kind instead). |
 | `draft:start` | `{}` | `{ view: LobbyView }` | Host only, only from the `lobby` phase, at least 2 players. |
-| `draft:submit` | `{ numbers: number[] }` | `{ view: LobbyView }` | `numbers` = a 5x5 board (25 numbers 1-25, row-major, no duplicates). The room moves to `playing` as soon as ALL players have submitted (including the bot, which already submitted automatically in `room:createBot`). |
-| `match:call` | `{ number: number }` | `{ view: MatchView }` | Only valid when it is the caller's turn (`match.currentTurnPlayerId`) and the number 1-25 has not been called yet. In a VS Bot room the bot's turn is played automatically by the server (see "VS Bot" below) — the client never sends `match:call` for the bot. |
+| `draft:submit` | `{ numbers: number[] }` | `{ view: LobbyView }` | `numbers` = a 5x5 board (25 numbers 1-25, row-major, no duplicates). The room moves to `playing` as soon as ALL players have submitted (including the bot, which already submitted automatically in `room:createBot`), or when the 60 s draft clock auto-arranges the missing boards. |
+| `match:call` | `{ number: number }` | `{ view: MatchView }` | Only valid when it is the caller's turn (`match.currentTurnPlayerId`), the number 1-25 has not been called or locked yet, and it is not on an opponent's unplayed skill card (`MatchView.reservedNumbers`, else `NUMBER_RESERVED`). A call passes the turn. In a VS Bot room the bot's turn is played automatically by the server (see "VS Bot" below) — the client never sends `match:call` for the bot. |
 | `wallet:nonce` | `{ address: string, purpose: "link" \| "login" }` | `{ nonce: string, message: string }` | Issue a single-use EIP-4361 (SIWE) challenge for `address`, bound to this socket and `purpose` (see "Wallet link" below). Needs an allowlisted `Origin` (`ORIGIN_NOT_ALLOWED` otherwise). |
 | `wallet:link` | `{ message: string, signature: string }` | `{ address: string }` | Verify a signed `"link"` challenge, then link its address to this socket's account (see "Wallet link" below). |
 | `wallet:login` | `{ message: string, signature: string }` | `{ playerId, token, wallet }` | Verify a signed `"login"` challenge and RECOVER the account already linked to its address; the acked `token` is freshly rotated and other sockets still on the old token are disconnected. Rejected with `WALLET_NO_ACCOUNT` when nothing is linked to that address, and with `WALLET_LOGIN_IN_ROOM` while this socket is in a room (see "Wallet login (sessions)" below). |
 | `loadout:set` | `{ skillIds: number[] }` | `{ view: LobbyView }` | Set the loadout (0-2 unique skill ids) — only in a `mode: "standard"` room, phase `lobby`/`draft`, requires `wallet:link` first (see "Room mode & Loadout" below). |
-| `skill:use` | `{ effectType: string, args?: { cellIndex?: number, a?: number, b?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn. See "Skill in-match" below. |
+| `skill:use` | `{ effectType: string, args?: { cellIndex?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn, before your call (it never ends the turn). Only `CELL_SWAP` takes `args`. See "Skill in-match" below. |
 | `skill:respond` | `{ nullify: boolean }` | `{ view: MatchView }` | Answer a Nullify window (`true` = cancel the opponent's skill, `false` = let it through). See "Skill in-match" below. |
-| `plaza:send` | `{ nickname: string, text: string, skillId?: number, replyTo?: string, attachment?: PlazaAttachment }` | `{ message: PlazaMessage }` | Send a message to the Plaza (the GLOBAL social chat, not per room) — works without joining a room or linking a wallet at all (guest play). `replyTo` optional = the parent message id being replied to (max depth 1 level). `attachment` optional = a structured attachment (skill card/match result/board) — the OLD `skillId` is still accepted too. See "Plaza chat" below. |
+| `plaza:send` | `{ nickname: string, text: string, skillId?: number, replyTo?: string, attachment?: PlazaAttachment }` | `{ message: PlazaMessage }` | Post to the Clubhouse (the GLOBAL chat, not per room; the event keeps its old Plaza name) — works without joining a room or linking a wallet (guest play), once the account has finished one match (`PLAY_FIRST` otherwise). `replyTo` optional = the parent message id being replied to (max depth 1 level). `attachment` optional = a structured attachment (skill card/match result/board) — the OLD `skillId` is still accepted too. See "Plaza chat" below. |
 | `plaza:history` | `{}` | `{ messages: PlazaMessage[] }` | Fetch the Plaza history buffer (the last 300 messages at most, oldest→newest, posts AND replies mixed flat — the client is the one that groups them into threads). See "Plaza chat" below. |
+
+The Clubhouse feed and club events (`feed:history`, `feed:react`, `plaza:report`, `club:*`) and `referral:claim` have their own tables below: "Clubhouse feed and moderation", "Clubs" and "Socket `referral:claim`".
 
 ### Event table: server → client
 
@@ -118,11 +123,12 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 |---|---|---|
 | `room:state` | `LobbyView` | Broadcast to every socket in the room whenever the lobby/draft state changes (join, start draft, submit board, wallet:link, loadout:set). A `room:quick`/`room:createBot` that CREATES a new room on its own does NOT trigger this broadcast (there is nobody else to notify, exactly like `room:create`) — only the side that really JOINS (including a `room:quick` that finds a matching room) triggers it, exactly like `room:join`. |
 | `match:state` | `MatchView` | Broadcast **per viewer** (see below) on every successful `match:call`/`skill:use`/`skill:respond` (including a bot turn played automatically), and once when the room has just moved to `playing`. |
-| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason }` | The match is over — either through a win (`winnerId` filled in, including a win through a skill effect OR a win on a bot's turn) or aborted because a player left/disconnected (`winnerId: null`, `reason` filled in). `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union — `"player_left" \| "player_disconnected"`, not a free `string` — so a client can map each case to a localized sentence and the compiler catches one it forgot. |
+| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason }` | The match is over, and the server always fills `winnerId` in (the `null` in the type is never sent). No `reason`: a BINGO, through a call, a skill effect or a bot's turn. When one action gives several boards their 5th line, the player who acted wins, then the next in turn order. `reason: "forfeit"`: every other seat forfeited (left, reconnect grace expired, or idle) and `winnerId` is the last player standing. `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union, today only `"forfeit"`, so a client maps each case to a localized sentence and the compiler catches one it forgot. |
 | `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Sent to **that player's own socket only** (not a room broadcast) whenever one of that player's quests has just completed — including quests of type `skill_used` and bot ladder quests (`minBotLevel`, see "Quest bot ladder" below). Targeted through the stable `accountId` (see "Identity" above) — transparent for the FE (the same socket still receives it), but it does mean progress is now consistent across matches/reconnects instead of resetting every match as it used to. `title` is a `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — an `{ en, ko }` object, NOT a single string; the client picks the language with `pickText(title, locale)`, the server never decides the language. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast to the room when a skill use opens a Nullify window (once, when the window opens — see "Skill in-match" below). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast to the room when a pending skill finishes — either cancelled (`nullified: true`, `nullifiedBy` filled in) or successful (`nullified: false`), including when the 15-second window expires with no answer. |
 | `plaza:message` | `PlazaMessage` | Broadcast to **EVERY connected socket** (`io.emit`, not just one room) on every successful `plaza:send` — including back to the sender. Always exactly ONE message (post or reply, same shape — check `replyTo` to tell them apart), the client assembles the rest. See "Plaza chat" below. |
+| `plaza:hidden`, `feed:event`, `feed:reaction` | see "Clubhouse feed and moderation" | Broadcast to every socket. |
 
 ### `LobbyView`
 
@@ -141,9 +147,11 @@ interface LobbyView {
     hasSubmittedBoard: boolean;
     wallet?: string;          // linked address, lowercase — see "Wallet link" below
     loadout?: number[];       // on-chain verified skill ids — PUBLIC, see "Room mode & Loadout" below
+    botSkills?: string[];     // a standard VS Bot seat's own skills (effectTypes); it holds no NFTs, so it has no `loadout`
     isBot: boolean;           // true for a VS Bot seat (see "VS Bot" below)
     botLevel?: number;        // ONLY filled in for a bot seat (1-10) — the FE uses it to render its own "Bot Lv{level}" label, without parsing the nickname
   }[];
+  draftDeadline?: number;     // epoch ms when missing boards get auto-arranged; set during "draft"
 }
 ```
 
@@ -175,22 +183,25 @@ interface MatchView {
     lineCount: number;      // number of completed lines (that VIEWER's own ghost+daub counted in), WITHOUT leaking their board
     isBot: boolean;          // same as LobbyView.players[].isBot
     botLevel?: number;       // same as LobbyView.players[].botLevel — ONLY filled in for a bot seat
+    forfeited?: boolean;     // out of the match (left, grace expired, or idle); still listed for the result
   }[];
 
   // -- skill state, see "Skill in-match" below --
 
-  loadout?: { effectType: string, chargesLeft: number }[]; // the VIEWER's own loadout only, never another player's
+  loadout?: { effectType: string, chargesLeft: number, number?: number }[]; // the VIEWER's own loadout only, never another player's; `number` = the card's number
   daubedCells?: number[];   // cells the VIEWER themselves Wild-Daubed (index 0-24), never another player's
   ghostNumbers?: number[];  // numbers the VIEWER themselves Ghost-Called, never another player's
   pendingSkill?: { playerId: string, effectType: string, awaiting: string[] }; // public — the skill currently awaiting a Nullify decision, if any
   lockedNumbers?: number[]; // public — numbers taken by a Ghost Call; nobody can call them any more
+  reservedNumbers?: number[]; // the VIEWER can't call these: they sit on an opponent's unplayed skill card
+  turnDeadline?: number;    // epoch ms when the current turn auto-calls (absent on a bot's turn or during a Nullify window)
 }
 ```
 
 `loadout`/`daubedCells`/`ghostNumbers` follow the board redaction rule:
 **ONLY** the viewer's own. `pendingSkill` is public (who used which skill,
 who still has to answer) but NEVER includes that skill's `args` (e.g. Wild
-Daub's `cellIndex`) — that is already enough to render an "opponent used
+Swap's `cellIndex`) — that is already enough to render an "opponent used
 X, respond?" banner without leaking board details.
 
 ### Identity (stable account)
@@ -310,13 +321,14 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
 - **One live seat per account.** `room:create/join/quick/createBot` answer `ALREADY_IN_ROOM` while the account still
   holds an unfinished, non-forfeited seat (any socket, any tab). A finished room is released automatically.
 - **Turn clock (25 s).** `MatchView.turnDeadline` (epoch ms) counts down the current human turn; at zero the server
-  calls a random open number for that player. Three auto-called turns in a row forfeit the seat. No clock on a bot's
-  turn or while a Nullify window is open.
+  calls a random open number for that player (never one of their own unplayed card numbers while anything else is
+  open). The first two timeouts in a row are auto-called; the third forfeits the seat without a call. Any call or
+  skill resets the count. No clock on a bot's turn or while a Nullify window is open.
 - **Draft clock (60 s).** `LobbyView.draftDeadline`; at zero every missing board is auto-arranged and the match starts.
 - **Reconnect grace (60 s).** A dropped socket keeps its draft/playing seat (`connected: false`). The client calls
   `room:resume` after `identity:hello` on the new socket to take it back (acks like `room:join`, then `room:state` and
   `match:state` follow). Grace expiry drops a draft seat or forfeits a playing one.
-- **Forfeit.** `room:leave` mid-match, an expired grace, or three idle turns take the seat out
+- **Forfeit.** `room:leave` mid-match, an expired grace, or a third timed-out turn in a row take the seat out
   (`MatchPlayerPublicView.forfeited`). The forfeiter gets a played loss; once one player is left they win and
   `match:ended` carries `reason: "forfeit"`. A match never ends without a result anymore.
 - **Who starts.** The first turn is random.
@@ -352,9 +364,12 @@ engine level, only a `Room` that now carries `maxPlayers` (2-5, default 5),
   Private rooms NEVER show up here, and neither do rooms that are already
   full or past the `lobby` phase (already drafting/playing). Click one →
   `room:join({ code, nickname })` as usual.
-- **Quick Match (VS Player)** — `room:quick({ nickname, size })`, `size`
-  2-5, CASUAL ONLY (no loadout). The server looks for a casual public
-  quick-match room with `maxPlayers === size` that still has a free seat →
+- **Quick Match (VS Player)** — `room:quick({ nickname, size, mode? })`,
+  `size` 2-5, `mode` `"casual"` (default) or `"standard"` (Skills On: a
+  separate queue, matched only with other standard rooms; players link a
+  wallet and `loadout:set` during the draft). The server looks for a public
+  quick-match room of the same mode with `maxPlayers === size` that still
+  has a free seat →
   joins it; when there is none → it creates a new public room with
   `autoStart: true`. As soon as that `autoStart` room is full
   (`players.length === maxPlayers`), the phase moves to `draft`
@@ -376,22 +391,28 @@ socket.emit("room:quick", { nickname: "Alice", size: 2 }, (res) => {
 ### VS Bot (docs/gameplay.mdx)
 
 Play solo against a bot, 10 difficulty levels, the match starts INSTANTLY
-(no lobby at all) — a good fit for onboarding new players before they go
-ranked.
+(no lobby at all) — a good fit for onboarding new players before they play
+other people.
 
-- **`room:createBot({ nickname, level })`** — `level` is an integer 1-10
-  (Lv1 is almost random, Lv10 always picks the optimal call — see
-  `packages/engine/src/bot/bot.ts`). It creates a PRIVATE, casual (no
-  skills) room with 2 seats: the caller (host) + 1 bot (`playerId` shaped
-  `bot:<uuid>`, `nickname: "Bot Lv<level>"`, `players[].isBot: true` in
-  `LobbyView`). The room starts DIRECTLY in the `draft` phase — the bot has
+- **`room:createBot({ nickname, level, mode? })`** — `level` is an integer
+  1-10 (Lv1 is almost random, Lv10 always picks the optimal call — see
+  `packages/engine/src/bot/bot.ts`). It creates a PRIVATE room with 2
+  seats: the caller (host) + 1 bot (`playerId` shaped `bot:<uuid>`,
+  `nickname: "Bot Lv<level>"`, `players[].isBot: true` in `LobbyView`).
+  `mode` is `"casual"` (default, no skills) or `"standard"`: the bot then
+  carries one random starter skill from Lv4 and a Nullify from Lv8
+  (`players[].botSkills`), and the human may `loadout:set` during the
+  draft. The room starts DIRECTLY in the `draft` phase — the bot has
   already "submitted" its own random board right there and then, so the
-  moment the caller calls `draft:submit` the match starts as usual (the
-  first turn is always the human's).
+  moment the caller calls `draft:submit` the match starts as usual. The
+  first turn is random, as in every room.
 - **The bot's turn** — the server itself runs `match:call` for the bot
-  automatically as soon as its turn arrives, after a short delay (±700ms,
-  so it feels like an opponent "thinking" rather than something instant) —
-  the client NEVER sends `match:call` on the bot's behalf. Once the bot has
+  automatically as soon as its turn arrives, after a short delay (700 ms
+  ±40%, so it feels like an opponent "thinking" rather than something
+  instant) — the client NEVER sends `match:call` on the bot's behalf. In
+  standard mode the bot first plays a skill when its card's number
+  finishes a line on the spot, and it answers a Nullify window itself
+  (spending Nullify only against a rival with 3+ lines). Once the bot has
   called, `match:state` is broadcast exactly like a human call (quest
   events included), and when the bot wins, `match:ended` fires with the bot
   as `winnerId` as usual. The bot ONLY ever sees public information (its
@@ -401,10 +422,14 @@ ranked.
 - **The bot ladder = quests** — beating a Lv1/3/5/7/10 bot each completes
   one seasonal quest (see "Quest bot ladder" below); beating a Lv5 bot, for
   example, automatically completes the Lv1+Lv3+Lv5 quests all at once.
-- **When the (human) caller leaves/disconnects** — the VS Bot room is
-  DELETED entirely, in any phase (a bot is never left playing on its own /
-  turned into a zombie room); any bot turn that may be scheduled is
-  cancelled too.
+- **When the human leaves or disconnects** — leaving during the `draft`
+  deletes the room. Leaving mid-match is a forfeit like in any room: a
+  played loss, and `match:ended` names the bot as `winnerId` with
+  `reason: "forfeit"`. A disconnect keeps the seat for the 60 s reconnect
+  grace (`room:resume` takes it back) while the bot keeps playing its own
+  turns and the human's turns run on the normal 25 s clock; when the grace
+  expires, the seat forfeits. A finished room with no human left is
+  deleted.
 
 ```ts
 socket.emit("room:createBot", { nickname: "Solo", level: 5 }, (res) => {
@@ -413,13 +438,13 @@ socket.emit("room:createBot", { nickname: "Solo", level: 5 }, (res) => {
   // view.phase is already "draft", view.players has 2 entries (you + the bot)
 
   socket.emit("draft:submit", { numbers: myBoard }, () => {
-    // the match starts, you go first (index 0)
+    // the match starts; the first turn is random
   });
 
   socket.on("match:state", (v) => {
     // when currentTurnPlayerId !== playerId it is the bot's turn - the server plays it automatically
   });
-  socket.on("match:ended", ({ winnerId }) => { /* winnerId can be you or the bot */ });
+  socket.on("match:ended", ({ winnerId, reason }) => { /* winnerId can be you or the bot; reason "forfeit" if someone left */ });
 });
 ```
 
@@ -628,10 +653,8 @@ Once the match is `playing`, every player with a loadout (see "Room mode &
 Loadout" above) can use their skills through `skill:use` — executed
 entirely in the server engine (CLAUDE.md: "skill effects are executed on the
 GAME SERVER, not on-chain"), never guessed by the client. 5 skills
-(docs/skill-system.mdx):
+(docs/skill-system.mdx).
 
-| effectType | args | Effect | Opens a Nullify window? |
-|---|---|---|---|
 Each skill acts on its card number N (the loadout instance's `number`, set from the back office's featured number; defaults 7/22/13/12/25). A skill whose N gives it nothing to do is refused with `SKILL_INVALID_TARGET` and keeps its charge.
 
 | effectType | args | Effect | Opens a Nullify window? |
@@ -646,8 +669,10 @@ Each skill acts on its card number N (the loadout instance's `number`, set from 
 resolve.**
 
 1. **`skill:use { effectType, args? }`** — only valid on the caller's own
-   turn, when they have not used another skill this turn, and they still
-   have a charge left for that `effectType`. `args` is re-validated on the
+   turn, before their call (a call passes the turn), while no other skill
+   is waiting on a Nullify window, and while they still have a charge left
+   for that `effectType`. Both cards of a loadout may be played in the same
+   turn, and a skill never ends the turn (it restarts the turn clock). `args` is re-validated on the
    server according to `effectType` (see the table above) — whatever the
    client sends is never trusted raw. The charge is consumed the moment
    `skill:use` succeeds, regardless of the Nullify outcome later.
@@ -679,6 +704,17 @@ resolve.**
    fires. (This value is configurable at server level through the internal
    `nullifyTimeoutMs` option — used by tests, not something the FE sets.)
 
+**Reserved card numbers.** A card's number N belongs to its holder until
+the card's last charge is spent: a `match:call` with an opponent's unplayed
+card number is refused with `NUMBER_RESERVED`. `MatchView.reservedNumbers`
+lists the numbers the viewer can't call (a forfeited seat's cards and
+numbers already called or locked are never in it). When honouring the
+reservations would leave the caller nothing to call, the list is empty.
+
+**Cell Swap and marks.** Called numbers and the caster's own Ghost Call
+numbers stay marked wherever they move; a Wild Daub or Nullify mark belongs
+to its cell (`daubedCells` are indices) and stays put.
+
 Every time a skill really resolves (and is not Nullified): the quest event
 `skill_used { playerId, effectType }` is recorded too (it can trigger
 `quest:completed` when a quest matches), and a line/win produced by a skill
@@ -686,8 +722,8 @@ effect (e.g. Wild Daub completing the 5th line) triggers `match:ended`
 exactly like a win through an ordinary `match:call`.
 
 ```ts
-// Your own Wild Daub, wait for the Nullify window if there is one
-socket.emit("skill:use", { effectType: "WILD_DAUB", args: { cellIndex: 12 } }, (res) => {
+// Your own Wild Daub (it acts on the card's own number), wait for the Nullify window if there is one
+socket.emit("skill:use", { effectType: "WILD_DAUB" }, (res) => {
   if (!res.ok) return console.error(res.error); // e.g. not your turn, no charge left
   // res.view.pendingSkill is filled in when an opponent can Nullify - wait for skill:resolved
 });
@@ -701,6 +737,11 @@ socket.emit("skill:respond", { nullify: true }, (res) => {
   if (!res.ok) return console.error(res.error);
 });
 
+// Cell Swap: move the card's number to cell 12 of your own board (resolves at once)
+socket.emit("skill:use", { effectType: "CELL_SWAP", args: { cellIndex: 12 } }, (res) => {
+  if (!res.ok) return console.error(res.code); // e.g. SKILL_INVALID_TARGET when it's already there
+});
+
 socket.on("skill:resolved", ({ playerId, effectType, nullified, nullifiedBy }) => {
   // short history toast in the UI
 });
@@ -708,10 +749,12 @@ socket.on("skill:resolved", ({ playerId, effectType, nullified, nullifiedBy }) =
 
 ### Plaza chat
 
-A **global** discussion/showcase space (docs/social-growth.mdx) — not a per-match
-room chat. It needs no `room:create`/`room:join`/`wallet:link` at all, full
-guest play (CLAUDE.md): anyone with a connected socket can
-`plaza:send`/`plaza:history` right away.
+The Clubhouse's **Posts** tab (formerly the Plaza; the events and routes keep
+the `plaza` name): a **global** discussion/showcase space
+(docs/social-growth.mdx) — not a per-match room chat. It needs no
+`room:create`/`room:join`/`wallet:link` at all, full guest play (CLAUDE.md):
+anyone with a connected socket can `plaza:history` right away, and
+`plaza:send` once their account has finished one match (`PLAY_FIRST`).
 
 ```ts
 interface PlazaMessage {
@@ -738,10 +781,8 @@ type PlazaAttachment =
   - `text`: 1-280 characters after `trim()`.
   - `skillId` (optional, **LEGACY** — see "Structured attachments" below):
     an integer ≥ 1. Ownership is **not** verified server-side at the
-    moment — it is purely a "show off / promote a skill card" signal
-    (docs/social-growth.mdx: "selling a rare Wild Daub, check my profile"), the
-    FE renders the card; real ownership verification comes later together
-    with the P2P marketplace.
+    moment — it is purely a "show off a skill card" display hint, and the
+    FE renders the card.
   - `attachment` (optional — see "Structured attachments" below for the
     full rules per `kind`).
   - `replyTo` (optional, see "Replies" below): the id of a message that
@@ -817,7 +858,7 @@ socket.emit(
 );
 
 // the old skillId still works — the attachment is normalized automatically on read-back
-socket.emit("plaza:send", { nickname: "Alice", text: "selling a rare Wild Daub", skillId: 7 }, (res) => {
+socket.emit("plaza:send", { nickname: "Alice", text: "my favourite card", skillId: 7 }, (res) => {
   if (!res.ok) return;
   // res.message.attachment === { kind: "skill", skillId: 7 } — already normalized
 });
@@ -870,16 +911,15 @@ socket.emit("plaza:history", {}, (res) => {
   if (res.ok) res.messages.forEach(renderPlazaMessage); // posts + replies, flat, the client groups them
 });
 
-socket.emit("plaza:send", { nickname: "Alice", text: "selling a rare Wild Daub, check my profile", skillId: 7 }, (res) => {
+socket.emit("plaza:send", { nickname: "Alice", text: "just pulled this one, GG all", skillId: 7 }, (res) => {
   if (!res.ok) return console.error(res.error); // e.g. rate limited, empty/too long text
 });
 ```
 
 // ponytail: an in-memory buffer per server process (lost on restart), one
 instance per server (`createPlazaStore()`, not a module singleton) so every
-server/test has its own history & rate limit. Report/mute moderation comes
-later (docs/social-growth.mdx) — for now it is only the rate limit + the message
-length cap.
+server/test has its own history & rate limit. Moderation (reports, blocked
+words, client-side mute) is in "Clubhouse feed and moderation" below.
 
 ---
 
@@ -892,6 +932,8 @@ The server writes **activity cards** on its own (`social/activityStore.ts`):
 - `quest_completed`: one card per call that finished quests.
 - `level_up`.
 - `streak`: Daily streaks of 3, 7, 14, 30, 50 or 100 days.
+- `club_joined`: a player founded or joined a club.
+- `club_goal`: the win that reached a club's weekly goal.
 
 Cards carry the nickname and the linked `wallet` when there is one. They never carry the accountId.
 
@@ -1275,7 +1317,7 @@ appears. `404 NOT_FOUND` when no player is linked to that address; `400
 INVALID_PAYLOAD` for a malformed address. `Cache-Control: no-store`.
 
 ```json
-{ "ok": true, "data": { "nickname": "kiel", "xp": 1240, "level": 6, "xpIntoLevel": 90, "xpForNextLevel": 400,
+{ "ok": true, "data": { "nickname": "kiel", "xp": 1240, "level": 9, "xpIntoLevel": 40, "xpForNextLevel": 150,
   "seasonPoints": 320, "seasonRank": 4, "wins": 21, "matchesPlayed": 30, "dailyStreak": 3 } }
 ```
 
@@ -1487,9 +1529,9 @@ comment in `apps/server/src/realtime/rooms.ts`): one match lasts minutes and
 is tied to a live socket connection — there is no such thing as "resuming" a
 Socket.IO room after a server restart, because every client has to
 reconnect+re-auth from scratch anyway. The consequence: **restarting the
-server while a match is running = that match is gone** (the same as before
-this task — a player who disconnects mid-match was already treated as an
-aborted match, see `rooms.ts`'s `exitRoom`). What does stay safe across a
+server while a match is running = that match is gone** (a plain disconnect
+is different: the seat is kept for the 60 s reconnect grace, see `rooms.ts`'s
+`exitRoom`). What does stay safe across a
 restart: every player's `accountId`, their quest progress, their daily
 leaderboard entries, and the Plaza history — only in-match state is lost.
 
@@ -1610,7 +1652,7 @@ wire with exactly the code the engine threw.
 | `MATCH_NOT_STARTED` | The room has no match in progress yet. |
 | `SKILL_PENDING` | A Nullify window is still open; wait for it to resolve. |
 | `SKILL_NOT_AVAILABLE` | Not in your loadout, or no charge left. |
-| `SKILL_INVALID_TARGET` | `args` don't fit the effect (bad cell index, missing `a`/`b`). |
+| `SKILL_INVALID_TARGET` | The skill has nothing to do (e.g. its number is already marked), or Cell Swap's `cellIndex` is missing, out of range, or already holds the card's number. The charge is kept. |
 | `NOT_AWAITING_RESPONSE` | `skill:respond` from someone not in the pending skill's `awaiting`. |
 | `INTERNAL` | Unexpected server-side failure. `error` is always the generic "Internal server error"; the real one is server-side only. |
 
@@ -1678,7 +1720,7 @@ wire with exactly the code the engine threw.
 | `MESSAGE_TOO_LONG` | `text` is over 280 chars. |
 | `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
 | `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
-| `PLAY_FIRST` | Posting in the Plaza needs one finished match on the account (`plazaMinMatches`). |
+| `PLAY_FIRST` | Posting in the Clubhouse, or founding/joining a club, needs one finished match on the account (`plazaMinMatches`). |
 | `INVALID_CLUB_NAME` | Club name or tag breaks the naming rules, or contains a blocked word. |
 | `NOT_IN_CLUB` | The caller has no club. |
 | `ALREADY_IN_CLUB` | The caller is in a club; leave it first. |

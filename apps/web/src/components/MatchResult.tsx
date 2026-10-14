@@ -17,6 +17,7 @@ import { strings } from "@/i18n";
 import { errorMessage, type UiError } from "@/i18n/errors";
 import { eventsOfKind, type IdentifiedJuiceEvent } from "@/lib/juiceQueue";
 import { displayName } from "@/lib/playerName";
+import { resultReasonKey } from "@/lib/resultReason";
 import {
   type ArmedWinSequence,
   LOSE_DIM_MS,
@@ -95,11 +96,6 @@ export interface MatchResultProps {
   readonly shareError?: UiError | null;
 }
 
-/** Every MatchEndReason -> its dictionary key. Exhaustive by type, so `reason` always resolves to a localized sentence - there is no raw-identifier fallback to render. */
-const REASON_KEY: Record<MatchEndReason, "reasonForfeit"> = {
-  forfeit: "reasonForfeit",
-};
-
 const NO_EVENTS: readonly IdentifiedJuiceEvent[] = [];
 
 /** Back / Share: quiet gilt-ringed pills beside the one plaque (Play Again). */
@@ -157,7 +153,7 @@ export default function MatchResult({
   const t = dict.play.result;
   const reduceMotion = useReducedMotion();
   const winner = winnerId ? players.find((p) => p.playerId === winnerId) : undefined;
-  const reasonKey = reason ? REASON_KEY[reason] : undefined;
+  const reasonKey = resultReasonKey(reason, winnerId, viewerPlayerId);
   const iWon = winnerId !== null && viewerPlayerId != null && winnerId === viewerPlayerId;
 
   const events = juice?.events ?? NO_EVENTS;
@@ -413,7 +409,10 @@ export default function MatchResult({
 
         {shareError && (
           <p role="alert" className="text-sm text-red-300">
-            {t.shareToPlazaError}: {errorMessage(dict, shareError.code, shareError.message)}
+            {/* A failure with no code is a raw English diagnostic: the localized line alone is shown then. */}
+            {shareError.code
+              ? `${t.shareToPlazaError}: ${errorMessage(dict, shareError.code, shareError.message)}`
+              : t.shareToPlazaError}
           </p>
         )}
       </div>

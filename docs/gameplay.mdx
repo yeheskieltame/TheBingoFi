@@ -20,7 +20,7 @@ flowchart TD
     VB --> Room
 
     Room --> Draft["Draft phase<br/><i>each player arranges their own 5x5 board</i>"]
-    Draft -->|every player submits a valid board| Playing["Turn-based calling<br/><i>players alternate calling numbers</i>"]
+    Draft -->|every board submitted, or auto-arranged after 60 s| Playing["Turn-based calling<br/><i>players alternate calling numbers</i>"]
     Playing --> Mark["Called number marked<br/>on every board"]
     Mark -->|5 lines not yet complete| Playing
     Mark -->|a player completes 5 lines| Win["Winner declared: B-I-N-G-O"]
@@ -32,11 +32,21 @@ Every player plays on their own **5×5 board** containing the numbers 1-25. Boar
 
 ## Draft phase
 
-Before a match starts, every player arranges their own board during a **draft phase**: you place the numbers 1-25 into your 5×5 grid however you like (25 unique numbers, no duplicates). This is the first strategic decision of the match: your placement determines which lines are close to each other. The match only moves from `draft` to `playing` once **every** player has submitted a valid board.
+Before a match starts, every player arranges their own board during a **draft phase**: you place the numbers 1-25 into your 5×5 grid however you like (25 unique numbers, no duplicates). This is the first strategic decision of the match: your placement determines which lines are close to each other. The match moves from `draft` to `playing` once **every** player has submitted a valid board, or when the **60-second draft clock** runs out: any board still missing is then arranged at random and the match starts.
 
 ## Turn-based calling
 
 Numbers are not drawn by a random caller. Instead, **players take turns calling a number** themselves. Whichever number is called gets marked on *every* board in the match at once (a number taken by a Ghost Call is the exception: it marks only its owner's board and can no longer be called, see [Skill System](/skill-system)). This is what separates TheBingoFi from classic bingo: on your turn, you have to weigh which number helps your own board against which number you should avoid calling because it helps an opponent close a line.
+
+The player who calls first is picked at random. In a match with skills on, a number printed on an opponent's **unplayed skill card** belongs to that opponent until they play the card, so you can't call it (see [Skill System](/skill-system#reserved-card-numbers)).
+
+### Turn clock and idle players
+
+Each turn has a **25-second clock**. When it runs out, the server calls a random open number for that player (never one of their own unplayed card numbers while anything else is open). A player whose turn times out three times in a row forfeits: the first two timeouts are auto-called, the third takes them out of the match. Playing a skill restarts your clock, and there is no clock on a bot's turn or while a Nullify window is open.
+
+### Leaving and reconnecting
+
+A player who drops their connection keeps their seat for **60 seconds** and can come back into the same match. Leaving mid-match, or staying away past those 60 seconds, is a **forfeit**: that player takes a loss, and the match carries on for everyone else. When only one player is left, they win by forfeit.
 
 <Frame caption="A live match: your own board, the call history, and the opponents' progress, with no visibility into their board layout.">
   <img src="/images/match.png" alt="TheBingoFi match screen during turn-based calling" />
@@ -46,6 +56,8 @@ Numbers are not drawn by a random caller. Instead, **players take turns calling 
 
 A **line** is 5 marked numbers in a row: horizontal, vertical, or diagonal. The **winner is the first player to complete 5 lines**. Each completed line lights up one letter of B-I-N-G-O in order (1 line = B, 2 lines = B-I, ... 5 lines = B-I-N-G-O), so the win condition is visually legible as it happens.
 
+Because every call marks every board, one call can give several players their fifth line at once. Then **the player who made the call wins**; if the caller isn't among them, the tie goes to whoever comes first in turn order after the caller. The same rule applies when a skill completes the lines: the player who played it comes first.
+
 ## Players per room
 
 A room supports **2 to 5 players**, set by whoever creates the room (target player count is configurable in that 2-5 range; a Quick Match room targets a specific size the same way).
@@ -54,10 +66,10 @@ A room supports **2 to 5 players**, set by whoever creates the room (target play
 
 <Tabs>
   <Tab title="Casual">
-    No skills at all. This is the default mode, and Quick Match uses it unless you turn skills on (a Standard queue, matched only with other Standard players). Fully accessible to guest players with no wallet.
+    No skills at all. This is the default for every way into a match, and fully accessible to guest players with no wallet.
   </Tab>
   <Tab title="Standard">
-    Skill loadouts are active. Requires the player to have linked a wallet to set a loadout (see [Skill System](/skill-system)). Players who don't set one simply play without skills, same as Casual.
+    Skill loadouts are active: in a Standard room, in VS Bot with skills on, and in Quick Match with Skills On (a separate queue, matched only with other Standard players). Setting a loadout needs a linked wallet (see [Skill System](/skill-system)). Players who don't set one play without skills, but the reserved card numbers of opponents who do still apply to them.
   </Tab>
 </Tabs>
 
@@ -71,10 +83,10 @@ TheBingoFi offers four ways to start playing, all designed so a player is never 
 
 <AccordionGroup>
   <Accordion title="Quick Match (VS Player)">
-    Pick a target player count (2-5) and the server either joins you to a matching public quick-match room or creates a new one. These rooms are always Casual (no skill loadout) and **auto-start** the draft phase the instant the room fills, with no host action required.
+    Pick a target player count (2-5) and the server either joins you to a matching public quick-match room or creates a new one. Quick Match is Casual by default; with **Skills On** you join the Standard queue instead, matched only with players who also turned skills on, and you can link a wallet during the draft to bring your loadout. Either way the room **auto-starts** the draft phase the instant it fills, with no host action required.
   </Accordion>
   <Accordion title="Room Browser">
-    Browse a live list of open public rooms (host nickname, players filled/target, mode) and join with one click. Private rooms never appear here, nor do rooms that have already moved past the lobby phase.
+    Browse a list of open public rooms (host nickname, players filled/target, mode), refreshed every 10 seconds, and join with one click. Private rooms never appear here, nor do rooms that have already moved past the lobby phase.
   </Accordion>
   <Accordion title="Create Room">
     Manually create a room: choose target player count (2-5), mode (Casual/Standard), and whether it's public (shows up in the Room Browser) or private (code-only, shared manually). The host starts the draft phase once ready.
@@ -90,4 +102,4 @@ Beating higher-level bots isn't just difficulty scaling: it's wired into the que
 
 ## Winning rewards
 
-Winning a match completes quests that reward **XP, season points, and non-tradeable cosmetic items**: never money, never a token (see [Solution](/solution) and [Economy & Business Model](/economy)). A dedicated match-win leaderboard is part of the original design (see [Social & Growth](/social-growth) for what's live today); the leaderboard that exists in the live server today is scoped to the Daily Challenge.
+Winning a match completes quests that reward **XP, season points (Bingo Points), and non-tradeable cosmetic items**: never money, never a token (see [Solution](/solution) and [Economy & Business Model](/economy)). A match with fewer than 8 calls doesn't count toward quests, XP or clubs. The live leaderboards are the Daily Challenge leaderboard, the season Bingo Points leaderboard, and the weekly Club Battle; a dedicated match-win leaderboard is still only part of the original design (see [Social & Growth](/social-growth)).

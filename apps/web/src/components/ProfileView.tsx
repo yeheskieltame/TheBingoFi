@@ -177,7 +177,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
             alarming moment. */}
         {catalog.error && (
           <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
-            {t.error}: {catalog.error}
+            {t.error}
           </p>
         )}
 

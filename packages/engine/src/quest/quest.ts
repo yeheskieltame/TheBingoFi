@@ -215,6 +215,10 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_play_3_matches",
     title: { en: "Play 3 matches", ko: "매치 3회 플레이" },
+    description: {
+      en: "Finish 3 matches in any mode, VS Bot included.",
+      ko: "VS 봇을 포함해 어떤 모드든 매치 3회를 끝내면 완료됩니다.",
+    },
     eventType: "match_played",
     target: 3,
     window: "daily",
@@ -223,6 +227,10 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_win_1_match",
     title: { en: "Win a match", ko: "매치 1회 승리" },
+    description: {
+      en: "Win a match against players or any bot.",
+      ko: "플레이어나 봇을 상대로 매치 1회를 이기면 완료됩니다.",
+    },
     eventType: "match_won",
     target: 1,
     window: "daily",
@@ -231,6 +239,10 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_complete_diagonal",
     title: { en: "Complete a diagonal line", ko: "대각선 라인 완성" },
+    description: {
+      en: "Complete either diagonal on your board during a match.",
+      ko: "매치 중 내 보드의 대각선 라인 하나를 완성하면 완료됩니다.",
+    },
     eventType: "line_completed",
     target: 1,
     window: "daily",
@@ -240,7 +252,7 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_skill_1",
     title: { en: "Use a skill", ko: "스킬 1회 사용" },
-    description: { en: "Use any skill once in a match.", ko: "매치에서 스킬을 1회 사용하세요." },
+    description: { en: "Use any skill once in a match.", ko: "매치에서 아무 스킬이나 1회 사용하면 완료됩니다." },
     eventType: "skill_used",
     target: 1,
     window: "daily",
@@ -249,6 +261,10 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "weekly_win_10_matches",
     title: { en: "Win 10 matches", ko: "매치 10회 승리" },
+    description: {
+      en: "Win 10 matches this week, against players or bots.",
+      ko: "이번 주에 플레이어나 봇을 상대로 매치 10회를 이기면 완료됩니다.",
+    },
     eventType: "match_won",
     target: 10,
     window: "weekly",
@@ -256,7 +272,11 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "weekly_invite_1_friend",
-    title: { en: "Invite a friend", ko: "친구 1명 초대" },
+    title: { en: "Host a friend", ko: "친구와 함께 플레이" },
+    description: {
+      en: "Create a private room, share its code, and finish a match there with a friend.",
+      ko: "비공개 방을 만들어 코드를 공유하고, 그 방에서 친구와 매치를 끝내면 완료됩니다.",
+    },
     eventType: "friend_invited",
     target: 1,
     window: "weekly",
@@ -264,8 +284,11 @@ export const exampleQuests: readonly QuestDef[] = [
   },
   {
     id: "daily_share_result",
-    title: { en: "Share a result to the Plaza", ko: "광장에 결과 공유" },
-    description: { en: "Post a match result or your board to the Plaza.", ko: "매치 결과나 보드를 광장에 올리세요." },
+    title: { en: "Share a result to the Clubhouse", ko: "클럽하우스에 결과 공유" },
+    description: {
+      en: "Share a match result or your board to the Clubhouse.",
+      ko: "매치 결과나 보드를 클럽하우스에 공유하면 완료됩니다.",
+    },
     eventType: "result_shared",
     target: 1,
     window: "daily",
@@ -274,6 +297,7 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv1",
     title: { en: "Beat Bot Lv1", ko: "봇 Lv1 격파" },
+    description: { en: "Win against a Lv1 bot or any harder one.", ko: "봇 Lv1 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -283,6 +307,7 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv3",
     title: { en: "Beat Bot Lv3", ko: "봇 Lv3 격파" },
+    description: { en: "Win against a Lv3 bot or any harder one.", ko: "봇 Lv3 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -292,6 +317,7 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv5",
     title: { en: "Beat Bot Lv5", ko: "봇 Lv5 격파" },
+    description: { en: "Win against a Lv5 bot or any harder one.", ko: "봇 Lv5 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -301,6 +327,7 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv7",
     title: { en: "Beat Bot Lv7", ko: "봇 Lv7 격파" },
+    description: { en: "Win against a Lv7 bot or any harder one.", ko: "봇 Lv7 이상을 상대로 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",
@@ -310,6 +337,7 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "season_beat_bot_lv10",
     title: { en: "Beat Bot Lv10", ko: "봇 Lv10 격파" },
+    description: { en: "Win against a Lv10 bot.", ko: "봇 Lv10에게 이기면 완료됩니다." },
     eventType: "match_won",
     target: 1,
     window: "season",

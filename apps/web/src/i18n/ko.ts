@@ -10,13 +10,17 @@ import type { AppDictionary } from "./index.ts";
  *   names (Wild Daub / Double Call / Ghost Call / Cell Swap / Nullify) are
  *   printed that way on the NFTs and in the on-chain catalog.
  * - Established Korean gaming loanwords elsewhere: 데일리 챌린지, 퀘스트,
- *   마켓플레이스, 로드아웃, 랭킹, 매치, 드래프트.
+ *   마켓플레이스, 로드아웃, 랭킹 (every leaderboard), 매치, 드래프트, 봇 (never "Bot").
  * - Polite formal register: -습니다 for statements, -하세요/-해 주세요 for
  *   instructions. Buttons and column headers use the concise noun forms
  *   Korean games conventionally use ("복사", "새로고침", "지금 플레이").
- * - Glossary: 드래프트(draft) / 숫자 부르기(call) / 불린 숫자(called numbers) /
- *   마킹(mark) / 라인(line) / 보드(board) / 방 코드(room code) / 방장(host) /
- *   로드아웃(loadout) / 차지(charge) / 차례(turn) / 상대(opponent).
+ * - Glossary: 드래프트(draft) / 숫자 부르기(call, the verb; 콜 is only the
+ *   noun, as in "콜 수") / 불린 숫자(called numbers) / 마킹(mark) / 라인(line)
+ *   / 칸(cell) / 보드(board) / 방(room) / 방 코드(room code) / 방장(host) /
+ *   클럽장(club owner) / 로드아웃(loadout) / 차지(charge) / 차례(turn) /
+ *   Nullify 창(window) / 답글(reply) / 상대(opponent) / 빙고 포인트(Bingo Points).
+ * - Particles never follow a runtime number ("Lv{level}을/를" depends on how
+ *   the digit is read): templates put 에게, 이상 or a noun after it instead.
  */
 export const ko: AppDictionary = {
   common: {
@@ -24,7 +28,7 @@ export const ko: AppDictionary = {
     copy: "복사",
     copied: "복사됨",
     back: "홈으로 돌아가기",
-    dismiss: "숨기기",
+    dismiss: "닫기",
     close: "닫기",
   },
   film: {
@@ -68,7 +72,7 @@ export const ko: AppDictionary = {
     today: "오늘 {earned}/{cap} BP",
     linkWallet: "지갑을 연결하면 빙고 포인트를 받을 수 있습니다. 게스트 플레이도 XP와 레벨은 그대로 쌓입니다.",
     disclaimer: "빙고 포인트는 게임 내 점수입니다. 현금 가치가 없으며 거래할 수 없습니다.",
-    leaderboardTitle: "시즌 리더보드",
+    leaderboardTitle: "시즌 랭킹",
   },
   announcement: {
     close: "공지 닫기",
@@ -84,10 +88,10 @@ export const ko: AppDictionary = {
     playCta: "바로 대전 시작",
     daily: "데일리 챌린지",
     dailyDone: "오늘 완료",
-    dailyTodo: "아직 플레이하지 않았습니다",
+    dailyTodo: "아직 플레이 전",
     freeToPlay: "무료 플레이",
     goToMarket: "마켓으로 가기",
-    viewLeaderboard: "리더보드 보기",
+    viewLeaderboard: "랭킹 보기",
     dailyStreak: "{n}일 연속",
     quests: "퀘스트",
     questsEmpty: "지금 남은 퀘스트가 없습니다",
@@ -150,7 +154,7 @@ export const ko: AppDictionary = {
     title: "게임을 선택하세요",
     subtitle: "모드를 골라 바로 시작하세요.",
     rankedTitle: "랭크",
-    rankedLocked: "시즌 1 — 곧 공개됩니다",
+    rankedLocked: "곧 공개됩니다",
     withFriends: "친구와 함께",
     createTab: "방 만들기",
     joinTab: "코드로 참가",
@@ -175,12 +179,13 @@ export const ko: AppDictionary = {
       loadoutTitle: "내 로드아웃",
       walletLabel: "지갑",
       walletNotLinked: "지갑이 연결되지 않았습니다",
-      loadoutLabel: "스킬 ID",
-      loadoutNote: "로드아웃이 없어도 플레이할 수 있습니다. 스킬 없이 진행되며 불이익은 없습니다.",
+      loadoutLabel: "스킬",
+      loadoutNote:
+        "로드아웃이 없어도 스킬 없이 플레이할 수 있습니다. 단, 상대 카드의 숫자는 그 카드를 쓰기 전까지 상대의 것이라 부를 수 없습니다.",
       linkWallet: "이 방에 지갑 연결",
       linkWalletPending: "지갑을 연결하는 중...",
       walletLinked: "지갑 연결 완료",
-      connectFirst: "먼저 헤더의 버튼으로 지갑을 연결한 다음, 이 방에 연결하세요.",
+      connectFirst: "지갑을 연결한 다음 이 방에 연결하면 내 스킬을 가져갈 수 있습니다.",
       loadoutPickerTitle: "로드아웃 선택 (최대 2개)",
       loadoutSaved: "장착됨",
       loadoutNoneOwned: "아직 보유한 스킬 NFT가 없습니다. 마켓플레이스에서 구매하거나 스킬 없이 플레이하세요.",
@@ -204,7 +209,7 @@ export const ko: AppDictionary = {
     },
     draft: {
       title: "보드 배치",
-      instructions: "셀 두 개를 클릭하거나 드래그 앤 드롭해서 숫자 위치를 바꾸세요.",
+      instructions: "칸 두 개를 클릭하거나 드래그 앤 드롭해서 숫자 위치를 바꾸세요.",
       shuffle: "섞기",
       lockBoard: "보드 확정",
       locked: "보드를 확정했습니다. 다른 플레이어를 기다리는 중...",
@@ -233,7 +238,9 @@ export const ko: AppDictionary = {
       noWinner: "승자 없음",
       victory: "승리",
       defeat: "패배",
-      reasonForfeit: "기권승",
+      reasonForfeitWon: "기권승",
+      reasonForfeitLost: "기권패",
+      reasonForfeit: "기권으로 종료",
       playAgain: "다시 플레이",
       shareToPlaza: "클럽하우스에 공유",
       sharingToPlaza: "공유하는 중...",
@@ -248,7 +255,7 @@ export const ko: AppDictionary = {
       title: "스킬",
       yourSkills: "내 스킬",
       use: "사용",
-      chargesLeft: "{count}회 남음",
+      chargesLeft: { one: "{count}회 남음", other: "{count}회 남음" },
       spent: "소진됨",
       selectPrompt: {
         CELL_SWAP: "카드의 숫자를 옮길 칸을 고르세요",
@@ -262,9 +269,9 @@ export const ko: AppDictionary = {
       wasResolved: "적용됨",
       effectNames: skillEffectNames.ko,
       castEffects: {
-        WILD_DAUB: "{who}: 카드의 숫자를 호출 없이 표시합니다!",
+        WILD_DAUB: "{who}: 카드의 숫자를 부르지 않고 마킹합니다!",
         DOUBLE_CALL: "{who}: 카드의 숫자를 부르고 차례를 이어갑니다!",
-        GHOST_CALL: "{who}: 카드의 숫자를 가져갑니다. 자신의 보드에만 표시되고 이제 아무도 부를 수 없습니다!",
+        GHOST_CALL: "{who}: 카드의 숫자를 가져갑니다. 자신의 보드에만 마킹되고 이제 아무도 부를 수 없습니다!",
         CELL_SWAP: "{who}: 카드의 숫자를 보드에서 옮깁니다!",
       },
       castNullified: "Nullify! 스킬이 취소되었습니다.",
@@ -286,7 +293,7 @@ export const ko: AppDictionary = {
     play: "플레이",
     howTitle: "플레이 방법",
     step1Title: "보드 배치하기",
-    step1Body: "1-25 숫자를 원하는 칸에 배치하세요. 두 칸을 탭하면 위치가 바뀌고, 셔플도 할 수 있습니다.",
+    step1Body: "1-25 숫자를 원하는 칸에 배치하세요. 두 칸을 탭하면 위치가 바뀌고, 섞기도 할 수 있습니다.",
     step2Title: "오늘의 콜 진행",
     step2Body: "플레이를 누르면 모두에게 같은 오늘의 비밀 콜 순서가 보드를 마킹합니다.",
     step3Title: "5라인을 향해",
@@ -325,13 +332,13 @@ export const ko: AppDictionary = {
     subtitle: "내가 결정하는 빙고입니다. 숫자를 직접 배치하고, 부를 숫자도 직접 고릅니다. 2분이면 준비 완료입니다.",
     demoTitle: "매치 미리 보기",
     demoBody:
-      "두 플레이어, 서로 보이지 않는 두 보드. 차례마다 한 명이 숫자를 부르면 모든 보드에 표시됩니다. 각자 자신의 라인을 만드는 숫자를 부릅니다. 누가 먼저 5줄을 완성할까요?",
+      "두 플레이어, 서로 보이지 않는 두 보드. 차례마다 한 명이 숫자를 부르면 모든 보드에 마킹됩니다. 각자 자신의 라인을 만드는 숫자를 부릅니다. 누가 먼저 라인 5개를 완성할까요?",
     you: "나",
     rival: "상대",
     calls: "{name}: {n}",
     ready: "준비 완료. 내가 먼저 부릅니다.",
-    youWin: "빙고! 내가 먼저 5줄을 완성했습니다.",
-    rivalWin: "빙고! 상대가 먼저 5줄을 완성했습니다.",
+    youWin: "빙고! 내가 먼저 라인 5개를 완성했습니다.",
+    rivalWin: "빙고! 상대가 먼저 라인 5개를 완성했습니다.",
     replay: "다시 보기",
     stepsTitle: "규칙",
     steps: {
@@ -341,40 +348,40 @@ export const ko: AppDictionary = {
       },
       call: {
         title: "차례대로 부르기",
-        body: "내 차례에 아직 불리지 않은 숫자를 하나 부르세요. 그 숫자는 모든 플레이어의 보드에 표시됩니다.",
+        body: "내 차례에 아직 불리지 않은 숫자를 하나 부르세요. 그 숫자는 모든 플레이어의 보드에 마킹됩니다.",
       },
       lines: {
         title: "라인 만들기",
-        body: "가로, 세로, 대각선이 모두 채워지면 한 줄입니다. 한 줄마다 B-I-N-G-O 글자가 하나씩 켜집니다.",
+        body: "가로, 세로, 대각선 중 한 줄의 5칸이 모두 마킹되면 라인 하나입니다. 라인마다 B-I-N-G-O 글자가 하나씩 켜집니다.",
       },
-      win: { title: "5줄이면 승리", body: "가장 먼저 5줄을 완성한 플레이어가 빙고를 외치고 승리합니다." },
+      win: { title: "라인 5개면 승리", body: "가장 먼저 라인 5개를 완성한 플레이어가 빙고를 외치고 승리합니다." },
     },
     linesTitle: "라인을 만드는 12가지 방법",
-    linesBody: "가로 5줄, 세로 5줄, 대각선 2줄. 가운데 칸은 4개의 라인에 걸쳐 있어 가장 중요합니다.",
+    linesBody: "가로 5개, 세로 5개, 대각선 2개. 가운데 칸은 라인 4개에 걸쳐 있어 가장 중요합니다.",
     rows: "가로",
     columns: "세로",
     diagonals: "대각선",
     tipsTitle: "승리 전략",
     tips: {
-      share: "라인을 공유하는 숫자를 가까이 두세요. 대각선 위의 칸은 두 번 계산됩니다.",
-      own: "내 라인을 완성하는 숫자를 부르세요. 모든 숫자는 상대에게도 표시되니 나에게 가장 유리한 숫자를 고르세요.",
+      share: "라인을 공유하는 숫자를 가까이 두세요. 대각선 위의 칸은 라인 3개에, 가운데 칸은 4개에 걸쳐 있습니다.",
+      own: "내 라인을 완성하는 숫자를 부르세요. 모든 숫자는 상대 보드에도 마킹되니 나에게 가장 유리한 숫자를 고르세요.",
       watch: "불린 숫자를 지켜보세요. 상대에게 한 칸만 남았다면 그 숫자는 신중하게 부르세요.",
       secret: "보드는 비공개입니다. 라인을 분산해 상대가 예측하지 못하게 하세요.",
     },
     skillsTitle: "스킬",
     skillsBody:
-      "스탠다드 방에서는 스킬을 최대 2개까지 가져갈 수 있으며, 매치당 한 번씩 사용할 수 있습니다. 캐주얼 방에는 스킬이 없어 순수한 전략으로 승부합니다.",
+      "스킬은 스탠다드 방, 그리고 스킬을 켠 VS 봇과 퀵 매치에서 사용할 수 있습니다. 최대 2개까지 가져갈 수 있고 보통 각각 1회씩 쓸 수 있으며, 내 차례에 숫자를 부르기 전에 사용합니다. 스킬을 써도 차례는 끝나지 않고, 한 차례에 두 장을 모두 쓸 수도 있습니다. 카드마다 숫자가 있는데, 카드를 쓰기 전까지 그 숫자는 내 것이라 상대가 부를 수 없습니다. 캐주얼에는 스킬이 없어 순수한 전략으로 승부합니다.",
     skills: {
-      WILD_DAUB: "카드에 적힌 숫자가 내 보드에 바로 표시됩니다.",
+      WILD_DAUB: "카드에 적힌 숫자가 내 보드에 바로 마킹됩니다.",
       DOUBLE_CALL: "카드의 숫자를 모두에게 부르고, 평소처럼 한 번 더 부릅니다.",
-      GHOST_CALL: "카드의 숫자가 내 보드에만 표시되고, 그 뒤로 아무도 부를 수 없습니다.",
+      GHOST_CALL: "카드의 숫자가 내 보드에만 마킹되고, 그 뒤로 아무도 부를 수 없습니다.",
       CELL_SWAP: "카드의 숫자를 내 보드의 원하는 칸으로 옮깁니다.",
-      NULLIFY: "상대의 스킬을 취소하고 카드의 숫자를 내 보드에 표시합니다.",
+      NULLIFY: "상대의 스킬을 취소하고 카드의 숫자를 내 보드에 마킹합니다.",
     },
     modesTitle: "플레이 방식",
     modes: {
       quick: { title: "퀵 매치", body: "다른 플레이어들과 바로 방에 참가합니다." },
-      bot: { title: "봇 대전", body: "쉬운 단계부터 어려운 단계까지 10단계의 봇과 연습하세요." },
+      bot: { title: "VS 봇", body: "쉬운 단계부터 어려운 단계까지 10단계의 봇과 연습하세요." },
       friends: { title: "친구와 함께", body: "방을 만들고 코드나 초대 링크를 공유하세요." },
       daily: {
         title: "데일리 챌린지",
@@ -383,13 +390,13 @@ export const ko: AppDictionary = {
     },
     rewardsTitle: "보상",
     rewardsBody:
-      "XP와 레벨, 퀘스트, 그리고 리더보드의 시즌 빙고 포인트(지갑 연결 시)를 얻습니다. 베팅은 절대 없습니다. 내가 이겨도 누구도 잃지 않습니다.",
+      "XP와 레벨, 퀘스트, 그리고 시즌 랭킹의 빙고 포인트(지갑 연결 시)를 얻습니다. 베팅은 절대 없습니다. 내가 이겨도 누구도 잃지 않습니다.",
     cta: "지금 플레이",
   },
   quests: {
     title: "퀘스트",
     loading: "퀘스트를 불러오는 중...",
-    noPlayerYet: "퀘스트 진행 상황을 보려면 먼저 방에서 플레이하세요.",
+    noPlayerYet: "매치를 플레이하면 퀘스트 진행 상황이 기록됩니다.",
     table: {
       reward: "XP",
       progress: "진행도",
@@ -410,14 +417,14 @@ export const ko: AppDictionary = {
       shareText: "TheBingoFi에서 함께 플레이해요. 전략 멀티플레이 빙고:",
       joined: "{n}명 가입",
       qualified: "{n}명 인정",
-      needAccount: "초대 링크를 받으려면 먼저 매치를 플레이하세요.",
+      needAccount: "게임 서버에 연결되면 여기에 초대 링크가 표시됩니다.",
     },
   },
   market: {
     title: "마켓플레이스",
-    subtitle: "스킬 & 스킨 NFT를 구매하세요. 매치에서 쓰는 액션과 코스메틱이며, 페이투윈이 아닙니다.",
+    subtitle: "스킬 NFT를 구매하세요. 보드 아트가 함께하는 매치 액션이며, 페이투윈이 아닙니다.",
     creditSoon:
-      "곧 출시: ETH 없이도 스킬과 스킨을 구매할 수 있는 크레딧. 크레딧은 아이템 구매에만 쓰이며 베팅에는 절대 쓰이지 않습니다.",
+      "곧 출시: ETH 없이도 스킬을 구매할 수 있는 크레딧. 크레딧은 아이템 구매에만 쓰이며 베팅에는 절대 쓰이지 않습니다.",
     heroTitle: "운이 아니라 스킬을 모으세요",
     heroCta: "컬렉션 둘러보기",
     spotlightLabel: "스포트라이트",
@@ -479,33 +486,33 @@ export const ko: AppDictionary = {
           WILD_DAUB: {
             s1: "두 번째 줄이 Wild Daub 카드의 숫자 7만 기다립니다.",
             s2: "Wild Daub을 사용하세요.",
-            s3: "7이 불리지 않아도 표시됩니다. 한 줄 완성!",
+            s3: "7이 불리지 않아도 마킹됩니다. 라인 완성!",
             when: "7이 라인을 막고 있을 때. 드래프트에서 카드의 숫자를 중심으로 보드를 짜세요.",
           },
           DOUBLE_CALL: {
             s1: "맨 아랫줄은 22를, 맨 윗줄은 3을 기다립니다.",
             s2: "Double Call을 사용하면 22가 모두에게 불립니다.",
             s3: "22 등장. 맨 아랫줄 완성, 아직 내 차례입니다.",
-            s4: "평소의 호출: 3. 한 차례에 두 줄!",
-            when: "22가 상대보다 나에게 더 도움이 될 때. 22는 모든 보드에 표시됩니다.",
+            s4: "평소처럼 부르기: 3. 한 차례에 라인 두 개!",
+            when: "22가 상대보다 나에게 더 도움이 될 때. 22는 모든 보드에 마킹됩니다.",
           },
           GHOST_CALL: {
             s1: "둘 다 13을 기다립니다. 그냥 부르면 상대의 라인도 완성됩니다.",
             s2: "Ghost Call을 사용하세요. 13은 내 것입니다.",
-            s3: "13은 내 보드에만 표시되고 이제 아무도 부를 수 없습니다. 상대 라인은 영영 열린 채로.",
-            when: "13이 나와 상대 모두에게 필요할 때. 누가 부르기 전에 가져가세요.",
+            s3: "13은 내 보드에만 마킹되고 이제 아무도 부를 수 없습니다. 상대 라인은 영영 열린 채로.",
+            when: "13이 나와 상대 모두에게 필요할 때. 그냥 부르면 상대 라인도 완성되니 나만 가져가세요.",
           },
           CELL_SWAP: {
             s1: "맨 윗줄은 3을 기다리고, 이미 불린 12는 아래에 홀로 있습니다.",
             s2: "Cell Swap을 사용하고 줄의 빈 칸을 누르세요.",
-            s3: "12가 그 자리로 옮겨집니다. 한 줄 완성!",
+            s3: "12가 그 자리로 옮겨집니다. 라인 완성!",
             when: "12가 불린 뒤. 12가 완성할 수 있는 라인으로 옮기세요.",
           },
           NULLIFY: {
             s1: "상대의 맨 윗줄이 Wild Daub 숫자만 기다립니다.",
             s2: "상대가 Wild Daub을 사용합니다. Nullify 창이 열립니다.",
-            s3: "Nullify로 응답하면 다브가 취소되고 상대 라인은 열린 채로 남으며, 내 보드에 25가 표시됩니다.",
-            when: "상대가 승부를 결정짓는 스킬을 쓸 때를 위해 아껴 두세요. 25도 함께 표시되니 낭비되지 않습니다.",
+            s3: "Nullify로 응답하면 Wild Daub이 취소되고 상대 라인은 열린 채로 남으며, 내 보드에 25가 마킹됩니다.",
+            when: "상대가 승부를 결정짓는 스킬을 쓸 때를 위해 아껴 두세요. 25도 함께 마킹되니 낭비되지 않습니다.",
           },
         },
       },
@@ -514,15 +521,16 @@ export const ko: AppDictionary = {
       howToTitle: "사용 방법",
       strengthsTitle: "강점",
       counterTitle: "카운터플레이",
-      modesNote: "스킬은 Standard와 Ranked 매치에서만 작동합니다. Casual은 언제나 스킬 없이 진행됩니다.",
+      modesNote:
+        "스킬은 스탠다드 방, 그리고 스킬을 켠 VS 봇과 퀵 매치에서 작동합니다. 캐주얼은 언제나 스킬 없이 진행됩니다. 카드를 쓰기 전까지 그 숫자는 내 것이라 상대가 부를 수 없습니다.",
       notFoundTitle: "코덱스에 없는 페이지입니다",
       notFoundBody: "이 스킬 ID는 아직 카탈로그에 없습니다. 새 스킬은 등록되는 순간 자기 페이지가 생깁니다.",
       fallback: {
         story: "코덱스의 새 페이지가 아직 쓰이는 중입니다. 이 스킬의 스토리는 드롭과 함께 도착합니다.",
         howTo: [
-          "Standard 또는 Ranked 매치 시작 전에 로드아웃에 장착하세요.",
-          "내 턴에 사용하고 안내를 따르세요.",
-          "Nullify 윈도우가 열리면 주의하세요.",
+          "스킬이 켜진 매치 시작 전에 로드아웃에 장착하세요.",
+          "내 차례에 사용하고 안내를 따르세요.",
+          "Nullify 창이 열리면 주의하세요.",
         ],
         strengths: [
           "코덱스의 모든 스킬은 홀의 규칙 하나를 구부립니다.",
@@ -534,11 +542,11 @@ export const ko: AppDictionary = {
       entries: {
         WILD_DAUB: {
           story:
-            "홀의 모든 콜러는 뽑힌 숫자를 따릅니다 - 이 카드를 쥔 다우버만 빼고요. Wild Daub은 TheBingoFi에서 가장 오래된 기술입니다. 어떤 숫자로도 불린 적 없는 셀 위에 눌러 찍는 도장 하나. 심판들이 몇 년을 다퉜지만, 코덱스는 결국 허락했습니다 - 매치당 단 한 번, 그것을 지닐 만큼 대담한 이에게만.",
+            "홀의 모든 콜러는 뽑힌 숫자를 따릅니다 - 이 카드를 쥔 다우버만 빼고요. Wild Daub은 TheBingoFi에서 가장 오래된 기술입니다. 어떤 숫자로도 불린 적 없는 칸 위에 눌러 찍는 도장 하나. 심판들이 몇 년을 다퉜지만, 코덱스는 결국 허락했습니다 - 매치당 단 한 번, 그것을 지닐 만큼 대담한 이에게만.",
           howTo: [
-            "Standard 또는 Ranked 매치 시작 전에 Wild Daub을 로드아웃에 장착하세요 (스킬 슬롯 2칸, 차지 1회).",
-            "내 턴에 카드를 사용하세요: 카드의 숫자(7)가 내 보드에 마킹됩니다.",
-            "Nullify 윈도우를 버텨야 합니다: Nullify를 가진 상대가 취소할 수 있습니다 (취소돼도 차지는 소모됩니다).",
+            "스킬이 켜진 매치 시작 전에 Wild Daub을 로드아웃에 장착하세요 (스킬 슬롯 2칸, 차지 1회).",
+            "내 차례에 카드를 사용하세요: 카드의 숫자(7)가 내 보드에 마킹됩니다.",
+            "Nullify 창을 버텨야 합니다: Nullify를 가진 상대가 취소할 수 있습니다 (취소돼도 차지는 소모됩니다).",
             "콜이 필요 없고, 일반 마킹과 똑같이 라인에 인정됩니다. 상대는 여전히 7이 불려야 합니다.",
           ],
           strengths: [
@@ -552,13 +560,13 @@ export const ko: AppDictionary = {
           story:
             "템포는 홀의 숨은 화폐이고, Double Call은 그것을 한 번에 씁니다. 한 호흡에 불리는 두 개의 숫자. 관중은 그 소리를 사랑하지만, 상대는 그 직전의 정적을 두려워합니다.",
           howTo: [
-            "Standard 또는 Ranked 매치 시작 전에 Double Call을 로드아웃에 장착하세요 (차지 1회).",
-            "내 턴에 사용하세요: 카드의 숫자(22)가 콜됩니다.",
-            "아무도 Nullify하지 않으면 22가 모든 보드에 마킹되고 아직 내 턴입니다.",
-            "이어서 평소처럼 콜하세요 - 한 턴에 숫자 두 개.",
+            "스킬이 켜진 매치 시작 전에 Double Call을 로드아웃에 장착하세요 (차지 1회).",
+            "내 차례에 사용하세요: 카드의 숫자(22)가 불립니다.",
+            "아무도 Nullify하지 않으면 22가 모든 보드에 마킹되고 아직 내 차례입니다.",
+            "이어서 평소처럼 숫자를 부르세요 - 한 차례에 숫자 두 개.",
           ],
           strengths: [
-            "한 턴의 템포가 두 배 - 내 라인을 향해 두 걸음.",
+            "한 차례의 템포가 두 배 - 내 라인을 향해 두 걸음.",
             "콜을 쓰지 않고 22를 부릅니다.",
             "지고 있던 레이스를 접전으로 되돌립니다.",
           ],
@@ -568,26 +576,26 @@ export const ko: AppDictionary = {
           story:
             "어떤 숫자는 불리지 않고 속삭여집니다. Ghost Call은 홀의 다른 모든 보드를 지나쳐 오직 내 보드에만 닿습니다. 콜러의 입술은 움직이는데 홀은 조용하고, 아무도 따라올 수 없는 곳에 마킹 하나가 새겨집니다.",
           howTo: [
-            "Standard 또는 Ranked 매치 시작 전에 Ghost Call을 로드아웃에 장착하세요 (차지 1회).",
-            "내 턴에 사용하세요: 카드의 숫자(13)는 내 것입니다.",
+            "스킬이 켜진 매치 시작 전에 Ghost Call을 로드아웃에 장착하세요 (차지 1회).",
+            "내 차례에 사용하세요: 카드의 숫자(13)는 내 것입니다.",
             "아무도 Nullify하지 않으면 13이 오직 내 보드에만 마킹됩니다.",
-            "그 뒤 13은 잠깁니다 - 아무도 콜할 수 없어 상대는 영영 13을 얻지 못합니다.",
+            "그 뒤 13은 잠깁니다 - 아무도 부를 수 없어 상대는 영영 13을 얻지 못합니다.",
           ],
           strengths: [
             "순수한 이기적 가치: 나는 전진하고 상대는 아무것도 얻지 못합니다.",
             "매치가 끝날 때까지 방 전체에서 13을 빼앗습니다.",
-            "같은 턴에 평소의 콜도 그대로 합니다.",
+            "같은 차례에 평소처럼 숫자도 부릅니다.",
           ],
-          counter: "Nullify에 취소되며, 그러면 13은 누구든 평범하게 콜할 수 있습니다.",
+          counter: "Nullify에 취소되며, 그러면 13은 누구든 평소처럼 부를 수 있습니다.",
         },
         CELL_SWAP: {
           story:
-            "드래프트가 끝나면 보드는 잠깁니다 - 설계자의 연필을 몰래 남겨둔 사람만 빼고요. Cell Swap은 매치 중에 운명을 다시 그립니다: 내 셀 두 개가 자리를 바꾸고, 죽어 있던 구석이 살아 있는 라인이 됩니다. 너무 빨라서 아무도 항의할 수 없습니다. 말 그대로요 - 코덱스의 어떤 스킬도 이것을 막지 못합니다.",
+            "드래프트가 끝나면 보드는 잠깁니다 - 설계자의 연필을 몰래 남겨둔 사람만 빼고요. Cell Swap은 매치 중에 운명을 다시 그립니다: 내 칸 두 개가 자리를 바꾸고, 죽어 있던 구석이 살아 있는 라인이 됩니다. 너무 빨라서 아무도 항의할 수 없습니다. 말 그대로요 - 코덱스의 어떤 스킬도 이것을 막지 못합니다.",
           howTo: [
-            "Standard 또는 Ranked 매치 시작 전에 Cell Swap을 로드아웃에 장착하세요 (차지 1회).",
-            "내 턴에 사용하고 내 보드의 칸 하나를 누르세요: 카드의 숫자(12)가 그 칸으로 옮겨집니다.",
-            "두 숫자가 즉시 자리를 바꿉니다 - Nullify 윈도우가 없어서 취소가 불가능합니다.",
-            "마킹은 숫자를 따라갑니다: 12가 불린 뒤라면 새 자리에서도 마킹 상태입니다.",
+            "스킬이 켜진 매치 시작 전에 Cell Swap을 로드아웃에 장착하세요 (차지 1회).",
+            "내 차례에 사용하고 내 보드의 칸 하나를 누르세요: 카드의 숫자(12)가 그 칸으로 옮겨집니다.",
+            "두 숫자가 즉시 자리를 바꿉니다 - Nullify 창이 없어서 취소가 불가능합니다.",
+            "불린 숫자의 마킹은 숫자를 따라갑니다: 12가 불린 뒤라면 새 칸에서도 마킹 상태입니다. Wild Daub이나 Nullify의 마킹은 칸에 남습니다.",
           ],
           strengths: [
             "Nullify가 건드릴 수 없는 유일한 액티브 스킬 - 반드시 발동합니다.",
@@ -600,9 +608,9 @@ export const ko: AppDictionary = {
           story:
             "홀에서 가장 큰 플레이는 조용한 '아니오'입니다. Nullify는 시전하는 것이 아니라 지니는 것입니다 - 상대의 걸작이 선언되는 그 순간 지워버리는, 예비로 쥐고 있는 카운터. 세상에 단 열 장뿐입니다. 대부분의 플레이어는 평생 한 장도 쥐어보지 못합니다.",
           howTo: [
-            "Standard 또는 Ranked 매치 시작 전에 Nullify를 로드아웃에 장착하세요 (차지 1회).",
-            "내 턴에는 절대 사용하지 않습니다 - 기다리는 스킬입니다.",
-            "상대가 Wild Daub, Double Call, Ghost Call을 사용하면 나에게 윈도우가 열립니다.",
+            "스킬이 켜진 매치 시작 전에 Nullify를 로드아웃에 장착하세요 (차지 1회).",
+            "내 차례에는 절대 사용하지 않습니다 - 기다리는 스킬입니다.",
+            "상대가 Wild Daub, Double Call, Ghost Call을 사용하면 나에게 Nullify 창이 열립니다.",
             "취소를 선택하면 내 차지를 써서 상대 스킬을 지우고 (상대 차지도 그대로 소모됩니다) 카드의 숫자(25)가 내 보드에 마킹됩니다. 패스하면 차지를 지킵니다.",
           ],
           strengths: [
@@ -622,7 +630,7 @@ export const ko: AppDictionary = {
     report: "신고",
     reported: "신고됨",
     mute: "숨기기",
-    mutedNote: "{count}명의 플레이어를 숨겼습니다.",
+    mutedNote: { one: "{count}명의 플레이어를 숨겼습니다.", other: "{count}명의 플레이어를 숨겼습니다." },
     unmuteAll: "모두 다시 보기",
     quickPhrases: {
       gg: "GG!",
@@ -634,7 +642,7 @@ export const ko: AppDictionary = {
       tab: "클럽",
       battleTitle: "클럽 배틀 - 이번 주",
       battleHint:
-        "각 클럽은 플레이어 또는 Bot Lv5 이상을 상대로 거둔 상위 10명의 승리 수로 점수를 얻습니다. 매주 월요일(UTC)에 초기화됩니다.",
+        "각 클럽은 플레이어 또는 봇 Lv5 이상을 상대로 거둔 상위 10명의 승리 수로 점수를 얻습니다. 매주 월요일(UTC)에 초기화됩니다.",
       empty: "아직 클럽이 없습니다. 첫 클럽을 만들어 보세요!",
       createTitle: "클럽 만들기",
       createHint: "최대 30명. 함께 승리해 주간 목표를 달성하고 클럽 배틀 순위를 올리세요.",
@@ -646,13 +654,13 @@ export const ko: AppDictionary = {
       view: "보기",
       back: "전체 클럽",
       members: "멤버 {count}/30",
-      rankLine: "이번 주 {rank}위 · {score}승",
+      rankLine: { one: "이번 주 {rank}위 · {count}승", other: "이번 주 {rank}위 · {count}승" },
       goalTitle: "주간 목표",
       goalLine: "{progress} / {target}승",
       goalDone: "목표 달성!",
       roster: "멤버",
-      winsCount: "{count}승",
-      owner: "방장",
+      winsCount: { one: "{count}승", other: "{count}승" },
+      owner: "클럽장",
       you: "나",
       clubFeed: "클럽 활동",
       leave: "클럽 탈퇴",
@@ -665,14 +673,14 @@ export const ko: AppDictionary = {
       emptyBody:
         "플레이어나 봇 Lv5 이상을 상대로 한 승리, 데일리 점수, 완료한 퀘스트, 레벨 업, 연속 기록이 여기에 표시됩니다. 지금 소식을 만들어 보세요!",
       loadMore: "더 보기",
-      wonVsBot: "{name}님이 Bot Lv{level}을 {calls}번 만에 이겼습니다",
-      wonVs: "{name}님이 {opponents}님을 {calls}번 만에 이겼습니다",
+      wonVsBot: "{name}님이 {calls}번 만에 봇 Lv{level}에게 이겼습니다",
+      wonVs: "{name}님이 {calls}번 만에 승리했습니다 (상대: {opponents})",
       daily: "{name}님이 데일리 #{number}에서 {score}점을 기록했습니다",
       quest: "{name}님이 퀘스트를 완료했습니다: {quests}",
       levelUp: "{name}님이 레벨 {level}에 도달했습니다",
       streak: "{name}님이 데일리 {days}일 연속 플레이 중입니다",
       clubJoined: "{name}님이 [{tag}] {club} 클럽에 가입했습니다",
-      clubGoal: "{name}님이 [{tag}] {club}의 주간 목표 {target}승을 달성시켰습니다",
+      clubGoal: "{name}님이 [{tag}] {club}의 주간 목표 {target}승을 달성했습니다",
       skillsTag: "스킬 사용",
       stamps: {
         bingo: "BINGO!",
@@ -681,12 +689,11 @@ export const ko: AppDictionary = {
         clap: "멋져요",
       },
     },
-    subtitle: "글로벌 소통 공간입니다. 전략을 나누고, 상대를 찾고, 컬렉션을 자랑하고 홍보하세요.",
+    subtitle: "활동 탭의 승리 소식, 내 클럽과 주간 클럽 배틀, 그리고 게시글 탭의 글로벌 채팅이 있습니다.",
     nicknamePrompt: "클럽하우스에서 대화하려면 먼저 닉네임을 설정하세요",
     nicknameLabel: "닉네임",
     nicknameSave: "저장",
-    composerPlaceholder:
-      '대화하고, 자랑하고, 컬렉션을 판매하세요... 예: "레어 Wild Daub 판매합니다, 제 프로필을 확인하세요"',
+    composerPlaceholder: '대화하고, 전략을 나누고, 보드를 자랑하세요... 예: "GG! 한 판 더 하실 분?"',
     send: "보내기",
     attachSkillLabel: "스킬 첨부",
     attachSkillNone: "스킬 없음",
@@ -700,7 +707,7 @@ export const ko: AppDictionary = {
     viewInMarket: "마켓에서 보기",
     resultWon: "승리",
     resultLost: "패배",
-    resultCalls: "{count}콜",
+    resultCalls: { one: "{count}콜", other: "{count}콜" },
     resultOpponentPrefix: "상대: ",
     boardAttachmentLabel: "보드",
     replyPlaceholder: "답글을 입력하세요...",
@@ -727,7 +734,7 @@ export const ko: AppDictionary = {
     walletTitle: "지갑",
     viewPublicProfile: "공개 컬렉션 보기",
     shareNote: "공유는 공개 컬렉션 페이지에서 합니다. 지갑 주소만 표시되며 계정 정보는 노출되지 않습니다.",
-    walletGuestNote: "지갑 없이도 게스트로 모든 플레이가 가능합니다. 지갑은 스킬/스킨 NFT를 소유할 때만 필요합니다.",
+    walletGuestNote: "지갑 없이도 게스트로 모든 플레이가 가능합니다. 지갑은 스킬 NFT를 소유할 때만 필요합니다.",
   },
   tour: {
     next: "다음",
@@ -754,7 +761,7 @@ export const ko: AppDictionary = {
       },
       learnSkills: {
         title: "스킬로 규칙을 바꾸세요",
-        body: "스킬 카드는 카드에 적힌 숫자에 작용합니다. 무료로 마킹하거나, 두 번 부르거나, 나만 쓰도록 지킬 수 있습니다. 플레이할 때 스킬을 켜 보세요.",
+        body: "스킬 카드는 카드에 적힌 숫자에 작용합니다. 무료로 마킹하거나, 모두에게 부르고 내 차례를 이어 가거나, 나만 갖도록 지킬 수 있습니다. 플레이할 때 스킬을 켜 보세요.",
       },
       home: {
         title: "홈",
@@ -766,7 +773,7 @@ export const ko: AppDictionary = {
       },
       quests: {
         title: "퀘스트",
-        body: "일일 및 주간 목표입니다. 완료하면 XP와 시즌 랭킹에 반영되는 Bingo Points를 받습니다.",
+        body: "일일 및 주간 목표입니다. 완료하면 XP와 시즌 랭킹에 반영되는 빙고 포인트를 받습니다.",
       },
       market: {
         title: "마켓",
@@ -774,11 +781,11 @@ export const ko: AppDictionary = {
       },
       clubhouse: {
         title: "클럽하우스",
-        body: "승리와 보드를 공유하고, 다른 플레이어에게 답글을 남기고, 이름을 눌러 프로필을 확인하세요.",
+        body: "활동 탭에서 모두의 승리 소식을 보고, 클럽에 들어가 주간 클럽 배틀에 함께하고, 게시글 탭에서 대화하세요. 이름을 누르면 그 플레이어의 프로필을 볼 수 있습니다.",
       },
       profile: {
         title: "내 프로필",
-        body: "이름, 레벨, 컬렉션이 여기에 있습니다. 지갑을 연결하면 계정을 안전하게 지키고 Bingo Points를 받을 수 있습니다.",
+        body: "이름, 레벨, 컬렉션이 여기에 있습니다. 지갑을 연결하면 계정을 안전하게 지키고 빙고 포인트를 받을 수 있습니다.",
       },
       ready: {
         title: "첫 매치를 시작할까요?",
@@ -831,7 +838,7 @@ export const ko: AppDictionary = {
     totalItemsLabel: "전체 아이템",
     loading: "컬렉션을 불러오는 중...",
     error: "컬렉션을 불러오지 못했습니다",
-    empty: "아직 스킬/스킨 NFT가 없습니다",
+    empty: "아직 스킬 NFT가 없습니다",
     copyLink: "링크 복사",
     linkCopied: "링크 복사됨",
     shareX: "X에 공유",
@@ -842,6 +849,10 @@ export const ko: AppDictionary = {
     statWinRate: "승률",
     statPoints: "시즌 BP",
     statStreak: "데일리 연속",
+  },
+  notFound: {
+    title: "페이지를 찾을 수 없습니다",
+    body: "존재하지 않거나 이동한 페이지입니다.",
   },
   errors: {
     // -- engine ----------------------------------------------------------
@@ -889,7 +900,7 @@ export const ko: AppDictionary = {
     ACCOUNT_ALREADY_LINKED: "이 계정은 이미 다른 지갑에 연결되어 있습니다.",
     // -- wallet login (sessions) --------------------------------------------
     WALLET_NO_ACCOUNT: "이 지갑에 연결된 계정이 아직 없습니다.",
-    WALLET_LOGIN_IN_ROOM: "지갑으로 로그인하려면 먼저 룸에서 나가세요.",
+    WALLET_LOGIN_IN_ROOM: "지갑으로 로그인하려면 먼저 방에서 나가세요.",
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "이 지갑에서는 사용할 수 없는 로드아웃입니다.",
     LOADOUT_NOT_OWNED: "보유하지 않은 스킬이 포함되어 있습니다.",
@@ -898,14 +909,15 @@ export const ko: AppDictionary = {
     MESSAGE_EMPTY: "먼저 메시지를 입력하세요.",
     MESSAGE_TOO_LONG: "메시지가 너무 깁니다.",
     INVALID_ATTACHMENT: "첨부가 올바르지 않습니다.",
-    REPLY_TARGET_NOT_FOUND: "답장하려는 메시지가 사라졌습니다.",
-    PLAY_FIRST: "먼저 매치를 한 번 끝내면 클럽하우스에 글을 쓸 수 있습니다. 스탬프는 바로 사용할 수 있습니다.",
+    REPLY_TARGET_NOT_FOUND: "답글을 달려는 메시지가 사라졌습니다.",
+    PLAY_FIRST:
+      "먼저 매치를 한 번 끝내 주세요. 그러면 클럽하우스에 글을 쓰고 클럽을 만들거나 가입할 수 있습니다. 스탬프는 바로 사용할 수 있습니다.",
     CLUB_NAME_TAKEN: "이미 사용 중인 클럽 이름 또는 태그입니다.",
     CLUB_FULL: "클럽 정원(30명)이 가득 찼습니다.",
     ALREADY_IN_CLUB: "이미 클럽에 가입되어 있습니다. 먼저 탈퇴해 주세요.",
     NOT_IN_CLUB: "가입한 클럽이 없습니다.",
-    INVALID_CLUB_NAME: "클럽 이름은 3-24자의 글자, 숫자, 공백이고 태그는 2-4자의 영문 대문자나 숫자입니다.",
-    REPLY_DEPTH_EXCEEDED: "답장에는 답장할 수 없습니다.",
+    INVALID_CLUB_NAME: "클럽 이름은 3~24자의 글자, 숫자, 공백, _ 또는 -이고, 태그는 2~4자의 영문(A-Z)이나 숫자입니다.",
+    REPLY_DEPTH_EXCEEDED: "답글에는 답글을 달 수 없습니다.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "지금은 온체인 데이터를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
     ORIGIN_NOT_ALLOWED: "이 사이트에서는 게임 서버에 연결할 수 없습니다.",

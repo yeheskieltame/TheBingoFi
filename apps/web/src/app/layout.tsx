@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
+import { LOCALE_STORAGE_KEY, LOCALES } from "@thebingofi/i18n";
+
 import GameShell from "@/components/shell/GameShell";
 import Providers from "@/components/Providers";
 import { OPENING_SEEN_KEY } from "@/lib/openingFilm";
@@ -55,6 +57,13 @@ const geistMono = localFont({
  */
 const OPENING_SCRIPT = `try{var k="${OPENING_SEEN_KEY}",s=sessionStorage;if(location.pathname.indexOf("/play/match")===0)s.setItem(k,"1");if(s.getItem(k))document.documentElement.dataset.openingSeen=""}catch(e){}`;
 
+/**
+ * Also before first paint: <html lang> follows the stored locale rather than
+ * staying "en" until the player toggles it (screen readers and translate
+ * prompts read it). The i18n store keeps it in sync after hydration.
+ */
+const LOCALE_SCRIPT = `try{var l=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)});if(${JSON.stringify(LOCALES)}.indexOf(l)>=0)document.documentElement.lang=l}catch(e){}`;
+
 export const metadata: Metadata = {
   title: "TheBingoFi",
   description: "Strategic multiplayer bingo. Web2 gameplay, web3 ownership.",
@@ -68,12 +77,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      // The head script below may add data-opening-seen before hydration.
+      // The head scripts below may add data-opening-seen and change lang before hydration.
       suppressHydrationWarning
       className={`${nunito.variable} ${geistMono.variable} ${baloo.variable} ${cinzel.variable} ${lilita.variable} h-full antialiased`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: OPENING_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: OPENING_SCRIPT + LOCALE_SCRIPT }} />
       </head>
       {/* The launcher canvas is FLAT (spec 2026-09-04 §1): night-blue hall, no
           photography. The background art moved into GameShell's immersive

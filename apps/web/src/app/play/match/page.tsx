@@ -8,6 +8,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { LuVolume2, LuVolumeX } from "react-icons/lu";
 
 import DraftBoard from "@/components/DraftBoard";
+import ConnectWalletPrompt from "@/components/ConnectWalletPrompt";
 import Lobby from "@/components/Lobby";
 import LoadoutPicker from "@/components/LoadoutPicker";
 import MatchBoard from "@/components/MatchBoard";
@@ -95,6 +96,7 @@ function PlayScreen() {
   // Skins are cosmetic: only skills can go into a loadout.
   const equippable = catalog.catalog?.filter((entry) => entry.kind === KIND_SKILL) ?? [];
   const catalogSkillIds = equippable.map((entry) => entry.skillId);
+  const skillEffects = new Map(equippable.map((entry) => [entry.skillId, entry.effectType]));
   const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
   // The room's wallet is what the server checks the loadout against - the browser wallet may not even be connected.
   const ownership = useSkillOwnership(
@@ -443,6 +445,7 @@ function PlayScreen() {
               connectedWalletAddress={wallet.address}
               walletLinkPending={room.state.pending}
               onLinkWallet={handleLinkWallet}
+              skillEffects={skillEffects}
               loadoutPicker={loadoutPicker}
             />
           )}
@@ -483,7 +486,7 @@ function PlayScreen() {
                           {room.state.pending ? t.lobby.linkWalletPending : t.lobby.linkWallet}
                         </button>
                       ) : (
-                        <p className="text-xs text-amber-200">{t.lobby.connectFirst}</p>
+                        <ConnectWalletPrompt />
                       )}
                     </div>
                   )}
@@ -532,6 +535,7 @@ function PlayScreen() {
                 players={room.state.lobby.players}
                 hostId={room.state.lobby.hostId}
                 mode={room.state.lobby.mode}
+                skillEffects={skillEffects}
               />
             </section>
           )}
