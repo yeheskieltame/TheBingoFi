@@ -18,6 +18,7 @@ export interface PlazaState {
 type Action =
   | { readonly type: "history"; readonly messages: readonly PlazaMessage[] }
   | { readonly type: "message"; readonly message: PlazaMessage }
+  | { readonly type: "hidden"; readonly id: string }
   | { readonly type: "error"; readonly message: string; readonly code?: ErrorCode }
   | { readonly type: "clearError" }
   | { readonly type: "sending"; readonly value: boolean };
@@ -30,6 +31,9 @@ function reducer(state: PlazaState, action: Action): PlazaState {
       return { ...state, messages: action.messages };
     case "message":
       return { ...state, messages: [...state.messages, action.message] };
+    case "hidden":
+      // A hidden post takes its replies with it.
+      return { ...state, messages: state.messages.filter((m) => m.id !== action.id && m.replyTo !== action.id) };
     case "error":
       return { ...state, error: { message: action.message, code: action.code }, sending: false };
     case "clearError":
@@ -62,6 +66,7 @@ export function usePlaza() {
     socket.connect();
 
     socket.on("plaza:message", (message) => dispatch({ type: "message", message }));
+    socket.on("plaza:hidden", ({ messageId }) => dispatch({ type: "hidden", id: messageId }));
 
     // Best-effort identity handshake (lib/identity.ts) so Plaza
     // participation is attributable to a stable accountId when one exists -
@@ -79,6 +84,7 @@ export function usePlaza() {
 
     return () => {
       socket.off("plaza:message");
+      socket.off("plaza:hidden");
       socket.disconnect();
     };
   }, []);
@@ -109,6 +115,18 @@ export function usePlaza() {
     });
   }, []);
 
+  /** Reports a message; resolves true once the server took the report. */
+  const report = useCallback(
+    (messageId: string) =>
+      new Promise<boolean>((resolve) => {
+        socketRef.current.emit("plaza:report", { messageId }, (res) => {
+          if (!res.ok) dispatch({ type: "error", message: res.error, code: res.code });
+          resolve(res.ok);
+        });
+      }),
+    [],
+  );
+
   const clearError = useCallback(() => dispatch({ type: "clearError" }), []);
 
   // Flat history -> X-style threads (lib/plazaThreads.ts), newest post
@@ -116,5 +134,5 @@ export function usePlaza() {
   // changes (history load, a new post/reply arriving).
   const threads: readonly PlazaThread[] = useMemo(() => groupPlazaThreads(state.messages), [state.messages]);
 
-  return { ...state, threads, send, reply, clearError };
+  return { ...state, threads, send, reply, report, clearError };
 }

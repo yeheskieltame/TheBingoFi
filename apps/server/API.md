@@ -883,6 +883,36 @@ length cap.
 
 ---
 
+### Clubhouse feed and moderation
+
+The server writes **activity cards** on its own (`social/activityStore.ts`):
+
+- `match_won`: a BINGO against players, or against a VS Bot Lv5 or higher. Forfeit wins and easier-bot wins make no card, and each player gets at most one win card per 10 minutes.
+- `daily_played`: the first Daily play of the day.
+- `quest_completed`: one card per call that finished quests.
+- `level_up`.
+- `streak`: Daily streaks of 3, 7, 14, 30, 50 or 100 days.
+
+Cards carry the nickname and the linked `wallet` when there is one. They never carry the accountId.
+
+| Event | Payload | Ack / data | Notes |
+|---|---|---|---|
+| `feed:history` | `{ before?: number }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). `mine` lists the caller's own stamps. |
+| `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`). `NOT_FOUND` for an unknown card. |
+| `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player. Three distinct reporters hide the message for everyone. |
+
+Broadcasts go to every socket:
+
+- `feed:event` (`ActivityEvent`): a new card.
+- `feed:reaction` (`{ eventId, reactions }`): a card's stamp counts changed.
+- `plaza:hidden` (`{ messageId }`): a reported message (and its replies) left the feed.
+
+The server also guards free text:
+
+- `plaza:send` needs one finished match on the account, or it answers `PLAY_FIRST`. Stamps don't need one.
+- Blocked words in Plaza text are replaced with asterisks (`social/moderation.ts`).
+- Muting a player happens in the client only.
+
 ## 2. HTTP JSON API
 
 Every response uses one uniform JSON envelope:
@@ -1631,6 +1661,7 @@ wire with exactly the code the engine threw.
 | `MESSAGE_TOO_LONG` | `text` is over 280 chars. |
 | `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
 | `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
+| `PLAY_FIRST` | Posting in the Plaza needs one finished match on the account (`plazaMinMatches`). |
 | `REPLY_DEPTH_EXCEEDED` | Can't reply to a reply — max thread depth is 1. |
 
 ### Infrastructure

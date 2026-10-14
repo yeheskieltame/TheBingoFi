@@ -7,6 +7,7 @@ import { strings } from "@/i18n";
 import { relativeTime } from "@/lib/relativeTime";
 import type { SkillTier } from "@/lib/skillTier";
 import PlayerLink from "@/components/PlayerLink";
+import MessageActions, { type Moderation } from "@/components/clubhouse/MessageActions";
 
 export interface PlazaReplyProps {
   readonly reply: PlazaMessage;
@@ -14,6 +15,7 @@ export interface PlazaReplyProps {
   readonly skillTier: (skillId: number) => SkillTier | undefined;
   /** GET /metadata/:id.json's `image` per skillId - see app/clubhouse/page.tsx's `skillImage`, PlazaAttachmentCard. */
   readonly skillImage: (skillId: number) => string | undefined;
+  readonly moderation: Moderation;
 }
 
 /**
@@ -26,7 +28,7 @@ export interface PlazaReplyProps {
  * (server-enforced max depth 1, server/src/plaza/plaza.ts), so there's no
  * reply action here.
  */
-export default function PlazaReply({ reply, skillName, skillTier, skillImage }: PlazaReplyProps) {
+export default function PlazaReply({ reply, skillName, skillTier, skillImage, moderation }: PlazaReplyProps) {
   const locale = useLocale();
   const t = strings[locale].clubhouse;
 
@@ -48,6 +50,9 @@ export default function PlazaReply({ reply, skillName, skillTier, skillImage }: 
               yesterday: t.timeYesterday,
               daySuffix: t.timeDaySuffix,
             })}
+          </span>
+          <span className="ml-auto flex gap-3 text-[10px] text-cream-muted">
+            <MessageActions message={reply} moderation={moderation} />
           </span>
         </div>
         <p className="whitespace-pre-wrap break-words text-cream/85">{reply.text}</p>

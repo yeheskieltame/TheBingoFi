@@ -30,6 +30,7 @@ import { createIdentityStore } from "../identity/identity.ts";
 import { createQuestStore } from "../api/questStore.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
+import { createActivityStore } from "../social/activityStore.ts";
 import { createPointsStore, type MatchRecord } from "../points/pointsStore.ts";
 import { createProgressionStore } from "../api/progressionStore.ts";
 import { POINTS_CONFIG } from "@thebingofi/engine/points";
@@ -306,6 +307,33 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.deepEqual(await scores.getLeaderboard("2026-02-09"), [
       { nickname: "Wally", score: 400, callsToBingo: 20, wallet },
     ]);
+  });
+
+  await t.test("feed: cards persist with stamps; three plaza reports hide a message", async () => {
+    const identity = createIdentityStore(pool);
+    const [a, b] = [(await identity.hello()).playerId, (await identity.hello()).playerId];
+    const feed = createActivityStore(pool);
+    const card = await feed.add({ accountId: a, nickname: "Ann", data: { kind: "level_up", level: 4 } }, 10_000);
+    assert.deepEqual(card.reactions, {});
+    assert.deepEqual(await feed.react(card.id, b, "fire"), {
+      eventId: card.id,
+      reactions: { fire: 1 },
+      mine: ["fire"],
+    });
+    const [listed] = await createActivityStore(pool).list(b);
+    assert.equal(listed!.id, card.id);
+    assert.deepEqual(listed!.data, { kind: "level_up", level: 4 });
+    assert.deepEqual(listed!.mine, ["fire"]);
+    assert.deepEqual((await feed.react(card.id, b, "fire"))!.reactions, {});
+    assert.equal(await feed.react("not-a-uuid", b, "fire"), undefined);
+
+    const plaza = createPlazaStore(pool);
+    const message = await plaza.addMessage("socket-r", { nickname: "Ann", text: "report me" }, 11_000, a);
+    const reporters = [b, (await identity.hello()).playerId, (await identity.hello()).playerId];
+    const hidden = [];
+    for (const reporter of reporters) hidden.push((await plaza.report(message.id, reporter))?.hidden);
+    assert.deepEqual(hidden, [false, false, true]);
+    assert.ok((await plaza.getHistory()).every((m) => m.id !== message.id));
   });
 
   await t.test(

@@ -119,8 +119,8 @@ let httpServer: NodeHttpServer;
 let port: number;
 let sockets: ClientSocket[];
 
-/** Host calls first and no rate limit, so scripted games stay deterministic. */
-const TEST_DEFAULTS: RealtimeServerOptions = { rng: () => 0, rateLimit: false };
+/** Host calls first, no rate limit, and Plaza posting open without a finished match, so scripted games stay deterministic. */
+const TEST_DEFAULTS: RealtimeServerOptions = { rng: () => 0, rateLimit: false, plazaMinMatches: 0 };
 
 beforeEach(async () => {
   httpServer = createServer();

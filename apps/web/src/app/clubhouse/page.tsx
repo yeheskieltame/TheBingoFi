@@ -6,6 +6,9 @@ import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import PlazaComposer from "@/components/PlazaComposer";
 import PlazaFeed from "@/components/PlazaFeed";
+import ActivityFeed from "@/components/clubhouse/ActivityFeed";
+import { useFeed } from "@/hooks/useFeed";
+import { muteKey, useMutedPlayers } from "@/hooks/useMutedPlayers";
 import PageHeader from "@/components/shell/PageHeader";
 import { useSession } from "@/components/SessionProvider";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -35,6 +38,9 @@ export default function PlazaPage() {
   const t = strings[locale].clubhouse;
   const wallet = useWallet();
   const plaza = usePlaza();
+  const feed = useFeed();
+  const mutes = useMutedPlayers();
+  const [tab, setTab] = useState<"activity" | "posts">("activity");
 
   // Session-scoped identity (Phase 17): posts/replies carry the ACTIVE
   // account's nickname (components/SessionProvider.tsx). The draft below is
@@ -42,6 +48,11 @@ export default function PlazaPage() {
   // renders while the session nickname is empty, so it starts empty too.
   const session = useSession();
   const nickname = session.nickname;
+  const moderation = {
+    onReport: plaza.report,
+    onMute: (author: { readonly nickname: string; readonly wallet?: string }) => mutes.toggle(muteKey(author)),
+    self: nickname,
+  };
   const [nicknameDraft, setNicknameDraft] = useState("");
   // Last-played board, if any (lib/storage.ts, saved by /play/match once a match
   // finishes - see lib/matchShare.ts) - powers the composer's "Attach
@@ -121,85 +132,150 @@ export default function PlazaPage() {
         </div>
       )}
 
-      {/* Nickname gate closes ONLY the composer, never the feed below - see
-          this page's doc + web/README.md: a first-time visitor without a
-          nickname still sees every post/reply, just can't post/reply yet. */}
-      {!nickname ? (
-        <form onSubmit={handleSaveNickname} className="relative space-y-3 rounded-3xl bg-card p-5 card-lit">
-          {/* While the gate is up it IS the page's primary card, so it wears
-              the same frame the composer it replaces does. */}
-          <GiltFrame className="rounded-3xl" />
-          <label htmlFor="plaza-nickname" className="block font-display text-sm font-bold text-cream">
-            {t.nicknamePrompt}
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="plaza-nickname"
-              value={nicknameDraft}
-              onChange={(event) => setNicknameDraft(event.target.value)}
-              placeholder={t.nicknameLabel}
-              className="flex-1 rounded-full bg-hall-deep px-4 py-2 text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-            />
-            {/* Same `type="submit"`, same disabled gate - the gate's primary
-                action becomes the plaque (spec 2026-09-04 §4). */}
-            <GiltButton type="submit" disabled={!nicknameDraft.trim()}>
-              {t.nicknameSave}
-            </GiltButton>
-          </div>
-        </form>
-      ) : (
-        <div className="space-y-2">
-          {wallet.isConnected ? (
-            ownedSkills.length === 0 && <p className="px-1 text-xs text-cream-muted">{t.noSkillsOwned}</p>
-          ) : (
-            <p className="px-1 text-xs text-cream-muted">{t.connectForSkills}</p>
-          )}
-
-          <PlazaComposer
-            nickname={nickname}
-            placeholder={t.composerPlaceholder}
-            submitLabel={t.send}
-            sending={plaza.sending}
-            onSubmit={(text, attachment) => plaza.send(nickname, text, attachment)}
-            removeAttachmentLabel={t.removeAttachment}
-            skillPicker={
-              ownedSkills.length > 0
-                ? {
-                    label: t.attachSkillLabel,
-                    noneLabel: t.attachSkillNone,
-                    options: ownedSkills.map((entry) => ({
-                      skillId: entry.skillId,
-                      label: `${skillName(entry.skillId)} (#${entry.skillId})`,
-                      name: skillName(entry.skillId),
-                      tier: skillTier(entry.skillId),
-                      imageUrl: skillImage(entry.skillId),
-                    })),
-                  }
-                : undefined
-            }
-            boardOption={
-              lastBoard
-                ? {
-                    label: t.attachBoardLabel,
-                    activeLabel: t.attachBoardActive,
-                    numbers: lastBoard.numbers,
-                    marked: lastBoard.marked,
-                  }
-                : undefined
-            }
-          />
+      {feed.error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted"
+        >
+          <span>{errorMessage(strings[locale], feed.error.code, feed.error.message)}</span>
+          <button
+            type="button"
+            onClick={feed.clearError}
+            className="shrink-0 rounded-full bg-card-raised px-3 py-0.5 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep"
+          >
+            {strings[locale].common.dismiss}
+          </button>
         </div>
       )}
 
-      <PlazaFeed
-        threads={plaza.threads}
-        skillName={skillName}
-        skillTier={skillTier}
-        skillImage={skillImage}
-        nickname={nickname}
-        sending={plaza.sending}
-        onReply={(parentId, text, attachment) => plaza.reply(nickname, text, parentId, attachment)}
-      />
+      <div role="tablist" aria-label={t.title} className="flex gap-2 rounded-full bg-hall-deep/80 p-1">
+        {(["activity", "posts"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`flex-1 rounded-full px-4 py-2 font-display text-sm font-bold transition-colors ${
+              tab === key
+                ? "bg-arctic-deep text-cream shadow-[0_0_18px_-6px_rgb(198_160_84/0.6)]"
+                : "text-cream-muted hover:text-cream"
+            }`}
+          >
+            {key === "activity" ? t.feed.tabActivity : t.feed.tabPosts}
+          </button>
+        ))}
+      </div>
+
+      {mutes.muted.size > 0 && (
+        <p className="px-1 text-xs text-cream-muted">
+          {t.mutedNote.replace("{count}", String(mutes.muted.size))}{" "}
+          <button
+            type="button"
+            onClick={mutes.clear}
+            className="font-bold text-cream underline-offset-2 hover:underline"
+          >
+            {t.unmuteAll}
+          </button>
+        </p>
+      )}
+
+      {tab === "activity" && (
+        <ActivityFeed
+          events={feed.events}
+          hasMore={feed.hasMore}
+          muted={mutes.muted}
+          onLoadMore={feed.loadMore}
+          onStamp={feed.react}
+        />
+      )}
+
+      {tab === "posts" && (
+        <>
+          {/* Nickname gate closes ONLY the composer, never the feed below - see
+          this page's doc + web/README.md: a first-time visitor without a
+          nickname still sees every post/reply, just can't post/reply yet. */}
+          {!nickname ? (
+            <form onSubmit={handleSaveNickname} className="relative space-y-3 rounded-3xl bg-card p-5 card-lit">
+              {/* While the gate is up it IS the page's primary card, so it wears
+              the same frame the composer it replaces does. */}
+              <GiltFrame className="rounded-3xl" />
+              <label htmlFor="plaza-nickname" className="block font-display text-sm font-bold text-cream">
+                {t.nicknamePrompt}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="plaza-nickname"
+                  value={nicknameDraft}
+                  onChange={(event) => setNicknameDraft(event.target.value)}
+                  placeholder={t.nicknameLabel}
+                  className="flex-1 rounded-full bg-hall-deep px-4 py-2 text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                />
+                {/* Same `type="submit"`, same disabled gate - the gate's primary
+                action becomes the plaque (spec 2026-09-04 §4). */}
+                <GiltButton type="submit" disabled={!nicknameDraft.trim()}>
+                  {t.nicknameSave}
+                </GiltButton>
+              </div>
+            </form>
+          ) : (
+            <div className="space-y-2">
+              {wallet.isConnected ? (
+                ownedSkills.length === 0 && <p className="px-1 text-xs text-cream-muted">{t.noSkillsOwned}</p>
+              ) : (
+                <p className="px-1 text-xs text-cream-muted">{t.connectForSkills}</p>
+              )}
+
+              <PlazaComposer
+                nickname={nickname}
+                placeholder={t.composerPlaceholder}
+                submitLabel={t.send}
+                sending={plaza.sending}
+                onSubmit={(text, attachment) => plaza.send(nickname, text, attachment)}
+                removeAttachmentLabel={t.removeAttachment}
+                quickPhrases={Object.values(t.quickPhrases)}
+                skillPicker={
+                  ownedSkills.length > 0
+                    ? {
+                        label: t.attachSkillLabel,
+                        noneLabel: t.attachSkillNone,
+                        options: ownedSkills.map((entry) => ({
+                          skillId: entry.skillId,
+                          label: `${skillName(entry.skillId)} (#${entry.skillId})`,
+                          name: skillName(entry.skillId),
+                          tier: skillTier(entry.skillId),
+                          imageUrl: skillImage(entry.skillId),
+                        })),
+                      }
+                    : undefined
+                }
+                boardOption={
+                  lastBoard
+                    ? {
+                        label: t.attachBoardLabel,
+                        activeLabel: t.attachBoardActive,
+                        numbers: lastBoard.numbers,
+                        marked: lastBoard.marked,
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          )}
+
+          <PlazaFeed
+            threads={plaza.threads}
+            skillName={skillName}
+            skillTier={skillTier}
+            skillImage={skillImage}
+            nickname={nickname}
+            sending={plaza.sending}
+            onReply={(parentId, text, attachment) => plaza.reply(nickname, text, parentId, attachment)}
+            moderation={moderation}
+            muted={mutes.muted}
+          />
+        </>
+      )}
     </main>
   );
 }

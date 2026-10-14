@@ -56,6 +56,7 @@ import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOp
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
+import type { ActivityStore } from "../social/activityStore.ts";
 import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
 import { createReferralStore, type ReferralStore } from "../referral/referralStore.ts";
 
@@ -309,6 +310,27 @@ function sendJson(res: ServerResponse, status: number, body: unknown, cacheContr
 }
 
 /** `cacheControl` is only passed by routes whose answer must never be reused from a cache (see GET /wallet/:address). */
+/** Daily-streak lengths worth a feed card. */
+const STREAK_MILESTONES = new Set([3, 7, 14, 30, 50, 100]);
+
+/** The Daily score card, plus a streak card when today's play reached a milestone. */
+async function postDailyCards(
+  activity: ActivityStore,
+  daily: DailyDeps,
+  accountId: string,
+  nickname: string,
+  result: { readonly number: number; readonly score: number; readonly callsToBingo: number },
+  date: string,
+): Promise<void> {
+  const actor = { accountId, nickname };
+  await activity.add({
+    ...actor,
+    data: { kind: "daily_played", number: result.number, score: result.score, callsToBingo: result.callsToBingo },
+  });
+  const { streak } = streakFromDates(await daily.store.getPlayedDates(accountId), date);
+  if (STREAK_MILESTONES.has(streak)) await activity.add({ ...actor, data: { kind: "streak", days: streak } });
+}
+
 function ok(res: ServerResponse, data: unknown, cacheControl?: string): void {
   sendJson(res, 200, { ok: true, data }, cacheControl);
 }
@@ -383,6 +405,8 @@ export interface HttpHandlerOptions {
    * Tests can inject a specific store for isolation or sharing as needed.
    */
   readonly plazaStore?: PlazaStore;
+  /** Clubhouse feed: a first Daily play and a streak milestone each post a card (social/activityStore.ts). */
+  readonly activityStore?: ActivityStore;
   /**
    * Stable identity store (../identity/identity.ts) for GET
    * /wallet/:address. When injected (production index.ts), it is the SAME
@@ -441,6 +465,7 @@ async function handleRequest(
   admin: AdminHandler,
   points: PointsStore,
   referrals: ReferralStore,
+  activity: ActivityStore | undefined,
 ): Promise<void> {
   const method = req.method ?? "GET";
   const url = new URL(req.url ?? "/", "http://internal");
@@ -513,6 +538,11 @@ async function handleRequest(
         await points
           .awardDaily({ accountId, date, score: result.score, at: daily.now() })
           .catch((err: unknown) => console.error(`[http] daily BP for ${accountId} failed:`, err));
+        if (activity) {
+          await postDailyCards(activity, daily, accountId, nickname, result, date).catch((err: unknown) =>
+            console.error(`[http] daily feed card for ${accountId} failed:`, err),
+          );
+        }
       }
 
       // Fields picked one by one so nothing order-revealing can ride along.
@@ -739,6 +769,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
       admin,
       points,
       referrals,
+      opts.activityStore,
     ).catch((err: unknown) => {
       try {
         console.error("[http] unhandled error:", err);

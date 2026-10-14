@@ -610,6 +610,38 @@ export const ko: AppDictionary = {
   clubhouse: {
     headerLabel: "커뮤니티",
     title: "클럽하우스",
+    report: "신고",
+    reported: "신고됨",
+    mute: "숨기기",
+    mutedNote: "{count}명의 플레이어를 숨겼습니다.",
+    unmuteAll: "모두 다시 보기",
+    quickPhrases: {
+      gg: "GG!",
+      niceBoard: "보드 멋지네요!",
+      rematch: "한 판 더 하실 분?",
+      bingo: "BINGO! 🎉",
+    },
+    feed: {
+      tabActivity: "활동",
+      tabPosts: "게시글",
+      emptyTitle: "아직 활동이 없습니다",
+      emptyBody:
+        "플레이어나 봇 Lv5 이상을 상대로 한 승리, 데일리 점수, 완료한 퀘스트, 레벨 업, 연속 기록이 여기에 표시됩니다. 지금 소식을 만들어 보세요!",
+      loadMore: "더 보기",
+      wonVsBot: "{name}님이 Bot Lv{level}을 {calls}번 만에 이겼습니다",
+      wonVs: "{name}님이 {opponents}님을 {calls}번 만에 이겼습니다",
+      daily: "{name}님이 데일리 #{number}에서 {score}점을 기록했습니다",
+      quest: "{name}님이 퀘스트를 완료했습니다: {quests}",
+      levelUp: "{name}님이 레벨 {level}에 도달했습니다",
+      streak: "{name}님이 데일리 {days}일 연속 플레이 중입니다",
+      skillsTag: "스킬 사용",
+      stamps: {
+        bingo: "BINGO!",
+        gg: "GG",
+        fire: "불타는 중",
+        clap: "멋져요",
+      },
+    },
     subtitle: "글로벌 소통 공간입니다. 전략을 나누고, 상대를 찾고, 컬렉션을 자랑하고 홍보하세요.",
     nicknamePrompt: "클럽하우스에서 대화하려면 먼저 닉네임을 설정하세요",
     nicknameLabel: "닉네임",
@@ -828,6 +860,7 @@ export const ko: AppDictionary = {
     MESSAGE_TOO_LONG: "메시지가 너무 깁니다.",
     INVALID_ATTACHMENT: "첨부가 올바르지 않습니다.",
     REPLY_TARGET_NOT_FOUND: "답장하려는 메시지가 사라졌습니다.",
+    PLAY_FIRST: "먼저 매치를 한 번 끝내면 클럽하우스에 글을 쓸 수 있습니다. 스탬프는 바로 사용할 수 있습니다.",
     REPLY_DEPTH_EXCEEDED: "답장에는 답장할 수 없습니다.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "지금은 온체인 데이터를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
@@ -857,4 +890,9 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   "quests.table.reward",
   // A bare "3 / 11" step counter - no words to translate.
   "tour.progress",
+  // Gaming shorthand players type the same way in Korean.
+  "clubhouse.quickPhrases.gg",
+  "clubhouse.quickPhrases.bingo",
+  "clubhouse.feed.stamps.bingo",
+  "clubhouse.feed.stamps.gg",
 ];

@@ -1,0 +1,206 @@
+/**
+ * The Clubhouse activity feed: cards the server writes on its own when
+ * something happens in play (realtime/server.ts and api/http.ts call `add`),
+ * and the stamps players put on them. Cards carry the nickname the player
+ * used and, on read, their linked wallet - never the account id.
+ *
+ * Two backends behind one interface, like plaza/plaza.ts.
+ * // ponytail: in-memory backend resets on restart and keeps the newest FEED_KEEP cards; only Postgres persists.
+ */
+import { randomUUID } from "node:crypto";
+import type { Pool } from "pg";
+
+import { STAMPS, type ActivityData, type ActivityEvent, type FeedReactAckData, type Stamp } from "@thebingofi/protocol";
+
+import { pool as defaultPool } from "../db/pool.ts";
+
+/** Cards per feed:history page. */
+export const FEED_PAGE = 30;
+const FEED_KEEP = 500;
+
+export interface ActivityInput {
+  readonly accountId: string;
+  readonly nickname: string;
+  /** Only the in-memory backend uses it; Postgres joins the current wallet on read. */
+  readonly wallet?: string;
+  readonly data: ActivityData;
+}
+
+export interface ActivityStore {
+  add(input: ActivityInput, now?: number): Promise<ActivityEvent>;
+  /** Newest first, FEED_PAGE at most, older than `before` when given; `mine` is the viewer's stamps. */
+  list(viewerId: string | undefined, before?: number): Promise<ActivityEvent[]>;
+  /** Toggles `stamp` for `accountId`; undefined when the card doesn't exist. */
+  react(eventId: string, accountId: string, stamp: Stamp): Promise<FeedReactAckData | undefined>;
+  /** Called with every new card - realtime/server.ts broadcasts it as feed:event. */
+  subscribe(listener: (event: ActivityEvent) => void): () => void;
+}
+
+export function isStamp(value: unknown): value is Stamp {
+  return typeof value === "string" && (STAMPS as readonly string[]).includes(value);
+}
+
+interface StoredEvent {
+  readonly id: string;
+  readonly accountId: string;
+  readonly nickname: string;
+  readonly wallet?: string;
+  readonly data: ActivityData;
+  readonly at: number;
+  /** stamp -> accounts that used it */
+  readonly stamps: Map<Stamp, Set<string>>;
+}
+
+function countsOf(stamps: ReadonlyMap<Stamp, ReadonlySet<string>>): Partial<Record<Stamp, number>> {
+  const counts: Partial<Record<Stamp, number>> = {};
+  for (const [stamp, who] of stamps) if (who.size > 0) counts[stamp] = who.size;
+  return counts;
+}
+
+function mineOf(stamps: ReadonlyMap<Stamp, ReadonlySet<string>>, viewerId: string | undefined): Stamp[] {
+  return viewerId ? STAMPS.filter((stamp) => stamps.get(stamp)?.has(viewerId)) : [];
+}
+
+function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Omit<ActivityStore, "subscribe"> {
+  const events: StoredEvent[] = [];
+
+  const view = (e: StoredEvent, viewerId: string | undefined): ActivityEvent => ({
+    id: e.id,
+    nickname: e.nickname,
+    ...(e.wallet ? { wallet: e.wallet } : {}),
+    at: e.at,
+    data: e.data,
+    reactions: countsOf(e.stamps),
+    mine: mineOf(e.stamps, viewerId),
+  });
+
+  return {
+    async add(input, now = Date.now()) {
+      const stored: StoredEvent = { id: randomUUID(), ...input, at: now, stamps: new Map() };
+      events.push(stored);
+      if (events.length > FEED_KEEP) events.shift();
+      const event = view(stored, undefined);
+      notify(event);
+      return event;
+    },
+    async list(viewerId, before) {
+      return events
+        .filter((e) => before === undefined || e.at < before)
+        .slice(-FEED_PAGE)
+        .reverse()
+        .map((e) => view(e, viewerId));
+    },
+    async react(eventId, accountId, stamp) {
+      const e = events.find((candidate) => candidate.id === eventId);
+      if (!e) return undefined;
+      const who = e.stamps.get(stamp) ?? new Set<string>();
+      if (who.has(accountId)) who.delete(accountId);
+      else who.add(accountId);
+      e.stamps.set(stamp, who);
+      return { eventId, reactions: countsOf(e.stamps), mine: mineOf(e.stamps, accountId) };
+    },
+  };
+}
+
+interface EventRow {
+  readonly id: string;
+  readonly nickname: string;
+  readonly wallet: string | null;
+  readonly data: ActivityData;
+  readonly created_at: Date;
+  readonly reactions: Partial<Record<Stamp, number>>;
+  readonly mine: Stamp[];
+}
+
+const SELECT_EVENTS = `
+  SELECT e.id, e.nickname, p.wallet, e.data, e.created_at,
+         COALESCE((SELECT jsonb_object_agg(stamp, n) FROM (
+           SELECT stamp, count(*)::int AS n FROM activity_reactions WHERE event_id = e.id GROUP BY stamp) s), '{}') AS reactions,
+         COALESCE((SELECT array_agg(stamp) FROM activity_reactions WHERE event_id = e.id AND account_id = $1), '{}') AS mine
+  FROM activity_events e JOIN players p ON p.id = e.account_id`;
+
+function rowToEvent(row: EventRow): ActivityEvent {
+  return {
+    id: row.id,
+    nickname: row.nickname,
+    ...(row.wallet ? { wallet: row.wallet } : {}),
+    at: row.created_at.getTime(),
+    data: row.data,
+    reactions: row.reactions,
+    mine: STAMPS.filter((stamp) => row.mine.includes(stamp)),
+  };
+}
+
+function createPostgresActivityStore(
+  pg: Pool,
+  notify: (event: ActivityEvent) => void,
+): Omit<ActivityStore, "subscribe"> {
+  async function reactions(eventId: string, accountId: string): Promise<FeedReactAckData> {
+    const { rows } = await pg.query<{ stamp: Stamp; n: number; mine: boolean }>(
+      `SELECT stamp, count(*)::int AS n, bool_or(account_id = $2) AS mine
+       FROM activity_reactions WHERE event_id = $1 GROUP BY stamp`,
+      [eventId, accountId],
+    );
+    const counts: Partial<Record<Stamp, number>> = {};
+    for (const row of rows) counts[row.stamp] = row.n;
+    return { eventId, reactions: counts, mine: STAMPS.filter((s) => rows.some((r) => r.stamp === s && r.mine)) };
+  }
+
+  return {
+    async add(input, now = Date.now()) {
+      const id = randomUUID();
+      await pg.query(
+        `INSERT INTO activity_events (id, account_id, nickname, data, created_at) VALUES ($1, $2, $3, $4, $5)`,
+        [id, input.accountId, input.nickname, input.data, new Date(now)],
+      );
+      const { rows } = await pg.query<EventRow>(`${SELECT_EVENTS} WHERE e.id = $2`, [null, id]);
+      const event = rowToEvent(rows[0]!);
+      notify(event);
+      return event;
+    },
+    async list(viewerId, before) {
+      const { rows } = await pg.query<EventRow>(
+        `${SELECT_EVENTS} WHERE ($2::timestamptz IS NULL OR e.created_at < $2) ORDER BY e.created_at DESC LIMIT $3`,
+        [viewerId ?? null, before === undefined ? null : new Date(before), FEED_PAGE],
+      );
+      return rows.map(rowToEvent);
+    },
+    async react(eventId, accountId, stamp) {
+      try {
+        const exists = await pg.query(`SELECT 1 FROM activity_events WHERE id = $1`, [eventId]);
+        if (exists.rowCount === 0) return undefined;
+      } catch (err) {
+        // A malformed id can't be a card (22P02 = not a uuid).
+        if ((err as { code?: string }).code === "22P02") return undefined;
+        throw err;
+      }
+      const removed = await pg.query(
+        `DELETE FROM activity_reactions WHERE event_id = $1 AND account_id = $2 AND stamp = $3`,
+        [eventId, accountId, stamp],
+      );
+      if (removed.rowCount === 0) {
+        await pg.query(
+          `INSERT INTO activity_reactions (event_id, account_id, stamp) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+          [eventId, accountId, stamp],
+        );
+      }
+      return reactions(eventId, accountId);
+    },
+  };
+}
+
+/** Postgres when `pg` (default: db/pool.ts's pool) is set, else in-memory. */
+export function createActivityStore(pg: Pool | null | undefined = defaultPool): ActivityStore {
+  const listeners = new Set<(event: ActivityEvent) => void>();
+  const notify = (event: ActivityEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  const backend = pg ? createPostgresActivityStore(pg, notify) : createInMemoryActivityStore(notify);
+  return {
+    ...backend,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
