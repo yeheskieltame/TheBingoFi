@@ -17,6 +17,7 @@ import { strings } from "@/i18n";
 import { errorMessage, type UiError } from "@/i18n/errors";
 import { eventsOfKind, type IdentifiedJuiceEvent } from "@/lib/juiceQueue";
 import { displayName } from "@/lib/playerName";
+import { resultReasonKey } from "@/lib/resultReason";
 import {
   type ArmedWinSequence,
   LOSE_DIM_MS,
@@ -36,7 +37,7 @@ export interface MatchResultPlayer {
 
 /**
  * The two numbers this card counts up. Both come STRAIGHT off the finished
- * MatchView (`me.lineCount`, `view.calledNumbers.length`) - the same pair
+ * MatchView (`me.lineCount`, called plus Ghost-Called numbers) - the same pair
  * /play/match already sends to the Clubhouse. There is no XP or season-point figure to
  * show: nothing the server sends a client carries one (MatchEndedPayload is
  * `{ winnerId, reason? }`, QuestCompletedPayload is `{ questId, title }`), and
@@ -65,6 +66,8 @@ export interface MatchResultJuice {
 export interface MatchResultProps {
   readonly winnerId: string | null;
   readonly reason?: MatchEndReason;
+  /** The viewer completed BINGO on the winning call too and lost the tie (match:ended's `tiedWith`). */
+  readonly tieLost?: boolean;
   readonly players: readonly MatchResultPlayer[];
   /** The viewer, so the card knows whether this is a win or a defeat. Omitted -> neither, and the card stays in its settled state. */
   readonly viewerPlayerId?: string | null;
@@ -94,11 +97,6 @@ export interface MatchResultProps {
   /** hooks/usePlazaShare.ts's `error` - shown inline rather than swallowed, same as every other error banner in this app. Localized via i18n/errors.ts's errorMessage against the FULL dictionary (not just `t` above). */
   readonly shareError?: UiError | null;
 }
-
-/** Every MatchEndReason -> its dictionary key. Exhaustive by type, so `reason` always resolves to a localized sentence - there is no raw-identifier fallback to render. */
-const REASON_KEY: Record<MatchEndReason, "reasonForfeit"> = {
-  forfeit: "reasonForfeit",
-};
 
 const NO_EVENTS: readonly IdentifiedJuiceEvent[] = [];
 
@@ -141,6 +139,7 @@ const BOARD_REVEAL_MS = 450;
 export default function MatchResult({
   winnerId,
   reason,
+  tieLost,
   players,
   viewerPlayerId,
   stats,
@@ -157,7 +156,7 @@ export default function MatchResult({
   const t = dict.play.result;
   const reduceMotion = useReducedMotion();
   const winner = winnerId ? players.find((p) => p.playerId === winnerId) : undefined;
-  const reasonKey = reason ? REASON_KEY[reason] : undefined;
+  const reasonKey = resultReasonKey(reason, winnerId, viewerPlayerId);
   const iWon = winnerId !== null && viewerPlayerId != null && winnerId === viewerPlayerId;
 
   const events = juice?.events ?? NO_EVENTS;
@@ -326,6 +325,7 @@ export default function MatchResult({
             {headline}
           </motion.h2>
           {reasonKey && <p className="mt-2 text-sm text-cream-muted">{t[reasonKey]}</p>}
+          {tieLost && !iWon && <p className="mt-2 max-w-sm text-sm text-cream-muted">{t.tieLost}</p>}
         </div>
 
         {winnerId && !iWon && (
@@ -413,7 +413,10 @@ export default function MatchResult({
 
         {shareError && (
           <p role="alert" className="text-sm text-red-300">
-            {t.shareToPlazaError}: {errorMessage(dict, shareError.code, shareError.message)}
+            {/* A failure with no code is a raw English diagnostic: the localized line alone is shown then. */}
+            {shareError.code
+              ? `${t.shareToPlazaError}: ${errorMessage(dict, shareError.code, shareError.message)}`
+              : t.shareToPlazaError}
           </p>
         )}
       </div>

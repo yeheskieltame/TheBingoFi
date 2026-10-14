@@ -8,6 +8,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { LuVolume2, LuVolumeX } from "react-icons/lu";
 
 import DraftBoard from "@/components/DraftBoard";
+import ConnectWalletPrompt from "@/components/ConnectWalletPrompt";
 import Lobby from "@/components/Lobby";
 import LoadoutPicker from "@/components/LoadoutPicker";
 import MatchBoard from "@/components/MatchBoard";
@@ -39,6 +40,11 @@ const MAX_LOADOUT_SIZE = 2;
  * section plays this, then the incoming one does, so the whole swap is 350ms.
  */
 const PHASE_FADE_SECONDS = 0.175;
+
+/** A match's calls as the server counts them (engine callCount): called numbers plus Ghost-Called (locked) ones. */
+function callCountOf(view: { calledNumbers: readonly number[]; lockedNumbers?: readonly number[] }): number {
+  return view.calledNumbers.length + (view.lockedNumbers?.length ?? 0);
+}
 
 /**
  * The actual /play/match screen. Split out from the default export purely so
@@ -95,6 +101,7 @@ function PlayScreen() {
   // Skins are cosmetic: only skills can go into a loadout.
   const equippable = catalog.catalog?.filter((entry) => entry.kind === KIND_SKILL) ?? [];
   const catalogSkillIds = equippable.map((entry) => entry.skillId);
+  const skillEffects = new Map(equippable.map((entry) => [entry.skillId, entry.effectType]));
   const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
   // The room's wallet is what the server checks the loadout against - the browser wallet may not even be connected.
   const ownership = useSkillOwnership(
@@ -255,7 +262,7 @@ function PlayScreen() {
         text: t.result.shareText,
         won,
         lines: me.lineCount,
-        calls: view.calledNumbers.length,
+        calls: callCountOf(view),
         opponent,
       })
       .then(() => router.push("/clubhouse"))
@@ -321,7 +328,7 @@ function PlayScreen() {
   const finishedView = room.state.match;
   const finishedMe = finishedView?.players.find((player) => player.playerId === room.state.playerId);
   const finishedStats =
-    finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: finishedView.calledNumbers.length } : undefined;
+    finishedView && finishedMe ? { lines: finishedMe.lineCount, calls: callCountOf(finishedView) } : undefined;
   const finishedBoard = finishedView?.board
     ? {
         numbers: finishedView.board,
@@ -450,6 +457,7 @@ function PlayScreen() {
               connectedWalletAddress={wallet.address}
               walletLinkPending={room.state.pending}
               onLinkWallet={handleLinkWallet}
+              skillEffects={skillEffects}
               loadoutPicker={loadoutPicker}
             />
           )}
@@ -490,7 +498,7 @@ function PlayScreen() {
                           {room.state.pending ? t.lobby.linkWalletPending : t.lobby.linkWallet}
                         </button>
                       ) : (
-                        <p className="text-xs text-amber-200">{t.lobby.connectFirst}</p>
+                        <ConnectWalletPrompt />
                       )}
                     </div>
                   )}
@@ -539,6 +547,7 @@ function PlayScreen() {
                 players={room.state.lobby.players}
                 hostId={room.state.lobby.hostId}
                 mode={room.state.lobby.mode}
+                skillEffects={skillEffects}
               />
             </section>
           )}
@@ -573,6 +582,7 @@ function PlayScreen() {
             <MatchResult
               winnerId={room.state.matchEnded?.winnerId ?? room.state.match?.winnerId ?? null}
               reason={room.state.matchEnded?.reason}
+              tieLost={!!room.state.playerId && !!room.state.matchEnded?.tiedWith?.includes(room.state.playerId)}
               players={room.state.match?.players ?? room.state.lobby?.players ?? []}
               viewerPlayerId={room.state.playerId}
               // The same two real numbers handleShareToPlaza sends to the

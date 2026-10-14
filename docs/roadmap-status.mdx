@@ -18,14 +18,15 @@ TheBingoFi's roadmap (from docs/roadmap-status.mdx) was laid out in four phases:
 
 <Check>Gameplay engine, 5 skills, Nullify counterplay, Daily Challenge (W2-4 scope): done, and unit-tested.</Check>
 <Check>All 4 contracts, including Marketplace, deployed and verified on GIWA Sepolia (W5-6 **and** W7-8 contract scope): done. The Marketplace shipped beyond the original plan with a full dynamic-pricing model (scarcity ramp + demand decay), not just a static-price sale.</Check>
-<Check>Quest engine (including the VS Bot ladder) and the Daily Challenge leaderboard (W5-6 scope): done.</Check>
+<Check>Quest engine (including the VS Bot ladder), the Daily Challenge leaderboard and the season Bingo Points leaderboard (W5-6 scope): done.</Check>
 <Check>Wallet ownership integration, linking a wallet and verifying an on-chain loadout against real ownership (W7-8 scope): done.</Check>
 <Check>Private rooms via a join code (W7-8 scope): done, as part of Create Room / Quick Match.</Check>
-<Check>Daily Challenge share card, in Indonesian and English (W7-8 scope): done.</Check>
+<Check>Daily Challenge share card, in English and Korean, plus "beat my Daily" challenge links (W7-8 scope): done.</Check>
+<Check>Referral links (W7-8 scope): done. A friend who joins with your link, links a wallet and finishes a match counts for the Refer a friend quest.</Check>
 <Warning>A **chain indexer** (W5-6 scope) was explicitly **not built**. The server instead does live, per-request reads (e.g. `balanceOfBatch` on every `loadout:set`); see [Architecture](/architecture). This trades a cached index for always-current entitlements, and was a deliberate choice, not an oversight.</Warning>
-<Warning>**Friends/referral** (W7-8 scope) is **not built**. See the list below.</Warning>
+<Warning>A **friends list** (W7-8 scope) is **not built**. See the list below.</Warning>
 
-Beyond the original roadmap's scope, the project also shipped: guest-friendly Plaza chat with skill showcase, public shareable profiles, VS Bot (10 levels) with instant-start matches, Quick Match and a public Room Browser, and Postgres-backed persistence for accounts/quests/daily scores/chat (optional; the server runs fully in-memory without it).
+Beyond the original roadmap's scope, the project also shipped: the Clubhouse (an activity feed with stamps, guest-friendly posts with skill/result/board attachments, and clubs with a weekly goal and the Club Battle), Clubhouse moderation (a post rate limit, blocked-word masking, reports that hide a post after three players flag it, and per-player mute), public shareable profiles, VS Bot (10 levels) with instant-start matches, Quick Match and a public Room Browser, a 60-second reconnect grace with forfeits for players who leave or go idle, and Postgres-backed persistence for accounts/quests/daily scores/chat (optional; the server runs fully in-memory without it).
 
 ## What isn't live yet
 
@@ -33,23 +34,17 @@ Beyond the original roadmap's scope, the project also shipped: guest-friendly Pl
   <Accordion title="No chain indexer">
     Entitlement checks use live on-chain reads instead of a cached index (see [Architecture](/architecture)). Functionally complete, but every `loadout:set` costs an RPC round-trip rather than an index lookup.
   </Accordion>
-  <Accordion title="No reconnect grace period">
-    If a player disconnects mid-match, the match is aborted immediately. There's no window to reconnect and resume.
-  </Accordion>
   <Accordion title="Public RPC is rate-limited">
     The server's default RPC endpoint (`https://sepolia-rpc.giwa.io/`) is GIWA's shared public endpoint, explicitly not meant for high production traffic. A dedicated/paid RPC provider would be needed before scaling traffic significantly.
   </Accordion>
   <Accordion title="Social features from the original design">
-    Friends/referral, club/guild, spectator mode, in-match emotes, weekend/monthly tournament events, and a Season Pass are all part of the original design (docs/social-growth.mdx) but not implemented. See [Social & Growth](/social-growth) for the full breakdown of what is live.
+    A friends list, spectator mode, in-match emotes, weekend/monthly tournament events, and a Season Pass are all part of the original design but not implemented. Referral links and clubs are live. See [Social & Growth](/social-growth) for the full breakdown of what is live.
   </Accordion>
   <Accordion title="Broader leaderboards">
-    Only the Daily Challenge leaderboard exists. Global, weekly, friends-only, and club leaderboards described in the original design are not implemented.
+    The Daily Challenge leaderboard, the season Bingo Points leaderboard and the weekly Club Battle exist. Global match-win, friends-only and weekly player leaderboards described in the original design are not implemented.
   </Accordion>
   <Accordion title="Peer-to-peer marketplace">
     Only the platform's primary sale (`Marketplace.buy()`) exists. User-to-user secondary listings/escrow are not built; secondary trades today would rely on a third-party NFT marketplace, subject to the same 5% EIP-2981 royalty.
-  </Accordion>
-  <Accordion title="Plaza moderation">
-    Plaza chat currently has a rate limit (1 message / 2s / socket) and a message-length cap (280 characters). Report/mute tooling described in the original design isn't built yet.
   </Accordion>
   <Accordion title="GIWA ecosystem integrations">
     GIWA ID (on-chain username) and Dojang (KYC attestation for verified/ranked play) are identified in the design as ecosystem integrations worth pursuing, but neither is wired into the live product.

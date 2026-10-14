@@ -230,11 +230,12 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
 
     awardQuest(input) {
       return awardOne(input.accountId, input.at ?? new Date(), "quest", questSourceId(input), (standing) =>
-        questAward(input.seasonPoints, standing, config()),
+        questAward(input.seasonPoints, standing),
       );
     },
 
     awardDaily(input) {
+      if (input.nickname && !nicknames.has(input.accountId)) nicknames.set(input.accountId, input.nickname);
       return awardOne(input.accountId, input.at ?? new Date(), "daily", dailySourceId(input), (standing) =>
         dailyChallengeAward(input.score, standing, config()),
       );
@@ -246,6 +247,10 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
     async seasonBalance(accountId) {
       const season = displaySeason(seasons);
       return season ? (balances.get(balanceKey(season.id, accountId)) ?? 0) : 0;
+    },
+
+    async currentSeasonId() {
+      return displaySeason(seasons)?.id;
     },
 
     async summary(accountId, at = new Date()) {

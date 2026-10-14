@@ -110,17 +110,26 @@ test("pickCall at Lv1 with rng forced into the explore branch ignores the greedy
   const board = identityBoard();
   const calledNumbers = [1, 2, 3, 4];
 
-  const call = pickCall(board, calledNumbers, 1, sequenceRng([0.05, 0.5]));
+  // The second draw (0.9) skips Lv1's weak pick (see the next test); the third indexes the candidates.
+  const call = pickCall(board, calledNumbers, 1, sequenceRng([0.05, 0.9, 0.5]));
   assert.equal(call, 15);
   assert.notEqual(call, 5, "forced exploration should be able to override the greedy completion pick");
+});
+
+test("pickCall at Lv1 leans weak: most explore draws call the number that helps its own board least", () => {
+  // 1-4 called: 5 would finish row 0. The weak pick takes a number whose lines hold no marks at
+  // all - 10, 15 or 20 (column 4 below row 0) - with the last draw breaking the tie.
+  const board = identityBoard();
+  const weak = (tie: number) => pickCall(board, [1, 2, 3, 4], 1, sequenceRng([0.05, 0.1, tie]));
+  assert.deepEqual([weak(0), weak(0.5), weak(0.99)], [10, 15, 20]);
 });
 
 test("pickCall epsilon boundary: Lv1 explores when rng() draws just under 0.9, exploits when just at/above it", () => {
   const board = identityBoard();
   const calledNumbers = [1, 2, 3, 4];
 
-  const explored = pickCall(board, calledNumbers, 1, sequenceRng([0.89, 0]));
-  assert.equal(explored, 5, "0.89 < epsilon(1)=0.9, explore branch, second draw 0 picks the first candidate (5)");
+  const explored = pickCall(board, calledNumbers, 1, sequenceRng([0.89, 0.99, 0]));
+  assert.equal(explored, 5, "0.89 < epsilon(1)=0.9, explore branch, a random draw 0 picks the first candidate (5)");
 
   const exploited = pickCall(board, calledNumbers, 1, sequenceRng([0.9]));
   assert.equal(
@@ -231,6 +240,25 @@ test("pickCall never repeats a number the bot already marked for itself", () => 
     assert.ok(![1, 2, 3, 4].includes(n));
     assert.equal(n, 5, "4 counts as marked, so 5 finishes the top row");
   }
+});
+
+test("pickCall: an excluded number (a rival's reserved card or Ghost Call) is never called and never counts as marked", () => {
+  // Row 6-10 with 6, 8, 9 called: 7 sits on a rival's card. Counting 7 as
+  // marked made 10 look like a line finish (+1000); it finishes nothing.
+  for (let i = 0; i < 20; i++) {
+    const n = pickCall(PLAIN_BOARD, [6, 8, 9, 1, 2, 3], MAX_BOT_LEVEL, Math.random, [], { excluded: [7] });
+    assert.notEqual(n, 7);
+    assert.ok([4, 5].includes(n), `top row (3/5) is the best real progress, got ${n}`);
+  }
+});
+
+test("pickCall: the bot's own card numbers are kept for the card while anything else is open", () => {
+  // 7 would finish row 6-10, but it is the bot's Wild Daub number: the card plays it, a plain call would waste it.
+  for (let i = 0; i < 20; i++) {
+    assert.notEqual(pickCall(PLAIN_BOARD, [6, 8, 9, 10], MAX_BOT_LEVEL, Math.random, [], { avoid: [7] }), 7);
+  }
+  const onlySevenLeft = PLAIN_BOARD.filter((n) => n !== 7);
+  assert.equal(pickCall(PLAIN_BOARD, onlySevenLeft, MAX_BOT_LEVEL, Math.random, [], { avoid: [7] }), 7);
 });
 
 test("botShouldNullify: only against a rival at 3+ lines", () => {

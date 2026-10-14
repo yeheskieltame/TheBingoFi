@@ -75,7 +75,7 @@ export const en = {
     },
     premise: {
       label: "Premise",
-      body: "A free-to-play game with nothing to wager. Every match runs on our servers; the chain only records what you own. Rewards are XP, season points, and cosmetics — never money.",
+      body: "A free-to-play game with nothing to wager. Every match runs on our servers; the chain only records what you own. Rewards are XP, Bingo Points, and cosmetics — never money.",
     },
     skills: {
       /*
@@ -117,7 +117,7 @@ export const en = {
   },
   skills: {
     title: "Skill NFTs",
-    subtitle: "Active cards you play mid-match. Own them on-chain, use them in Standard rooms.",
+    subtitle: "Active cards you play mid-match. Own them on-chain, use them in Standard rooms, VS Bot and Quick Match.",
     counterLabel: "Counter",
     chargeNote: "1 charge per match",
     loadoutNote:
@@ -131,14 +131,14 @@ export const en = {
         title: "Daily Challenge",
         body: "One seeded puzzle a day, the same for everyone. Beat it fast, share your grid, climb the daily leaderboard.",
       },
-      quests: { title: "Quests", body: "Daily and weekly goals that pay out XP and season points." },
+      quests: { title: "Quests", body: "Daily and weekly goals that pay out XP and Bingo Points." },
       plaza: {
         title: "Clubhouse",
-        body: "A global chat where you can show off your skill cards and match results.",
+        body: "Activity cards for every big win, clubs with a weekly goal and the Club Battle, and a global chat.",
       },
       market: {
         title: "Marketplace",
-        body: "Primary sales of Skill and Skin NFTs with dynamic pricing and a 5% creator royalty.",
+        body: "Primary sales of Skill NFTs with dynamic pricing and a 5% creator royalty. Skins come later.",
       },
       profiles: {
         title: "Public profiles",
@@ -149,7 +149,7 @@ export const en = {
   },
   onchain: {
     title: "Web2 gameplay, web3 ownership",
-    body: "Matches run entirely on the game server — no gas, no wallet pop-ups, no waiting for blocks. The chain records only what you own: one ERC-1155 collection for every skill and skin, a registry that describes them, and a marketplace that mints on purchase.",
+    body: "Matches run entirely on the game server — no gas, no wallet pop-ups, no waiting for blocks. The chain records only what you own: one ERC-1155 collection for every skill (and, later, skins), a registry that describes them, and a marketplace that mints on purchase.",
     facts: {
       networkLabel: "Network",
       networkValue: "GIWA Sepolia (OP Stack L2)",
@@ -184,16 +184,15 @@ export const en = {
       close: "One call at a time.",
     },
     subtext:
-      "Every match begins as a draft and ends as a record. No stakes, no pot, no payouts — only skill translated into lines. What you own on-chain is yours; what you win in a match is XP, season points, and cosmetics.",
+      "Every match begins as a draft and ends as a record. No stakes, no pot, no payouts — only skill translated into lines. What you own on-chain is yours; what you win in a match is XP, Bingo Points, and cosmetics.",
     network: "GIWA Sepolia · chain 91342",
     cta: "Launch the app",
     copyright: "© THEBINGOFI MMXXVI",
   },
   footer: {
     whitepaper: "Whitepaper",
-    github: "GitHub",
     explorer: "Block explorer",
     disclaimer:
-      "TheBingoFi is a free-to-play game. No wagering, no payouts — rewards are XP, season points, and cosmetics.",
+      "TheBingoFi is a free-to-play game. No wagering, no payouts — rewards are XP, Bingo Points, and cosmetics.",
   },
 } as const;

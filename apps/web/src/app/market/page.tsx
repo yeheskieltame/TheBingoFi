@@ -25,7 +25,6 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useSkillPrices } from "@/hooks/useSkillPrices";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
-import { errorMessage } from "@/i18n/errors";
 import { contractAddresses, explorerAddressUrl } from "@/lib/chain";
 import { tierForMaxSupply } from "@/lib/skillTier";
 
@@ -301,21 +300,17 @@ export default function MarketPage() {
             kept - quiet to look at, not hidden from assistive tech. */}
         {/* useSkillCatalog/useMarketplaceSales read on-chain (viem RPC calls,
             not the server's ApiEnvelope), so they only ever carry an English
-            diagnostic - no wire ErrorCode exists to look up. Routed through
-            errorMessage() anyway (code always undefined here, so this is a
-            same-text passthrough) rather than interpolated raw, so the line
-            uses the same shared localizer every other page's error line does -
-            see the task-3 report for why the hooks' `error` state itself stays
-            a plain string instead of being reshaped to UiError (spec
-            2026-09-04 §3). */}
+            diagnostic - no wire ErrorCode exists to look up. The localized
+            line is shown on its own: the English diagnostic is for
+            developers, not players. */}
         {catalog.error && (
           <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
-            {t.error}: {errorMessage(strings[locale], undefined, catalog.error)}
+            {t.error}
           </p>
         )}
         {sales.error && (
           <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
-            {t.error}: {errorMessage(strings[locale], undefined, sales.error)}
+            {t.error}
           </p>
         )}
 

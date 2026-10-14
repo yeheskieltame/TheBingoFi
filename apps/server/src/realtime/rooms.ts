@@ -326,13 +326,12 @@ export interface QuickMatchOptions {
 }
 
 /**
- * Quick Match (docs/gameplay.mdx): joins an existing public, casual,
- * autoStart, still-open room of exactly `size` maxPlayers if one exists,
- * otherwise creates a fresh one (host = this caller) - same ack shape as
- * createRoom/joinRoom either way, so callers (server.ts) don't need to
- * branch on which happened. Casual-only by design (docs/gameplay.mdx's "pick
- * the player count (2–5) -> auto-join a matching public room" describes VS
- * Player Quick Match, which never carries a skill loadout).
+ * Quick Match (docs/gameplay.mdx): joins an existing public, autoStart,
+ * still-open room of exactly `size` maxPlayers and the same mode if one
+ * exists, otherwise creates a fresh one (host = this caller) - same ack shape
+ * as createRoom/joinRoom either way, so callers (server.ts) don't need to
+ * branch on which happened. Casual by default; "standard" is the Skills On
+ * queue, matched only with other standard rooms.
  */
 export function quickMatch(
   nickname: string,
@@ -377,7 +376,8 @@ export interface CreateBotRoomOptions {
 }
 
 /**
- * VS Bot (docs/gameplay.mdx): a private, casual, 2-seat room with `nickname`
+ * VS Bot (docs/gameplay.mdx): a private 2-seat room (casual, or standard
+ * with skills on) with `nickname`
  * as the human host plus one bot player (id `bot:<uuid>`, nickname
  * `Bot Lv<level>`) at the given difficulty (1-10, see bot/bot.ts's
  * MIN_BOT_LEVEL/MAX_BOT_LEVEL). Skips the lobby entirely - the room starts
@@ -716,6 +716,9 @@ export interface CallNumberResult {
 export function callNumberInRoom(code: string, playerId: string, calledNumber: number): CallNumberResult {
   const room = rooms.get(code);
   if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
+  if (room.phase === "finished") {
+    return { ok: false, error: `The match in room ${code} is already over`, code: "MATCH_FINISHED" };
+  }
   if (room.phase !== "playing" || !room.match) {
     return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
@@ -744,6 +747,9 @@ export type SkillActionResult = CallNumberResult;
 export function useSkillInRoom(code: string, playerId: string, effectType: string, args: SkillArgs): SkillActionResult {
   const room = rooms.get(code);
   if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
+  if (room.phase === "finished") {
+    return { ok: false, error: `The match in room ${code} is already over`, code: "MATCH_FINISHED" };
+  }
   if (room.phase !== "playing" || !room.match) {
     return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }
@@ -769,6 +775,9 @@ export function useSkillInRoom(code: string, playerId: string, effectType: strin
 export function respondToSkillInRoom(code: string, playerId: string, nullify: boolean): SkillActionResult {
   const room = rooms.get(code);
   if (!room) return { ok: false, error: `Room ${code} not found`, code: "ROOM_NOT_FOUND" };
+  if (room.phase === "finished") {
+    return { ok: false, error: `The match in room ${code} is already over`, code: "MATCH_FINISHED" };
+  }
   if (room.phase !== "playing" || !room.match) {
     return { ok: false, error: `Room ${code} does not have a match in progress`, code: "MATCH_NOT_STARTED" };
   }

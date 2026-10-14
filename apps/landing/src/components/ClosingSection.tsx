@@ -4,7 +4,7 @@ import type { Locale } from "@thebingofi/i18n/locale";
 import scene from "@/assets/footer.webp";
 import { getDictionary } from "@/i18n";
 import { APP_URL } from "@/lib/env";
-import { EXPLORER_URL, GITHUB_URL, WHITEPAPER_URL } from "@/lib/links";
+import { EXPLORER_URL, WHITEPAPER_URL } from "@/lib/links";
 
 /** The footer row's links, network and copyright: the quietest type on the page. */
 const META = "microlabel text-[10px] uppercase tracking-[0.2em]";
@@ -31,7 +31,7 @@ export function ClosingSection({ locale }: ClosingSectionProps) {
   const t = getDictionary(locale);
   const links = [
     { href: WHITEPAPER_URL, label: t.footer.whitepaper },
-    { href: GITHUB_URL, label: t.footer.github },
+    // No GitHub link: the repository is private, so it would 404 for every visitor.
     // The explorer's ROOT, never an /address/ page: the four contract links in
     // the On-chain section are the page's only ones of those.
     { href: EXPLORER_URL, label: t.footer.explorer },

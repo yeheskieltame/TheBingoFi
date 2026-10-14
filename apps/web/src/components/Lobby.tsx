@@ -7,7 +7,11 @@ import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
 import { truncateAddress } from "@/lib/chain";
+import { loadoutNames } from "@/lib/loadoutNames";
+import ConnectWalletPrompt from "@/components/ConnectWalletPrompt";
 import PlayerList from "@/components/PlayerList";
+
+const NO_SKILLS: ReadonlyMap<number, string> = new Map();
 
 export interface LobbyProps {
   readonly code: string;
@@ -30,6 +34,8 @@ export interface LobbyProps {
   readonly connectedWalletAddress?: string;
   readonly walletLinkPending?: boolean;
   readonly onLinkWallet?: () => void;
+  /** Catalog skillId -> effectType, so loadouts read as skill names (see PlayerList). */
+  readonly skillEffects?: ReadonlyMap<number, string>;
   /** Rendered loadout picker subtree (see components/LoadoutPicker.tsx) - /play/match's page.tsx owns the on-chain catalog/ownership fetching, Lobby just slots it in once wallet-linked. */
   readonly loadoutPicker?: ReactNode;
 }
@@ -52,10 +58,12 @@ export default function Lobby({
   connectedWalletAddress,
   walletLinkPending,
   onLinkWallet,
+  skillEffects = NO_SKILLS,
   loadoutPicker,
 }: LobbyProps) {
   const locale = useLocale();
   const t = strings[locale].play;
+  const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const me = players.find((player) => player.playerId === playerId);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
 
@@ -108,7 +116,7 @@ export default function Lobby({
         </span>
       </div>
 
-      <PlayerList players={players} hostId={hostId} mode={mode} />
+      <PlayerList players={players} hostId={hostId} mode={mode} skillEffects={skillEffects} />
 
       {mode === "standard" && (
         <section className="space-y-3 rounded-2xl border border-white/10 bg-night/40 p-3">
@@ -131,7 +139,7 @@ export default function Lobby({
                     : `${t.lobby.linkWallet} (${truncateAddress(connectedWalletAddress)})`}
                 </button>
               ) : (
-                <p className="text-xs text-amber-200">{t.lobby.connectFirst}</p>
+                <ConnectWalletPrompt />
               )}
             </div>
           )}
@@ -157,7 +165,10 @@ export default function Lobby({
                   ) : (
                     player.nickname
                   )}
-                  : {player.loadout && player.loadout.length > 0 ? player.loadout.join(", ") : t.lobby.loadoutNone}
+                  :{" "}
+                  {player.loadout && player.loadout.length > 0
+                    ? loadoutNames(player.loadout, skillEffects, effectNames)
+                    : t.lobby.loadoutNone}
                 </li>
               ))}
             </ul>

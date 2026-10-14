@@ -273,12 +273,13 @@ test("wallet:link from another tab of the same account reaches the seat", { time
 });
 
 test("closing the tab during a VS Bot draft closes the room: no match, no loss", { timeout: 15_000 }, async () => {
-  await withServer({ draftTimeoutMs: 60, reconnectGraceMs: 2_000 }, async (connect) => {
+  await withServer({ draftTimeoutMs: 60, reconnectGraceMs: 150 }, async (connect) => {
     const human = await connect();
     const { accountId, token } = await hello(human);
     assert.equal((await emit(human, "room:createBot", { nickname: "Solo", level: 3 })).ok, true);
     human.disconnect();
-    await sleep(150);
+    // The draft clock starts no match without the human; the grace then closes the room.
+    await sleep(300);
     assert.equal((await getProgression(accountId)).matchesPlayed, 0);
 
     const back = await connect();

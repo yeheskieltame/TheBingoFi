@@ -8,7 +8,8 @@
 
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./locale.ts";
 
-const LOCALE_KEY = "thebingofi:locale";
+/** The localStorage key the preference lives under - also read by the app's pre-paint <html lang> script. */
+export const LOCALE_STORAGE_KEY = "thebingofi:locale";
 
 type Listener = () => void;
 
@@ -20,7 +21,7 @@ let initialized = false;
 function readStored(): Locale {
   if (typeof window === "undefined") return DEFAULT_LOCALE;
   try {
-    const stored = window.localStorage.getItem(LOCALE_KEY);
+    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
     return isLocale(stored) ? stored : DEFAULT_LOCALE;
   } catch {
     return DEFAULT_LOCALE;
@@ -31,6 +32,12 @@ function ensureInitialized(): void {
   if (initialized) return;
   initialized = true;
   current = readStored();
+  // A returning player's stored locale, not just a manual switch, decides <html lang>.
+  syncDocumentLang();
+}
+
+function syncDocumentLang(): void {
+  if (typeof document !== "undefined") document.documentElement.lang = current;
 }
 
 /** Current locale - DEFAULT_LOCALE during SSR/before hydration, per readStored above. */
@@ -45,12 +52,12 @@ export function setLocale(locale: Locale): void {
   current = locale;
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(LOCALE_KEY, locale);
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
     } catch {
       // Storage unavailable - locale still switches for this tab/session.
     }
   }
-  if (typeof document !== "undefined") document.documentElement.lang = locale;
+  syncDocumentLang();
   for (const listener of listeners) listener();
 }
 

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Address } from "viem";
 
-import { LuCopy, LuCheck, LuSend } from "react-icons/lu";
+import { LuAward, LuCopy, LuCheck, LuSend } from "react-icons/lu";
 import { FaXTwitter } from "react-icons/fa6";
 
 import GiltButton from "@/components/ornament/GiltButton";
@@ -41,6 +41,8 @@ export default function ProfileView({ address }: ProfileViewProps) {
   const sales = useMarketplaceSales(catalogSkillIds);
   const { profile } = usePublicProfile(address);
   const name = profile?.nickname ?? truncateAddress(address);
+  // `?? []`: a server deployed before quest cosmetics sends no such field.
+  const cosmetics = profile?.cosmetics ?? [];
   const winRate = profile ? winRatePercent(profile.wins, profile.matchesPlayed) : null;
   const stats = profile
     ? [
@@ -122,6 +124,21 @@ export default function ProfileView({ address }: ProfileViewProps) {
           </div>
         </div>
 
+        {/* Cosmetics earned from quests (the Bot Lv10 badge, the weekly champion frame). */}
+        {cosmetics.length > 0 && (
+          <ul aria-label={t.cosmeticsLabel} className="relative mt-4 flex flex-wrap gap-2">
+            {cosmetics.map((id) => (
+              <li
+                key={id}
+                className="inline-flex items-center gap-1.5 rounded-full bg-hall-deep/70 px-3 py-1 font-display text-xs font-bold text-cream ring-1 ring-[#ffd66b]/40"
+              >
+                <LuAward aria-hidden className="size-4 text-gold" />
+                {t.cosmetics[id] ?? t.cosmeticFallback}
+              </li>
+            ))}
+          </ul>
+        )}
+
         {stats.length > 0 && (
           <dl className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {stats.map((stat) => (
@@ -177,7 +194,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
             alarming moment. */}
         {catalog.error && (
           <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
-            {t.error}: {catalog.error}
+            {t.error}
           </p>
         )}
 
