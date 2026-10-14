@@ -22,6 +22,7 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
+import { countText } from "@/lib/plural";
 import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
 import { getStoredLastBoard } from "@/lib/storage";
 
@@ -172,7 +173,7 @@ export default function PlazaPage() {
 
       {mutes.muted.size > 0 && (
         <p className="px-1 text-xs text-cream-muted">
-          {t.mutedNote.replace("{count}", String(mutes.muted.size))}{" "}
+          {countText(t.mutedNote, mutes.muted.size)}{" "}
           <button
             type="button"
             onClick={mutes.clear}

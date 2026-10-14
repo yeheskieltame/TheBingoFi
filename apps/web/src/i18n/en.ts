@@ -238,7 +238,7 @@ export const en = {
     subtitle: "Pick a mode and jump in.",
     rankedTitle: "Ranked",
     /** The Ranked card is deliberately locked: ranked play does not exist yet, so the card never navigates. */
-    rankedLocked: "Season 1 — coming soon",
+    rankedLocked: "Coming soon",
     withFriends: "With Friends",
     createTab: "Create room",
     joinTab: "Join with code",
@@ -266,12 +266,13 @@ export const en = {
       loadoutTitle: "Your Loadout",
       walletLabel: "Wallet",
       walletNotLinked: "Wallet not linked",
-      loadoutLabel: "Skill ids",
-      loadoutNote: "Players without a loadout can still play, no skills, no disadvantage.",
+      loadoutLabel: "Skills",
+      loadoutNote:
+        "No loadout? You can still play, just without skills. An opponent's card number (Nullify aside) is theirs until they play the card, so you can't call it.",
       linkWallet: "Link Wallet to Room",
       linkWalletPending: "Linking wallet...",
       walletLinked: "Wallet linked",
-      connectFirst: "Connect a wallet via the header button first, then link it to this room.",
+      connectFirst: "Connect a wallet, then link it to this room to bring your skills.",
       loadoutPickerTitle: "Pick Loadout (max 2)",
       loadoutSaved: "Equipped",
       loadoutNoneOwned: "You don't own any skill NFTs yet. Buy some on the Marketplace, or play without skills.",
@@ -327,7 +328,10 @@ export const en = {
       noWinner: "No winner",
       victory: "Victory",
       defeat: "Defeat",
-      reasonForfeit: "Won by forfeit",
+      // The forfeit line under the headline depends on who is looking (lib/resultReason.ts).
+      reasonForfeitWon: "Won by forfeit",
+      reasonForfeitLost: "Lost by forfeit",
+      reasonForfeit: "Ended by forfeit",
       tieLost: "You hit BINGO on the same call. Ties go to whoever made the call, then turn order.",
       playAgain: "Play Again",
       shareToPlaza: "Share to Clubhouse",
@@ -343,7 +347,8 @@ export const en = {
       title: "Skills",
       yourSkills: "Your Skills",
       use: "Use",
-      chargesLeft: "{count} charges left",
+      // Count forms: lib/plural.ts picks `one` or `other` for the count.
+      chargesLeft: { one: "{count} charge left", other: "{count} charges left" },
       // Shown on a hand card with no charges left, where the charge pips
       // would otherwise be (components/match/SkillHand.tsx).
       spent: "Spent",
@@ -462,14 +467,14 @@ export const en = {
     diagonals: "Diagonals",
     tipsTitle: "Winning moves",
     tips: {
-      share: "Put numbers that share lines close together: a cell on a diagonal counts twice.",
+      share: "Put numbers that share lines close together: a diagonal cell sits on 3 lines, the centre on 4.",
       own: "Call numbers that finish YOUR lines. Every call also helps your rivals, so pick the ones that help you most.",
       watch: "Watch the called numbers: if a rival needs one more, think twice before calling it.",
       secret: "Your board is secret, so spread your lines out and keep rivals guessing.",
     },
     skillsTitle: "Skills",
     skillsBody:
-      "In Standard rooms you can bring up to 2 skills, each usable once per match. Casual rooms have no skills, so pure strategy decides.",
+      "Skills are on in Standard rooms, and in VS Bot and Quick Match with Skills On. Bring up to 2, usually 1 charge each, and play them on your turn before you call: a skill never ends your turn, and both can go down in the same turn. Each card has a number that belongs to you until you play the card, so rivals can't call it (Nullify's stays open). Casual has no skills, so pure strategy decides.",
     skills: {
       WILD_DAUB: "The number on the card is marked on your board right away.",
       DOUBLE_CALL: "Calls the card's number for everyone, then you still make your normal call.",
@@ -495,7 +500,7 @@ export const en = {
   quests: {
     title: "Quests",
     loading: "Loading quests...",
-    noPlayerYet: "Play a room first to see your quest progress.",
+    noPlayerYet: "Play a match to start tracking your quest progress.",
     table: {
       reward: "XP",
       progress: "Progress",
@@ -518,14 +523,14 @@ export const en = {
       shareText: "Play TheBingoFi with me, strategic multiplayer bingo:",
       joined: "{n} joined",
       qualified: "{n} counted",
-      needAccount: "Play a match first to get your invite link.",
+      needAccount: "Your invite link appears here once you're connected.",
     },
   },
   market: {
     title: "Marketplace",
-    subtitle: "Buy Skill & Skin NFTs. Cosmetics & in-match actions, not pay-to-win.",
+    subtitle: "Buy Skill NFTs: in-match actions with their own board art, not pay-to-win.",
     creditSoon:
-      "Coming soon: Credit, to buy skills and skins without holding ETH. Credit is only ever spent on items, never wagered.",
+      "Coming soon: Credit, to buy skills without holding ETH. Credit is only ever spent on items, never wagered.",
     heroTitle: "Collect skill, not luck",
     heroCta: "Browse collection",
     spotlightLabel: "Spotlight",
@@ -602,7 +607,7 @@ export const en = {
             s1: "You both wait on 13. A normal call would finish your rival's line too.",
             s2: "Play Ghost Call: 13 is yours.",
             s3: "13 marks only YOUR board and nobody can call it now. Their line stays open for good.",
-            when: "When 13 helps you and a rival: take it before anyone calls it.",
+            when: "When 13 helps you and a rival: a normal call would finish their line too, so take it for yourself.",
           },
           CELL_SWAP: {
             s1: "Your top row waits on 3, while 12 is already called but stranded below.",
@@ -623,13 +628,14 @@ export const en = {
       howToTitle: "How to use",
       strengthsTitle: "Strengths",
       counterTitle: "Counterplay",
-      modesNote: "Skills work in Standard and Ranked matches. Casual is always skill-free.",
+      modesNote:
+        "Skills work in Standard rooms, and in VS Bot and Quick Match with Skills On. Casual is always skill-free. Until you play a card, its number is yours: rivals can't call it. Nullify's number stays open.",
       notFoundTitle: "No such page in the codex",
       notFoundBody: "This skill id isn't in the catalog (yet). New drops get their page the moment they're registered.",
       fallback: {
         story: "A new page of the codex is still being written. This skill's story arrives with its drop.",
         howTo: [
-          "Add it to your loadout before a Standard or Ranked match.",
+          "Add it to your loadout before a match with skills on.",
           "Play it on your turn and follow its prompt.",
           "Watch the Nullify window if one opens.",
         ],
@@ -652,7 +658,7 @@ export const en = {
           story:
             "Every caller in the hall obeys the draw - except a dauber carrying this. The Wild Daub is the oldest trick in TheBingoFi: a thumb pressed onto a cell no number ever named. For years the referees argued; the codex finally allowed it - one press per match, for anyone bold enough to carry it.",
           howTo: [
-            "Add Wild Daub to your loadout before a Standard or Ranked match (2 skill slots, 1 charge).",
+            "Add Wild Daub to your loadout before a match with skills on (2 skill slots, 1 charge).",
             "On your turn, play the card: the number on it (7) is marked on your board.",
             "Survive the Nullify window: any opponent holding Nullify may cancel the daub (your charge stays spent either way).",
             "No call needed, and the mark counts toward lines just like a called one. Rivals still need 7 called.",
@@ -668,7 +674,7 @@ export const en = {
           story:
             "Tempo is the hall's hidden currency, and the Double Call spends it all at once: two numbers named in a single breath. The crowd loves the sound. Opponents dread the silence just before it.",
           howTo: [
-            "Add Double Call to your loadout before a Standard or Ranked match (1 charge).",
+            "Add Double Call to your loadout before a match with skills on (1 charge).",
             "Play it on your turn: the number on it (22) is called.",
             "If no one Nullifies it, 22 marks every board and it's still your turn.",
             "Then make your normal call - two numbers in one turn.",
@@ -685,7 +691,7 @@ export const en = {
           story:
             "Some numbers are whispered, not called. A Ghost Call slips past every other board in the room - only yours hears it. The caller's lips move, the hall stays silent, and one mark appears where no one else can follow.",
           howTo: [
-            "Add Ghost Call to your loadout before a Standard or Ranked match (1 charge).",
+            "Add Ghost Call to your loadout before a match with skills on (1 charge).",
             "Play it on your turn: the number on it (13) is yours.",
             "If no one Nullifies it, 13 marks ONLY your own board.",
             "13 is locked after that - nobody can call it, so rivals never get it.",
@@ -701,10 +707,10 @@ export const en = {
           story:
             "The draft locks your board - unless you kept the architect's pencil. Cell Swap redraws fate mid-match: two of your cells trade places, and a dead corner becomes a live line. It happens too fast for anyone to object. Literally: no skill in the codex can interrupt it.",
           howTo: [
-            "Add Cell Swap to your loadout before a Standard or Ranked match (1 charge).",
+            "Add Cell Swap to your loadout before a match with skills on (1 charge).",
             "Play it on your turn and tap any cell on your own board: the number on the card (12) moves there.",
             "The two numbers trade places instantly - there is no Nullify window; it cannot be cancelled.",
-            "Marks follow the numbers: once 12 is called, it stays marked in its new cell.",
+            "Called marks follow the numbers: once 12 is called, it stays marked in its new cell. A Wild Daub or Nullify mark stays on its cell.",
           ],
           strengths: [
             "The only active skill Nullify cannot touch - it always resolves.",
@@ -717,7 +723,7 @@ export const en = {
           story:
             "The loudest play in the hall is a quiet no. Nullify is carried, not cast - a counter held in reserve that erases an opponent's masterpiece the moment it is declared. Only ten copies exist. Most players will never hold one.",
           howTo: [
-            "Add Nullify to your loadout before a Standard or Ranked match (1 charge).",
+            "Add Nullify to your loadout before a match with skills on (1 charge).",
             "You never play it on your own turn - it waits.",
             "When an opponent uses Wild Daub, Double Call, or Ghost Call, a window opens for you.",
             "Cancel to spend your charge and erase their skill (their charge stays spent too) - the number on your card (25) is marked on your board. Or pass and keep yours.",
@@ -740,7 +746,7 @@ export const en = {
     report: "Report",
     reported: "Reported",
     mute: "Mute",
-    mutedNote: "You muted {count} player(s).",
+    mutedNote: { one: "You muted {count} player.", other: "You muted {count} players." },
     unmuteAll: "Unmute all",
     quickPhrases: {
       gg: "GG!",
@@ -763,12 +769,12 @@ export const en = {
       view: "View",
       back: "All clubs",
       members: "{count}/30 members",
-      rankLine: "#{rank} this week · {score} wins",
+      rankLine: { one: "#{rank} this week · {count} win", other: "#{rank} this week · {count} wins" },
       goalTitle: "Weekly goal",
       goalLine: "{progress} / {target} wins",
       goalDone: "Goal reached!",
       roster: "Members",
-      winsCount: "{count} wins",
+      winsCount: { one: "{count} win", other: "{count} wins" },
       owner: "Owner",
       you: "You",
       clubFeed: "Club activity",
@@ -798,11 +804,11 @@ export const en = {
         clap: "Nice",
       },
     },
-    subtitle: "Global social hub. Talk strategy, find opponents, show off & promote your collection.",
+    subtitle: "Everyone's wins in Activity, your Club and the weekly Club Battle, and a global chat in Posts.",
     nicknamePrompt: "Set a nickname first to start chatting in the Clubhouse",
     nicknameLabel: "Nickname",
     nicknameSave: "Save",
-    composerPlaceholder: 'Chat, show off, or sell your collection... e.g. "selling a rare Wild Daub, check my profile"',
+    composerPlaceholder: 'Chat, talk strategy or show off your board... e.g. "GG! Anyone up for a rematch?"',
     send: "Send",
     attachSkillLabel: "Attach a skill",
     attachSkillNone: "No skill",
@@ -816,7 +822,7 @@ export const en = {
     viewInMarket: "view in Market",
     resultWon: "Won",
     resultLost: "Lost",
-    resultCalls: "{count} calls",
+    resultCalls: { one: "{count} call", other: "{count} calls" },
     resultOpponentPrefix: "Opponent: ",
     boardAttachmentLabel: "Board",
     replyPlaceholder: "Write a reply...",
@@ -862,7 +868,7 @@ export const en = {
     viewPublicProfile: "View public collection",
     shareNote: "Sharing happens on your public collection page - it shows your wallet address, never your account.",
     /** Shown in place of the collection while no wallet is linked; guest play needs none (CLAUDE.md). */
-    walletGuestNote: "Guest play works fully without a wallet - one is only needed to own Skill & Skin NFTs.",
+    walletGuestNote: "Guest play works fully without a wallet - one is only needed to own Skill NFTs.",
   },
   tour: {
     next: "Next",
@@ -889,7 +895,7 @@ export const en = {
       },
       learnSkills: {
         title: "Skills bend the rules",
-        body: "Skill cards act on the number printed on them: mark it for free, call it twice, or keep it for yourself. Turn Skills On when you play.",
+        body: "Skill cards act on the number printed on them: mark it for free, call it for everyone and still make your own call, or keep it for yourself. Turn Skills On when you play.",
       },
       home: {
         title: "Home",
@@ -909,7 +915,7 @@ export const en = {
       },
       clubhouse: {
         title: "Clubhouse",
-        body: "Share your wins and boards, reply to other players, and tap anyone's name to see their profile.",
+        body: "Follow everyone's wins in Activity, team up in a Club for the weekly Club Battle, and chat in Posts. Tap any name to see that player's profile.",
       },
       profile: {
         title: "Your profile",
@@ -966,7 +972,7 @@ export const en = {
     totalItemsLabel: "Total items",
     loading: "Loading collection...",
     error: "Failed to load collection",
-    empty: "No skill/skin NFTs yet",
+    empty: "No skill NFTs yet",
     copyLink: "Copy Link",
     linkCopied: "Link copied",
     shareX: "Share on X",
@@ -984,6 +990,11 @@ export const en = {
     } as Record<string, string>,
     cosmeticFallback: "Quest reward",
     cosmeticsLabel: "Badges",
+  },
+  /** The app's 404 (app/not-found.tsx); its link home reuses `common.back`. */
+  notFound: {
+    title: "Page not found",
+    body: "This page doesn't exist, or it has moved.",
   },
   /**
    * One player-facing sentence per `ErrorCode` on the wire (see
@@ -1055,12 +1066,14 @@ export const en = {
     MESSAGE_TOO_LONG: "That message is too long.",
     INVALID_ATTACHMENT: "That attachment isn't valid.",
     REPLY_TARGET_NOT_FOUND: "The message you're replying to is gone.",
-    PLAY_FIRST: "Finish one match first, then you can post in the Clubhouse. Stamps work right away.",
+    PLAY_FIRST:
+      "Finish one match first. Then you can post in the Clubhouse and found or join a club. Stamps work right away.",
     CLUB_NAME_TAKEN: "That club name or tag is already taken.",
     CLUB_FULL: "That club is full (30 members).",
     ALREADY_IN_CLUB: "You're already in a club. Leave it first.",
     NOT_IN_CLUB: "You're not in a club.",
-    INVALID_CLUB_NAME: "Club names are 3-24 letters, digits or spaces, and tags 2-4 letters or digits.",
+    INVALID_CLUB_NAME:
+      "Club names are 3-24 letters, digits, spaces, _ or -, and tags are 2-4 Latin letters (A-Z) or digits.",
     REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",

@@ -24,7 +24,6 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useSkillPrices } from "@/hooks/useSkillPrices";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
-import { errorMessage } from "@/i18n/errors";
 import { contractAddresses, explorerAddressUrl, explorerTxUrl } from "@/lib/chain";
 import { buyGate, maxBuyAmount } from "@/lib/skillPurchase";
 import { tierForMaxSupply } from "@/lib/skillTier";
@@ -130,7 +129,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
                 failure - is what it is called. */}
             <h1 className="font-regal text-2xl font-bold uppercase tracking-[0.06em] text-cream">{t.title}</h1>
             <p role="alert" className="text-sm text-cream-muted">
-              {t.error}: {errorMessage(strings[locale], undefined, catalog.error ?? "")}
+              {t.error}
             </p>
           </div>
         </section>
@@ -350,7 +349,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
 
           {sales.error && (
             <p role="alert" className="rounded-2xl bg-hall-deep px-4 py-2.5 text-sm text-cream-muted">
-              {t.error}: {errorMessage(strings[locale], undefined, sales.error)}
+              {t.error}
             </p>
           )}
 

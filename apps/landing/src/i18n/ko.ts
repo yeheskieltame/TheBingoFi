@@ -10,7 +10,7 @@ import type { LandingDictionary } from "./index.ts";
  *   five skill names, OP Stack, ERC-1155. They are printed that way on the
  *   NFTs, in the on-chain catalog, and in GIWA's own docs.
  * - Established Korean gaming loanwords elsewhere: 데일리 챌린지, 퀘스트,
- *   마켓플레이스, 로드아웃, 랭킹, 플라자, 매치, 드래프트.
+ *   마켓플레이스, 로드아웃, 랭킹, 클럽하우스, 매치, 드래프트, 빙고 포인트.
  * - Polite formal register (-습니다 / -하세요) for sentences; concise noun
  *   phrases for nav items, labels, and buttons, the way Korean games write them.
  * - Glossary: 드래프트(draft) / 콜(call, the noun/loanword — "숫자를 부르다" is
@@ -64,7 +64,7 @@ export const ko: LandingDictionary = {
     },
     premise: {
       label: "전제",
-      body: "베팅할 것이 없는 무료 플레이 게임입니다. 모든 매치는 게임 서버에서 진행되고, 체인에는 여러분이 소유한 것만 기록됩니다. 보상은 XP, 시즌 포인트, 코스메틱이며 돈은 결코 아닙니다.",
+      body: "베팅할 것이 없는 무료 플레이 게임입니다. 모든 매치는 게임 서버에서 진행되고, 체인에는 여러분이 소유한 것만 기록됩니다. 보상은 XP, 빙고 포인트, 코스메틱이며 돈은 결코 아닙니다.",
     },
     skills: {
       aside:
@@ -77,7 +77,7 @@ export const ko: LandingDictionary = {
   howToPlay: {
     title: "게임 규칙",
     subtitle:
-      "세 단계, 하나의 보드, 운에 맡기지 않습니다. 모든 숫자는 플레이어가 직접 부르기 때문에 매 호출이 곧 전략입니다.",
+      "세 단계, 하나의 보드, 운에 맡기지 않습니다. 모든 숫자는 플레이어가 직접 부르기 때문에 매 콜이 곧 전략입니다.",
     factLabel: "방당 플레이어 수",
     steps: [
       {
@@ -101,7 +101,8 @@ export const ko: LandingDictionary = {
   },
   skills: {
     title: "스킬 NFT",
-    subtitle: "매치 도중에 꺼내 쓰는 액티브 카드입니다. 온체인에서 소유하고 스탠다드 방에서 사용하세요.",
+    subtitle:
+      "매치 도중에 꺼내 쓰는 액티브 카드입니다. 온체인에서 소유하고 스탠다드 방, VS 봇, 퀵 매치에서 사용하세요.",
     counterLabel: "대응",
     chargeNote: "매치당 차지 1회",
     loadoutNote:
@@ -113,13 +114,16 @@ export const ko: LandingDictionary = {
     tiles: {
       daily: {
         title: "데일리 챌린지",
-        body: "하루에 하나, 전 세계가 똑같이 푸는 시드 기반 퍼즐입니다. 빠르게 풀고, 그리드를 공유하고, 일일 랭킹을 끌어올리세요.",
+        body: "하루에 하나, 전 세계가 똑같이 푸는 시드 기반 퍼즐입니다. 빠르게 풀고, 그리드를 공유하고, 데일리 랭킹을 끌어올리세요.",
       },
-      quests: { title: "퀘스트", body: "XP와 시즌 포인트를 주는 일일·주간 목표입니다." },
-      plaza: { title: "클럽하우스", body: "스킬 카드와 매치 결과를 자랑할 수 있는 글로벌 채팅입니다." },
+      quests: { title: "퀘스트", body: "XP와 빙고 포인트를 주는 일일·주간 목표입니다." },
+      plaza: {
+        title: "클럽하우스",
+        body: "큰 승리마다 올라오는 활동 카드, 주간 목표와 클럽 배틀이 있는 클럽, 그리고 글로벌 채팅이 있습니다.",
+      },
       market: {
         title: "마켓플레이스",
-        body: "스킬·스킨 NFT의 1차 판매입니다. 동적 가격과 5% 크리에이터 로열티가 적용됩니다.",
+        body: "스킬 NFT의 1차 판매입니다. 동적 가격과 5% 크리에이터 로열티가 적용되며, 스킨은 나중에 추가됩니다.",
       },
       profiles: { title: "공개 프로필", body: "모든 지갑에는 컬렉션을 보여 주는 공유 가능한 프로필이 있습니다." },
     },
@@ -127,7 +131,7 @@ export const ko: LandingDictionary = {
   },
   onchain: {
     title: "웹2 게임플레이, 웹3 소유권",
-    body: "매치는 전부 게임 서버에서 진행됩니다. 가스도, 지갑 팝업도, 블록을 기다리는 시간도 없습니다. 체인에는 소유한 것만 기록됩니다. 모든 스킬과 스킨을 담는 ERC-1155 컬렉션 하나, 각 아이템을 설명하는 레지스트리, 그리고 구매 시점에 민팅하는 마켓플레이스입니다.",
+    body: "매치는 전부 게임 서버에서 진행됩니다. 가스도, 지갑 팝업도, 블록을 기다리는 시간도 없습니다. 체인에는 소유한 것만 기록됩니다. 모든 스킬(그리고 나중에는 스킨)을 담는 ERC-1155 컬렉션 하나, 각 아이템을 설명하는 레지스트리, 그리고 구매 시점에 민팅하는 마켓플레이스입니다.",
     facts: {
       networkLabel: "네트워크",
       networkValue: "GIWA Sepolia (OP Stack L2)",
@@ -156,17 +160,16 @@ export const ko: LandingDictionary = {
       close: "콜 하나하나로 쌓아 올립니다.",
     },
     subtext:
-      "모든 매치는 드래프트로 시작해 기록으로 끝납니다. 판돈도, 상금도, 지급도 없습니다. 오직 실력이 라인으로 옮겨질 뿐입니다. 온체인에서 소유한 것은 여러분의 것이고, 매치에서 얻는 것은 XP와 시즌 포인트, 코스메틱입니다.",
+      "모든 매치는 드래프트로 시작해 기록으로 끝납니다. 판돈도, 상금도, 지급도 없습니다. 오직 실력이 라인으로 옮겨질 뿐입니다. 온체인에서 소유한 것은 여러분의 것이고, 매치에서 얻는 것은 XP와 빙고 포인트, 코스메틱입니다.",
     network: "GIWA Sepolia · chain 91342",
     cta: "앱 실행하기",
     copyright: "© THEBINGOFI MMXXVI",
   },
   footer: {
     whitepaper: "백서",
-    github: "GitHub",
     explorer: "블록 익스플로러",
     disclaimer:
-      "TheBingoFi는 무료 플레이 게임입니다. 베팅도, 상금 지급도 없습니다. 보상은 XP, 시즌 포인트, 코스메틱뿐입니다.",
+      "TheBingoFi는 무료 플레이 게임입니다. 베팅도, 상금 지급도 없습니다. 보상은 XP, 빙고 포인트, 코스메틱뿐입니다.",
   },
 };
 
@@ -198,6 +201,4 @@ export const KO_INTENTIONALLY_LATIN: readonly string[] = [
   "closing.network",
   // A symbol, the Latin wordmark, and a Roman numeral.
   "closing.copyright",
-  // GitHub is the platform's brand name, written in Latin in Korean too.
-  "footer.github",
 ];
