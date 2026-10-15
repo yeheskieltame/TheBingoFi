@@ -1068,12 +1068,13 @@ export const en = {
     REPLY_TARGET_NOT_FOUND: "The message you're replying to is gone.",
     PLAY_FIRST:
       "Finish one match first. Then you can post in the Clubhouse and found or join a club. Stamps work right away.",
-    CLUB_NAME_TAKEN: "That club name or tag is already taken.",
+    CLUB_NAME_TAKEN: "That club name is already taken.",
+    CLUB_TAG_TAKEN: "That club tag is already taken.",
     CLUB_FULL: "That club is full (30 members).",
     ALREADY_IN_CLUB: "You're already in a club. Leave it first.",
     NOT_IN_CLUB: "You're not in a club.",
     INVALID_CLUB_NAME:
-      "Club names are 3-24 letters, digits, spaces, _ or -, and tags are 2-4 Latin letters (A-Z) or digits.",
+      "Club names are 3-24 letters, digits, spaces, _ or -, with no blocked words. Tags are 2-4 Latin letters (A-Z) or digits.",
     REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",

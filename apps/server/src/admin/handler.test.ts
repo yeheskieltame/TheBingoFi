@@ -65,8 +65,13 @@ test("without Postgres GET /announcement is null and cacheable for a minute", as
     assert.equal(res.headers.get("access-control-allow-origin"), "https://app.thebingofi.xyz");
     assert.deepEqual(await res.json(), { ok: true, data: { announcement: null } });
 
+    const head = await fetch(`${baseUrl}/announcement`, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), "");
+
     const post = await fetch(`${baseUrl}/announcement`, { method: "POST" });
-    assert.equal(post.status, 404);
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.get("allow"), "GET, HEAD");
   });
 });
 

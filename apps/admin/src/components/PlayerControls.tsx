@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice, Field } from "@/components/ui";
 import { formatNumber, formatSigned } from "@/lib/format";
-import { parseBpDelta, requiredText } from "@/lib/validate";
+import { MAX_NICKNAME_LENGTH, MAX_REASON_LENGTH, parseBpDelta, requiredText } from "@/lib/validate";
 
 /** Runs `action`; resolves true on success (the caller's mutation state carries the error). */
 async function attempt(action: () => Promise<unknown>): Promise<boolean> {
@@ -57,7 +57,7 @@ export function BanControl({ name, banned, banReason, pending, error, onBan, onU
           className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const parsed = requiredText(reason, "Reason");
+            const parsed = requiredText(reason, "Reason", MAX_REASON_LENGTH);
             setInvalid(parsed.ok ? null : parsed.error);
             if (parsed.ok) setConfirming("ban");
           }}
@@ -67,6 +67,7 @@ export function BanControl({ name, banned, banReason, pending, error, onBan, onU
               id={`${id}-reason`}
               className="input"
               rows={2}
+              maxLength={MAX_REASON_LENGTH}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               aria-invalid={invalid !== null}
@@ -139,7 +140,7 @@ export function PointsControl({ name, balance, pending, error, onAdjust, onReset
         onSubmit={(e) => {
           e.preventDefault();
           const d = parseBpDelta(delta);
-          const r = requiredText(reason, "Reason");
+          const r = requiredText(reason, "Reason", MAX_REASON_LENGTH);
           if (!d.ok) return setInvalid(d.error);
           if (!r.ok) return setInvalid(r.error);
           setInvalid(null);
@@ -157,7 +158,13 @@ export function PointsControl({ name, balance, pending, error, onAdjust, onReset
             />
           </Field>
           <Field label="Reason" htmlFor={`${id}-reason`} hint="Required; stored on the ledger row.">
-            <input id={`${id}-reason`} className="input" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <input
+              id={`${id}-reason`}
+              className="input"
+              maxLength={MAX_REASON_LENGTH}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
           </Field>
         </div>
         {invalid ? <p className="text-red-800">{invalid}</p> : null}
@@ -221,13 +228,19 @@ export function RenameControl({ current, pending, error, onRename }: RenameContr
       onSubmit={async (e) => {
         e.preventDefault();
         setDone(false);
-        const parsed = requiredText(nickname, "Nickname", 64);
+        const parsed = requiredText(nickname, "Nickname", MAX_NICKNAME_LENGTH);
         setInvalid(parsed.ok ? null : parsed.error);
         if (parsed.ok && (await attempt(() => onRename(parsed.value)))) setDone(true);
       }}
     >
       <Field label="Nickname" htmlFor={`${id}-nick`}>
-        <input id={`${id}-nick`} className="input" value={nickname} onChange={(e) => setNickname(e.target.value)} />
+        <input
+          id={`${id}-nick`}
+          className="input"
+          maxLength={MAX_NICKNAME_LENGTH}
+          value={nickname}
+          onChange={(e) => setNickname(e.target.value)}
+        />
       </Field>
       {invalid ? <p className="text-red-800">{invalid}</p> : null}
       <ErrorNotice error={error} />

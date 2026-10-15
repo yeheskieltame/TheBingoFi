@@ -8,8 +8,10 @@
 
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { createServer, type Server as NodeHttpServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
+import { Server as SocketIoServer } from "socket.io";
 
 import type { SkillDef } from "../chain/reader.ts";
 import { chainUnavailable } from "../chain/catalogCache.ts";
@@ -17,7 +19,7 @@ import { BOARD_SIZE, LINES, type Board } from "@thebingofi/engine";
 import { challengeNumber, playChallenge } from "@thebingofi/engine/daily";
 import { createLeaderboardStore, type LeaderboardStore } from "./dailyLeaderboard.ts";
 import { dailyCallSequence } from "./dailySequence.ts";
-import { createHttpHandler, type HttpHandlerOptions } from "./http.ts";
+import { createHttpHandler, shouldUpgrade, type HttpHandlerOptions } from "./http.ts";
 import { recordProgressionEvent } from "./progressionStore.ts";
 import { recordEvent } from "./questStore.ts";
 import { grantCosmetic } from "./cosmeticStore.ts";
@@ -1214,4 +1216,82 @@ test("a banned account can't play the daily challenge (403 BANNED)", async () =>
     if (!body.ok) assert.equal(body.code, "BANNED");
   });
   assert.deepEqual(await leaderboardStore.getPlayedDates(banned.accountId), []);
+});
+
+// -- transport robustness ---------------------------------------------------
+
+/** Sends raw bytes and returns whatever comes back before the server closes or `ms` pass. */
+async function rawRequest(url: string, request: string, ms = 1500): Promise<string> {
+  const { hostname, port } = new URL(url);
+  const socket = connect(Number(port), hostname);
+  await once(socket, "connect");
+  socket.write(request);
+  let reply = "";
+  socket.on("data", (chunk: Buffer) => (reply += chunk.toString("utf8")));
+  await Promise.race([once(socket, "close"), new Promise((resolve) => setTimeout(resolve, ms))]);
+  socket.destroy();
+  return reply;
+}
+
+test("preflight answers may be reused for 2 hours; every answer varies on Origin", async () => {
+  const res = await fetch(`${baseUrl}/points/me`, { method: "OPTIONS", headers: { origin: APP_ORIGIN } });
+  assert.equal(res.headers.get("access-control-max-age"), "7200");
+  assert.match((await fetch(`${baseUrl}/health`)).headers.get("vary") ?? "", /Origin/);
+});
+
+test("HEAD answers like GET without a body", async () => {
+  const res = await fetch(`${baseUrl}/health`, { method: "HEAD" });
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), "");
+});
+
+test("a malformed absolute-form request target is a 400, not a 500", async () => {
+  for (const target of ["http://[/", "http://%zz/health", "https://[x]/"]) {
+    const reply = await rawRequest(baseUrl, `GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
+    assert.match(reply, /^HTTP\/1\.1 400 /, target);
+  }
+});
+
+test("a client hanging up mid-body logs nothing and leaves the server healthy", async () => {
+  const { token } = await newAccount();
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => void logged.push(args);
+  try {
+    const { hostname, port } = new URL(baseUrl);
+    const socket = connect(Number(port), hostname);
+    await once(socket, "connect");
+    socket.write(
+      `POST /daily/play HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${token}\r\n` +
+        `Content-Type: application/json\r\nContent-Length: 5000\r\n\r\n{"nickname":`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    socket.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal((await fetch(`${baseUrl}/health`)).status, 200);
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(logged, []);
+});
+
+test("a request offering an upgrade (curl --http2) gets a normal answer next to Socket.IO", async () => {
+  const server = createServer(
+    { shouldUpgradeCallback: shouldUpgrade },
+    createHttpHandler({ identityStore, leaderboardStore, dailySalt: TEST_SALT, now: () => clock }),
+  );
+  const io = new SocketIoServer(server);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const reply = await rawRequest(
+      url,
+      "GET /health HTTP/1.1\r\nHost: x\r\nConnection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\n" +
+        "HTTP2-Settings: AAMAAABkAAQAoAAAAAIAAAAA\r\n\r\n",
+      500,
+    );
+    assert.match(reply, /^HTTP\/1\.1 200 /);
+  } finally {
+    await io.close();
+  }
 });

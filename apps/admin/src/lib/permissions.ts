@@ -12,6 +12,7 @@ export type AdminAction =
   | "player.rename"
   | "flag.resolve"
   | "plaza.delete"
+  | "club.moderate"
   | "announcement.edit"
   | "admins.manage"
   | "season.create"
@@ -27,6 +28,7 @@ const REQUIRED: Readonly<Record<AdminAction, AdminRole>> = {
   "player.rename": "admin",
   "flag.resolve": "admin",
   "plaza.delete": "admin",
+  "club.moderate": "admin",
   "announcement.edit": "admin",
   "admins.manage": "owner",
   "season.create": "owner",

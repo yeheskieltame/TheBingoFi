@@ -5,6 +5,14 @@ export type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok
 /** Upper bound on one manual BP adjustment, to catch an extra zero. */
 export const MAX_BP_ADJUST = 1_000_000;
 
+/** The server's text limits (apps/server/src/admin/validate.ts), so a form catches what the server would refuse. */
+export const MAX_NICKNAME_LENGTH = 24;
+export const MAX_REASON_LENGTH = 200;
+export const MAX_SEASON_NAME_LENGTH = 48;
+export const MAX_ANNOUNCEMENT_LENGTH = 280;
+export const MAX_CLUB_NAME_LENGTH = 24;
+export const MAX_CLUB_TAG_LENGTH = 4;
+
 /** A signed, non-zero integer such as "+50", "-20" or "75". */
 export function parseBpDelta(input: string): Parsed<number> {
   const s = input.trim();
@@ -28,11 +36,11 @@ export function isWalletAddress(input: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(input.trim());
 }
 
-/** Season ids are short slugs such as "S2". */
+/** Season ids are short slugs such as "S2" (the server's rule: 1-16 of A-Z, a-z, 0-9, _ or -). */
 export function parseSeasonId(input: string, existing: readonly string[]): Parsed<string> {
   const value = input.trim();
-  if (!/^[A-Za-z0-9._-]{1,32}$/.test(value)) {
-    return { ok: false, error: "Use 1-32 letters, digits, dots, dashes or underscores." };
+  if (!/^[A-Za-z0-9_-]{1,16}$/.test(value)) {
+    return { ok: false, error: "Use 1-16 letters, digits, dashes or underscores." };
   }
   if (existing.some((id) => id.toLowerCase() === value.toLowerCase())) {
     return { ok: false, error: `Season ${value} already exists.` };

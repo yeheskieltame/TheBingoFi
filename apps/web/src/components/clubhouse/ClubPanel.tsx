@@ -132,7 +132,8 @@ export default function ClubPanel({ clubs, nickname, muted, onSetNickname }: Clu
   if (clubs.open) {
     const { club, events } = clubs.open;
     const isMine = clubs.mine === club.id;
-    const done = club.goal.progress >= club.goal.target;
+    // `reached` stays true once the week's goal is sealed, whoever joins or leaves later.
+    const done = club.goal.reached || club.goal.progress >= club.goal.target;
     const percent = Math.min(100, Math.round((club.goal.progress / club.goal.target) * 100));
     return (
       <div className="space-y-4">

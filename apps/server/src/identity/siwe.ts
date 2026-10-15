@@ -85,8 +85,9 @@ export function createSiweChallenges(
   const now = opts.now ?? Date.now;
   const open = new Map<string, OpenChallenge>();
 
+  // An expired challenge is kept for another TTL, so using it says WALLET_NONCE_EXPIRED, not _MISSING.
   function sweep(at: number): void {
-    for (const [nonce, challenge] of open) if (challenge.expiresAt <= at) open.delete(nonce);
+    for (const [nonce, challenge] of open) if (challenge.expiresAt + ttlMs <= at) open.delete(nonce);
   }
 
   return {

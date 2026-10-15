@@ -1,9 +1,10 @@
 /**
  * Back office reads and writes (Postgres only). Reads the gameplay tables
  * other modules own; writes only admin rows, bans, renames, flag
- * resolutions, plaza deletions, seasons, announcements and admin_adjust
- * ledger rows. Every write runs in one transaction with exactly one
- * admin_audit row. Timestamps come from the injected clock.
+ * resolutions, plaza deletions and unhides, club renames and closures,
+ * seasons, announcements and admin_adjust ledger rows. Every write runs in
+ * one transaction with exactly one admin_audit row. Timestamps come from the
+ * injected clock.
  */
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -20,6 +21,8 @@ import type {
   AdminQuestSaveRequest,
   AdminSettingsResponse,
   AdminAdminRow,
+  AdminClubListResponse,
+  AdminClubRow,
   AdminAuditListResponse,
   AdminAuditRow,
   AdminFlagListResponse,
@@ -33,6 +36,7 @@ import type {
   AdminPlayerListResponse,
   AdminPlayerRow,
   AdminPlazaListResponse,
+  AdminPlazaRow,
   AdminRole,
   AdminSeasonRow,
   AnnouncementView,
@@ -48,7 +52,14 @@ import {
   type QuestSqlRow,
   type SkillMetaSqlRow,
 } from "../liveops/liveOps.ts";
-import { AdminHttpError, encodeTimeCursor, escapeLike, isUuid, type TimeCursor } from "./validate.ts";
+import {
+  AdminHttpError,
+  encodeTimeCursor,
+  escapeLike,
+  isUuid,
+  MAX_POINTS_BALANCE,
+  type TimeCursor,
+} from "./validate.ts";
 
 export const PAGE_SIZE = 50;
 const DETAIL_LEDGER_LIMIT = 50;
@@ -63,7 +74,10 @@ function notFound(message: string): AdminHttpError {
   return new AdminHttpError(404, message, "NOT_FOUND");
 }
 
-function conflict(message: string, code: "INVALID_PAYLOAD" | "WALLET_NOT_LINKED" = "INVALID_PAYLOAD"): AdminHttpError {
+function conflict(
+  message: string,
+  code: "INVALID_PAYLOAD" | "WALLET_NOT_LINKED" | "CLUB_NAME_TAKEN" | "CLUB_TAG_TAKEN" = "INVALID_PAYLOAD",
+): AdminHttpError {
   return new AdminHttpError(409, message, code);
 }
 
@@ -272,6 +286,35 @@ async function seasonRow(db: Db, id: string): Promise<AdminSeasonRow> {
   return toSeasonRow(rows[0]);
 }
 
+interface ClubSqlRow {
+  readonly id: string;
+  readonly name: string;
+  readonly tag: string;
+  readonly members: number;
+  readonly owner_id: string;
+  readonly owner_nickname: string | null;
+  readonly created_at: Date;
+}
+
+const CLUB_SELECT = `
+  SELECT c.id, c.name, c.tag, c.owner_id, c.created_at,
+         (SELECT count(*)::int FROM club_members m WHERE m.club_id = c.id) AS members,
+         COALESCE((SELECT m.nickname FROM club_members m WHERE m.account_id = c.owner_id AND m.club_id = c.id),
+                  (SELECT p.nickname FROM players p WHERE p.id = c.owner_id)) AS owner_nickname
+  FROM clubs c`;
+
+function toClubRow(row: ClubSqlRow): AdminClubRow {
+  return {
+    id: row.id,
+    name: row.name,
+    tag: row.tag,
+    members: row.members,
+    ownerId: row.owner_id,
+    ownerNickname: row.owner_nickname,
+    createdAt: iso(row.created_at),
+  };
+}
+
 interface AnnouncementSqlRow {
   readonly id: string;
   readonly text_en: string;
@@ -304,12 +347,21 @@ export interface AdminStore {
   ban(admin: string, id: string, reason: string): Promise<AdminPlayerRow>;
   unban(admin: string, id: string): Promise<AdminPlayerRow>;
   adjustPoints(admin: string, id: string, delta: number, reason: string): Promise<AdminPlayerRow>;
+  /** Pins the name: gameplay shows it instead of the client's (identity.ts's nicknameFor). */
   rename(admin: string, id: string, nickname: string): Promise<AdminPlayerRow>;
+  /** Ends the session with this token hash (sign-out). */
+  endSession(admin: string, tokenHash: string): Promise<null>;
   listMatches(account: string | null, cursor: TimeCursor | null): Promise<AdminMatchListResponse>;
   listFlags(status: AdminFlagStatus | null, cursor: string | null): Promise<AdminFlagListResponse>;
   resolveFlag(admin: string, id: string, status: Exclude<AdminFlagStatus, "open">): Promise<AdminFlagRow>;
   listPlaza(cursor: TimeCursor | null): Promise<AdminPlazaListResponse>;
-  deletePlaza(admin: string, id: string): Promise<{ deleted: number }>;
+  /** Deletes a message with its replies and reports; `ids` are every message removed. */
+  deletePlaza(admin: string, id: string): Promise<{ deleted: number; ids: string[] }>;
+  /** Shows a report-hidden message again and clears its reports. */
+  unhidePlaza(admin: string, id: string): Promise<{ reportsCleared: number }>;
+  listClubs(): Promise<AdminClubListResponse>;
+  renameClub(admin: string, id: string, name: string, tag: string): Promise<AdminClubRow>;
+  deleteClub(admin: string, id: string): Promise<{ members: number }>;
   listSeasons(): Promise<AdminSeasonRow[]>;
   createSeason(admin: string, id: string, name: string): Promise<AdminSeasonRow>;
   closeSeason(admin: string, id: string): Promise<AdminSeasonRow>;
@@ -591,6 +643,11 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
         );
         const next = balance.rows[0]!.balance + delta;
         if (next < 0) throw conflict(`The balance can't go below 0 (current balance ${balance.rows[0]!.balance})`);
+        if (next > MAX_POINTS_BALANCE) {
+          throw conflict(
+            `The balance can't go above ${MAX_POINTS_BALANCE} (current balance ${balance.rows[0]!.balance})`,
+          );
+        }
 
         const sourceId = `admin:${randomUUID()}`;
         await client.query(
@@ -616,8 +673,17 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
           [id],
         );
         if (!rows[0]) throw notFound("Player not found");
-        await client.query(`UPDATE players SET nickname = $2 WHERE id = $1`, [id, nickname]);
+        // Pinned: rooms, the Plaza, clubs and the Daily board show this name from now on.
+        await client.query(`UPDATE players SET nickname = $2, nickname_pinned = true WHERE id = $1`, [id, nickname]);
+        await client.query(`UPDATE club_members SET nickname = $2 WHERE account_id = $1`, [id, nickname]);
         return { result: await playerRow(client, id), detail: { from: rows[0].nickname, to: nickname } };
+      });
+    },
+
+    endSession(admin, tokenHash) {
+      return write(admin, "auth.logout", admin, async (client) => {
+        await client.query(`DELETE FROM admin_sessions WHERE token_hash = $1`, [tokenHash]);
+        return { result: null, detail: {} };
       });
     },
 
@@ -678,16 +744,25 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
         attachment: PlazaMessage["attachment"] | null;
         created_at: Date;
         cursor_us: string;
+        player_id: string | null;
+        account_wallet: string | null;
+        account_nickname: string | null;
+        hidden: boolean;
+        reports: number;
       }>(
-        `SELECT id, nickname, text, skill_id, reply_to, attachment, created_at, ${microsOf("created_at")} AS cursor_us
-         FROM plaza_messages
-         WHERE ${timeCursorClause("created_at", "id", 1, 2)}
-         ORDER BY created_at DESC, id DESC LIMIT $3`,
+        `SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at,
+                ${microsOf("m.created_at")} AS cursor_us,
+                m.player_id, p.wallet AS account_wallet, p.nickname AS account_nickname,
+                m.hidden_at IS NOT NULL AS hidden,
+                (SELECT count(*)::int FROM plaza_reports r WHERE r.message_id = m.id) AS reports
+         FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id
+         WHERE ${timeCursorClause("m.created_at", "m.id", 1, 2)}
+         ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
         [cursor?.micros ?? null, cursor?.id ?? null, PAGE_SIZE + 1],
       );
       const { items, nextCursor } = page(
         rows,
-        (row): PlazaMessage => {
+        (row): AdminPlazaRow => {
           // Same legacy skillId -> attachment normalization as plaza/plaza.ts.
           const attachment =
             row.attachment ?? (row.skill_id === null ? undefined : { kind: "skill" as const, skillId: row.skill_id });
@@ -699,6 +774,11 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
             ...(row.reply_to === null ? {} : { replyTo: row.reply_to }),
             at: row.created_at.getTime(),
             ...(attachment === undefined ? {} : { attachment }),
+            accountId: row.player_id,
+            accountWallet: row.account_wallet,
+            accountNickname: row.account_nickname,
+            hidden: row.hidden,
+            reports: row.reports,
           };
         },
         (row) => encodeTimeCursor(row.cursor_us, row.id),
@@ -708,15 +788,92 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
 
     deletePlaza(admin, id) {
       return write(admin, "plaza.delete", id, async (client) => {
-        const { rows } = await client.query<{ id: string; nickname: string; text: string }>(
-          `DELETE FROM plaza_messages WHERE id = $1 OR reply_to = $1 RETURNING id, nickname, text`,
+        const { rows } = await client.query<{ id: string; player_id: string | null; nickname: string; text: string }>(
+          `DELETE FROM plaza_messages WHERE id = $1 OR reply_to = $1 RETURNING id, player_id, nickname, text`,
           [id],
         );
         const target = rows.find((row) => row.id === id);
         if (!target) throw notFound("Plaza message not found");
+        const ids = rows.map((row) => row.id);
+        await client.query(`DELETE FROM plaza_reports WHERE message_id = ANY($1::uuid[])`, [ids]);
         return {
-          result: { deleted: rows.length },
-          detail: { nickname: target.nickname, text: target.text, replies: rows.length - 1 },
+          result: { deleted: rows.length, ids },
+          detail: {
+            accountId: target.player_id,
+            nickname: target.nickname,
+            text: target.text,
+            replies: rows.length - 1,
+          },
+        };
+      });
+    },
+
+    unhidePlaza(admin, id) {
+      return write(admin, "plaza.unhide", id, async (client) => {
+        const shown = await client.query(`UPDATE plaza_messages SET hidden_at = NULL WHERE id = $1`, [id]);
+        if (shown.rowCount === 0) throw notFound("Plaza message not found");
+        // Cleared, or the next report would hide it again at once.
+        const cleared = await client.query(`DELETE FROM plaza_reports WHERE message_id = $1`, [id]);
+        const reportsCleared = cleared.rowCount ?? 0;
+        return { result: { reportsCleared }, detail: { reportsCleared } };
+      });
+    },
+
+    async listClubs() {
+      const { rows } = await pool.query<ClubSqlRow>(`${CLUB_SELECT} ORDER BY c.created_at DESC, c.id LIMIT 500`);
+      return { clubs: rows.map(toClubRow) };
+    },
+
+    renameClub(admin, id, name, tag) {
+      return write(admin, "club.rename", id, async (client) => {
+        const { rows } = await client.query<{ name: string; tag: string; created_at: Date }>(
+          `SELECT name, tag, created_at FROM clubs WHERE id = $1 FOR UPDATE`,
+          [id],
+        );
+        const before = rows[0];
+        if (!before) throw notFound("Club not found");
+        try {
+          await client.query(`UPDATE clubs SET name = $2, tag = $3 WHERE id = $1`, [id, name, tag]);
+        } catch (err) {
+          if ((err as { code?: string }).code !== "23505") throw err;
+          if ((err as { constraint?: string }).constraint === "clubs_tag_key") {
+            throw conflict("Another club has that tag", "CLUB_TAG_TAKEN");
+          }
+          throw conflict("Another club has that name", "CLUB_NAME_TAKEN");
+        }
+        // The club's own feed cards (social/activityStore.ts's clubFeed) take the new name too.
+        await client.query(
+          `UPDATE activity_events SET data = data || jsonb_build_object('club', $3::text, 'tag', $4::text)
+           WHERE data->>'kind' IN ('club_joined', 'club_goal') AND data->>'tag' = $1 AND created_at >= $2`,
+          [before.tag, before.created_at, name, tag],
+        );
+        const club = await client.query<ClubSqlRow>(`${CLUB_SELECT} WHERE c.id = $1`, [id]);
+        return {
+          result: toClubRow(club.rows[0]!),
+          detail: { from: { name: before.name, tag: before.tag }, to: { name, tag } },
+        };
+      });
+    },
+
+    deleteClub(admin, id) {
+      return write(admin, "club.delete", id, async (client) => {
+        const { rows } = await client.query<{ name: string; tag: string; created_at: Date }>(
+          `SELECT name, tag, created_at FROM clubs WHERE id = $1 FOR UPDATE`,
+          [id],
+        );
+        const club = rows[0];
+        if (!club) throw notFound("Club not found");
+        const members = await client.query(`DELETE FROM club_members WHERE club_id = $1`, [id]);
+        await client.query(`DELETE FROM clubs WHERE id = $1`, [id]);
+        const cards = await client.query(
+          `DELETE FROM activity_events
+           WHERE data->>'kind' IN ('club_joined', 'club_goal') AND data->>'tag' = $1 AND created_at >= $2`,
+          [club.tag, club.created_at],
+        );
+        const count = members.rowCount ?? 0;
+        return {
+          result: { members: count },
+          detail: { name: club.name, tag: club.tag, members: count, cardsRemoved: cards.rowCount ?? 0 },
         };
       });
     },

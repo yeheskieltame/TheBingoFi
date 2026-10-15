@@ -32,6 +32,7 @@ import {
   questSourceId,
   rankEntries,
   type RaisedFlag,
+  repeatPairAccounts,
   type Season,
   utcDay,
 } from "./model.ts";
@@ -205,7 +206,7 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
             at,
           ],
         );
-        if (inserted.rowCount !== 1) return { recorded: false, awards: [], flags: [] };
+        if (inserted.rowCount !== 1) return { recorded: false, awards: [], flags: [], repeatPair: [] };
 
         const since = new Date(at.getTime() - DAY_MS);
         const vsBot = record.botLevel !== null;
@@ -269,20 +270,25 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
           };
           for (const kind of flagsFor(stats, config())) {
             const detail = flagDetail(kind, record.matchId, stats, pair.opponent);
-            // At most one OPEN flag per kind; the account lock makes the check-then-insert safe.
+            // At most one OPEN flag per kind; the account lock makes the check-then-insert safe. A
+            // repeat_opponent flag an admin resolved stays quiet for that pair for the next 24h.
             const raised = await client.query(
               `INSERT INTO account_flags (account_id, kind, detail)
                SELECT $1::uuid, $2::text, $3::jsonb
                WHERE NOT EXISTS (
-                 SELECT 1 FROM account_flags WHERE account_id = $1::uuid AND kind = $2::text AND status = 'open'
+                 SELECT 1 FROM account_flags WHERE account_id = $1::uuid AND kind = $2::text
+                   AND (status = 'open'
+                        OR ($2::text = 'repeat_opponent' AND resolved_at > $4
+                            AND detail->>'opponent' = $3::jsonb->>'opponent'))
                )`,
-              [p.accountId, kind, JSON.stringify(detail)],
+              [p.accountId, kind, JSON.stringify(detail), since],
             );
             if (raised.rowCount === 1) flags.push({ accountId: p.accountId, kind, detail });
           }
         }
 
-        return { recorded: true, awards, flags };
+        const repeatPair = repeatPairAccounts(record.participants, earlierPairs, config().repeatPairLimit);
+        return { recorded: true, awards, flags, repeatPair };
       });
     },
 
