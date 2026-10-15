@@ -6,6 +6,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Pool } from "pg";
+import { EngineError } from "@thebingofi/engine";
 import type {
   AdminMeResponse,
   AdminNonceResponse,
@@ -17,6 +18,7 @@ import type {
 
 import { createChainClient, loadChainConfig } from "../chain/config.ts";
 import { pool as defaultPool } from "../db/pool.ts";
+import { forgetBan } from "../identity/identity.ts";
 import type { SignatureVerifier } from "../identity/siwe.ts";
 import { isAllowedOrigin } from "../origins.ts";
 import { liveRoomStats as defaultLiveRoomStats } from "../realtime/rooms.ts";
@@ -29,7 +31,7 @@ import {
   parseAdminWallets,
 } from "./auth.ts";
 import { reloadLiveOps } from "../liveops/liveOps.ts";
-import { matchRoute, type MatchedRoute } from "./routes.ts";
+import { allowedMethods, matchRoute, type MatchedRoute } from "./routes.ts";
 import { createAdminStore, type AdminStore } from "./store.ts";
 import {
   AdminHttpError,
@@ -43,6 +45,7 @@ import {
   requireWallet,
   validateAdminAdd,
   validateAnnouncement,
+  validateClubRename,
   validatePointsConfig,
   validateQuestSave,
   validateSkillMeta,
@@ -73,11 +76,16 @@ export interface AdminHandlerOptions {
   readonly now?: () => Date;
   /** Default: ../realtime/rooms.ts's live counts. */
   readonly liveRoomStats?: () => { rooms: number; players: number };
+  /** Called with the ids a Plaza delete removed, so open screens drop them (index.ts emits plaza:hidden). */
+  readonly onPlazaRemoved?: (messageIds: readonly string[]) => void;
+  /** The on-chain catalog (api/http.ts's resolveSkill): skill meta is only saved for a registered token id. */
+  readonly resolveSkill?: (skillId: number) => Promise<unknown>;
 }
 
 interface Session {
   readonly wallet: string;
   readonly role: AdminRole;
+  readonly tokenHash: string;
 }
 
 /** Handles `/admin/*` and `/announcement`; the caller has already applied CORS. */
@@ -101,6 +109,12 @@ function fail(res: ServerResponse, status: number, error: string, code?: ErrorCo
   sendJson(res, status, { ok: false, error, ...(code === undefined ? {} : { code }) }, "no-store");
 }
 
+/** 405 for a path that exists under other methods. */
+function methodNotAllowed(res: ServerResponse, method: string, pathname: string, allowed: readonly string[]): void {
+  res.setHeader("Allow", [...allowed, ...(allowed.includes("GET") ? ["HEAD"] : [])].join(", "));
+  fail(res, 405, `Method ${method} is not allowed on ${pathname}`);
+}
+
 /** The request body as JSON, capped at MAX_BODY_BYTES; `undefined` when empty. */
 function readJsonBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -120,8 +134,32 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
         reject(invalid("Invalid JSON body"));
       }
     });
-    req.on("error", reject);
+    // The client hung up mid-body: nothing to answer and nothing to log.
+    req.on("error", () => reject(invalid("Request body was not completed")));
   });
+}
+
+/** The catalog's answer for `skillId`; a chain outage is a 503, not a 500. */
+async function resolveOrUnavailable(resolve: (skillId: number) => Promise<unknown>, skillId: number): Promise<unknown> {
+  try {
+    return await resolve(skillId);
+  } catch (err) {
+    if (err instanceof EngineError && err.code === "CHAIN_UNAVAILABLE") {
+      throw new AdminHttpError(503, err.message, "CHAIN_UNAVAILABLE");
+    }
+    throw err;
+  }
+}
+
+/** Sign-in challenges one client may request per minute. */
+const NONCE_REQUESTS_PER_MINUTE = 20;
+const RATE_WINDOW_MS = 60_000;
+
+/** The client's address: the last X-Forwarded-For hop is what our own proxy (Caddy) saw. */
+function clientAddress(req: IncomingMessage): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  const last = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim();
+  return last || req.socket.remoteAddress || "unknown";
 }
 
 export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
@@ -136,9 +174,27 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
   const challenges = createAdminChallenges(() => (verifier ??= createChainClient(loadChainConfig())), {
     now: () => clock().getTime(),
   });
+  /** Client address -> nonce requests in its current window. */
+  const nonceWindows = new Map<string, { readonly start: number; count: number }>();
 
   async function roleOf(db: AdminStore, wallet: string): Promise<AdminRole | null> {
     return envOwners.has(wallet) ? "owner" : db.roleOf(wallet);
+  }
+
+  function limitNonceRequests(req: IncomingMessage): void {
+    const at = clock().getTime();
+    if (nonceWindows.size >= 10_000) {
+      for (const [key, window] of nonceWindows) if (at - window.start >= RATE_WINDOW_MS) nonceWindows.delete(key);
+    }
+    const key = clientAddress(req);
+    const window = nonceWindows.get(key);
+    if (!window || at - window.start >= RATE_WINDOW_MS) {
+      nonceWindows.set(key, { start: at, count: 1 });
+      return;
+    }
+    if (++window.count > NONCE_REQUESTS_PER_MINUTE) {
+      throw new AdminHttpError(429, "Too many sign-in requests - wait a minute", "RATE_LIMITED");
+    }
   }
 
   async function authenticate(db: AdminStore, req: IncomingMessage): Promise<Session> {
@@ -150,13 +206,14 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
         "UNAUTHORIZED",
       );
     }
-    const wallet = await db.findSessionWallet(hashSessionToken(token));
+    const tokenHash = hashSessionToken(token);
+    const wallet = await db.findSessionWallet(tokenHash);
     // A removed admin loses the session with the role.
     const role = wallet === null ? null : await roleOf(db, wallet);
     if (wallet === null || role === null) {
       throw new AdminHttpError(401, "Session expired or unknown - sign in again", "UNAUTHORIZED");
     }
-    return { wallet, role };
+    return { wallet, role, tokenHash };
   }
 
   async function run(
@@ -177,8 +234,10 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
         if (!isAllowedOrigin(origin, opts.allowedOrigins)) {
           throw new AdminHttpError(403, "Back office sign-in needs an allowlisted Origin", "ORIGIN_NOT_ALLOWED");
         }
+        limitNonceRequests(req);
         const address = requireWallet(requireObject(await readJsonBody(req)).address, "address");
-        return { message: challenges.issue(address, origin) } satisfies AdminNonceResponse;
+        const staff = (await roleOf(db, address)) !== null;
+        return { message: challenges.issue(address, origin, staff) } satisfies AdminNonceResponse;
       }
       case "auth.login": {
         const { message, signature } = validateLogin(await readJsonBody(req));
@@ -190,6 +249,8 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
         await db.createSession(wallet, role, hashSessionToken(token), expiresAt);
         return { token, wallet, role, expiresAt: expiresAt.toISOString() } satisfies AdminSessionResponse;
       }
+      case "auth.logout":
+        return db.endSession(admin, session!.tokenHash);
       case "me":
         return { wallet: admin, role: session!.role } satisfies AdminMeResponse;
       case "overview":
@@ -200,10 +261,16 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
         return db.getPlayer(requireUuid(params[0]!, "player id"));
       case "players.ban": {
         const id = requireUuid(params[0]!, "player id");
-        return db.ban(admin, id, validateReason(requireObject(await readJsonBody(req)).reason));
+        const row = await db.ban(admin, id, validateReason(requireObject(await readJsonBody(req)).reason));
+        forgetBan(id);
+        return row;
       }
-      case "players.unban":
-        return db.unban(admin, requireUuid(params[0]!, "player id"));
+      case "players.unban": {
+        const id = requireUuid(params[0]!, "player id");
+        const row = await db.unban(admin, id);
+        forgetBan(id);
+        return row;
+      }
       case "players.points": {
         const id = requireUuid(params[0]!, "player id");
         const { delta, reason } = validatePointsAdjust(await readJsonBody(req));
@@ -228,8 +295,22 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
       }
       case "plaza.list":
         return db.listPlaza(decodeTimeCursor(query("cursor")));
-      case "plaza.delete":
-        return db.deletePlaza(admin, requireUuid(params[0]!, "message id"));
+      case "plaza.delete": {
+        const { deleted, ids } = await db.deletePlaza(admin, requireUuid(params[0]!, "message id"));
+        opts.onPlazaRemoved?.(ids);
+        return { deleted };
+      }
+      case "plaza.unhide":
+        return db.unhidePlaza(admin, requireUuid(params[0]!, "message id"));
+      case "clubs.list":
+        return db.listClubs();
+      case "clubs.rename": {
+        const id = requireUuid(params[0]!, "club id");
+        const { name, tag } = validateClubRename(await readJsonBody(req));
+        return db.renameClub(admin, id, name, tag);
+      }
+      case "clubs.delete":
+        return db.deleteClub(admin, requireUuid(params[0]!, "club id"));
       case "seasons.list":
         return { seasons: await db.listSeasons() };
       case "seasons.create": {
@@ -268,11 +349,14 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
       case "skills.meta.list":
         return db.listSkillMeta();
       case "skills.meta.save": {
-        const saved = await db.saveSkillMeta(
-          admin,
-          requireSkillId(params[0]!),
-          validateSkillMeta(await readJsonBody(req)),
-        );
+        const skillId = requireSkillId(params[0]!);
+        const input = validateSkillMeta(await readJsonBody(req));
+        // Clearing is always allowed (a stray row for a gone id can be removed); a new override needs a real token.
+        const clearing = Object.values(input).every((value) => value === null);
+        if (!clearing && opts.resolveSkill && (await resolveOrUnavailable(opts.resolveSkill, skillId)) === undefined) {
+          throw new AdminHttpError(404, `Skill ${skillId} is not in the on-chain catalog`, "NOT_FOUND");
+        }
+        const saved = await db.saveSkillMeta(admin, skillId, input);
         await reloadLiveOps(pool);
         return saved;
       }
@@ -287,11 +371,12 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
   }
 
   return async (req, res, url) => {
-    const method = req.method ?? "GET";
+    // HEAD is a GET whose body node:http leaves out.
+    const method = req.method === "HEAD" ? "GET" : (req.method ?? "GET");
     const pathname = url.pathname;
     try {
       if (pathname === "/announcement") {
-        if (method !== "GET") return fail(res, 404, `Not found: ${method} ${pathname}`);
+        if (method !== "GET") return methodNotAllowed(res, method, pathname, ["GET"]);
         const announcement = store ? await store.activeAnnouncement() : null;
         sendJson(
           res,
@@ -309,7 +394,11 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
       } catch {
         throw invalid("Malformed path");
       }
-      if (!matched) return fail(res, 404, `Not found: ${method} ${pathname}`);
+      if (!matched) {
+        const allowed = allowedMethods(pathname.slice("/admin".length));
+        if (allowed.length > 0) return methodNotAllowed(res, method, pathname, allowed);
+        return fail(res, 404, `Not found: ${method} ${pathname}`);
+      }
 
       let session: Session | null = null;
       const required = matched.route.role;

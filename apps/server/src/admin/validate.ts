@@ -14,6 +14,9 @@ import type {
   ErrorCode,
 } from "@thebingofi/protocol";
 
+import { validateClubName, validateClubTag } from "../social/clubStore.ts";
+import { checkNickname } from "../social/nickname.ts";
+
 /** A client-facing failure: status + stable code + English diagnostic. */
 export class AdminHttpError extends Error {
   readonly status: number;
@@ -35,7 +38,7 @@ const WALLET_RE = /^0x[0-9a-fA-F]{40}$/;
 const BIGSERIAL_RE = /^[1-9][0-9]{0,17}$/;
 const SEASON_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
 const SIGNATURE_RE = /^0x(?:[0-9a-fA-F]{2})+$/;
-/** Control and invisible bidi/zero-width characters - the game's nickname rule (api/http.ts). */
+/** Control and invisible bidi/zero-width characters, refused in back office text (nicknames: social/nickname.ts). */
 const HIDDEN_CHARS_RE = /[\p{Cc}\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
 
 export const MAX_NICKNAME_LENGTH = 24;
@@ -45,6 +48,8 @@ export const MAX_ANNOUNCEMENT_LENGTH = 280;
 export const MAX_QUERY_LENGTH = 64;
 /** Far above any real award; keeps a typo from overflowing the int column. */
 export const MAX_POINTS_ADJUST = 1_000_000;
+/** points_balances.balance is a Postgres int. */
+export const MAX_POINTS_BALANCE = 2_147_483_647;
 const MAX_SIWE_MESSAGE_LENGTH = 2048;
 const MAX_SIGNATURE_LENGTH = 8192;
 
@@ -85,17 +90,11 @@ export function requireSerialId(value: string, field: string): string {
   return value;
 }
 
-/** The game's nickname rule: trim, 1..24 chars, no control/bidi/zero-width characters. */
+/** The game's nickname rule (social/nickname.ts) - a moderator may still use reserved names. */
 export function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw new AdminHttpError(400, "nickname must be a string", "INVALID_NICKNAME");
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw new AdminHttpError(400, `nickname must be 1-${MAX_NICKNAME_LENGTH} characters`, "INVALID_NICKNAME");
-  }
-  if (HIDDEN_CHARS_RE.test(trimmed)) {
-    throw new AdminHttpError(400, "nickname must not contain control or invisible characters", "INVALID_NICKNAME");
-  }
-  return trimmed;
+  const result = checkNickname(value, true);
+  if ("error" in result) throw new AdminHttpError(400, result.error, "INVALID_NICKNAME");
+  return result.nickname;
 }
 
 export function validateReason(value: unknown): string {
@@ -153,13 +152,24 @@ export function validateAnnouncement(body: unknown): { textEn: string; textKo: s
   };
 }
 
-/** Player search: trimmed, at most 64 chars; empty means no filter. */
+/** Player search: trimmed, at most 64 chars; empty means no filter. Invisible characters stay searchable, NUL (which Postgres can't hold) doesn't. */
 export function validateQuery(value: string | null): string | null {
   if (value === null) return null;
   const trimmed = value.trim();
   if (trimmed.length === 0) return null;
   if (trimmed.length > MAX_QUERY_LENGTH) throw invalid(`q must be at most ${MAX_QUERY_LENGTH} characters`);
+  if (trimmed.includes("\u0000")) throw invalid("q must not contain NUL");
   return trimmed;
+}
+
+/** POST /admin/clubs/:id/rename: the game's own club name and tag rules. */
+export function validateClubRename(body: unknown): { name: string; tag: string } {
+  const record = requireObject(body);
+  try {
+    return { name: validateClubName(record.name), tag: validateClubTag(record.tag) };
+  } catch (err) {
+    throw new AdminHttpError(400, err instanceof Error ? err.message : "Invalid club name", "INVALID_CLUB_NAME");
+  }
 }
 
 export function validateLogin(body: unknown): { message: string; signature: `0x${string}` } {

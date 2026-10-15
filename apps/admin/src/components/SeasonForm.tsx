@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Field } from "@/components/ui";
 import { formatNumber } from "@/lib/format";
-import { parseSeasonId, requiredText, suggestNextSeasonId } from "@/lib/validate";
+import { MAX_SEASON_NAME_LENGTH, parseSeasonId, requiredText, suggestNextSeasonId } from "@/lib/validate";
 
 interface SeasonFormProps {
   readonly seasons: readonly AdminSeasonRow[];
@@ -33,7 +33,7 @@ export function SeasonForm({ seasons, pending, error, onCreate, onReset }: Seaso
         onSubmit={(e) => {
           e.preventDefault();
           const parsedId = parseSeasonId(id, ids);
-          const parsedName = requiredText(name, "Name", 64);
+          const parsedName = requiredText(name, "Name", MAX_SEASON_NAME_LENGTH);
           if (!parsedId.ok) return setInvalid(parsedId.error);
           if (!parsedName.ok) return setInvalid(parsedName.error);
           setInvalid(null);
@@ -42,12 +42,19 @@ export function SeasonForm({ seasons, pending, error, onCreate, onReset }: Seaso
       >
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Season id" htmlFor={`${formId}-id`}>
-            <input id={`${formId}-id`} className="input w-28" value={id} onChange={(e) => setId(e.target.value)} />
+            <input
+              id={`${formId}-id`}
+              className="input w-28"
+              maxLength={16}
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+            />
           </Field>
           <Field label="Name" htmlFor={`${formId}-name`}>
             <input
               id={`${formId}-name`}
               className="input w-64"
+              maxLength={MAX_SEASON_NAME_LENGTH}
               value={name}
               onChange={(e) => setName(e.target.value)}
             />

@@ -27,10 +27,10 @@ Every account has an invite link (`?ref=<code>`). A friend who joins with it, li
 
 ### Clubhouse posts: global chat and showcase
 
-The Clubhouse's **Posts** tab (formerly the Plaza) is a **global** chat, not scoped to any match room, where anyone connected, guest or wallet-linked, can post once they have finished one match. Posts can attach a skill card, a match result or a board, with one level of replies. Server-side rules: nickname 1-24 characters, message text 1-280 characters, a rate limit of one message per 2 seconds per socket, and the latest 300 messages in the history.
+The Clubhouse's **Posts** tab (formerly the Plaza) is a **global** chat, not scoped to any match room, where anyone connected, guest or wallet-linked, can post once they have finished one match. Posts can attach a skill card, a match result or a board, with one level of replies. Server-side rules: a nickname of 1-24 visible characters (no invisible or look-alike characters, no blocked words, nothing posing as the game or a bot), message text 1-280 characters, a rate limit of one message per 2 seconds per player, and the latest 300 messages in the history.
 
 <Note>
-  A skill card attached to a post is **not** verified against on-chain ownership; it's a display hint only.
+  A skill card attached to a post is checked against the poster's linked wallet: you can only show off a skill you own.
 </Note>
 
 <Frame caption="The Clubhouse: the global chat and showcase.">
@@ -61,7 +61,7 @@ The Clubhouse has three tabs.
 
 **Safety:**
 - Blocked words are masked.
-- Three reports from different players hide a post for everyone.
+- Three reports from different players hide a post (and its replies) for everyone. Reporting, like posting, needs one finished match.
 - Muting a player hides them in your own browser.
 - Posting needs one finished match. Stamps work right away.
 

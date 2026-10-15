@@ -8,9 +8,9 @@
  *
  * A message may optionally carry `skillId` - docs/social-growth.mdx: "a chat
  * message can attach a skill card you own (rendered as a card, not as
- * text)". This module never checks ownership of that skillId (that's a
- * chain/reader.ts concern, and Plaza works for guests too) - it only
- * shape-validates it as a plausible token id.
+ * text)". This module only shape-validates it as a plausible token id;
+ * ownership is the caller's `ownsSkill` check (realtime/server.ts asks the
+ * chain for the sender's wallet, so a guest can't show off a skill card).
  *
  * A message may ALSO optionally carry a structured `attachment` - the
  * richer successor to bare `skillId`, letting a message show off a skill
@@ -46,8 +46,8 @@
  *  - Postgres: `plaza_messages` (db/migrations), history read back as the
  *    PLAZA_HISTORY_LIMIT most recent rows, oldest -> newest.
  *
- * Rate limiting ALWAYS stays in-memory (a plain Map, per socket id)
- * regardless of backend - it's a transport/abuse concern scoped to this
+ * Rate limiting ALWAYS stays in-memory (a plain Map, per socket id and per
+ * account id) regardless of backend - it's a transport/abuse concern scoped to this
  * process's live connections, not something that needs to survive a
  * restart or be shared across server instances, so persisting it would be
  * pure overhead.
@@ -58,9 +58,12 @@
  * (CLAUDE.md: "guest play without a wallet must always work"), so
  * plaza_messages.player_id is nullable and often NULL for pure guests.
  *
- * // ponytail: the in-memory backend's ring buffer resets on restart, no
- * persistence and no report/mute moderation yet - docs/social-growth.mdx:
- * "Moderation: rate limit + message length first; report/mute follow later."
+ * Moderation: nicknames follow social/nickname.ts's rule, text is tidied
+ * (tidyText) and word-filtered (social/moderation.ts), and REPORTS_TO_HIDE
+ * distinct reporters hide a post together with its replies (realtime/server.ts
+ * gates reporting like posting: a finished match first).
+ *
+ * // ponytail: the in-memory backend's ring buffer resets on restart; only Postgres persists.
  */
 
 import { randomUUID } from "node:crypto";
@@ -69,6 +72,7 @@ import type { Pool } from "pg";
 import { pool as defaultPool } from "../db/pool.ts";
 import { serverError } from "../errors.ts";
 import { cleanText, REPORTS_TO_HIDE } from "../social/moderation.ts";
+import { stripInvisible, validateNickname } from "../social/nickname.ts";
 import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
 import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 
@@ -81,11 +85,14 @@ export type { PlazaAttachment, PlazaMessage };
  * parent does age out anyway.
  */
 export const PLAZA_HISTORY_LIMIT = 300;
-/** Minimum time between two messages from the same socket. */
+/** Minimum time between two messages from the same socket, or from the same account on any socket. */
 export const PLAZA_RATE_LIMIT_MS = 2000;
 
-const MAX_NICKNAME_LENGTH = 24;
 const MAX_TEXT_LENGTH = 280;
+/** Longer posts keep their words but lose the extra line breaks, so one post can't push the feed down for everyone. */
+const MAX_TEXT_LINES = 10;
+/** plaza_messages.skill_id is an int4. */
+const MAX_SKILL_ID = 2 ** 31 - 1;
 const MAX_ATTACHMENT_OPPONENT_LENGTH = 24;
 const MIN_ATTACHMENT_LINES = 0;
 /** 5 rows + 5 cols + 2 diagonals - the max number of lines a 5x5 board can ever complete at once. */
@@ -96,17 +103,24 @@ const MAX_ATTACHMENT_CALLS = 25;
 export interface PlazaStore {
   /**
    * Validates + appends a message from `socketId`, enforcing
-   * PLAZA_RATE_LIMIT_MS between two messages from the same socket. Rejects
+   * PLAZA_RATE_LIMIT_MS between two messages from the same socket (and the
+   * same `accountId`, so extra tabs or a reconnect don't reset it). Rejects
    * (never throws synchronously) with a descriptive Error on any violation
    * (bad shape, too short/long, rate limited, bad `replyTo` - see below) -
    * callers (see realtime/server.ts's safeHandler) turn that into an ack
-   * error rather than a crash. A rejected call never updates the
-   * rate-limit clock, so a bad payload can't lock a socket out of its own
-   * next (valid) attempt. `now` defaults to Date.now(), overridable for
+   * error rather than a crash. The slot is taken before the first await (so
+   * a burst of concurrent sends gets exactly one through) and handed back
+   * when the send is rejected, so a bad payload can't lock a socket out of
+   * its own next (valid) attempt. `now` defaults to Date.now(), overridable for
    * tests. `accountId`, if the caller's socket already has one, is
    * persisted alongside the message (see this module's doc) but never
    * appears in the returned PlazaMessage itself. `wallet` (the socket's
    * linked wallet) does - it is what links a post to its author's profile.
+   * `ownsSkill`, when given, must say yes to every skill card shown
+   * (realtime/server.ts checks the wallet's ownership on chain).
+   *
+   * The returned message carries the stored values: tidied text (see
+   * tidyText), the canonical lower-case `replyTo`.
    *
    * If `input.replyTo` is set, it's resolved against the store: missing ->
    * rejected ("Parent message not found"); resolves to a message that is
@@ -127,29 +141,42 @@ export interface PlazaStore {
     now?: number,
     accountId?: string,
     wallet?: string,
+    ownsSkill?: (skillId: number) => Promise<boolean>,
   ): Promise<PlazaMessage>;
-  /** Buffer contents, oldest -> newest (at most PLAZA_HISTORY_LIMIT), hidden messages left out. */
+  /** Buffer contents, oldest -> newest (at most PLAZA_HISTORY_LIMIT), hidden messages and their replies left out. */
   getHistory(): Promise<PlazaMessage[]>;
   /**
-   * `reporterId` reports `messageId` (once per reporter). Returns whether it
-   * is now hidden (REPORTS_TO_HIDE distinct reporters), or undefined when no
-   * such visible message exists.
+   * `reporterId` reports `messageId` (once per reporter). `hidden` is true
+   * for exactly the report that hid it (REPORTS_TO_HIDE distinct reporters),
+   * so the caller broadcasts plaza:hidden once; undefined when no such
+   * visible message exists. `messageId` comes back in its stored form.
    */
-  report(messageId: string, reporterId: string): Promise<{ readonly hidden: boolean } | undefined>;
+  report(
+    messageId: string,
+    reporterId: string,
+  ): Promise<{ readonly hidden: boolean; readonly messageId: string } | undefined>;
 }
 
-function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw serverError("INVALID_NICKNAME", "nickname must be a string");
-  const trimmed = value.trim();
-  if (trimmed.length < 1 || trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw serverError("INVALID_NICKNAME", `nickname must be 1-${MAX_NICKNAME_LENGTH} characters`);
+/**
+ * What a post may look like on everyone's screen: control and invisible
+ * characters dropped (newlines kept), at most 4 combining marks per letter
+ * (no "zalgo"), at most one blank line in a row and MAX_TEXT_LINES lines.
+ */
+function tidyText(value: string): string {
+  const lines = stripInvisible(value.replace(/\r\n?|[\u{2028}\u{2029}]/gu, "\n").replace(/\t/g, " "), "\n")
+    .replace(/(\p{M}{4})\p{M}+/gu, "$1")
+    .replace(/\p{Zs}+\n/gu, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .split("\n");
+  if (lines.length > MAX_TEXT_LINES) {
+    lines.splice(MAX_TEXT_LINES - 1, Infinity, lines.slice(MAX_TEXT_LINES - 1).join(" "));
   }
-  return trimmed;
+  return lines.join("\n");
 }
 
 function validateText(value: unknown): string {
   if (typeof value !== "string") throw serverError("INVALID_PAYLOAD", "text must be a string");
-  const trimmed = value.trim();
+  const trimmed = tidyText(value).trim();
   if (trimmed.length < 1 || trimmed.length > MAX_TEXT_LENGTH) {
     // Same diagnostic either way, two distinct codes: FE shows "say
     // something" vs "that's too long" without parsing English.
@@ -163,10 +190,7 @@ function validateText(value: unknown): string {
 
 function validateSkillId(value: unknown): number | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw serverError("INVALID_ATTACHMENT", "skillId must be a positive integer");
-  }
-  return value;
+  return validatePositiveInteger(value, "skillId");
 }
 
 /** Shape-only check - existence + depth (max 1 level) are checked against the store in addMessage. */
@@ -175,7 +199,7 @@ function validateReplyTo(value: unknown): string | undefined {
   if (typeof value !== "string" || value.trim().length === 0) {
     throw serverError("INVALID_PAYLOAD", "replyTo must be a non-empty string");
   }
-  return value;
+  return value.trim().toLowerCase(); // ids are lower-case uuids
 }
 
 // -- attachment validation ------------------------------------------------
@@ -186,9 +210,10 @@ function validateReplyTo(value: unknown): string | undefined {
 // whole message rather than getting silently dropped or half-stored (see
 // this file's top doc).
 
+/** Capped at the int4 `plaza_messages.skill_id` column, so a huge id is a clean rejection rather than an insert failure. */
 function validatePositiveInteger(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw serverError("INVALID_ATTACHMENT", `${field} must be a positive integer`);
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_SKILL_ID) {
+    throw serverError("INVALID_ATTACHMENT", `${field} must be a positive integer up to ${MAX_SKILL_ID}`);
   }
   return value;
 }
@@ -211,7 +236,8 @@ function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment
     if (typeof raw.opponent !== "string") {
       throw serverError("INVALID_ATTACHMENT", "attachment.opponent must be a string");
     }
-    opponent = raw.opponent.trim();
+    // Another player's name, typed by this client: same tidying and word filter as post text.
+    opponent = cleanText(stripInvisible(raw.opponent).replace(/\s+/g, " ").trim());
     if (opponent.length > MAX_ATTACHMENT_OPPONENT_LENGTH) {
       throw serverError(
         "INVALID_ATTACHMENT",
@@ -220,7 +246,7 @@ function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment
     }
   }
 
-  return { kind: "result", won: raw.won, lines, calls, ...(opponent !== undefined ? { opponent } : {}) };
+  return { kind: "result", won: raw.won, lines, calls, ...(opponent ? { opponent } : {}) };
 }
 
 /**
@@ -314,8 +340,8 @@ function withNormalizedAttachment(message: PlazaMessage): PlazaMessage {
 interface PlazaBackend {
   insert(message: PlazaMessage, accountId: string | undefined): Promise<void>;
   getHistory(): Promise<PlazaMessage[]>;
-  /** Records the report and returns the distinct reporter count, hiding the message at REPORTS_TO_HIDE. */
-  report(messageId: string, reporterId: string): Promise<number>;
+  /** Records the report; true when this very report hid the message (REPORTS_TO_HIDE distinct reporters). */
+  report(messageId: string, reporterId: string): Promise<boolean>;
   /**
    * Looks up a single message by id, regardless of whether it's still
    * within the PLAZA_HISTORY_LIMIT window returned by getHistory() -
@@ -329,7 +355,9 @@ interface PlazaBackend {
 function createInMemoryBackend(): PlazaBackend {
   const history: PlazaMessage[] = [];
   const reports = new Map<string, Set<string>>();
-  const hidden = (m: PlazaMessage) => (reports.get(m.id)?.size ?? 0) >= REPORTS_TO_HIDE;
+  const isHidden = (id: string) => (reports.get(id)?.size ?? 0) >= REPORTS_TO_HIDE;
+  // A hidden post takes its replies with it.
+  const hidden = (m: PlazaMessage) => isHidden(m.id) || (m.replyTo !== undefined && isHidden(m.replyTo));
 
   return {
     async insert(message) {
@@ -350,10 +378,11 @@ function createInMemoryBackend(): PlazaBackend {
     },
 
     async report(messageId, reporterId) {
+      const wasHidden = isHidden(messageId);
       const who = reports.get(messageId) ?? new Set<string>();
       who.add(reporterId);
       reports.set(messageId, who);
-      return who.size;
+      return !wasHidden && isHidden(messageId);
     },
   };
 }
@@ -384,6 +413,14 @@ function rowToMessage(row: PlazaMessageRow): PlazaMessage {
   });
 }
 
+/** Messages still shown: not hidden, and not a reply to a hidden post. */
+const SELECT_VISIBLE = `
+  SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
+  FROM plaza_messages m
+  LEFT JOIN players p ON p.id = m.player_id
+  LEFT JOIN plaza_messages parent ON parent.id = m.reply_to
+  WHERE m.hidden_at IS NULL AND parent.hidden_at IS NULL`;
+
 function createPostgresBackend(pg: Pool): PlazaBackend {
   return {
     async insert(message, accountId) {
@@ -409,9 +446,7 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
 
     async getHistory() {
       const result = await pg.query<PlazaMessageRow>(
-        `SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
-         FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id
-         WHERE m.hidden_at IS NULL
+        `${SELECT_VISIBLE}
          ORDER BY m.created_at DESC LIMIT $1`,
         [PLAZA_HISTORY_LIMIT],
       );
@@ -420,11 +455,7 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
 
     async findById(id) {
       try {
-        const result = await pg.query<PlazaMessageRow>(
-          `SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
-           FROM plaza_messages m LEFT JOIN players p ON p.id = m.player_id WHERE m.id = $1 AND m.hidden_at IS NULL`,
-          [id],
-        );
+        const result = await pg.query<PlazaMessageRow>(`${SELECT_VISIBLE} AND m.id = $1`, [id]);
         return result.rows[0] ? rowToMessage(result.rows[0]) : undefined;
       } catch (err) {
         // `id` is a client-supplied `replyTo` string, not necessarily a
@@ -443,15 +474,14 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
         messageId,
         reporterId,
       ]);
-      const { rows } = await pg.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM plaza_reports WHERE message_id = $1`,
-        [messageId],
+      // One statement: of several concurrent reports past the threshold, only one gets the row.
+      const hidden = await pg.query(
+        `UPDATE plaza_messages SET hidden_at = now()
+         WHERE id = $1 AND hidden_at IS NULL
+           AND (SELECT count(*) FROM plaza_reports WHERE message_id = $1) >= $2`,
+        [messageId, REPORTS_TO_HIDE],
       );
-      const count = rows[0]!.n;
-      if (count >= REPORTS_TO_HIDE) {
-        await pg.query(`UPDATE plaza_messages SET hidden_at = now() WHERE id = $1 AND hidden_at IS NULL`, [messageId]);
-      }
-      return count;
+      return hidden.rowCount === 1;
     },
   };
 }
@@ -468,9 +498,10 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
   const lastSentAt = new Map<string, number>();
 
   return {
-    async addMessage(socketId, input, now = Date.now(), accountId, wallet) {
-      const last = lastSentAt.get(socketId);
-      if (last !== undefined && now - last < PLAZA_RATE_LIMIT_MS) {
+    async addMessage(socketId, input, now = Date.now(), accountId, wallet, ownsSkill) {
+      const keys = accountId ? [socketId, `account:${accountId}`] : [socketId];
+      const last = Math.max(...keys.map((key) => lastSentAt.get(key) ?? -Infinity));
+      if (now - last < PLAZA_RATE_LIMIT_MS) {
         throw serverError(
           "RATE_LIMITED",
           `You're sending messages too fast - wait a moment (${PLAZA_RATE_LIMIT_MS - (now - last)}ms left)`,
@@ -484,31 +515,52 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
       const replyTo = validateReplyTo(raw.replyTo);
       const attachment = validateAttachment(raw.attachment);
 
-      if (replyTo !== undefined) {
-        const parent = await backend.findById(replyTo);
-        if (!parent) throw serverError("REPLY_TARGET_NOT_FOUND", "Parent message not found");
-        if (parent.replyTo !== undefined) {
-          throw serverError("REPLY_DEPTH_EXCEEDED", "Cannot reply to a reply - max thread depth is 1");
+      // Take the slot before the first await, so a burst of concurrent sends
+      // can't all pass the check above; a send rejected below hands it back.
+      const previous = keys.map((key) => lastSentAt.get(key));
+      for (const key of keys) lastSentAt.set(key, now);
+      try {
+        let parentId: string | undefined;
+        if (replyTo !== undefined) {
+          const parent = await backend.findById(replyTo);
+          if (!parent) throw serverError("REPLY_TARGET_NOT_FOUND", "Parent message not found");
+          if (parent.replyTo !== undefined) {
+            throw serverError("REPLY_DEPTH_EXCEEDED", "Cannot reply to a reply - max thread depth is 1");
+          }
+          parentId = parent.id;
         }
-      }
 
-      const message: PlazaMessage = {
-        id: randomUUID(),
-        nickname,
-        text,
-        skillId,
-        replyTo,
-        attachment,
-        at: now,
-        ...(wallet ? { wallet } : {}),
-      };
-      lastSentAt.set(socketId, now);
-      await backend.insert(message, accountId);
-      // Normalized on the way out (this file's doc) - the ack AND the
-      // plaza:message broadcast (realtime/server.ts just forwards this
-      // return value) both see `attachment` populated even for a
-      // legacy-shape send (skillId only, no attachment).
-      return withNormalizedAttachment(message);
+        const shownSkills = new Set([skillId, attachment?.kind === "skill" ? attachment.skillId : undefined]);
+        for (const id of shownSkills) {
+          if (id !== undefined && ownsSkill && !(await ownsSkill(id))) {
+            throw serverError("INVALID_ATTACHMENT", "You can only show off a skill card you own");
+          }
+        }
+
+        const message: PlazaMessage = {
+          id: randomUUID(),
+          nickname,
+          text,
+          skillId,
+          replyTo: parentId,
+          attachment,
+          at: now,
+          ...(wallet ? { wallet } : {}),
+        };
+        await backend.insert(message, accountId);
+        // Normalized on the way out (this file's doc) - the ack AND the
+        // plaza:message broadcast (realtime/server.ts just forwards this
+        // return value) both see `attachment` populated even for a
+        // legacy-shape send (skillId only, no attachment).
+        return withNormalizedAttachment(message);
+      } catch (err) {
+        keys.forEach((key, i) => {
+          if (lastSentAt.get(key) !== now) return;
+          if (previous[i] === undefined) lastSentAt.delete(key);
+          else lastSentAt.set(key, previous[i]);
+        });
+        throw err;
+      }
     },
 
     getHistory() {
@@ -516,9 +568,10 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
     },
 
     async report(messageId, reporterId) {
-      // findById already skips hidden messages and malformed ids.
-      if (typeof messageId !== "string" || !(await backend.findById(messageId))) return undefined;
-      return { hidden: (await backend.report(messageId, reporterId)) >= REPORTS_TO_HIDE };
+      // findById already skips hidden messages (and replies of hidden posts) and malformed ids.
+      const message = typeof messageId === "string" ? await backend.findById(messageId.toLowerCase()) : undefined;
+      if (!message) return undefined;
+      return { hidden: await backend.report(message.id, reporterId), messageId: message.id };
     },
   };
 }

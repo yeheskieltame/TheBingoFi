@@ -23,6 +23,20 @@ async function exercise(store: ReferralStore, [alice, bob, carol]: readonly stri
   assert.equal(await store.qualify(bob!), alice, "the first qualifying finish names the referrer");
   assert.equal(await store.qualify(bob!), null, "and only once");
   assert.equal((await store.view(alice!)).qualified, 1);
+  assert.equal(await store.release(bob!), null, "a qualified referral stays");
+}
+
+/** Longer rings, accounts that already played, and moving a pending claim. */
+async function exerciseRings(store: ReferralStore, [a, b, c, d]: readonly string[]): Promise<void> {
+  const code = async (id: string) => (await store.view(id)).code;
+  assert.equal(await store.claim(b!, await code(a!)), "claimed");
+  assert.equal(await store.claim(c!, await code(b!)), "claimed");
+  assert.equal(await store.claim(a!, await code(c!)), "self", "a 3-cycle A->B->C->A");
+  assert.equal(await store.claim(d!, await code(c!), true), "too_old", "an account that already finished a match");
+
+  assert.equal(await store.release(c!), await code(b!), "a pending claim is released with its referrer's code");
+  assert.equal((await store.view(b!)).joined, 0);
+  assert.equal(await store.claim(d!, await code(b!)), "claimed", "and can be claimed for another account");
 }
 
 test("normalizeCode trims and uppercases", () => {
@@ -31,6 +45,10 @@ test("normalizeCode trims and uppercases", () => {
 
 test("in-memory referral store: codes, claims, one-time qualification", async () => {
   await exercise(createReferralStore(null), [randomUUID(), randomUUID(), randomUUID()]);
+});
+
+test("in-memory referral store: rings of any length, played accounts, released claims", async () => {
+  await exerciseRings(createReferralStore(null), [randomUUID(), randomUUID(), randomUUID(), randomUUID()]);
 });
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -53,6 +71,21 @@ test("Postgres referral store: same rules, plus the 7-day claim window", { skip 
     const old = ids[3]!;
     await pool.query(`UPDATE players SET created_at = now() - interval '8 days' WHERE id = $1`, [old]);
     assert.equal(await store.claim(old, (await store.view(ids[0]!)).code), "too_old");
+
+    const fresh = async () => {
+      const id = randomUUID();
+      await pool.query(`INSERT INTO players (id, token_hash) VALUES ($1, $2)`, [id, id]);
+      return id;
+    };
+    await exerciseRings(store, [await fresh(), await fresh(), await fresh(), await fresh()]);
+
+    // Simultaneous mutual claims: the claim lock lets exactly one through.
+    for (let round = 0; round < 8; round++) {
+      const [x, y] = [await fresh(), await fresh()];
+      const [xCode, yCode] = [(await store.view(x)).code, (await store.view(y)).code];
+      const results = await Promise.all([store.claim(x, yCode), store.claim(y, xCode)]);
+      assert.deepEqual([...results].sort(), ["claimed", "self"], `round ${round}`);
+    }
   } finally {
     await pool.query("DROP SCHEMA IF EXISTS referral_test CASCADE").catch(() => {});
     await pool.end();

@@ -2176,12 +2176,31 @@ test("plaza:send broadcasts plaza:message to every connected socket, including t
   assert.deepEqual(await bMsg, sentMessage);
 });
 
-test("plaza:send accepts an optional skillId, attached to the broadcast message", async () => {
-  const a = await connectClient();
-  const res = await emit(a, "plaza:send", { nickname: "Alice", text: "check my skill", skillId: 3 });
-  assert.equal(res.ok, true);
-  if (!res.ok) throw new Error("unreachable");
-  assert.equal((res.message as { skillId?: number }).skillId, 3);
+test("plaza:send shows a skill card only from a linked wallet that owns it", async () => {
+  const verifyLoadout: LoadoutVerifier = async (_owner, skillIds) =>
+    skillIds.every((id) => id === 3)
+      ? { valid: true }
+      : { valid: false, code: "LOADOUT_INVALID", reason: `Skill ${skillIds.join()} is not owned` };
+  await withServer({ verifyLoadout }, async ({ connect }) => {
+    const guest = await connect();
+    const refused = await emit(guest, "plaza:send", { nickname: "Alice", text: "check my skill", skillId: 3 });
+    assert.equal(!refused.ok && refused.code, "INVALID_ATTACHMENT", "a guest owns no skill cards");
+
+    const [owner, other] = [await connect(), await connect()];
+    assert.equal((await linkWallet(owner, privateKeyToAccount(generatePrivateKey()))).ok, true);
+    assert.equal((await linkWallet(other, privateKeyToAccount(generatePrivateKey()))).ok, true);
+    const res = await emit(owner, "plaza:send", { nickname: "Alice", text: "check my skill", skillId: 3 });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    if (!res.ok) throw new Error("unreachable");
+    assert.equal((res.message as { skillId?: number }).skillId, 3);
+
+    const fake = await emit(other, "plaza:send", {
+      nickname: "Bob",
+      text: "rare card",
+      attachment: { kind: "skill", skillId: 424242 },
+    });
+    assert.equal(!fake.ok && fake.code, "INVALID_ATTACHMENT", "a skill the wallet doesn't own (or that doesn't exist)");
+  });
 });
 
 test("plaza:history returns messages already sent, oldest -> newest", async () => {

@@ -11,7 +11,11 @@ import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 
 import { BOARD_SIZE } from "@thebingofi/engine";
 import type { ActivityEvent, MatchView } from "@thebingofi/protocol";
+import { recordProgressionEvent } from "../api/progressionStore.ts";
+import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createRealtimeServer, type RealtimeServerOptions } from "../realtime/server.ts";
+import { createReferralStore } from "../referral/referralStore.ts";
+import { createActivityStore } from "./activityStore.ts";
 
 type Ack = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
 
@@ -142,6 +146,7 @@ test("three distinct reports hide a Plaza message for everyone", async () => {
 
     const hidden = once<{ messageId: string }>(author, "plaza:hidden");
     const reporters = [await connect(), await connect(), await connect()];
+    for (const reporter of reporters) assert.ok((await emit(reporter, "identity:hello", {})).ok);
     const results = [];
     for (const reporter of reporters) results.push(await emit(reporter, "plaza:report", { messageId: message.id }));
     assert.deepEqual(
@@ -195,5 +200,106 @@ test("clubs over sockets: found, join, a PvP win counts for the club, and the cl
     assert.ok((await emit(guest, "club:leave", {})).ok);
     const after = await emit(guest, "club:list", {});
     assert.ok(after.ok && after.mine === undefined);
+  });
+});
+
+/** identity:hello on a fresh socket; resolves to its account id. */
+async function hello(socket: ClientSocket): Promise<string> {
+  const res = await emit(socket, "identity:hello", {});
+  if (!res.ok) throw new Error(res.error);
+  return res.playerId as string;
+}
+
+test("a club's feed: its own club cards and members' cards since they joined, nothing about other clubs", async () => {
+  const activity = createActivityStore(null);
+  await withServer({ plazaMinMatches: 0, activityStore: activity }, async (connect) => {
+    const [ann, ben] = [await connect(), await connect()];
+    const [annId, benId] = [await hello(ann), await hello(ben)];
+    const hourAgo = Date.now() - 3_600_000;
+    await activity.add({ accountId: annId, nickname: "Ann", data: { kind: "level_up", level: 3 } }, hourAgo);
+    await activity.add({ accountId: benId, nickname: "Ben", data: { kind: "club_joined", club: "Owls", tag: "OWL" } });
+
+    const created = await emit(ann, "club:create", { name: "Bingo Bears", tag: "BEAR", nickname: "Ann" });
+    assert.ok(created.ok);
+    const clubId = (created.club as { id: string }).id;
+    const joined = await emit(ben, "club:join", { clubId: clubId.toUpperCase(), nickname: "Ben" });
+    assert.ok(joined.ok, "an upper-case id joins and gets the club back");
+    await activity.add({ accountId: benId, nickname: "Ben", data: { kind: "level_up", level: 4 } });
+
+    const describe = (events: unknown) =>
+      (events as ActivityEvent[]).map((e) => `${e.nickname}:${e.data.kind}:${"tag" in e.data ? e.data.tag : ""}`);
+    assert.deepEqual(describe(joined.events), ["Ann:club_joined:BEAR"]);
+    const view = await emit(ann, "club:get", { clubId });
+    assert.ok(view.ok);
+    assert.deepEqual(describe(view.events), ["Ben:level_up:", "Ben:club_joined:BEAR", "Ann:club_joined:BEAR"]);
+
+    assert.ok((await emit(ben, "club:leave", {})).ok);
+    const after = await emit(ann, "club:get", { clubId });
+    assert.ok(after.ok);
+    assert.deepEqual(
+      describe(after.events),
+      ["Ben:club_joined:BEAR", "Ann:club_joined:BEAR"],
+      "a leaver's club card stays",
+    );
+  });
+});
+
+test("a join/leave loop posts one club_joined card", async () => {
+  await withServer({ plazaMinMatches: 0 }, async (connect) => {
+    const [owner, looper, watcher] = [await connect(), await connect(), await connect()];
+    const created = await emit(owner, "club:create", { name: "Night Owls", tag: "OWL", nickname: "Owner" });
+    assert.ok(created.ok);
+    const clubId = (created.club as { id: string }).id;
+    let cards = 0;
+    watcher.on("feed:event", (event: ActivityEvent) => event.nickname === "Looper" && cards++);
+    for (let i = 0; i < 5; i++) {
+      assert.ok((await emit(looper, "club:join", { clubId, nickname: "Looper" })).ok);
+      assert.ok((await emit(looper, "club:leave", {})).ok);
+    }
+    await emit(watcher, "feed:history", {}); // a round trip, so every broadcast has arrived
+    assert.equal(cards, 1);
+  });
+});
+
+test("Club Battle: a win over an opponent the pair already met 3 times today doesn't count (like BP)", async () => {
+  await withServer({ plazaMinMatches: 0 }, async (connect) => {
+    const [host, guest] = [await connect(), await connect()];
+    const created = await emit(host, "club:create", { name: "Farmers", tag: "FARM", nickname: "Host" });
+    assert.ok(created.ok);
+    const clubId = (created.club as { id: string }).id;
+    for (let i = 0; i < 4; i++) await playPvp(host, guest);
+    const view = await emit(host, "club:get", { clubId });
+    assert.ok(view.ok);
+    const club = view.club as { score: number; goal: { progress: number } };
+    assert.equal(club.score, 3);
+    assert.equal(club.goal.progress, 3);
+  });
+});
+
+test("referral:claim: stray spaces are trimmed first; a banned or already-playing account can't claim", async () => {
+  const base = createIdentityStore(undefined);
+  const banned = new Set<string>();
+  const identity: IdentityStore = { ...base, isBanned: async (id) => banned.has(id) };
+  const referrals = createReferralStore(null);
+  await withServer({ identity, referralStore: referrals, botDelayMs: 0 }, async (connect) => {
+    const referrer = await connect();
+    const code = (await referrals.view(await hello(referrer))).code;
+
+    const padded = await connect();
+    await hello(padded);
+    assert.deepEqual(await emit(padded, "referral:claim", { code: `     ${code}     ` }), {
+      ok: true,
+      result: "claimed",
+    });
+
+    const suspended = await connect();
+    banned.add(await hello(suspended));
+    const refused = await emit(suspended, "referral:claim", { code });
+    assert.equal(!refused.ok && refused.code, "BANNED");
+
+    const veteran = await connect();
+    const veteranId = await hello(veteran);
+    await recordProgressionEvent({ type: "match_played", playerId: veteranId }, []);
+    assert.deepEqual(await emit(veteran, "referral:claim", { code }), { ok: true, result: "too_old" });
   });
 });

@@ -67,7 +67,7 @@ describe("points store (in-memory): match awards", () => {
     const record = pvp("a", "b");
     await points.recordMatch(record);
     const replay = await points.recordMatch(record);
-    assert.deepEqual(replay, { recorded: false, awards: [], flags: [] });
+    assert.deepEqual(replay, { recorded: false, awards: [], flags: [], repeatPair: [] });
     assert.equal(await points.seasonBalance("a"), 12);
     assert.equal(await points.seasonBalance("b"), 2);
   });
@@ -90,9 +90,13 @@ describe("points store (in-memory): match awards", () => {
     const at = (hoursAgo: number) => new Date(AT.getTime() - hoursAgo * HOUR);
     await points.recordMatch(pvp("a", "b", { endedAt: at(30) })); // outside the 24h window
     for (const hoursAgo of [3, 2, 1]) {
-      assert.equal((await points.recordMatch(pvp("a", "b", { endedAt: at(hoursAgo) }))).awards.length, 3);
+      const result = await points.recordMatch(pvp("a", "b", { endedAt: at(hoursAgo) }));
+      assert.equal(result.awards.length, 3);
+      assert.deepEqual(result.repeatPair, []);
     }
-    assert.deepEqual((await points.recordMatch(pvp("a", "b"))).awards, [], "4th match within 24h");
+    const fourth = await points.recordMatch(pvp("a", "b"));
+    assert.deepEqual(fourth.awards, [], "4th match within 24h");
+    assert.deepEqual([...fourth.repeatPair].sort(), ["a", "b"], "both seats hit the limit (no Club Battle win)");
     assert.equal((await points.recordMatch(pvp("a", "c"))).awards.length, 3, "a new opponent is unaffected");
   });
 

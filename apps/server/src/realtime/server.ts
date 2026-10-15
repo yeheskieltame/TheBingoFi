@@ -41,6 +41,7 @@ import type {
   ClubGetPayload,
   ClubJoinPayload,
   ClubListAckData,
+  PlazaAttachment,
   PlazaReportAckData,
   PlazaReportPayload,
   ReferralClaimAckData,
@@ -70,9 +71,22 @@ import { getProgression, recordProgressionEvent } from "../api/progressionStore.
 import { grantCosmetic } from "../api/cosmeticStore.ts";
 import { getActiveQuests } from "../liveops/liveOps.ts";
 import { applyProgression, EMPTY_PROGRESSION } from "@thebingofi/engine/progression";
-import { createActivityStore, isStamp, type ActivityInput, type ActivityStore } from "../social/activityStore.ts";
+import {
+  createActivityStore,
+  isStamp,
+  parseFeedCursor,
+  type ActivityInput,
+  type ActivityStore,
+} from "../social/activityStore.ts";
 import { createLevelCardGate, mergeOutcomes, type ProgressOutcome, progressCards } from "../social/progressCards.ts";
-import { createClubStore, validateClubName, validateClubTag, type ClubStore } from "../social/clubStore.ts";
+import {
+  createClubCardThrottle,
+  createClubStore,
+  validateClubName,
+  validateClubTag,
+  type ClubStore,
+} from "../social/clubStore.ts";
+import { validateNickname } from "../social/nickname.ts";
 import { botShouldNullify, MAX_BOT_LEVEL, MIN_BOT_LEVEL, pickBotSkill, pickCall } from "@thebingofi/engine/bot";
 import {
   callCount,
@@ -138,7 +152,6 @@ import {
 } from "./rooms.ts";
 import { lobbyView, matchViewFor, roomSummaryView } from "./views.ts";
 
-const MAX_NICKNAME_LENGTH = 24;
 const MAX_ROOM_CODE_LENGTH = 12;
 /** A SIWE message is ~500 chars; anything far past that is not one we issued. */
 const MAX_SIGNED_MESSAGE_LENGTH = 2048;
@@ -309,17 +322,8 @@ type RealtimeSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<
 // Deliberately minimal: shape/type checks only, so a bad payload never
 // throws an uncaught TypeError. Semantic validation (board legality, turn
 // order, duplicate calls, ...) stays in the engine/rooms.ts, which already
-// does it and returns clear error messages.
-
-function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw serverError("INVALID_NICKNAME", "nickname must be a string");
-  const trimmed = value.trim();
-  if (trimmed.length === 0) throw serverError("INVALID_NICKNAME", "nickname must not be empty");
-  if (trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw serverError("INVALID_NICKNAME", `nickname must be at most ${MAX_NICKNAME_LENGTH} characters`);
-  }
-  return trimmed;
-}
+// does it and returns clear error messages. Nicknames are the exception:
+// social/nickname.ts's validateNickname is the one display-name rule.
 
 function validateRoomCode(value: unknown): string {
   if (typeof value !== "string") throw serverError("INVALID_ROOM_CODE", "code must be a string");
@@ -900,16 +904,47 @@ function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt:
   };
 }
 
+/** What a Plaza result/board card must match to count as a real share (the daily "Share a result" quest). */
+interface LastMatch {
+  readonly won: boolean;
+  readonly calls: number;
+  readonly board: readonly number[];
+}
+// ponytail: process-wide map like lastWinCardAt; after a restart a share counts again once the account finishes a match.
+const lastMatches = new Map<string, LastMatch>();
+
+function rememberLastMatch(room: Room): void {
+  const match = room.match!;
+  for (const player of match.players) {
+    const accountId = room.players.find((p) => p.playerId === player.id)?.accountId;
+    if (!accountId) continue;
+    lastMatches.set(accountId, { won: match.winnerId === player.id, calls: callCount(match), board: player.board });
+  }
+}
+
+/** A shared result or board card that shows the sender's own last finished match, not a made-up one. */
+function sharesLastMatch(accountId: string, card: PlazaAttachment): boolean {
+  const last = lastMatches.get(accountId);
+  if (!last) return false;
+  if (card.kind === "result") return card.won === last.won && card.calls === last.calls;
+  if (card.kind === "board") {
+    return card.numbers.length === last.board.length && card.numbers.every((n, i) => n === last.board[i]);
+  }
+  return false;
+}
+
 /** Records a just-finished match once, then emits match:ended. A no-op for a match still running or already ended. */
 async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReason): Promise<void> {
   const match = room.match;
   if (match?.status !== "finished" || room.matchEnded) return;
   room.matchEnded = true;
+  rememberLastMatch(room);
   const record = matchRecordFor(room, reason, new Date());
   const points = pointsByServer.get(io);
+  let repeatPair: readonly string[] = [];
   if (record && points) {
     try {
-      await points.recordMatch(record);
+      ({ repeatPair } = await points.recordMatch(record));
     } catch (err) {
       // A store failure costs this match's record, never its match:ended.
       console.error(`[realtime] recording match ${record.matchId} failed:`, err);
@@ -933,7 +968,8 @@ async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReas
   if (activity) await postWinCard(activity, room, reason);
   const clubs = clubsByServer.get(io);
   const winner = newsworthyWinner(room, reason);
-  if (clubs && winner) {
+  // Like match BP, a win over an opponent the pair already played repeatPairLimit times today doesn't count.
+  if (clubs && winner && !repeatPair.includes(winner.accountId)) {
     try {
       const credited = await clubs.recordWin(winner.accountId, periodKeyFor("weekly", today()));
       if (credited?.reachedGoal && activity) {
@@ -1277,6 +1313,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   const plazaMinMatches = opts.plazaMinMatches ?? 1;
   const clubs = opts.clubStore ?? createClubStore();
   clubsByServer.set(io, clubs);
+  const clubCards = createClubCardThrottle();
 
   /** The spam/abuse gate for free text and clubs: the account must have finished plazaMinMatches matches. */
   async function assertPlayed(accountId: string | undefined): Promise<void> {
@@ -1285,16 +1322,37 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     if (played < plazaMinMatches) throw serverError("PLAY_FIRST", `Finish ${plazaMinMatches} match first`);
   }
 
-  /** A club with its members' recent feed cards, as the viewer sees it. */
+  /**
+   * The name each account last took a seat under. Plaza posts and club
+   * rosters use it instead of the payload's nickname, so one account can't
+   * post as another player (identity.nicknameFor still puts a pinned back
+   * office name first).
+   * // ponytail: per process; after a restart the (still validated) payload name is used until the account sits down again.
+   */
+  const seatNames = new Map<string, string>();
+  const nameOf = (accountId: string | undefined, nickname: unknown): string =>
+    (accountId && seatNames.get(accountId)) || validateNickname(nickname);
+
+  /** Only a linked wallet that owns a skill (catalog + a fresh ownership read) may show its card in the Plaza. */
+  async function ownsSkill(wallet: string | undefined, skillId: number): Promise<boolean> {
+    return !!wallet && !!verifyLoadout && (await verifyLoadout(wallet, [skillId])).valid;
+  }
+
+  /** A club with its own feed (its club cards, and its members' cards since they joined), as the viewer sees it. */
   async function clubView(clubId: string, viewerId: string | undefined): Promise<ClubGetAckData> {
     const week = periodKeyFor("weekly", today());
     const club = await clubs.detail(clubId, week, viewerId);
-    if (!club) throw serverError("NOT_FOUND", "No such club");
-    return { club, events: await activity.list(viewerId, undefined, await clubs.memberIds(clubId)) };
+    const scope = club && (await clubs.feedScope(club.id));
+    if (!club || !scope) throw serverError("NOT_FOUND", "No such club");
+    return { club, events: await activity.clubFeed(viewerId, scope) };
+  }
+  /** Claims a referral code for a new account: one that already finished a match wasn't brought in by the link. */
+  async function claimReferral(accountId: string, code: string) {
+    return referrals.claim(accountId, code, (await getProgression(accountId)).matchesPlayed > 0);
   }
   referralQualifiersByServer.set(io, async (accountId) => {
-    // Only a wallet-linked finisher counts: guests are free to mint.
-    if (!(await identity.walletOf(accountId))) return;
+    // Only a wallet-linked finisher counts: guests are free to mint. A banned one doesn't either.
+    if (!(await identity.walletOf(accountId)) || (await identity.isBanned(accountId))) return;
     const referrerId = await referrals.qualify(accountId);
     if (!referrerId) return;
     // The referrer is not in this match: their card carries the name their wallet's profile shows.
@@ -1685,13 +1743,14 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
-        const { room, playerId } = createRoom(nickname, accountId, {
+        const { room, playerId } = createRoom(await identity.nicknameFor(accountId, nickname), accountId, {
           mode,
           maxPlayers,
           visibility,
           wallet: socket.data.walletAddress,
         });
         joinSocketToRoom(socket, room.code, playerId);
+        seatNames.set(accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
       }),
@@ -1705,8 +1764,10 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
-        const { room, playerId } = joinRoom(code, nickname, accountId, { wallet: socket.data.walletAddress });
+        const shown = await identity.nicknameFor(accountId, nickname);
+        const { room, playerId } = joinRoom(code, shown, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
+        seatNames.set(accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
@@ -1756,11 +1817,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
-        const { room, playerId } = quickMatch(nickname, size, accountId, {
+        const { room, playerId } = quickMatch(await identity.nicknameFor(accountId, nickname), size, accountId, {
           wallet: socket.data.walletAddress,
           mode,
         });
         joinSocketToRoom(socket, room.code, playerId);
+        seatNames.set(accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         // Only broadcast when this call actually JOINED an existing room
@@ -1780,11 +1842,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         await releaseFinishedRoom(socket);
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
-        const { room, playerId } = await createBotRoom(nickname, level, accountId, {
+        const shown = await identity.nicknameFor(accountId, nickname);
+        const { room, playerId } = await createBotRoom(shown, level, accountId, {
           mode,
           wallet: socket.data.walletAddress,
         });
         joinSocketToRoom(socket, room.code, playerId);
+        seatNames.set(accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
@@ -1878,6 +1942,19 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         socket.data.accountId = result.playerId;
         socket.data.walletAddress = wallet;
         socket.join(accountChannel(result.playerId));
+
+        // The guest this device used until now is left behind: a referral it claimed moves to the
+        // account signed in to when that one can still take it, and never counts for the guest.
+        if (previousAccountId && previousAccountId !== result.playerId) {
+          try {
+            const code = (await identity.walletOf(previousAccountId))
+              ? null
+              : await referrals.release(previousAccountId);
+            if (code) await claimReferral(result.playerId, code);
+          } catch (err) {
+            console.error(`[realtime] moving a referral to ${result.playerId} failed:`, err);
+          }
+        }
         ack({ ok: true, playerId: result.playerId, token: result.token, wallet });
       }),
     );
@@ -2125,23 +2202,33 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // accountId is attached ONLY if this socket already has one (see
         // plaza.ts's doc) - Plaza never forces identity creation just to
         // chat (guest play stays guest play).
-        if (socket.data.accountId) await assertNotBanned(socket.data.accountId);
-        await assertPlayed(socket.data.accountId);
+        const accountId = socket.data.accountId;
+        if (accountId) await assertNotBanned(accountId);
+        await assertPlayed(accountId);
+        // The name the account plays under (seatNames), unless a back office rename pinned
+        // another one (plaza.ts still validates whichever is sent).
+        const requested = (accountId && seatNames.get(accountId)) || payload?.nickname;
+        const nickname =
+          accountId && typeof requested === "string"
+            ? await identity.nicknameFor(accountId, requested, false)
+            : requested;
+        const wallet = socket.data.walletAddress;
         const message = await plaza.addMessage(
           socket.id,
-          payload,
+          { ...payload, nickname },
           undefined,
-          socket.data.accountId,
-          socket.data.walletAddress,
+          accountId,
+          wallet,
+          (id) => ownsSkill(wallet, id),
         );
         ack({ ok: true, message });
         io.emit("plaza:message", message);
-        const shared = message.attachment?.kind;
-        if (socket.data.accountId && (shared === "result" || shared === "board")) {
+        // Only a card of the sender's own last match counts as sharing a result.
+        if (accountId && message.attachment && sharesLastMatch(accountId, message.attachment)) {
           await emitQuestEventWithCards(
             io,
-            { type: "result_shared", playerId: socket.data.accountId },
-            { nickname: message.nickname, wallet: socket.data.walletAddress },
+            { type: "result_shared", playerId: accountId },
+            { nickname: message.nickname, wallet },
           ).catch((err: unknown) => console.error("[realtime] result_shared quest event failed:", err));
         }
       }),
@@ -2152,11 +2239,10 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<ReferralClaimPayload, ReferralClaimAckData>(async (payload, ack) => {
         const accountId = socket.data.accountId;
         if (!accountId) throw serverError("INVALID_PAYLOAD", "identity:hello first");
-        const code = payload?.code;
-        if (typeof code !== "string" || code.trim().length === 0 || code.length > 16) {
-          throw serverError("INVALID_PAYLOAD", "code must be 1-16 characters");
-        }
-        ack({ ok: true, result: await referrals.claim(accountId, code) });
+        await assertNotBanned(accountId);
+        const code = typeof payload?.code === "string" ? payload.code.trim() : "";
+        if (code.length === 0 || code.length > 16) throw serverError("INVALID_PAYLOAD", "code must be 1-16 characters");
+        ack({ ok: true, result: await claimReferral(accountId, code) });
       }),
     );
 
@@ -2170,12 +2256,16 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "plaza:report",
       safeHandler<PlazaReportPayload, PlazaReportAckData>(async (payload, ack) => {
-        const accountId = await ensureAccountId(socket, identity);
+        // Hiding a post takes the same standing as posting one: an existing
+        // account (never minted here) that finished a match.
+        const accountId = socket.data.accountId;
+        if (!accountId) throw serverError("PLAY_FIRST", "Finish a match first");
         await assertNotBanned(accountId);
+        await assertPlayed(accountId);
         const result = await plaza.report(payload?.messageId, accountId);
         if (!result) throw serverError("NOT_FOUND", "No such message");
         ack({ ok: true, hidden: result.hidden });
-        if (result.hidden) io.emit("plaza:hidden", { messageId: payload.messageId });
+        if (result.hidden) io.emit("plaza:hidden", { messageId: result.messageId });
       }),
     );
 
@@ -2201,11 +2291,14 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
         await assertPlayed(accountId);
-        const member = { accountId, nickname: validateNickname(payload?.nickname), wallet: socket.data.walletAddress };
+        const nickname = await identity.nicknameFor(accountId, nameOf(accountId, payload?.nickname));
+        const member = { accountId, nickname, wallet: socket.data.walletAddress };
         const name = validateClubName(payload?.name);
         const tag = validateClubTag(payload?.tag);
         const clubId = await clubs.create(member, name, tag);
-        await activity.add({ ...member, data: { kind: "club_joined", club: name, tag } });
+        if (clubCards.shouldPost(accountId, tag)) {
+          await activity.add({ ...member, data: { kind: "club_joined", club: name, tag } });
+        }
         ack({ ok: true, ...(await clubView(clubId, accountId)) });
       }),
     );
@@ -2217,10 +2310,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         await assertNotBanned(accountId);
         await assertPlayed(accountId);
         if (typeof payload?.clubId !== "string") throw serverError("INVALID_PAYLOAD", "clubId is required");
-        const member = { accountId, nickname: validateNickname(payload?.nickname), wallet: socket.data.walletAddress };
-        await clubs.join(member, payload.clubId);
-        const view = await clubView(payload.clubId, accountId);
-        await activity.add({ ...member, data: { kind: "club_joined", club: view.club.name, tag: view.club.tag } });
+        const nickname = await identity.nicknameFor(accountId, nameOf(accountId, payload?.nickname));
+        const member = { accountId, nickname, wallet: socket.data.walletAddress };
+        const clubId = await clubs.join(member, payload.clubId);
+        const view = await clubView(clubId, accountId);
+        if (clubCards.shouldPost(accountId, view.club.tag)) {
+          await activity.add({ ...member, data: { kind: "club_joined", club: view.club.name, tag: view.club.tag } });
+        }
         ack({ ok: true, ...view });
       }),
     );
@@ -2237,9 +2333,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "feed:history",
       safeHandler<FeedHistoryPayload, FeedHistoryAckData>(async (payload, ack) => {
-        const before =
-          typeof payload?.before === "number" && Number.isFinite(payload.before) ? payload.before : undefined;
-        ack({ ok: true, events: await activity.list(socket.data.accountId, before) });
+        const { before, beforeId } = parseFeedCursor(payload);
+        ack({ ok: true, events: await activity.list(socket.data.accountId, before, undefined, beforeId) });
       }),
     );
 

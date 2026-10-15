@@ -58,14 +58,12 @@ import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOp
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
+import { validateNickname } from "../social/nickname.ts";
 import type { ActivityStore } from "../social/activityStore.ts";
 import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
 import { createReferralStore, type ReferralStore } from "../referral/referralStore.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
-const MAX_NICKNAME_LENGTH = 24;
-/** Control and invisible bidi/zero-width characters - they let one leaderboard name pose as another. */
-const HIDDEN_CHARS_RE = /[\p{Cc}\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
 const BEARER_RE = /^Bearer\s+(\S+)$/i;
 
 /** Every :playerId route keys stores by the uuid accountId (players.id) - reject garbage before it can 500 the Postgres path (uuid column comparison). */
@@ -232,19 +230,6 @@ function storedResult(play: DailyPlay, date: string, sequence: readonly number[]
   };
 }
 
-function validateNickname(value: unknown): string {
-  if (typeof value !== "string") throw new HttpError(400, "nickname must be a string", "INVALID_NICKNAME");
-  const trimmed = value.trim();
-  if (trimmed.length === 0) throw new HttpError(400, "nickname must not be empty", "INVALID_NICKNAME");
-  if (trimmed.length > MAX_NICKNAME_LENGTH) {
-    throw new HttpError(400, `nickname must be at most ${MAX_NICKNAME_LENGTH} characters`, "INVALID_NICKNAME");
-  }
-  if (HIDDEN_CHARS_RE.test(trimmed)) {
-    throw new HttpError(400, "nickname must not contain control or invisible characters", "INVALID_NICKNAME");
-  }
-  return trimmed;
-}
-
 function validateBoardNumbers(value: unknown): number[] {
   if (!Array.isArray(value)) throw new HttpError(400, "board must be an array", "INVALID_BOARD");
   const numbers: number[] = [];
@@ -300,7 +285,8 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
       }
     });
 
-    req.on("error", reject);
+    // The client hung up mid-body ("aborted"): an ordinary 400, never an unhandled error in the log.
+    req.on("error", () => reject(new HttpError(400, "Request body was not completed", "INVALID_PAYLOAD")));
   });
 }
 
@@ -378,6 +364,8 @@ function applyCors(req: IncomingMessage, res: ServerResponse, allowedOrigins: re
     res.setHeader("Access-Control-Allow-Origin", "*");
     return true;
   }
+  // The answer depends on Origin even when there is none, so a shared cache keeps the variants apart.
+  res.setHeader("Vary", "Origin");
   const origin = req.headers.origin;
   if (origin === undefined) return true;
   if (!isAllowedOrigin(origin, allowedOrigins)) {
@@ -385,8 +373,20 @@ function applyCors(req: IncomingMessage, res: ServerResponse, allowedOrigins: re
     return false;
   }
   res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Vary", "Origin");
   return true;
+}
+
+/** How long a browser may reuse a preflight answer (seconds); Chromium caps it at 2 hours. */
+const PREFLIGHT_MAX_AGE_S = 7200;
+
+/**
+ * node:http's shouldUpgradeCallback (index.ts): only Socket.IO's path may
+ * switch protocols. Anything else carrying an Upgrade header (curl --http2's
+ * h2c offer) is answered as the plain request it also is, instead of being
+ * handed to the WebSocket layer, which would drop it without a reply.
+ */
+export function shouldUpgrade(req: IncomingMessage): boolean {
+  return (req.url ?? "").startsWith("/socket.io/");
 }
 
 interface CachedMetadata {
@@ -480,14 +480,23 @@ async function handleRequest(
   referrals: ReferralStore,
   activity: ActivityStore | undefined,
 ): Promise<void> {
-  const method = req.method ?? "GET";
-  const url = new URL(req.url ?? "/", "http://internal");
+  // HEAD is a GET whose body node:http leaves out.
+  const method = req.method === "HEAD" ? "GET" : (req.method ?? "GET");
+  let url: URL;
+  try {
+    url = new URL(req.url ?? "/", "http://internal");
+  } catch {
+    // An absolute-form target that isn't a URL ("http://[/").
+    fail(res, 400, "Malformed request target", "INVALID_PAYLOAD");
+    return;
+  }
   const pathname = url.pathname;
 
   if (method === "OPTIONS") {
     res.writeHead(204, {
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Max-Age": String(PREFLIGHT_MAX_AGE_S),
     });
     res.end();
     return;
@@ -518,7 +527,8 @@ async function handleRequest(
       }
       const record = body as Record<string, unknown>;
 
-      const nickname = validateNickname(record.nickname);
+      // A back office rename pins the name the board and the feed card show.
+      const nickname = await identityStore.nicknameFor(accountId, validateNickname(record.nickname));
       const board = validateBoardNumbers(record.board) as Board;
       const date = daily.today();
       const sequence = dailyCallSequence(daily.salt, date);
@@ -778,7 +788,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   };
 
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
-  const admin = createAdminHandler({ ...opts.admin, allowedOrigins });
+  const admin = createAdminHandler({ resolveSkill, ...opts.admin, allowedOrigins });
   const points = opts.pointsStore ?? createPointsStore(identityStore);
   const referrals = opts.referralStore ?? createReferralStore();
 

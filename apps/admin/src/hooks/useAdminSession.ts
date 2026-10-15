@@ -46,10 +46,13 @@ export function useSessionGuard(session: AdminSession | null | undefined): void 
   }, [session, address]);
 }
 
-/** Drops the session and disconnects the wallet. There is no server logout route; the token expires on its own. */
+/** Ends the session on the server (best effort), then drops it here and disconnects the wallet. */
 export function useSignOut(): () => void {
   const { mutate: disconnect } = useDisconnect();
   return useCallback(() => {
+    // The call reads the token before its first await, so the session can be dropped right after;
+    // a failed call (server unreachable, session already gone) changes nothing here.
+    void adminApi.logout().catch(() => {});
     sessionStore.set(null);
     disconnect();
   }, [disconnect]);

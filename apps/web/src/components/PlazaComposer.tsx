@@ -30,8 +30,8 @@ export interface PlazaComposerProps {
   readonly submitLabel: string;
   /** True while a send is in flight (hooks/usePlaza.ts's `sending`) - disables the submit button so a double-click can't fire two posts. */
   readonly sending: boolean;
-  /** Called with the trimmed text (and the attachment, if any) on submit - the composer clears its own draft afterward. */
-  readonly onSubmit: (text: string, attachment?: PlazaAttachment) => void;
+  /** Called with the trimmed text (and the attachment, if any) on submit; resolves whether the server took it - the composer clears its own draft only then. */
+  readonly onSubmit: (text: string, attachment?: PlazaAttachment) => Promise<boolean>;
   /**
    * Renders the "attach a skill" dropdown when present - the main
    * top-of-feed composer passes this (docs/social-growth.mdx "Show off your skills"),
@@ -115,9 +115,13 @@ export default function PlazaComposer({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!trimmed || sending) return;
-    onSubmit(trimmed, attachment);
-    setText("");
-    setAttachment(undefined);
+    // Keep the draft until the server takes it (RATE_LIMITED, PLAY_FIRST... must not lose it),
+    // and don't wipe anything typed while the send was in flight.
+    void onSubmit(trimmed, attachment).then((ok) => {
+      if (!ok) return;
+      setText((current) => (current.trim() === trimmed ? "" : current));
+      setAttachment(undefined);
+    });
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {

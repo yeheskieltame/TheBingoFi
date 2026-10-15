@@ -14,7 +14,7 @@ import type {
 
 export interface MatchParticipantRecord {
   readonly accountId: string;
-  /** The nickname used in this match; becomes the account's display name if it has none yet. */
+  /** The nickname used in this match; becomes the account's display name unless the back office renamed it. */
   readonly nickname: string;
   readonly won: boolean;
   readonly forfeited: boolean;
@@ -47,6 +47,28 @@ export interface MatchRecordResult {
   readonly recorded: boolean;
   readonly awards: readonly MatchAward[];
   readonly flags: readonly RaisedFlag[];
+  /**
+   * Accounts that had already played repeatPairLimit human matches with an
+   * opponent at this table in the last 24h: no match BP, and their win
+   * doesn't count for the Club Battle either (realtime/server.ts).
+   */
+  readonly repeatPair: readonly string[];
+}
+
+/** The participants of a human match that hit the repeat-pair limit (engine points' awardsForMatch dampening). */
+export function repeatPairAccounts(
+  participants: readonly MatchParticipantRecord[],
+  earlierPairMatches: Readonly<Record<string, number>>,
+  limit: number,
+): string[] {
+  return participants
+    .filter((p) =>
+      participants.some(
+        (other) =>
+          other.accountId !== p.accountId && (earlierPairMatches[pairKey(p.accountId, other.accountId)] ?? 0) >= limit,
+      ),
+    )
+    .map((p) => p.accountId);
 }
 
 export interface QuestAwardInput {
@@ -63,7 +85,7 @@ export interface DailyAwardInput {
   /** The server's UTC day, "YYYY-MM-DD". */
   readonly date: string;
   readonly score: number;
-  /** The name played under; becomes the account's display name if it has none yet (as a match's does). */
+  /** The name played under; becomes the account's display name if it has none yet (a match's name replaces it). */
   readonly nickname?: string;
   readonly at?: Date;
 }

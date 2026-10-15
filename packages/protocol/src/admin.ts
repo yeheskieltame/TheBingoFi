@@ -25,7 +25,7 @@ export interface AdminNonceResponse {
   readonly message: string;
 }
 
-/** POST /admin/auth/login. */
+/** POST /admin/auth/login. POST /admin/auth/logout (with the bearer) ends that session → null. */
 export interface AdminLoginRequest {
   readonly message: string;
   readonly signature: string;
@@ -159,10 +159,57 @@ export interface AdminFlagResolveRequest {
   readonly status: "dismissed" | "actioned";
 }
 
-/** GET /admin/plaza?cursor= (newest first); DELETE /admin/plaza/:id removes one. */
+/**
+ * A Plaza message as the back office sees it. `nickname` is the free text the
+ * post was sent under; the account fields say who really wrote it.
+ */
+export interface AdminPlazaRow extends PlazaMessage {
+  /** The author's account; null for a message sent before the socket had one. */
+  readonly accountId: string | null;
+  readonly accountWallet: string | null;
+  /** The account's stored name (GET /admin/players/:id), which may differ from `nickname`. */
+  readonly accountNickname: string | null;
+  /** Hidden from players by reports; POST /admin/plaza/:id/unhide restores it. */
+  readonly hidden: boolean;
+  readonly reports: number;
+}
+
+/**
+ * GET /admin/plaza?cursor= (newest first, hidden ones included).
+ * DELETE /admin/plaza/:id removes one with its replies → `{ deleted }`, and
+ * open Plaza screens drop them (plaza:hidden). POST /admin/plaza/:id/unhide
+ * clears its reports → `{ reportsCleared }`.
+ */
 export interface AdminPlazaListResponse {
-  readonly messages: readonly PlazaMessage[];
+  readonly messages: readonly AdminPlazaRow[];
   readonly nextCursor: string | null;
+}
+
+/** One club in GET /admin/clubs (newest first). */
+export interface AdminClubRow {
+  readonly id: string;
+  readonly name: string;
+  readonly tag: string;
+  readonly members: number;
+  readonly ownerId: string;
+  /** The owner's name on the club roster. */
+  readonly ownerNickname: string | null;
+  /** ISO 8601. */
+  readonly createdAt: string;
+}
+
+export interface AdminClubListResponse {
+  readonly clubs: readonly AdminClubRow[];
+}
+
+/**
+ * POST /admin/clubs/:id/rename (the game's club name and tag rules) →
+ * `AdminClubRow`; its feed cards take the new name. DELETE /admin/clubs/:id
+ * closes the club and removes its feed cards → `{ members }` (how many it had).
+ */
+export interface AdminClubRenameRequest {
+  readonly name: string;
+  readonly tag: string;
 }
 
 export interface AdminSeasonRow {

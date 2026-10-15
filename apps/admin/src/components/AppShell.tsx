@@ -27,7 +27,13 @@ const NAV: readonly { readonly group: string; readonly items: readonly { href: s
       { href: "/matches", label: "Matches" },
     ],
   },
-  { group: "Community", items: [{ href: "/plaza", label: "Plaza" }] },
+  {
+    group: "Community",
+    items: [
+      { href: "/plaza", label: "Plaza" },
+      { href: "/clubs", label: "Clubs" },
+    ],
+  },
   {
     group: "System",
     items: [

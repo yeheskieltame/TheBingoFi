@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice, Field, Time } from "@/components/ui";
-import { isWalletAddress, requiredText } from "@/lib/validate";
+import { isWalletAddress, MAX_ANNOUNCEMENT_LENGTH, requiredText } from "@/lib/validate";
 
 interface AddAdminFormProps {
   readonly pending: boolean;
@@ -123,8 +123,8 @@ export function AnnouncementForm({ current, canEdit, pending, error, onSet, onCl
           className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const en = requiredText(textEn, "English text");
-            const ko = requiredText(textKo, "Korean text");
+            const en = requiredText(textEn, "English text", MAX_ANNOUNCEMENT_LENGTH);
+            const ko = requiredText(textKo, "Korean text", MAX_ANNOUNCEMENT_LENGTH);
             if (!en.ok) return setInvalid(en.error);
             if (!ko.ok) return setInvalid(ko.error);
             setInvalid(null);
@@ -137,6 +137,7 @@ export function AnnouncementForm({ current, canEdit, pending, error, onSet, onCl
                 id={`${id}-en`}
                 className="input"
                 rows={3}
+                maxLength={MAX_ANNOUNCEMENT_LENGTH}
                 value={textEn}
                 onChange={(e) => setTextEn(e.target.value)}
               />
@@ -147,6 +148,7 @@ export function AnnouncementForm({ current, canEdit, pending, error, onSet, onCl
                 className="input"
                 rows={3}
                 lang="ko"
+                maxLength={MAX_ANNOUNCEMENT_LENGTH}
                 value={textKo}
                 onChange={(e) => setTextKo(e.target.value)}
               />
