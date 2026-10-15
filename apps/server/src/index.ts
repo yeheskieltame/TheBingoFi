@@ -10,7 +10,7 @@
  */
 import { createServer } from "node:http";
 
-import { createHttpHandler } from "./api/http.ts";
+import { createHttpHandler, shouldUpgrade } from "./api/http.ts";
 import { createDefaultSkillService } from "./chain/defaultVerifier.ts";
 import { migrate } from "./db/migrate.ts";
 import { pool } from "./db/pool.ts";
@@ -65,7 +65,9 @@ if (import.meta.main) {
       'Chain not configured (REGISTRY_ADDRESS/COLLECTION_ADDRESS env or a committed deployment in @thebingofi/chain) — "standard" mode rooms are unavailable.',
     );
   }
+  // `shouldUpgrade`: only Socket.IO's path switches protocols (api/http.ts).
   const httpServer = createServer(
+    { shouldUpgradeCallback: shouldUpgrade },
     createHttpHandler({
       resolveSkill: skills?.getSkill,
       plazaStore,
@@ -73,9 +75,15 @@ if (import.meta.main) {
       pointsStore,
       referralStore,
       activityStore,
+      admin: {
+        // The back office deletes Plaza posts over HTTP; open Plaza screens hear it through Socket.IO.
+        onPlazaRemoved: (ids) => {
+          for (const messageId of ids) io.emit("plaza:hidden", { messageId });
+        },
+      },
     }),
   );
-  createRealtimeServer(httpServer, {
+  const io = createRealtimeServer(httpServer, {
     verifyLoadout: skills?.verifyLoadout,
     resolveLoadout: skills?.resolveLoadout,
     plazaStore,

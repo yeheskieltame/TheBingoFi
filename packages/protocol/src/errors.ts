@@ -67,6 +67,7 @@ export type ErrorCode =
   | "REPLY_TARGET_NOT_FOUND"
   | "PLAY_FIRST"
   | "CLUB_NAME_TAKEN"
+  | "CLUB_TAG_TAKEN"
   | "CLUB_FULL"
   | "ALREADY_IN_CLUB"
   | "NOT_IN_CLUB"
@@ -160,6 +161,7 @@ export const ALL_ERROR_CODES = [
   "REPLY_TARGET_NOT_FOUND",
   "PLAY_FIRST",
   "CLUB_NAME_TAKEN",
+  "CLUB_TAG_TAKEN",
   "CLUB_FULL",
   "ALREADY_IN_CLUB",
   "NOT_IN_CLUB",

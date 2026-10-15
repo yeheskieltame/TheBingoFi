@@ -10,7 +10,7 @@
  * // ponytail: in-memory backend resets on restart; only Postgres persists.
  */
 import { randomBytes } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import type { ReferralView } from "@thebingofi/protocol";
 
@@ -24,10 +24,25 @@ export type ClaimResult = "claimed" | "unknown_code" | "self" | "already_referre
 export interface ReferralStore {
   /** The account's code, creating it on first ask. */
   view(accountId: string): Promise<ReferralView>;
-  claim(referredId: string, code: string): Promise<ClaimResult>;
+  /**
+   * Claims `code` for a new account. `played`: the account already finished
+   * a match, so the link didn't bring it in - "too_old", like an account past
+   * CLAIM_WINDOW_MS. A claim that would close a referral cycle of any length
+   * is "self".
+   */
+  claim(referredId: string, code: string, played?: boolean): Promise<ClaimResult>;
   /** Marks the account's referral qualified if it is pending; returns the referrer when it just qualified. */
   qualify(referredId: string): Promise<string | null>;
+  /** Drops the account's referral if it is still pending; returns the referrer's code, to claim it for another account. */
+  release(referredId: string): Promise<string | null>;
 }
+
+/**
+ * Postgres serializes claims on this advisory lock, so two claims can't both
+ * pass the cycle check (A claims B's code while B claims A's). The two-key
+ * form lives apart from the single-key per-account locks of the points store.
+ */
+const CLAIM_LOCK = [0x5ef, 1] as const;
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -66,11 +81,16 @@ function createInMemoryReferralStore(): ReferralStore {
         referredBy: referrals.has(accountId),
       };
     },
-    async claim(referredId, code) {
+    async claim(referredId, code, played = false) {
       const referrerId = accountByCode.get(normalizeCode(code));
       if (!referrerId) return "unknown_code";
-      // Two accounts referring each other would farm both quests: a cycle counts as self.
-      if (referrerId === referredId || referrals.get(referrerId)?.referrerId === referredId) return "self";
+      // Accounts referring each other in a ring would farm every quest: a cycle counts as self.
+      for (let up: string | undefined = referrerId, seen = new Set<string>(); up && !seen.has(up);) {
+        if (up === referredId) return "self";
+        seen.add(up);
+        up = referrals.get(up)?.referrerId;
+      }
+      if (played) return "too_old";
       if (referrals.has(referredId)) return "already_referred";
       referrals.set(referredId, { referrerId, qualified: false });
       return "claimed";
@@ -80,6 +100,12 @@ function createInMemoryReferralStore(): ReferralStore {
       if (!referral || referral.qualified) return null;
       referral.qualified = true;
       return referral.referrerId;
+    },
+    async release(referredId) {
+      const referral = referrals.get(referredId);
+      if (!referral || referral.qualified) return null;
+      referrals.delete(referredId);
+      return codeByAccount.get(referral.referrerId) ?? null;
     },
   };
 }
@@ -112,29 +138,20 @@ function createPostgresReferralStore(pg: Pool): ReferralStore {
       return { code: row.code, joined: row.joined, qualified: row.qualified, referredBy: row.referred_by };
     },
 
-    async claim(referredId, code) {
-      const { rows } = await pg.query<{ id: string }>(`SELECT id FROM players WHERE referral_code = $1`, [
-        normalizeCode(code),
-      ]);
-      const referrerId = rows[0]?.id;
-      if (!referrerId) return "unknown_code";
-      // Two accounts referring each other would farm both quests: a cycle counts as self.
-      if (referrerId === referredId) return "self";
-      const cycle = await pg.query(`SELECT 1 FROM referrals WHERE referred_id = $1 AND referrer_id = $2`, [
-        referrerId,
-        referredId,
-      ]);
-      if (cycle.rowCount !== 0) return "self";
-      const fresh = await pg.query(`SELECT 1 FROM players WHERE id = $1 AND created_at > now() - $2::interval`, [
-        referredId,
-        `${CLAIM_WINDOW_MS} milliseconds`,
-      ]);
-      if (fresh.rowCount === 0) return "too_old";
-      const inserted = await pg.query(
-        `INSERT INTO referrals (referred_id, referrer_id) VALUES ($1, $2) ON CONFLICT (referred_id) DO NOTHING`,
-        [referredId, referrerId],
-      );
-      return inserted.rowCount === 1 ? "claimed" : "already_referred";
+    async claim(referredId, code, played = false) {
+      const client = await pg.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock($1, $2)", [...CLAIM_LOCK]);
+        const result = await claimLocked(client, referredId, normalizeCode(code), played);
+        await client.query("COMMIT");
+        return result;
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
     },
 
     async qualify(referredId) {
@@ -146,7 +163,52 @@ function createPostgresReferralStore(pg: Pool): ReferralStore {
       );
       return rows[0]?.referrer_id ?? null;
     },
+
+    async release(referredId) {
+      const { rows } = await pg.query<{ code: string | null }>(
+        `WITH gone AS (DELETE FROM referrals WHERE referred_id = $1 AND qualified_at IS NULL RETURNING referrer_id)
+         SELECT p.referral_code AS code FROM gone JOIN players p ON p.id = gone.referrer_id`,
+        [referredId],
+      );
+      return rows[0]?.code ?? null;
+    },
   };
+}
+
+/** The claim's checks and insert; the caller holds CLAIM_LOCK, so no other claim interleaves. */
+async function claimLocked(
+  client: PoolClient,
+  referredId: string,
+  code: string,
+  played: boolean,
+): Promise<ClaimResult> {
+  const { rows } = await client.query<{ id: string }>(`SELECT id FROM players WHERE referral_code = $1`, [code]);
+  const referrerId = rows[0]?.id;
+  if (!referrerId) return "unknown_code";
+  // Accounts referring each other in a ring would farm every quest: a cycle counts as self.
+  if (referrerId === referredId) return "self";
+  // Walks up from the referrer; UNION drops repeats, so even a bad cycle already stored ends.
+  const cycle = await client.query(
+    `WITH RECURSIVE up(id) AS (
+       SELECT referrer_id FROM referrals WHERE referred_id = $1
+       UNION
+       SELECT r.referrer_id FROM referrals r JOIN up ON r.referred_id = up.id
+     )
+     SELECT 1 FROM up WHERE id = $2 LIMIT 1`,
+    [referrerId, referredId],
+  );
+  if (cycle.rowCount !== 0) return "self";
+  if (played) return "too_old";
+  const fresh = await client.query(`SELECT 1 FROM players WHERE id = $1 AND created_at > now() - $2::interval`, [
+    referredId,
+    `${CLAIM_WINDOW_MS} milliseconds`,
+  ]);
+  if (fresh.rowCount === 0) return "too_old";
+  const inserted = await client.query(
+    `INSERT INTO referrals (referred_id, referrer_id) VALUES ($1, $2) ON CONFLICT (referred_id) DO NOTHING`,
+    [referredId, referrerId],
+  );
+  return inserted.rowCount === 1 ? "claimed" : "already_referred";
 }
 
 /** Postgres when `pg` (default: db/pool.ts's pool) is set, else in-memory. */

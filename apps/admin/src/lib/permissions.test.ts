@@ -9,6 +9,7 @@ const ADMIN_ACTIONS: readonly AdminAction[] = [
   "player.rename",
   "flag.resolve",
   "plaza.delete",
+  "club.moderate",
   "announcement.edit",
 ];
 const OWNER_ACTIONS: readonly AdminAction[] = ["admins.manage", "season.create"];

@@ -9,6 +9,8 @@ import type {
   AdminAdminListResponse,
   AdminAnnouncementRequest,
   AdminAuditListResponse,
+  AdminClubListResponse,
+  AdminClubRenameRequest,
   AdminFlagListResponse,
   AdminFlagResolveRequest,
   AdminFlagStatus,
@@ -175,6 +177,8 @@ export function createAdminApi(options: AdminApiOptions) {
       request<AdminNonceResponse>("POST", "/admin/auth/nonce", { body: { address }, auth: false }),
     login: (message: string, signature: string) =>
       request<AdminSessionResponse>("POST", "/admin/auth/login", { body: { message, signature }, auth: false }),
+    /** Ends this session on the server, so a copied token stops working too. */
+    logout: () => post("/admin/auth/logout"),
     me: () => get<AdminMeResponse>("/admin/me"),
 
     // -- reads --
@@ -187,6 +191,7 @@ export function createAdminApi(options: AdminApiOptions) {
     flags: (q: { readonly status?: AdminFlagStatus } & PageQuery = {}) =>
       get<AdminFlagListResponse>(withQuery("/admin/flags", { status: q.status, cursor: q.cursor })),
     plaza: (q: PageQuery = {}) => get<AdminPlazaListResponse>(withQuery("/admin/plaza", { cursor: q.cursor })),
+    clubs: () => get<AdminClubListResponse>("/admin/clubs"),
     seasons: () => get<AdminSeasonListResponse>("/admin/seasons"),
     audit: (q: PageQuery = {}) => get<AdminAuditListResponse>(withQuery("/admin/audit", { cursor: q.cursor })),
     admins: () => get<AdminAdminListResponse>("/admin/admins"),
@@ -207,6 +212,9 @@ export function createAdminApi(options: AdminApiOptions) {
     resolveFlag: (id: string, status: AdminFlagResolveRequest["status"]) =>
       post(`/admin/flags/${seg(id)}`, { status } satisfies AdminFlagResolveRequest),
     deletePlazaMessage: (id: string) => del(`/admin/plaza/${seg(id)}`),
+    unhidePlazaMessage: (id: string) => post(`/admin/plaza/${seg(id)}/unhide`),
+    renameClub: (id: string, body: AdminClubRenameRequest) => post(`/admin/clubs/${seg(id)}/rename`, body),
+    deleteClub: (id: string) => del(`/admin/clubs/${seg(id)}`),
     setAnnouncement: (body: AdminAnnouncementRequest) => post("/admin/announcement", body),
     clearAnnouncement: () => del("/admin/announcement"),
     saveQuest: (body: AdminQuestSaveRequest) => post("/admin/quests", body),

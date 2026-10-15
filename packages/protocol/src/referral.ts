@@ -1,8 +1,8 @@
-/** GET /referral/:accountId - the account's invite code and how it's doing. */
+/** GET /referral/me (bearer token) - the account's invite code and how it's doing. */
 export interface ReferralView {
   /** Share as `https://app.thebingofi.xyz/?ref=<code>`. */
   readonly code: string;
-  /** Accounts that joined through the code. */
+  /** New accounts that joined through the code. */
   readonly joined: number;
   /** Of those, the ones that linked a wallet and finished a match. */
   readonly qualified: number;

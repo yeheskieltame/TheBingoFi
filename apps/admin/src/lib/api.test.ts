@@ -87,6 +87,11 @@ describe("createAdminApi: success", () => {
     await api.createSeason({ id: "S2", name: "Season 2" });
     await api.addAdmin({ wallet: "0xabc", role: "viewer" });
     await api.removeAdmin("0xabc");
+    await api.logout();
+    await api.unhidePlazaMessage("m1");
+    await api.clubs();
+    await api.renameClub("c1", { name: "Kind", tag: "KND" });
+    await api.deleteClub("c1");
     assert.deepEqual(
       calls.map((c) => `${c.method} ${c.url.replace("http://api.test", "")}`),
       [
@@ -109,8 +114,15 @@ describe("createAdminApi: success", () => {
         "POST /admin/seasons",
         "POST /admin/admins",
         "DELETE /admin/admins/0xabc",
+        "POST /admin/auth/logout",
+        "POST /admin/plaza/m1/unhide",
+        "GET /admin/clubs",
+        "POST /admin/clubs/c1/rename",
+        "DELETE /admin/clubs/c1",
       ],
     );
+    assert.equal(calls[19]!.headers.Authorization, "Bearer tok", "sign-out sends the session it ends");
+    assert.deepEqual(calls[22]!.body, { name: "Kind", tag: "KND" });
     assert.deepEqual(calls[9]!.body, { reason: "spam" });
     assert.deepEqual(calls[12]!.body, { status: "dismissed" });
     assert.deepEqual(calls[17]!.body, { wallet: "0xabc", role: "viewer" });

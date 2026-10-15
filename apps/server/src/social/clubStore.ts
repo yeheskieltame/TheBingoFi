@@ -6,12 +6,22 @@
  * against players or a VS Bot of Lv5 and up. Weeks are ISO weeks
  * ("2026-W42", engine quest's periodKeyFor).
  *
+ * Only current members count: the score, the goal's progress and the roster
+ * all sum the same people, so a player who leaves takes their wins with them
+ * (they come back if they rejoin the same week). The goal is sealed by the
+ * first win that meets it: that win posts the club_goal card, once per club
+ * and week, and the target it was met at stays the week's goal.
+ *
+ * Postgres serializes everything that changes one club (join, leave, a win)
+ * on that club's row lock, so the member cap, the hand-over of ownership and
+ * the goal hold under concurrent requests.
+ *
  * Two backends behind one interface, like referral/referralStore.ts. Account
  * ids stay inside: views mark the viewer with `me` instead.
  * // ponytail: in-memory backend resets on restart; only Postgres persists.
  */
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import type { ClubDetail, ClubMemberView, ClubSummary } from "@thebingofi/protocol";
 
@@ -67,20 +77,66 @@ export interface WinResult {
   readonly reachedGoal: boolean;
 }
 
+/** What a club's own feed shows (realtime/server.ts's clubView, social/activityStore.ts's clubFeed). */
+export interface ClubFeedScope {
+  readonly tag: string;
+  /** When the club was founded (epoch ms): club cards with its tag from then on are about this club. */
+  readonly since: number;
+  /** Current members and when they joined (epoch ms): their other cards count from then on. */
+  readonly members: readonly { readonly accountId: string; readonly joinedAt: number }[];
+}
+
 export interface ClubStore {
   clubOf(accountId: string): Promise<string | undefined>;
-  /** Throws ALREADY_IN_CLUB / CLUB_NAME_TAKEN. Returns the new club's id. */
+  /** Throws ALREADY_IN_CLUB / CLUB_NAME_TAKEN / CLUB_TAG_TAKEN. Returns the new club's id. */
   create(member: ClubMemberInput, name: string, tag: string): Promise<string>;
-  /** Throws NOT_FOUND / ALREADY_IN_CLUB / CLUB_FULL. */
-  join(member: ClubMemberInput, clubId: string): Promise<void>;
-  /** Throws NOT_IN_CLUB. The oldest member inherits an owner's club; an empty club closes. */
+  /** Throws NOT_FOUND / ALREADY_IN_CLUB / CLUB_FULL. Returns the club's id in its canonical spelling. */
+  join(member: ClubMemberInput, clubId: string): Promise<string>;
+  /** Throws NOT_IN_CLUB. The oldest remaining member owns a club whose owner left; an empty club closes. */
   leave(accountId: string): Promise<void>;
   /** This week's standings, best first. */
   list(week: string): Promise<ClubSummary[]>;
   detail(clubId: string, week: string, viewerId: string | undefined): Promise<ClubDetail | undefined>;
-  memberIds(clubId: string): Promise<string[]>;
+  feedScope(clubId: string): Promise<ClubFeedScope | undefined>;
   /** Credits one win to the account's club for `week`; undefined when they're in no club. */
   recordWin(accountId: string, week: string): Promise<WinResult | undefined>;
+}
+
+/** At most one club_joined card per account in this window... */
+export const CLUB_CARD_GAP_MS = 10 * 60_000;
+/** ...and one per account and club in this one. */
+export const CLUB_CARD_REPEAT_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * Whether founding or joining a club earns a club_joined card, so a
+ * join/leave loop can't flood the global feed. Keyed by tag: tags are unique
+ * among open clubs. // ponytail: per process, like realtime/server.ts's win-card gap.
+ */
+export function createClubCardThrottle(now: () => number = Date.now) {
+  const byAccount = new Map<string, number>();
+  const byClub = new Map<string, number>();
+  return {
+    shouldPost(accountId: string, tag: string): boolean {
+      const at = now();
+      const clubKey = `${accountId}|${tag}`;
+      if (at - (byAccount.get(accountId) ?? -Infinity) < CLUB_CARD_GAP_MS) return false;
+      if (at - (byClub.get(clubKey) ?? -Infinity) < CLUB_CARD_REPEAT_MS) return false;
+      if (byClub.size >= 10_000) {
+        for (const [key, posted] of byClub) if (at - posted >= CLUB_CARD_REPEAT_MS) byClub.delete(key);
+        for (const [key, posted] of byAccount) if (at - posted >= CLUB_CARD_GAP_MS) byAccount.delete(key);
+      }
+      byAccount.set(accountId, at);
+      byClub.set(clubKey, at);
+      return true;
+    },
+  };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A club id in its one canonical spelling (lower-case, dashed), or undefined for anything else. */
+export function normalizeClubId(clubId: string): string | undefined {
+  return UUID_RE.test(clubId) ? clubId.toLowerCase() : undefined;
 }
 
 function topScore(wins: readonly number[]): number {
@@ -88,6 +144,12 @@ function topScore(wins: readonly number[]): number {
     .sort((a, b) => b - a)
     .slice(0, CLUB_TOP_N)
     .reduce((sum, w) => sum + w, 0);
+}
+
+/** The goal as a view shows it: a sealed week keeps the target it was met at. */
+function goalView(sealed: number | undefined, members: number, progress: number): ClubDetail["goal"] {
+  const target = sealed ?? weeklyGoal(members);
+  return { target, progress, reached: sealed !== undefined || progress >= target };
 }
 
 // -- in-memory ----------------------------------------------------------------
@@ -98,11 +160,15 @@ interface MemClub {
   readonly tag: string;
   ownerId: string;
   readonly createdAt: number;
+  /** Epoch ms, for the club feed. */
+  readonly foundedAt: number;
 }
 
 interface MemMember extends ClubMemberInput {
   readonly clubId: string;
   readonly joinedAt: number;
+  /** Epoch ms, for the club feed. */
+  readonly joinedAtMs: number;
 }
 
 function createInMemoryClubStore(): ClubStore {
@@ -110,12 +176,18 @@ function createInMemoryClubStore(): ClubStore {
   const members = new Map<string, MemMember>();
   /** `${clubId}|${accountId}|${week}` -> wins */
   const wins = new Map<string, number>();
+  /** `${clubId}|${week}` -> the target the goal was sealed at */
+  const goals = new Map<string, number>();
   let clock = 0; // ponytail: a counter, so join order is strict even within one millisecond
 
   const roster = (clubId: string) => [...members.values()].filter((m) => m.clubId === clubId);
   const winsOf = (clubId: string, accountId: string, week: string) => wins.get(`${clubId}|${accountId}|${week}`) ?? 0;
-  const weekWins = (clubId: string, week: string) =>
-    [...wins.entries()].filter(([key]) => key.startsWith(`${clubId}|`) && key.endsWith(`|${week}`)).map(([, n]) => n);
+  const weekWins = (clubId: string, week: string) => roster(clubId).map((m) => winsOf(clubId, m.accountId, week));
+  const progressOf = (clubId: string, week: string) => weekWins(clubId, week).reduce((sum, w) => sum + w, 0);
+  const clubById = (rawClubId: string) => {
+    const clubId = normalizeClubId(rawClubId);
+    return clubId === undefined ? undefined : clubs.get(clubId);
+  };
 
   function standings(week: string): ClubSummary[] {
     return [...clubs.values()]
@@ -139,20 +211,23 @@ function createInMemoryClubStore(): ClubStore {
     async create(member, name, tag) {
       if (members.has(member.accountId)) throw serverError("ALREADY_IN_CLUB", "Leave your club first");
       for (const c of clubs.values()) {
-        if (c.name.toLowerCase() === name.toLowerCase() || c.tag === tag) {
-          throw serverError("CLUB_NAME_TAKEN", "That club name or tag is taken");
-        }
+        if (c.name.toLowerCase() === name.toLowerCase())
+          throw serverError("CLUB_NAME_TAKEN", "That club name is taken");
+        if (c.tag === tag) throw serverError("CLUB_TAG_TAKEN", "That club tag is taken");
       }
       const id = randomUUID();
-      clubs.set(id, { id, name, tag, ownerId: member.accountId, createdAt: ++clock });
-      members.set(member.accountId, { ...member, clubId: id, joinedAt: ++clock });
+      const now = Date.now();
+      clubs.set(id, { id, name, tag, ownerId: member.accountId, createdAt: ++clock, foundedAt: now });
+      members.set(member.accountId, { ...member, clubId: id, joinedAt: ++clock, joinedAtMs: now });
       return id;
     },
-    async join(member, clubId) {
-      if (!clubs.has(clubId)) throw serverError("NOT_FOUND", "No such club");
+    async join(member, rawClubId) {
+      const club = clubById(rawClubId);
+      if (!club) throw serverError("NOT_FOUND", "No such club");
       if (members.has(member.accountId)) throw serverError("ALREADY_IN_CLUB", "Leave your club first");
-      if (roster(clubId).length >= CLUB_MAX_MEMBERS) throw serverError("CLUB_FULL", "That club is full");
-      members.set(member.accountId, { ...member, clubId, joinedAt: ++clock });
+      if (roster(club.id).length >= CLUB_MAX_MEMBERS) throw serverError("CLUB_FULL", "That club is full");
+      members.set(member.accountId, { ...member, clubId: club.id, joinedAt: ++clock, joinedAtMs: Date.now() });
+      return club.id;
     },
     async leave(accountId) {
       const member = members.get(accountId);
@@ -161,38 +236,44 @@ function createInMemoryClubStore(): ClubStore {
       const club = clubs.get(member.clubId)!;
       const rest = roster(club.id).sort((a, b) => a.joinedAt - b.joinedAt);
       if (rest.length === 0) clubs.delete(club.id);
-      else if (club.ownerId === accountId) club.ownerId = rest[0]!.accountId;
+      else if (!rest.some((m) => m.accountId === club.ownerId)) club.ownerId = rest[0]!.accountId;
     },
     async list(week) {
       return standings(week);
     },
-    async detail(clubId, week, viewerId) {
-      const club = clubs.get(clubId);
+    async detail(rawClubId, week, viewerId) {
+      const club = clubById(rawClubId);
       if (!club) return undefined;
-      const summary = standings(week).find((s) => s.id === clubId) ?? {
+      const summary = standings(week).find((s) => s.id === club.id) ?? {
         id: club.id,
         name: club.name,
         tag: club.tag,
-        members: roster(clubId).length,
-        score: topScore(weekWins(clubId, week)),
+        members: roster(club.id).length,
+        score: topScore(weekWins(club.id, week)),
         rank: clubs.size,
       };
-      const list: ClubMemberView[] = roster(clubId)
+      const list: ClubMemberView[] = roster(club.id)
         .sort(
-          (a, b) => winsOf(clubId, b.accountId, week) - winsOf(clubId, a.accountId, week) || a.joinedAt - b.joinedAt,
+          (a, b) => winsOf(club.id, b.accountId, week) - winsOf(club.id, a.accountId, week) || a.joinedAt - b.joinedAt,
         )
         .map((m) => ({
           nickname: m.nickname,
           ...(m.wallet ? { wallet: m.wallet } : {}),
-          wins: winsOf(clubId, m.accountId, week),
+          wins: winsOf(club.id, m.accountId, week),
           owner: m.accountId === club.ownerId,
           me: m.accountId === viewerId,
         }));
-      const progress = weekWins(clubId, week).reduce((sum, w) => sum + w, 0);
-      return { ...summary, goal: { target: weeklyGoal(list.length), progress }, roster: list };
+      const goal = goalView(goals.get(`${club.id}|${week}`), list.length, progressOf(club.id, week));
+      return { ...summary, goal, roster: list };
     },
-    async memberIds(clubId) {
-      return roster(clubId).map((m) => m.accountId);
+    async feedScope(rawClubId) {
+      const club = clubById(rawClubId);
+      if (!club) return undefined;
+      return {
+        tag: club.tag,
+        since: club.foundedAt,
+        members: roster(club.id).map((m) => ({ accountId: m.accountId, joinedAt: m.joinedAtMs })),
+      };
     },
     async recordWin(accountId, week) {
       const member = members.get(accountId);
@@ -200,9 +281,12 @@ function createInMemoryClubStore(): ClubStore {
       const club = clubs.get(member.clubId)!;
       const key = `${club.id}|${accountId}|${week}`;
       wins.set(key, (wins.get(key) ?? 0) + 1);
-      const target = weeklyGoal(roster(club.id).length);
-      const progress = weekWins(club.id, week).reduce((sum, w) => sum + w, 0);
-      return { name: club.name, tag: club.tag, target, reachedGoal: progress === target };
+      const goalKey = `${club.id}|${week}`;
+      const sealed = goals.get(goalKey);
+      const target = sealed ?? weeklyGoal(roster(club.id).length);
+      const reachedGoal = sealed === undefined && progressOf(club.id, week) >= target;
+      if (reachedGoal) goals.set(goalKey, target);
+      return { name: club.name, tag: club.tag, target, reachedGoal };
     },
   };
 }
@@ -210,15 +294,25 @@ function createInMemoryClubStore(): ClubStore {
 // -- Postgres -----------------------------------------------------------------
 
 const UNIQUE_VIOLATION = "23505";
-const NOT_A_UUID = "22P02";
+const FOREIGN_KEY_VIOLATION = "23503";
 
 const STANDINGS = `
   SELECT c.id, c.name, c.tag,
          (SELECT count(*)::int FROM club_members m WHERE m.club_id = c.id) AS members,
          COALESCE((SELECT sum(t.wins)::int FROM (
-           SELECT wins FROM club_wins w WHERE w.club_id = c.id AND w.week = $1 ORDER BY wins DESC LIMIT ${CLUB_TOP_N}) t), 0) AS score
+           SELECT w.wins FROM club_wins w
+           JOIN club_members m ON m.account_id = w.account_id AND m.club_id = w.club_id
+           WHERE w.club_id = c.id AND w.week = $1 ORDER BY w.wins DESC LIMIT ${CLUB_TOP_N}) t), 0) AS score
   FROM clubs c
   ORDER BY score DESC, c.created_at ASC`;
+
+/** $1 = club id, $2 = week: the member count, the current members' wins, and the sealed target. */
+const GOAL_STATE = `
+  SELECT (SELECT count(*)::int FROM club_members WHERE club_id = $1) AS members,
+         (SELECT COALESCE(sum(w.wins), 0)::int FROM club_wins w
+          JOIN club_members m ON m.account_id = w.account_id AND m.club_id = w.club_id
+          WHERE w.club_id = $1 AND w.week = $2) AS progress,
+         (SELECT target FROM club_goals WHERE club_id = $1 AND week = $2) AS sealed`;
 
 interface SummaryRow {
   readonly id: string;
@@ -228,10 +322,41 @@ interface SummaryRow {
   readonly score: number;
 }
 
+interface GoalStateRow {
+  readonly members: number;
+  readonly progress: number;
+  readonly sealed: number | null;
+}
+
+const errorCode = (err: unknown): string | undefined => (err as { code?: string }).code;
+
 function createPostgresClubStore(pg: Pool): ClubStore {
   async function standings(week: string): Promise<ClubSummary[]> {
     const { rows } = await pg.query<SummaryRow>(STANDINGS, [week]);
     return rows.map((row, i) => ({ ...row, rank: i + 1 }));
+  }
+
+  async function inTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await pg.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await fn(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** Locks the club's row until the transaction ends; undefined when the club doesn't exist. */
+  async function lockClub(client: PoolClient, clubId: string): Promise<{ owner_id: string } | undefined> {
+    const { rows } = await client.query<{ owner_id: string }>(`SELECT owner_id FROM clubs WHERE id = $1 FOR UPDATE`, [
+      clubId,
+    ]);
+    return rows[0];
   }
 
   return {
@@ -243,94 +368,96 @@ function createPostgresClubStore(pg: Pool): ClubStore {
     },
 
     async create(member, name, tag) {
-      const client = await pg.connect();
       try {
-        await client.query("BEGIN");
-        const id = randomUUID();
-        await client.query(`INSERT INTO clubs (id, name, tag, owner_id) VALUES ($1, $2, $3, $4)`, [
-          id,
-          name,
-          tag,
-          member.accountId,
-        ]);
-        await client.query(`INSERT INTO club_members (account_id, club_id, nickname) VALUES ($1, $2, $3)`, [
-          member.accountId,
-          id,
-          member.nickname,
-        ]);
-        await client.query("COMMIT");
-        return id;
+        return await inTransaction(async (client) => {
+          const id = randomUUID();
+          await client.query(`INSERT INTO clubs (id, name, tag, owner_id) VALUES ($1, $2, $3, $4)`, [
+            id,
+            name,
+            tag,
+            member.accountId,
+          ]);
+          await client.query(`INSERT INTO club_members (account_id, club_id, nickname) VALUES ($1, $2, $3)`, [
+            member.accountId,
+            id,
+            member.nickname,
+          ]);
+          return id;
+        });
       } catch (err) {
-        await client.query("ROLLBACK");
-        if ((err as { code?: string; constraint?: string }).code === UNIQUE_VIOLATION) {
+        if (errorCode(err) === UNIQUE_VIOLATION) {
           const constraint = (err as { constraint?: string }).constraint;
-          throw constraint === "club_members_pkey"
-            ? serverError("ALREADY_IN_CLUB", "Leave your club first")
-            : serverError("CLUB_NAME_TAKEN", "That club name or tag is taken");
+          if (constraint === "club_members_pkey") throw serverError("ALREADY_IN_CLUB", "Leave your club first");
+          if (constraint === "clubs_tag_key") throw serverError("CLUB_TAG_TAKEN", "That club tag is taken");
+          throw serverError("CLUB_NAME_TAKEN", "That club name is taken");
         }
         throw err;
-      } finally {
-        client.release();
       }
     },
 
-    async join(member, clubId) {
-      let size: number | undefined;
+    async join(member, rawClubId) {
+      const clubId = normalizeClubId(rawClubId);
+      if (!clubId) throw serverError("NOT_FOUND", "No such club");
       try {
-        const { rows } = await pg.query<{ n: number }>(
-          `SELECT (SELECT count(*)::int FROM club_members WHERE club_id = c.id) AS n FROM clubs c WHERE c.id = $1`,
-          [clubId],
-        );
-        size = rows[0]?.n;
+        await inTransaction(async (client) => {
+          if (!(await lockClub(client, clubId))) throw serverError("NOT_FOUND", "No such club");
+          const current = await client.query(`SELECT 1 FROM club_members WHERE account_id = $1`, [member.accountId]);
+          if (current.rowCount !== 0) throw serverError("ALREADY_IN_CLUB", "Leave your club first");
+          const size = await client.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM club_members WHERE club_id = $1`,
+            [clubId],
+          );
+          if (size.rows[0]!.n >= CLUB_MAX_MEMBERS) throw serverError("CLUB_FULL", "That club is full");
+          await client.query(`INSERT INTO club_members (account_id, club_id, nickname) VALUES ($1, $2, $3)`, [
+            member.accountId,
+            clubId,
+            member.nickname,
+          ]);
+        });
       } catch (err) {
-        if ((err as { code?: string }).code !== NOT_A_UUID) throw err;
+        // The same account joining two clubs at once: the slower insert hits the primary key.
+        if (errorCode(err) === UNIQUE_VIOLATION) throw serverError("ALREADY_IN_CLUB", "Leave your club first");
+        if (errorCode(err) === FOREIGN_KEY_VIOLATION) throw serverError("NOT_FOUND", "No such club");
+        throw err;
       }
-      if (size === undefined) throw serverError("NOT_FOUND", "No such club");
-      if (size >= CLUB_MAX_MEMBERS) throw serverError("CLUB_FULL", "That club is full");
-      const inserted = await pg.query(
-        `INSERT INTO club_members (account_id, club_id, nickname) VALUES ($1, $2, $3) ON CONFLICT (account_id) DO NOTHING`,
-        [member.accountId, clubId, member.nickname],
-      );
-      if (inserted.rowCount === 0) throw serverError("ALREADY_IN_CLUB", "Leave your club first");
+      return clubId;
     },
 
     async leave(accountId) {
-      const client = await pg.connect();
-      try {
-        await client.query("BEGIN");
-        const { rows } = await client.query<{ club_id: string }>(
-          `DELETE FROM club_members WHERE account_id = $1 RETURNING club_id`,
-          [accountId],
-        );
-        const clubId = rows[0]?.club_id;
-        if (!clubId) throw serverError("NOT_IN_CLUB", "You are not in a club");
-        const heir = await client.query<{ account_id: string }>(
-          `SELECT account_id FROM club_members WHERE club_id = $1 ORDER BY joined_at ASC LIMIT 1`,
+      const notInClub = () => serverError("NOT_IN_CLUB", "You are not in a club");
+      const { rows } = await pg.query<{ club_id: string }>(`SELECT club_id FROM club_members WHERE account_id = $1`, [
+        accountId,
+      ]);
+      const clubId = rows[0]?.club_id;
+      if (!clubId) throw notInClub();
+      await inTransaction(async (client) => {
+        const club = await lockClub(client, clubId);
+        if (!club) throw notInClub();
+        const removed = await client.query(`DELETE FROM club_members WHERE account_id = $1 AND club_id = $2`, [
+          accountId,
+          clubId,
+        ]);
+        if (removed.rowCount === 0) throw notInClub();
+        // Read under the lock, so a member who left a moment earlier is already gone.
+        const rest = await client.query<{ account_id: string }>(
+          `SELECT account_id FROM club_members WHERE club_id = $1 ORDER BY joined_at ASC, account_id ASC`,
           [clubId],
         );
-        if (heir.rows[0]) {
-          await client.query(`UPDATE clubs SET owner_id = $2 WHERE id = $1 AND owner_id = $3`, [
-            clubId,
-            heir.rows[0].account_id,
-            accountId,
-          ]);
-        } else {
+        if (rest.rows.length === 0) {
           await client.query(`DELETE FROM clubs WHERE id = $1`, [clubId]);
+        } else if (!rest.rows.some((row) => row.account_id === club.owner_id)) {
+          await client.query(`UPDATE clubs SET owner_id = $2 WHERE id = $1`, [clubId, rest.rows[0]!.account_id]);
         }
-        await client.query("COMMIT");
-      } catch (err) {
-        await client.query("ROLLBACK");
-        throw err;
-      } finally {
-        client.release();
-      }
+      });
     },
 
     async list(week) {
       return (await standings(week)).slice(0, LIST_LIMIT);
     },
 
-    async detail(clubId, week, viewerId) {
+    async detail(rawClubId, week, viewerId) {
+      const clubId = normalizeClubId(rawClubId);
+      if (!clubId) return undefined;
       const summary = (await standings(week)).find((s) => s.id === clubId);
       if (!summary) return undefined;
       const { rows } = await pg.query<{
@@ -349,13 +476,10 @@ function createPostgresClubStore(pg: Pool): ClubStore {
          ORDER BY wins DESC, m.joined_at ASC`,
         [clubId, week],
       );
-      const progress = await pg.query<{ n: number }>(
-        `SELECT COALESCE(sum(wins), 0)::int AS n FROM club_wins WHERE club_id = $1 AND week = $2`,
-        [clubId, week],
-      );
+      const state = (await pg.query<GoalStateRow>(GOAL_STATE, [clubId, week])).rows[0]!;
       return {
         ...summary,
-        goal: { target: weeklyGoal(rows.length), progress: progress.rows[0]!.n },
+        goal: goalView(state.sealed ?? undefined, rows.length, state.progress),
         roster: rows.map((row) => ({
           nickname: row.nickname,
           ...(row.wallet ? { wallet: row.wallet } : {}),
@@ -366,33 +490,52 @@ function createPostgresClubStore(pg: Pool): ClubStore {
       };
     },
 
-    async memberIds(clubId) {
-      const { rows } = await pg.query<{ account_id: string }>(
-        `SELECT account_id FROM club_members WHERE club_id = $1`,
+    async feedScope(rawClubId) {
+      const clubId = normalizeClubId(rawClubId);
+      if (!clubId) return undefined;
+      const club = await pg.query<{ tag: string; created_at: Date }>(
+        `SELECT tag, created_at FROM clubs WHERE id = $1`,
         [clubId],
       );
-      return rows.map((row) => row.account_id);
+      if (!club.rows[0]) return undefined;
+      const members = await pg.query<{ account_id: string; joined_at: Date }>(
+        `SELECT account_id, joined_at FROM club_members WHERE club_id = $1`,
+        [clubId],
+      );
+      return {
+        tag: club.rows[0].tag,
+        since: club.rows[0].created_at.getTime(),
+        members: members.rows.map((row) => ({ accountId: row.account_id, joinedAt: row.joined_at.getTime() })),
+      };
     },
 
     async recordWin(accountId, week) {
-      const { rows } = await pg.query<{ club_id: string; name: string; tag: string; members: number }>(
-        `SELECT c.id AS club_id, c.name, c.tag, (SELECT count(*)::int FROM club_members x WHERE x.club_id = c.id) AS members
-         FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.account_id = $1`,
-        [accountId],
-      );
-      const club = rows[0];
-      if (!club) return undefined;
-      await pg.query(
-        `INSERT INTO club_wins (club_id, account_id, week, wins) VALUES ($1, $2, $3, 1)
-         ON CONFLICT (club_id, account_id, week) DO UPDATE SET wins = club_wins.wins + 1`,
-        [club.club_id, accountId, week],
-      );
-      const progress = await pg.query<{ n: number }>(
-        `SELECT COALESCE(sum(wins), 0)::int AS n FROM club_wins WHERE club_id = $1 AND week = $2`,
-        [club.club_id, week],
-      );
-      const target = weeklyGoal(club.members);
-      return { name: club.name, tag: club.tag, target, reachedGoal: progress.rows[0]!.n === target };
+      return inTransaction(async (client) => {
+        const { rows } = await client.query<{ club_id: string; name: string; tag: string }>(
+          `SELECT c.id AS club_id, c.name, c.tag
+           FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.account_id = $1
+           FOR UPDATE OF c`,
+          [accountId],
+        );
+        const club = rows[0];
+        if (!club) return undefined;
+        await client.query(
+          `INSERT INTO club_wins (club_id, account_id, week, wins) VALUES ($1, $2, $3, 1)
+           ON CONFLICT (club_id, account_id, week) DO UPDATE SET wins = club_wins.wins + 1`,
+          [club.club_id, accountId, week],
+        );
+        const state = (await client.query<GoalStateRow>(GOAL_STATE, [club.club_id, week])).rows[0]!;
+        const target = state.sealed ?? weeklyGoal(state.members);
+        let reachedGoal = false;
+        if (state.sealed === null && state.progress >= target) {
+          const sealed = await client.query(
+            `INSERT INTO club_goals (club_id, week, target) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+            [club.club_id, week, target],
+          );
+          reachedGoal = sealed.rowCount === 1;
+        }
+        return { name: club.name, tag: club.tag, target, reachedGoal };
+      });
     },
   };
 }

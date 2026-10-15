@@ -33,6 +33,8 @@ export const useFlags = (status: AdminFlagStatus) =>
 
 export const usePlaza = () => useCursorList(["plaza"], (cursor) => adminApi.plaza({ cursor }));
 
+export const useClubs = () => useQuery({ queryKey: ["clubs"], queryFn: () => adminApi.clubs() });
+
 export const useSeasons = () => useQuery({ queryKey: ["seasons"], queryFn: () => adminApi.seasons() });
 
 export const useAudit = () => useCursorList(["audit"], (cursor) => adminApi.audit({ cursor }));

@@ -975,7 +975,7 @@ Broadcasts go to every socket:
 
 - `feed:event` (`ActivityEvent`): a new card.
 - `feed:reaction` (`{ eventId, reactions }`): a card's stamp counts changed.
-- `plaza:hidden` (`{ messageId }`): a reported message (and its replies) left the feed.
+- `plaza:hidden` (`{ messageId }`): a reported message (and its replies) left the feed, or the back office deleted it (one event per message removed).
 
 The server also guards free text:
 
@@ -1011,17 +1011,21 @@ the server knows it.
 
 Clubs live in `social/clubStore.ts`. A club holds 30 players at most, and each player can be in one club.
 
-- **Wins:** a newsworthy win counts for the winner's club. That means a BINGO against players or a VS Bot Lv5+, not a forfeit.
-- **Weekly goal:** every member's wins count toward a shared target of 5 per member, between 10 and 100. The win that reaches it posts a `club_goal` feed card.
+- **Wins:** a newsworthy win counts for the winner's club. That means a BINGO against players or a VS Bot Lv5+, not a forfeit. Like match BP, a win over an opponent the pair already played 3 human matches with in the last 24h (`repeatPairLimit`) doesn't count.
+- **Only current members count:** the score, the goal's progress and the roster sum the same people. A player who leaves takes their wins along; they come back if they rejoin the same week.
+- **Weekly goal:** every member's wins count toward a shared target of 5 per member, between 10 and 100. The first win that meets it seals the week: it posts the one `club_goal` card of the week, `goal.reached` stays `true`, and `goal.target` stays the one it was met at, whoever joins or leaves later. A target that drops below the progress (a member left) is sealed by the next win.
 - **Club Battle:** the weekly score is the sum of the top 10 members' wins. Weeks are ISO weeks in UTC.
-- **Leaving:** when the owner leaves, the oldest remaining member takes over. When the last member leaves, the club closes.
+- **Leaving:** when the owner leaves, the oldest remaining member takes over. When the last member leaves, the club closes. Joins, leaves and wins of one club are serialized, so the 30-member cap, the hand-over and the goal hold under simultaneous requests.
+- **Club feed:** `events` are the club's own `club_joined` / `club_goal` cards, plus the current members' other cards since they joined. Cards about other clubs never show.
+- **Cards:** founding or joining posts a `club_joined` card at most once per player every 10 minutes, and once per player and club a week, so a join/leave loop can't flood the feed.
+- `clubId` is the club's uuid in any letter case.
 
 | Event | Payload | Ack / data | Notes |
 |---|---|---|---|
 | `club:list` | `{}` | `{ clubs: ClubSummary[], mine?: string }` | This week's standings, best first (top 50). `mine` is the caller's club id. |
-| `club:get` | `{ clubId }` | `{ club: ClubDetail, events: ActivityEvent[] }` | Goal, roster with this week's wins (`me` marks the caller) and the members' feed cards. `NOT_FOUND` for an unknown club. |
-| `club:create` | `{ name, tag, nickname }` | same as `club:get` | Requires one finished match (`PLAY_FIRST`). Can fail with `INVALID_CLUB_NAME`, `CLUB_NAME_TAKEN` or `ALREADY_IN_CLUB`. Names are 3-24 letters (any script), digits, spaces, `_` or `-`. Tags are 2-4 characters, A-Z or 0-9, stored in upper case. |
-| `club:join` | `{ clubId, nickname }` | same as `club:get` | Requires one finished match. Can fail with `CLUB_FULL`, `ALREADY_IN_CLUB` or `NOT_FOUND`. Posts a `club_joined` card. |
+| `club:get` | `{ clubId }` | `{ club: ClubDetail, events: ActivityEvent[] }` | Goal, roster with this week's wins (`me` marks the caller) and the club feed. `NOT_FOUND` for an unknown club. |
+| `club:create` | `{ name, tag, nickname }` | same as `club:get` | Requires one finished match (`PLAY_FIRST`). Can fail with `INVALID_CLUB_NAME`, `CLUB_NAME_TAKEN`, `CLUB_TAG_TAKEN` or `ALREADY_IN_CLUB`. Names are 3-24 letters (any script), digits, spaces, `_` or `-`. Tags are 2-4 characters, A-Z or 0-9, stored in upper case. |
+| `club:join` | `{ clubId, nickname }` | same as `club:get` | Requires one finished match. Can fail with `ALREADY_IN_CLUB` (checked first), `CLUB_FULL` or `NOT_FOUND`. |
 | `club:leave` | `{}` | `{}` | Fails with `NOT_IN_CLUB` when the caller has no club. |
 
 ## 2. HTTP JSON API
@@ -1048,9 +1052,13 @@ metadata format exactly as it is.
   Every other path reflects an allowlisted `Origin` (`ALLOWED_ORIGINS`, §3)
   with `Vary: Origin`, and answers any other `Origin` with `403`
   `ORIGIN_NOT_ALLOWED`; a request without an `Origin` (curl, server-to-server)
-  is served normally. Preflight `OPTIONS` is handled for every path.
-- A bad payload → `400`. An unknown path → `404`. The server never crashes
-  over a bad request.
+  is served normally. Preflight `OPTIONS` is handled for every path, and
+  browsers may reuse the answer for 2 hours (`Access-Control-Max-Age: 7200`).
+- A bad payload → `400`, including a request target that isn't a URL and a
+  body the client stopped sending. An unknown path → `404`. `HEAD` answers
+  like `GET` without a body. A plain request that also offers an `Upgrade`
+  (`curl --http2`) gets a normal answer; only `/socket.io/` upgrades. The
+  server never crashes over a bad request.
 
 ### `GET /health`
 
@@ -1150,7 +1158,8 @@ sorted by `score` desc; on a tie the earlier submission ranks first. `wallet`
 is present when the player linked one (their `/profile/:address`). With an
 optional `Authorization: Bearer <token>`, the caller's own row carries
 `"me": true` (nicknames are not unique); no token or a dead one is just an
-anonymous read, never a 401. Not cached (`Cache-Control: no-store`).
+anonymous read, never a 401. Not cached (`Cache-Control: no-store`). Banned
+accounts are left out, and a back office rename shows on the account's entry.
 
 ```bash
 curl "http://localhost:3001/daily/leaderboard"
@@ -1222,7 +1231,7 @@ season, else the latest), so the ladder restarts with every new season.
 
 ### Socket `referral:claim`
 
-`{ code }` after `identity:hello`. Ack `{ result }`: `claimed`, `unknown_code`, `self` (own code, or a cycle), `already_referred`, or `too_old` (account older than 7 days). Every result is final. A referral qualifies the first time the referred account finishes a match with a wallet linked; that emits the `friend_referred` quest event for the referrer.
+`{ code }` (1-16 characters after trimming) after `identity:hello`. Ack `{ result }`: `claimed`, `unknown_code`, `self` (own code, or a claim that would close a referral ring of any length), `already_referred`, or `too_old` (account older than 7 days, or it already finished a match: only a new account joins through a link). A banned account gets `BANNED`. Claims are serialized, so two accounts claiming each other's code at once can't both succeed. Every result is final. A referral qualifies the first time the referred account finishes a match with a wallet linked and isn't banned; that emits the `friend_referred` quest event for the referrer. When `wallet:login` leaves a guest behind, the guest's pending referral moves to the account signed in to if that account could still claim it, and is dropped otherwise.
 
 ### `GET /quests/progress/:playerId`
 
@@ -1312,8 +1321,13 @@ records and review flags live in `apps/server/src/points/`.
   is a no-op), balances and flags. Awards go to the running season (no
   `ends_at`); none while it is frozen (`snapshot_at`) or none runs.
 - **Bans.** A banned account still completes `identity:hello`, but
-  `room:create`/`join`/`quick`/`createBot`/`resume`, `plaza:send` and
-  `POST /daily/play` answer `BANNED`.
+  `room:create`/`join`/`quick`/`createBot`/`resume`, `plaza:send`,
+  `referral:claim` and `POST /daily/play` answer `BANNED`, and it drops off
+  the Daily board. The ban lookup is cached for 30s, but the back office's
+  ban and unban replace the cached answer at once.
+- **Review flags after a review.** Once an admin resolves a pair's
+  `repeat_opponent` flag, that pair raises no new one for 24h; another
+  opponent is new evidence.
 
 ### `GET /points/me`
 
@@ -1800,7 +1814,8 @@ wire with exactly the code the engine threw.
 | `NOT_IN_CLUB` | The caller has no club. |
 | `ALREADY_IN_CLUB` | The caller is in a club; leave it first. |
 | `CLUB_FULL` | The club already has 30 members. |
-| `CLUB_NAME_TAKEN` | A club with that name (any case) or tag exists. |
+| `CLUB_NAME_TAKEN` | A club with that name (any case) exists. |
+| `CLUB_TAG_TAKEN` | A club with that tag exists. |
 | `REPLY_DEPTH_EXCEEDED` | Can't reply to a reply — max thread depth is 1. |
 
 ### Infrastructure
@@ -1819,7 +1834,8 @@ contract is `packages/protocol/src/admin.ts`; the code is
 `apps/server/src/admin/`. Same envelope as §2, every `/admin` response is
 `Cache-Control: no-store`, and CORS is §2's allowlist (the admin origin is
 in the production default; preflight allows `GET, POST, DELETE` with
-`Authorization`).
+`Authorization`). A path that exists under other methods answers `405` with
+`Allow`; `HEAD` reads like `GET`.
 
 **Postgres is required.** Without `DATABASE_URL` every `/admin` route
 answers `503` `{ code: "INTERNAL", error: "The back office needs Postgres" }`
@@ -1830,7 +1846,7 @@ and `GET /announcement` returns `{ announcement: null }`.
 | Role | Can |
 | --- | --- |
 | `viewer` | Every `GET`. |
-| `admin` | + ban/unban, points adjust, rename, flag resolve, plaza delete, announcement set/clear, quest save. |
+| `admin` | + ban/unban, points adjust, rename, flag resolve, plaza delete/unhide, club rename/close, announcement set/clear, quest save. |
 | `owner` | + add/remove admins, create/close seasons, BP settings. |
 
 Owners are the wallets in `ADMIN_WALLETS` (comma-separated, any case) and are
@@ -1846,6 +1862,10 @@ sessions.
    ORIGIN_NOT_ALLOWED`), GIWA Sepolia (`91342`), statement `Sign in to the
    TheBingoFi back office.`, a 5-minute expiry and a single-use nonce kept
    in server memory. Any address gets a message; access is decided at login.
+   One client (the last `X-Forwarded-For` hop, else the socket address) may
+   ask 20 times a minute (`429 RATE_LIMITED`). Challenges for wallets that
+   hold a role are kept apart from everyone else's, so a flood for other
+   addresses can't evict an admin's sign-in in progress.
 2. Sign `message` verbatim (`personal_sign`).
 3. `POST /admin/auth/login` `{ message, signature }` →
    `AdminSessionResponse { token, wallet, role, expiresAt }`. Every field
@@ -1854,6 +1874,8 @@ sessions.
    A 12-hour session: the token is 32 random bytes (base64url); only its
    sha256 is stored (`admin_sessions`). Logins are audited (`auth.login`).
 4. Send `Authorization: Bearer <token>` on every other `/admin` route.
+5. `POST /admin/auth/logout` (with the bearer) ends that session at once
+   (audited `auth.logout`) → `null`.
 
 | Failure | Status | Code |
 | --- | --- | --- |
@@ -1885,7 +1907,11 @@ NOT_FOUND`.
 | `GET /admin/flags` | viewer | `?status=&cursor=` | `AdminFlagListResponse` |
 | `POST /admin/flags/:id` | admin | `{ status: "dismissed" \| "actioned" }` | `AdminFlagRow` |
 | `GET /admin/plaza` | viewer | `?cursor=` | `AdminPlazaListResponse` |
-| `DELETE /admin/plaza/:id` | admin | | `{ deleted }` (the message plus its replies) |
+| `DELETE /admin/plaza/:id` | admin | | `{ deleted }` (the message plus its replies and their reports); open Plaza screens get `plaza:hidden` for each |
+| `POST /admin/plaza/:id/unhide` | admin | | `{ reportsCleared }`: a report-hidden message is shown again and its reports cleared |
+| `GET /admin/clubs` | viewer | | `AdminClubListResponse` (newest first, at most 500) |
+| `POST /admin/clubs/:id/rename` | admin | `{ name, tag }` (the game's club rules, `INVALID_CLUB_NAME`; taken → `409 CLUB_NAME_TAKEN` / `CLUB_TAG_TAKEN`) | `AdminClubRow`; the club's feed cards take the new name |
+| `DELETE /admin/clubs/:id` | admin | | `{ members }`: closes the club, removes its members, wins and feed cards |
 | `GET /admin/seasons` | viewer | | `AdminSeasonListResponse` |
 | `POST /admin/seasons` | owner | `{ id, name }` | `AdminSeasonRow` |
 | `POST /admin/seasons/:id/close` | owner | | `AdminSeasonRow` |
@@ -1901,13 +1927,15 @@ NOT_FOUND`.
 | `POST /admin/settings/points` | owner | full `PointsConfig` | `AdminSettingsResponse` |
 | `GET /admin/referrals` | viewer | | `AdminReferralsResponse` (totals, top 50 referrers, latest 100) |
 | `GET /admin/skills/meta` | viewer | | `AdminSkillMetaListResponse` |
-| `POST /admin/skills/:id/meta` | admin | `AdminSkillMetaSaveRequest` (all null clears) | `AdminSkillMetaRow` or `null` |
+| `POST /admin/skills/:id/meta` | admin | `AdminSkillMetaSaveRequest` (all null clears; otherwise a token id the on-chain catalog doesn't know is `404`) | `AdminSkillMetaRow` or `null` |
 | `GET /admin/points` | viewer | | `AdminPointsOverviewResponse` (season issued, today by source, top 100) |
 
 - **Lists** return 50 rows, newest first, and `nextCursor` (opaque; pass it
   back as `?cursor=`, `null` on the last page). A malformed cursor is `400`.
 - **Search** (`q`, at most 64 chars): nickname substring (case-insensitive),
   wallet prefix (any case), or an exact account id. `%` and `_` are literal.
+  A NUL character is `400`. Players appear under the first name they used in
+  a room, a club or the Daily, even before their first finished match.
 - **Overview**: `dau`/`wau`/`mau` are distinct accounts in `activity_days`
   over today / the last 7 / the last 30 UTC days; `*24h` count the last 24
   hours; `botMatches24h` are matches with a `bot_level`; `liveRooms` /
@@ -1924,10 +1952,16 @@ NOT_FOUND`.
   rule (1-24 chars, no control or invisible characters → `INVALID_NICKNAME`).
   Everything is trimmed; control and bidi/zero-width characters are refused.
 - **Ban** keeps the first `banned_at` and replaces the reason. Enforcement
-  lives in the gameplay paths, not here.
+  lives in the gameplay paths, not here; ban and unban apply to the next
+  request (the process's ban cache is cleared for the account).
+- **Rename** pins the name: rooms, the Plaza, club rosters and the Daily
+  board show it from then on, whatever name the client sends.
+- **Plaza rows** add who really wrote each message (`accountId`,
+  `accountNickname`, `accountWallet`; the post's `nickname` is free text),
+  and `hidden` / `reports` for report-hidden messages, which stay listed.
 - **Points adjust** (`delta` a non-zero integer, at most ±1,000,000):
   wallet-linked accounts only (`409 WALLET_NOT_LINKED`); the balance can't go
-  below 0 (`409 INVALID_PAYLOAD`); needs a running season (`409
+  below 0 or above 2,147,483,647 (`409 INVALID_PAYLOAD`); needs a running season (`409
   INVALID_PAYLOAD`). Writes a `points_ledger` row (`kind: admin_adjust`,
   `source_id: admin:<uuid>`, the reason) and the balance in one transaction.
 - **Seasons**: `POST /admin/seasons` closes the running season
@@ -1944,12 +1978,13 @@ NOT_FOUND`.
 ### Audit log
 
 Every write, sign-ins included, adds exactly one `admin_audit` row in the
-same transaction: `auth.login`, `player.ban`, `player.unban`,
+same transaction: `auth.login`, `auth.logout`, `player.ban`, `player.unban`,
 `player.points`, `player.rename`, `flag.resolve`, `plaza.delete`,
+`plaza.unhide`, `club.rename`, `club.delete`,
 `season.create`, `season.close`, `admin.add`, `admin.remove`,
 `announcement.set`, `announcement.clear`, `quests.save`, `settings.points`,
 `skills.meta`.
-`target` is the player id, flag id, message id, season id, wallet,
+`target` is the player id, flag id, message id, club id, season id, wallet,
 announcement id, quest id or `points`; `detail` holds the
 inputs and what changed (e.g. `{ from, to }` for a rename, `sourceId` and
 the new balance for a points adjust). A refused write leaves no row.

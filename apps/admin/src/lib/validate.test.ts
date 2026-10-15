@@ -41,6 +41,8 @@ describe("season ids", () => {
     assert.equal(parseSeasonId("s1", ["S1"]).ok, false);
     assert.equal(parseSeasonId("", []).ok, false);
     assert.equal(parseSeasonId("Season 2", []).ok, false);
+    assert.equal(parseSeasonId("S.2", []).ok, false, "the server refuses dots");
+    assert.equal(parseSeasonId("S".repeat(17), []).ok, false, "and more than 16 characters");
   });
 
   it("suggestNextSeasonId", () => {

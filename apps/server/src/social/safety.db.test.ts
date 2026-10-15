@@ -114,11 +114,8 @@ test("safety.db.test.ts", { skip }, async (t) => {
     assert.equal(await nameOf(a), "Gracie");
     assert.equal(await nameOf(b), "Bomi", "a NUL can't void the record for everyone");
 
-    await pool!.query(`UPDATE players SET nickname = 'Renamed' WHERE id = $1`, [a]);
-    await pool!.query(
-      `INSERT INTO admin_audit (admin_wallet, action, target, detail) VALUES ('0xadmin', 'player.rename', $1, '{}')`,
-      [a],
-    );
+    // What the back office rename does (admin/store.ts): the name is pinned.
+    await pool!.query(`UPDATE players SET nickname = 'Renamed', nickname_pinned = true WHERE id = $1`, [a]);
     await store.recordMatch(match("Grace again", "Bomi"));
     assert.equal(await nameOf(a), "Renamed");
   });

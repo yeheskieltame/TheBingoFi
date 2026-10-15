@@ -14,6 +14,7 @@ import { STAMPS, type ActivityData, type ActivityEvent, type FeedReactAckData, t
 
 import { pool as defaultPool } from "../db/pool.ts";
 import { serverError } from "../errors.ts";
+import type { ClubFeedScope } from "./clubStore.ts";
 
 /** Cards per feed:history page. */
 export const FEED_PAGE = 30;
@@ -41,6 +42,11 @@ export interface ActivityStore {
     authors?: readonly string[],
     beforeId?: string,
   ): Promise<ActivityEvent[]>;
+  /**
+   * A club's own feed, newest first, FEED_PAGE at most: its club cards (club_joined/club_goal with its
+   * tag since it was founded) and its current members' other cards since they joined.
+   */
+  clubFeed(viewerId: string | undefined, scope: ClubFeedScope): Promise<ActivityEvent[]>;
   /** Toggles `stamp` for `accountId`; undefined when the card doesn't exist. */
   react(eventId: string, accountId: string, stamp: Stamp): Promise<FeedReactAckData | undefined>;
   /** Called with every new card - realtime/server.ts broadcasts it as feed:event. */
@@ -90,6 +96,13 @@ function mineOf(stamps: ReadonlyMap<Stamp, ReadonlySet<string>>, viewerId: strin
   return viewerId ? STAMPS.filter((stamp) => stamps.get(stamp)?.has(viewerId)) : [];
 }
 
+/** Whether a card belongs in a club's feed (see ActivityStore.clubFeed); Postgres runs the same rule in SQL. */
+function inClubFeed(scope: ClubFeedScope, accountId: string, at: number, data: ActivityData): boolean {
+  if (data.kind === "club_joined" || data.kind === "club_goal") return data.tag === scope.tag && at >= scope.since;
+  const member = scope.members.find((m) => m.accountId === accountId);
+  return member !== undefined && at >= member.joinedAt;
+}
+
 function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Omit<ActivityStore, "subscribe"> {
   const events: StoredEvent[] = [];
 
@@ -118,6 +131,13 @@ function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Om
         .filter(
           (e) => (before === undefined || cut >= 0 || e.at < before) && (!authors || authors.includes(e.accountId)),
         )
+        .slice(-FEED_PAGE)
+        .reverse()
+        .map((e) => view(e, viewerId));
+    },
+    async clubFeed(viewerId, scope) {
+      return events
+        .filter((e) => inClubFeed(scope, e.accountId, e.at, e.data))
         .slice(-FEED_PAGE)
         .reverse()
         .map((e) => view(e, viewerId));
@@ -204,6 +224,25 @@ function createPostgresActivityStore(
           FEED_PAGE,
           authors ?? null,
           beforeId ?? null,
+        ],
+      );
+      return rows.map(rowToEvent);
+    },
+    async clubFeed(viewerId, scope) {
+      const { rows } = await pg.query<EventRow>(
+        `${SELECT_EVENTS}
+         LEFT JOIN unnest($3::uuid[], $4::timestamptz[]) AS m(account_id, joined_at) ON m.account_id = e.account_id
+         WHERE CASE WHEN e.data->>'kind' IN ('club_joined', 'club_goal')
+                    THEN e.data->>'tag' = $5 AND e.created_at >= $6
+                    ELSE e.created_at >= m.joined_at END
+         ORDER BY e.created_at DESC LIMIT $2`,
+        [
+          viewerId ?? null,
+          FEED_PAGE,
+          scope.members.map((m) => m.accountId),
+          scope.members.map((m) => new Date(m.joinedAt)),
+          scope.tag,
+          new Date(scope.since),
         ],
       );
       return rows.map(rowToEvent);

@@ -44,6 +44,7 @@ import {
   questSourceId,
   rankEntries,
   type RaisedFlag,
+  repeatPairAccounts,
   type Season,
   utcDay,
 } from "./model.ts";
@@ -161,7 +162,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
       const facts = new Map<string, Facts>();
       for (const p of record.participants) facts.set(p.accountId, await factsOf(p.accountId));
       // No await from here on: the whole record is atomic, like the Postgres transaction.
-      if (matches.has(record.matchId)) return { recorded: false, awards: [], flags: [] };
+      if (matches.has(record.matchId)) return { recorded: false, awards: [], flags: [], repeatPair: [] };
 
       const at = record.endedAt;
       const since = new Date(at.getTime() - DAY_MS);
@@ -223,7 +224,8 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
         }
       }
 
-      return { recorded: true, awards, flags };
+      const repeatPair = repeatPairAccounts(record.participants, earlierPairs, config().repeatPairLimit);
+      return { recorded: true, awards, flags, repeatPair };
     },
 
     awardQuest(input) {

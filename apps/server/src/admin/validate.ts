@@ -14,6 +14,7 @@ import type {
   ErrorCode,
 } from "@thebingofi/protocol";
 
+import { validateClubName, validateClubTag } from "../social/clubStore.ts";
 import { checkNickname } from "../social/nickname.ts";
 
 /** A client-facing failure: status + stable code + English diagnostic. */
@@ -47,6 +48,8 @@ export const MAX_ANNOUNCEMENT_LENGTH = 280;
 export const MAX_QUERY_LENGTH = 64;
 /** Far above any real award; keeps a typo from overflowing the int column. */
 export const MAX_POINTS_ADJUST = 1_000_000;
+/** points_balances.balance is a Postgres int. */
+export const MAX_POINTS_BALANCE = 2_147_483_647;
 const MAX_SIWE_MESSAGE_LENGTH = 2048;
 const MAX_SIGNATURE_LENGTH = 8192;
 
@@ -149,13 +152,24 @@ export function validateAnnouncement(body: unknown): { textEn: string; textKo: s
   };
 }
 
-/** Player search: trimmed, at most 64 chars; empty means no filter. */
+/** Player search: trimmed, at most 64 chars; empty means no filter. Invisible characters stay searchable, NUL (which Postgres can't hold) doesn't. */
 export function validateQuery(value: string | null): string | null {
   if (value === null) return null;
   const trimmed = value.trim();
   if (trimmed.length === 0) return null;
   if (trimmed.length > MAX_QUERY_LENGTH) throw invalid(`q must be at most ${MAX_QUERY_LENGTH} characters`);
+  if (trimmed.includes("\u0000")) throw invalid("q must not contain NUL");
   return trimmed;
+}
+
+/** POST /admin/clubs/:id/rename: the game's own club name and tag rules. */
+export function validateClubRename(body: unknown): { name: string; tag: string } {
+  const record = requireObject(body);
+  try {
+    return { name: validateClubName(record.name), tag: validateClubTag(record.tag) };
+  } catch (err) {
+    throw new AdminHttpError(400, err instanceof Error ? err.message : "Invalid club name", "INVALID_CLUB_NAME");
+  }
 }
 
 export function validateLogin(body: unknown): { message: string; signature: `0x${string}` } {
