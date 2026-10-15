@@ -8,6 +8,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { LuVolume2, LuVolumeX } from "react-icons/lu";
 
 import DraftBoard from "@/components/DraftBoard";
+import ConnectWalletPrompt from "@/components/ConnectWalletPrompt";
 import Lobby from "@/components/Lobby";
 import LoadoutPicker from "@/components/LoadoutPicker";
 import MatchBoard from "@/components/MatchBoard";
@@ -100,6 +101,7 @@ function PlayScreen() {
   // Skins are cosmetic: only skills can go into a loadout.
   const equippable = catalog.catalog?.filter((entry) => entry.kind === KIND_SKILL) ?? [];
   const catalogSkillIds = equippable.map((entry) => entry.skillId);
+  const skillEffects = new Map(equippable.map((entry) => [entry.skillId, entry.effectType]));
   const me = room.state.lobby?.players.find((player) => player.playerId === room.state.playerId);
   // The room's wallet is what the server checks the loadout against - the browser wallet may not even be connected.
   const ownership = useSkillOwnership(
@@ -142,8 +144,9 @@ function PlayScreen() {
       return;
     }
 
-    // A seat still held after a reload or a dropped connection wins over the URL's entry.
-    void room.resumeRoom().then((resumed) => {
+    // A seat still held after a reload or a dropped connection wins over the URL's entry
+    // (and an invite's finished room still shows its result).
+    void room.resumeRoom(code).then((resumed) => {
       if (resumed) return;
       if (code) {
         room.joinRoom(code, nickname);
@@ -189,10 +192,11 @@ function PlayScreen() {
    * Quick Match and VS Bot leave the finished room and immediately start a
    * fresh one of the SAME kind, staying on /play/match.
    * Both emits share one ordered socket connection, so the server always
-   * sees room:leave before the next room:create/quick/createBot. Reuses
-   * entryKind from the just-left room (captured before leaveRoom's
-   * ack resets it) rather than the URL's ?mode= alone, so e.g. "Play Again"
-   * after a VS Bot match starts another bot match instead of a plain room.
+   * sees room:leave before the next room:create/quick/createBot. The KIND
+   * of room comes from the just-left room's own view (captured before
+   * leaveRoom's ack resets it) - whoever entered it by Room Browser or got
+   * back in after a reconnect too - with this tab's entry path as the
+   * fallback for a server that does not send `autoStart` yet.
    */
   function handlePlayAgain() {
     const nickname = getSessionNickname();
@@ -201,16 +205,19 @@ function PlayScreen() {
       return;
     }
     const entryKind = room.state.entryKind;
+    const lobby = room.state.lobby;
+    const bot = lobby?.players.find((player) => player.isBot);
+    const quick = lobby?.autoStart || entryKind === "quick";
     // A room friends share by code stays together: back to its own lobby.
-    if (entryKind === "create" || entryKind === "join") {
+    if (!quick && !bot && entryKind !== "bot") {
       room.rematch();
       return;
     }
     room.leaveRoom();
-    if (entryKind === "quick" && quickSizeParam) {
-      room.quickMatch(nickname, Number(quickSizeParam), requestedMode);
-    } else if (entryKind === "bot" && botLevelParam) {
-      room.createBotRoom(nickname, Number(botLevelParam), requestedMode);
+    if (quick && (lobby || quickSizeParam)) {
+      room.quickMatch(nickname, lobby?.maxPlayers ?? Number(quickSizeParam), lobby?.mode ?? requestedMode);
+    } else if (bot?.botLevel ?? botLevelParam) {
+      room.createBotRoom(nickname, bot?.botLevel ?? Number(botLevelParam), lobby?.mode ?? requestedMode);
     } else {
       room.createRoom(nickname, mode === "standard" ? "standard" : undefined, {
         maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,
@@ -428,7 +435,9 @@ function PlayScreen() {
           exit={{ opacity: 0, y: -8, pointerEvents: "none" }}
           transition={{ duration: reduceMotion ? 0 : PHASE_FADE_SECONDS, ease: "easeOut" }}
         >
-          {room.phase === null && <p className="text-center text-sm text-ice/55">{t.connecting}</p>}
+          {room.phase === null && !room.state.error && (
+            <p className="text-center text-sm text-ice/55">{t.connecting}</p>
+          )}
 
           {room.phase === "lobby" && room.state.lobby && (
             <Lobby
@@ -438,7 +447,7 @@ function PlayScreen() {
               mode={room.state.lobby.mode}
               maxPlayers={room.state.lobby.maxPlayers}
               visibility={room.state.lobby.visibility}
-              isQuickMatch={room.state.entryKind === "quick"}
+              isQuickMatch={room.state.lobby.autoStart || room.state.entryKind === "quick"}
               playerId={room.state.playerId ?? ""}
               isHost={isHost}
               canStart={room.state.lobby.players.length >= MIN_PLAYERS}
@@ -448,6 +457,7 @@ function PlayScreen() {
               connectedWalletAddress={wallet.address}
               walletLinkPending={room.state.pending}
               onLinkWallet={handleLinkWallet}
+              skillEffects={skillEffects}
               loadoutPicker={loadoutPicker}
             />
           )}
@@ -488,7 +498,7 @@ function PlayScreen() {
                           {room.state.pending ? t.lobby.linkWalletPending : t.lobby.linkWallet}
                         </button>
                       ) : (
-                        <p className="text-xs text-amber-200">{t.lobby.connectFirst}</p>
+                        <ConnectWalletPrompt />
                       )}
                     </div>
                   )}
@@ -537,6 +547,7 @@ function PlayScreen() {
                 players={room.state.lobby.players}
                 hostId={room.state.lobby.hostId}
                 mode={room.state.lobby.mode}
+                skillEffects={skillEffects}
               />
             </section>
           )}

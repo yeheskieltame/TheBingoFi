@@ -22,7 +22,7 @@ flowchart LR
     end
 
     subgraph BE["apps/server/ (Node.js, Docker on a VPS)"]
-        RT["realtime/ Socket.IO<br/><i>2-5 player rooms, Quick Match, draft,<br/>match, skills, Plaza chat, board redaction</i>"]
+        RT["realtime/ Socket.IO<br/><i>2-5 player rooms, Quick Match, draft,<br/>match, skills, Clubhouse, board redaction</i>"]
         HTTP["api/ HTTP JSON + CORS<br/><i>daily challenge, leaderboard, quests, NFT metadata</i>"]
         Engine["@thebingofi/engine — engine (pure TS)<br/><i>board, lines, turns, win detection, 5 skills + Nullify</i>"]
         Bot["@thebingofi/engine — bot (pure TS)<br/><i>10-level AI, epsilon-greedy</i>"]
@@ -89,11 +89,11 @@ Every rule of the game is re-validated server-side: whose turn it is, whether a 
     - Player accounts, including linked wallet (`players` table)
     - Quest progress (`quest_progress`)
     - Daily Challenge scores (`daily_scores`)
-    - Plaza chat history (`plaza_messages`)
+    - Clubhouse posts (`plaza_messages`)
   </Tab>
   <Tab title="In-memory only, always">
     - Rooms and matches currently in progress. This is intentional: a match lasts minutes and is tied to a live socket connection, so there is no meaningful "resume a room" story after a server restart; every client already has to reconnect and re-authenticate from scratch.
-    - Plaza rate-limit state (per socket).
+    - Clubhouse post rate-limit state (per socket).
     - Wallet-link nonces (~5 minute lifetime).
   </Tab>
 </Tabs>

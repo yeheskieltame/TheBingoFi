@@ -263,8 +263,9 @@ export interface JoinRoomOptions {
 }
 
 /**
- * Joins an existing room. Only allowed while the room is still accepting
- * players (lobby or draft) and not yet full (room.maxPlayers). If this join
+ * Joins an existing room. Only allowed while the room is still in its lobby
+ * (a newcomer mid-draft would get whatever is left of everyone else's draft
+ * clock) and not yet full (room.maxPlayers). If this join
  * fills an autoStart room (docs/gameplay.mdx's Quick Match) while it's still
  * in "lobby", the room advances straight into "draft" - no host action
  * needed, matching room:quick's "start the draft as soon as they fill".
@@ -278,7 +279,7 @@ export function joinRoom(
 ): { room: Room; playerId: string } {
   const room = requireRoom(code);
 
-  if (room.phase !== "lobby" && room.phase !== "draft") {
+  if (room.phase !== "lobby") {
     throw serverError("ROOM_ALREADY_STARTED", `Cannot join room ${code}: match already in progress`);
   }
   if (room.starting) {
@@ -309,7 +310,11 @@ export function joinRoom(
  */
 export function listJoinableRooms(): readonly Room[] {
   return [...rooms.values()].filter(
-    (room) => room.visibility === "public" && room.phase === "lobby" && room.players.length < room.maxPlayers,
+    (room) =>
+      room.visibility === "public" &&
+      room.phase === "lobby" &&
+      room.players.length < room.maxPlayers &&
+      hasConnectedHuman(room),
   );
 }
 
@@ -321,13 +326,12 @@ export interface QuickMatchOptions {
 }
 
 /**
- * Quick Match (docs/gameplay.mdx): joins an existing public, casual,
- * autoStart, still-open room of exactly `size` maxPlayers if one exists,
- * otherwise creates a fresh one (host = this caller) - same ack shape as
- * createRoom/joinRoom either way, so callers (server.ts) don't need to
- * branch on which happened. Casual-only by design (docs/gameplay.mdx's "pick
- * the player count (2–5) -> auto-join a matching public room" describes VS
- * Player Quick Match, which never carries a skill loadout).
+ * Quick Match (docs/gameplay.mdx): joins an existing public, autoStart,
+ * still-open room of exactly `size` maxPlayers and the same mode if one
+ * exists, otherwise creates a fresh one (host = this caller) - same ack shape
+ * as createRoom/joinRoom either way, so callers (server.ts) don't need to
+ * branch on which happened. Casual by default; "standard" is the Skills On
+ * queue, matched only with other standard rooms.
  */
 export function quickMatch(
   nickname: string,
@@ -345,7 +349,8 @@ export function quickMatch(
       room.autoStart &&
       room.phase === "lobby" &&
       room.maxPlayers === size &&
-      room.players.length < room.maxPlayers,
+      room.players.length < room.maxPlayers &&
+      hasConnectedHuman(room),
   );
 
   if (existing) {
@@ -371,7 +376,8 @@ export interface CreateBotRoomOptions {
 }
 
 /**
- * VS Bot (docs/gameplay.mdx): a private, casual, 2-seat room with `nickname`
+ * VS Bot (docs/gameplay.mdx): a private 2-seat room (casual, or standard
+ * with skills on) with `nickname`
  * as the human host plus one bot player (id `bot:<uuid>`, nickname
  * `Bot Lv<level>`) at the given difficulty (1-10, see bot/bot.ts's
  * MIN_BOT_LEVEL/MAX_BOT_LEVEL). Skips the lobby entirely - the room starts
@@ -418,6 +424,11 @@ export async function createBotRoom(
   return { room, playerId };
 }
 
+/** Host goes to a seat that is still here when there is one, so a dropped player can't hold the room hostage. */
+function handOverHost(room: Room): void {
+  room.hostId = (room.players.find((p) => p.connected && !isBotSeat(room, p.playerId)) ?? room.players[0]!).playerId;
+}
+
 /**
  * Removes a player entirely from a room: transfers host if the host left,
  * deletes the room if it's now empty. Used both for an explicit leave
@@ -435,9 +446,7 @@ export function leaveRoom(code: string, playerId: string): Room | undefined {
     return undefined;
   }
 
-  if (room.hostId === playerId) {
-    room.hostId = room.players[0]!.playerId;
-  }
+  if (room.hostId === playerId) handOverHost(room);
 
   if (room.phase === "draft" && room.players.length < MIN_PLAYERS) {
     room.phase = "lobby";
@@ -453,20 +462,27 @@ export function leaveRoom(code: string, playerId: string): Room | undefined {
  * fresh rooms. Anyone still seated may trigger it; seats whose player
  * already left are dropped, and the host (handed on if they left) starts the
  * next draft as usual. Quick Match and VS Bot rooms keep their own rematch
- * (a fresh room of the same kind, see the web client).
+ * (a fresh room of the same kind, see the web client). Seats whose account
+ * already sits in another live room are dropped too (one live seat per
+ * account). A second Play Again on a room that is already back in its lobby
+ * just returns that lobby.
  */
 export function rematchRoom(code: string, playerId: string): Room {
   const room = requireRoom(code);
   if (room.bot || room.autoStart) {
     throw serverError("WRONG_PHASE", "Quick Match and VS Bot rooms rematch by starting a new room");
   }
+  const caller = room.players.find((p) => p.playerId === playerId);
+  if (room.phase === "lobby" && caller) return room;
   if (room.phase !== "finished") {
     throw serverError("WRONG_PHASE", `Cannot rematch before the match ends (current phase: "${room.phase}")`);
   }
-  if (!room.players.some((p) => p.playerId === playerId)) {
+  if (!caller) {
     throw serverError("NOT_IN_ROOM", "You are not seated in this room");
   }
-  room.players = room.players.filter((p) => p.connected);
+  const seatedElsewhere = (p: RoomPlayer): boolean => p.accountId !== undefined && !!findActiveSeat(p.accountId);
+  if (seatedElsewhere(caller)) throw serverError("ALREADY_IN_ROOM", "Already seated in another room");
+  room.players = room.players.filter((p) => p === caller || (p.connected && !seatedElsewhere(p)));
   if (!room.players.some((p) => p.playerId === room.hostId)) room.hostId = room.players[0]!.playerId;
   for (const p of room.players) p.board = undefined;
   room.phase = "lobby";
@@ -490,6 +506,9 @@ export function startDraft(code: string, playerId: string): Room {
   if (room.phase !== "lobby") {
     throw serverError("WRONG_PHASE", `Cannot start draft from phase "${room.phase}"`);
   }
+  if (room.autoStart) {
+    throw serverError("WRONG_PHASE", "A Quick Match room starts on its own once it is full");
+  }
   if (room.players.length < MIN_PLAYERS) {
     throw serverError(
       "NOT_ENOUGH_PLAYERS",
@@ -511,7 +530,12 @@ export interface SubmitBoardOptions {
   readonly resolveLoadout?: (wallet: Address | undefined, skillIds: readonly number[]) => Promise<SkillInstance[]>;
   /** Picks who calls first; defaults to Math.random. */
   readonly rng?: Rng;
+  /** How long match start waits for the loadouts; a seat still unresolved then starts without skills. */
+  readonly resolveTimeoutMs?: number;
 }
+
+/** A slow or hung chain read must not hold every seat in the draft (the RPC client alone retries for ~15 s). */
+const LOADOUT_RESOLVE_TIMEOUT_MS = 4_000;
 
 /** Records a player's drafted board, then starts the match if every seat has one. */
 export async function submitBoard(
@@ -559,16 +583,25 @@ export async function maybeStartMatch(room: Room, opts: SubmitBoardOptions = {})
   const loadouts: Record<string, readonly SkillInstance[]> = {};
   room.starting = true;
   try {
-    if (opts.resolveLoadout) {
-      for (const p of room.players) {
-        if (!p.loadout?.length) continue;
+    const resolve = opts.resolveLoadout;
+    const timeoutMs = opts.resolveTimeoutMs ?? LOADOUT_RESOLVE_TIMEOUT_MS;
+    // Every seat at once, each bounded: one slow read must not stall the others.
+    await Promise.all(
+      room.players.map(async (p) => {
+        if (!resolve || !p.loadout?.length) return;
+        let timer: NodeJS.Timeout | undefined;
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`timed out after ${timeoutMs}ms`)), timeoutMs);
+        });
         try {
-          loadouts[p.playerId] = await opts.resolveLoadout(p.wallet as Address | undefined, p.loadout);
+          loadouts[p.playerId] = await Promise.race([resolve(p.wallet as Address | undefined, p.loadout), timeout]);
         } catch (err) {
           console.error(`[rooms] loadout resolution failed in ${room.code}; ${p.playerId} starts without skills`, err);
+        } finally {
+          clearTimeout(timer);
         }
-      }
-    }
+      }),
+    );
   } finally {
     room.starting = false;
   }
@@ -626,6 +659,8 @@ export function assertCanSetLoadout(room: Room, playerId: string): RoomPlayer {
   if (room.phase !== "lobby" && room.phase !== "draft") {
     throw serverError("WRONG_PHASE", `Cannot set loadout outside lobby/draft phase (current phase: "${room.phase}")`);
   }
+  // Match start has already read every loadout; a later change would be acked but never played.
+  if (room.starting) throw serverError("WRONG_PHASE", "Cannot set loadout while the match is starting");
   const player = requirePlayer(room, playerId);
   if (!player.wallet) {
     throw serverError("WALLET_NOT_LINKED", "Wallet must be linked (wallet:link) before setting a loadout");
@@ -776,9 +811,10 @@ export interface ExitResult {
 /**
  * A player is gone, deliberately ("leave") or because their socket dropped
  * ("disconnect"):
- *  - lobby: the seat is removed.
- *  - draft/playing + disconnect: the seat is kept, marked disconnected, and
- *    can be resumed until the realtime layer's grace timer gives up.
+ *  - lobby + leave: the seat is removed.
+ *  - lobby/draft/playing + disconnect: the seat is kept, marked disconnected,
+ *    and can be resumed until the realtime layer's grace timer gives up. A
+ *    lobby hands host on to a seat that is still here.
  *  - draft + leave: the seat is removed (a bot room is deleted).
  *  - playing + leave: the player forfeits - they get a played loss, and the
  *    last player standing wins.
@@ -790,7 +826,7 @@ export function exitRoom(code: string, playerId: string, kind: ExitKind): ExitRe
   const player = room.players.find((p) => p.playerId === playerId);
   if (!player) return { room };
 
-  if (room.phase === "lobby") return { room: leaveRoom(code, playerId) };
+  if (room.phase === "lobby" && kind === "leave") return { room: leaveRoom(code, playerId) };
 
   if (room.phase === "finished") {
     player.connected = false;
@@ -804,6 +840,7 @@ export function exitRoom(code: string, playerId: string, kind: ExitKind): ExitRe
 
   if (kind === "disconnect") {
     player.connected = false;
+    if (room.phase === "lobby" && room.hostId === playerId) handOverHost(room);
     touch(room);
     return { room, awaitingReconnect: true };
   }
@@ -832,33 +869,82 @@ export function forfeitSeat(code: string, playerId: string): { room: Room; prevM
   return { room, prevMatch };
 }
 
-/** Reconnect grace expired during draft: the seat is dropped like a leave. */
-export function dropDraftSeat(code: string, playerId: string): ExitResult {
+/** Reconnect grace expired before the match started (lobby or draft): the seat is dropped like a leave. */
+export function dropAwaySeat(code: string, playerId: string): ExitResult {
   const room = rooms.get(code);
-  if (!room || room.phase !== "draft") return { room };
+  if (!room || (room.phase !== "lobby" && room.phase !== "draft")) return { room };
   return exitRoom(code, playerId, "leave");
 }
 
-/** Re-attaches an account to the draft/playing seat it still holds, e.g. after a reconnect. */
-export function resumeSeat(accountId: string): { room: Room; playerId: string } | undefined {
-  const seat = findActiveSeat(accountId);
-  if (!seat || (seat.room.phase !== "draft" && seat.room.phase !== "playing")) return undefined;
-  seat.player.connected = true;
-  touch(seat.room);
-  return { room: seat.room, playerId: seat.player.playerId };
+/**
+ * Re-attaches an account to the lobby/draft/playing seat it still holds, e.g.
+ * after a reconnect. Failing that, when the client names the room it was in
+ * (`code`), to its seat there if that match has finished: a player who was
+ * away at the end still gets the result, and can play again with the room.
+ */
+export function resumeSeat(accountId: string, code?: string): { room: Room; playerId: string } | undefined {
+  const active = findActiveSeat(accountId);
+  const room = active?.room ?? (code ? rooms.get(code) : undefined);
+  const player =
+    active?.player ?? (room?.phase === "finished" ? room.players.find((p) => p.accountId === accountId) : undefined);
+  if (!room || !player) return undefined;
+  player.connected = true;
+  touch(room);
+  return { room, playerId: player.playerId };
 }
 
-const FINISHED_ROOM_TTL_MS = 10 * 60_000;
+/**
+ * Quick Match keeps one waiting room per mode and size. A draft that fell back
+ * to its lobby, or a waiting player who came back, can leave two half-full
+ * rooms side by side that would never pair; this moves `code`'s connected seats
+ * into the other one until either is full (and starts) or `code` is left with
+ * no one present. Returns the room they now sit in and the moved seat ids.
+ */
+export function mergeQuickLobby(code: string): { into: Room; moved: string[] } | undefined {
+  const room = rooms.get(code);
+  if (!room?.autoStart || room.phase !== "lobby" || !hasConnectedHuman(room)) return undefined;
+  const into = [...rooms.values()].find(
+    (other) =>
+      other !== room &&
+      other.autoStart &&
+      other.phase === "lobby" &&
+      !other.starting &&
+      other.mode === room.mode &&
+      other.visibility === room.visibility &&
+      other.maxPlayers === room.maxPlayers &&
+      other.players.length < other.maxPlayers &&
+      hasConnectedHuman(other),
+  );
+  if (!into) return undefined;
+
+  const moved: string[] = [];
+  for (const seat of room.players.filter((p) => p.connected)) {
+    if (into.players.length >= into.maxPlayers) break;
+    room.players = room.players.filter((p) => p !== seat);
+    into.players.push(seat);
+    moved.push(seat.playerId);
+  }
+  if (room.players.length === 0) rooms.delete(code);
+  else if (!room.players.some((p) => p.playerId === room.hostId)) handOverHost(room);
+  if (into.players.length >= into.maxPlayers) into.phase = "draft";
+  touch(room);
+  touch(into);
+  return { into, moved };
+}
+
 const IDLE_LOBBY_TTL_MS = 30 * 60_000;
 
-/** Deletes finished rooms and idle lobbies; returns the deleted codes so timers can be cleared. */
+/**
+ * Deletes finished rooms and idle lobbies nobody is present in any more;
+ * returns the deleted codes so timers can be cleared. A room with a connected
+ * player is never pulled out from under them (they would get no word of it).
+ */
 export function sweepRooms(now: number = Date.now()): string[] {
   const deleted: string[] = [];
   for (const [code, room] of rooms) {
     const idle = now - room.updatedAt;
     const stale =
-      (room.phase === "finished" && (idle > FINISHED_ROOM_TTL_MS || !hasConnectedHuman(room))) ||
-      (room.phase === "lobby" && idle > IDLE_LOBBY_TTL_MS);
+      !hasConnectedHuman(room) && (room.phase === "finished" || (room.phase === "lobby" && idle > IDLE_LOBBY_TTL_MS));
     if (stale) {
       rooms.delete(code);
       deleted.push(code);

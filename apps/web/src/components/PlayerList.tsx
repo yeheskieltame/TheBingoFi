@@ -6,16 +6,21 @@ import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
+import { loadoutNames } from "@/lib/loadoutNames";
 import { displayName } from "@/lib/playerName";
 
 /** Long enough to notice a seat filling, short enough that a 5-player room does not feel like a slideshow. */
 const ROW_MOTION_SECONDS = 0.22;
+
+const NO_SKILLS: ReadonlyMap<number, string> = new Map();
 
 export interface PlayerListProps {
   readonly players: readonly LobbyPlayerView[];
   readonly hostId: string;
   /** When "standard", adds wallet/loadout columns (players[].wallet/loadout are public, see server/API.md). Omit/casual hides them. */
   readonly mode?: LobbyView["mode"];
+  /** Catalog skillId -> effectType, so a loadout reads as skill names (lib/loadoutNames.ts). Empty while the catalog loads. */
+  readonly skillEffects?: ReadonlyMap<number, string>;
 }
 
 /**
@@ -25,7 +30,7 @@ export interface PlayerListProps {
  * linked (`wallet` is public per server/API.md, regardless of room mode) -
  * plain text otherwise, since there's no address to link to.
  */
-export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
+export default function PlayerList({ players, hostId, mode, skillEffects = NO_SKILLS }: PlayerListProps) {
   const locale = useLocale();
   const dict = strings[locale];
   const t = dict.play.lobby;
@@ -102,7 +107,7 @@ export default function PlayerList({ players, hostId, mode }: PlayerListProps) {
                     {player.botSkills?.length
                       ? player.botSkills.map((effect) => effectNames[effect] ?? effect).join(", ")
                       : player.loadout && player.loadout.length > 0
-                        ? player.loadout.join(", ")
+                        ? loadoutNames(player.loadout, skillEffects, effectNames)
                         : t.loadoutNone}
                   </td>
                 )}

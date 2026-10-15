@@ -21,7 +21,13 @@ let socket: AppSocket | undefined;
  */
 export function getSocket(): AppSocket {
   if (!socket) {
-    socket = io(SERVER_URL, { autoConnect: false });
+    const created: AppSocket = io(SERVER_URL, { autoConnect: false });
+    // Socket.IO never retries a server-side disconnect (this account signed in
+    // on another device): reconnect, so the tab carries on as a guest.
+    created.on("disconnect", (reason) => {
+      if (reason === "io server disconnect") created.connect();
+    });
+    socket = created;
   }
   return socket;
 }

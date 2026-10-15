@@ -13,6 +13,7 @@ import PlazaAvatar from "@/components/PlazaAvatar";
 import type { useClubs } from "@/hooks/useClubs";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
+import { countText } from "@/lib/plural";
 
 const fill = (template: string, values: Record<string, string | number>) =>
   template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
@@ -157,7 +158,8 @@ export default function ClubPanel({ clubs, nickname, muted, onSetNickname }: Clu
                 {club.name}
               </h2>
               <p className="text-xs text-cream-muted">
-                {fill(t.members, { count: club.members })} · {fill(t.rankLine, { rank: club.rank, score: club.score })}
+                {fill(t.members, { count: club.members })} ·{" "}
+                {fill(countText(t.rankLine, club.score), { rank: club.rank })}
               </p>
             </div>
             {!clubs.mine && (
@@ -217,7 +219,7 @@ export default function ClubPanel({ clubs, nickname, muted, onSetNickname }: Clu
                   )}
                 </span>
                 <span className="font-display text-sm font-bold text-cream tabular-nums">
-                  {fill(t.winsCount, { count: member.wins })}
+                  {countText(t.winsCount, member.wins)}
                 </span>
               </li>
             ))}

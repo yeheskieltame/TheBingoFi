@@ -79,10 +79,15 @@ export interface RoomJoinPayload {
   readonly nickname: string;
 }
 
+/** room:resume: `code` names the room this client was in, so a match that finished while it was away still shows its result. */
+export interface RoomResumePayload {
+  readonly code?: string;
+}
+
 /**
  * Quick Match (docs/gameplay.mdx): join (or, if none is open, create) a
- * public casual room targeting `size` players - auto-starts the draft the
- * instant it fills, no host action needed. See server/API.md's "Quick
+ * public room of the same mode targeting `size` players - auto-starts the
+ * draft the instant it fills, no host action needed. See server/API.md's "Quick
  * Match & Room Browser" section.
  */
 export interface RoomQuickPayload {
@@ -94,8 +99,8 @@ export interface RoomQuickPayload {
 }
 
 /**
- * VS Bot (docs/gameplay.mdx): creates a private, casual, 2-seat room against a
- * bot of the given difficulty and jumps straight to the draft phase - see
+ * VS Bot (docs/gameplay.mdx): creates a private 2-seat room (casual, or
+ * standard with skills on) against a bot of the given difficulty and jumps straight to the draft phase - see
  * server/API.md's "VS Bot" section.
  */
 export interface RoomCreateBotPayload {
@@ -144,12 +149,7 @@ export type WalletLoginPayload = WalletLinkPayload;
  * `skillIds` = 0-2 unique positive integers, the skill token ids the player
  * wants to load out with. Only valid in a "standard" mode room, lobby/draft
  * phase, after `wallet:link`. Verified against on-chain ownership before
- * being stored - see server/API.md's "Loadout" section.
- *
- * NOTE: this only gets a verified loadout attached to the player's match
- * state. Actually *executing* skill effects in-match (Wild Daub, Double
- * Call, ...) is not implemented yet - that's the engine's skill system,
- * CLAUDE.md step 5, still to come.
+ * being stored - see server/API.md's "Room mode & Loadout" section.
  */
 export interface LoadoutSetPayload {
   readonly skillIds: readonly number[];
@@ -159,11 +159,11 @@ export interface LoadoutSetPayload {
  * Uses one skill from the caller's own loadout - see server/API.md's "Skill
  * in-match" section. `effectType` must match one of the caller's loadout
  * entries with an available charge (WILD_DAUB/DOUBLE_CALL/GHOST_CALL/
- * CELL_SWAP - NULLIFY is reaction-only, see SkillRespondPayload). `args`
- * shape depends on effectType (WILD_DAUB needs `cellIndex`, CELL_SWAP needs
- * `a`/`b`, DOUBLE_CALL/GHOST_CALL need neither) - see engine/skills.ts's
- * validateSkillArgs for the authoritative rules, re-validated server-side
- * regardless of what the client sends.
+ * CELL_SWAP - NULLIFY is reaction-only, see SkillRespondPayload). Every skill
+ * acts on its card's own number; only CELL_SWAP takes `args` (`cellIndex`,
+ * where that number moves to) - see engine/skills.ts's validateSkill for the
+ * authoritative rules, re-validated server-side regardless of what the
+ * client sends.
  */
 export interface SkillUsePayload {
   readonly effectType: string;
@@ -309,13 +309,13 @@ export interface ClientToServerEvents {
   "room:create": (payload: RoomCreatePayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:join": (payload: RoomJoinPayload, ack: Ack<RoomJoinedAckData>) => void;
   "room:leave": (payload: EmptyAckData, ack: Ack<EmptyAckData>) => void;
+  /** Re-attaches this account to the lobby/draft/playing seat it still holds (after a reconnect or reload), or to its seat in the finished room `code` names. NOT_IN_ROOM when there is none. */
+  "room:resume": (payload: RoomResumePayload, ack: Ack<RoomJoinedAckData>) => void;
   /** Lists public, still-open, "lobby"-phase rooms (Room Browser, docs/gameplay.mdx). Never leaks a private room. */
-  /** Re-attaches this account to the draft/playing seat it still holds (after a reconnect or reload). NOT_IN_ROOM when there is none. */
-  "room:resume": (payload: EmptyAckData, ack: Ack<RoomJoinedAckData>) => void;
   "room:list": (payload: EmptyAckData, ack: Ack<RoomListAckData>) => void;
   /** Quick Match: join a matching public room or create one, auto-starting the draft once it's full. */
   "room:quick": (payload: RoomQuickPayload, ack: Ack<RoomJoinedAckData>) => void;
-  /** VS Bot: create a private casual room against a bot and jump straight to the draft phase. */
+  /** VS Bot: create a private room against a bot (casual, or standard with skills on) and jump straight to the draft phase. */
   "room:createBot": (payload: RoomCreateBotPayload, ack: Ack<RoomJoinedAckData>) => void;
   /** After a match in a code room: the same room returns to its lobby (same code, same seats). Any seated player may call it. */
   "room:rematch": (payload: EmptyAckData, ack: Ack<LobbyAckData>) => void;
