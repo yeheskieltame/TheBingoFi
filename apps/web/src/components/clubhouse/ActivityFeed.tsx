@@ -73,7 +73,7 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
       <div className="relative flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-14 text-center card-lit">
         <GiltFrame className="rounded-3xl" />
         <Image
-          src="/images/mascot.webp"
+          src="/images/angel.webp"
           alt=""
           width={120}
           height={120}

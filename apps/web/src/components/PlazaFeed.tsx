@@ -60,7 +60,7 @@ export default function PlazaFeed({
             hairline instead (spec 2026-09-04 §2's pressure valve). */}
         <GiltFrame className="rounded-3xl" />
         <Image
-          src="/images/mascot.webp"
+          src="/images/angel.webp"
           alt=""
           width={140}
           height={140}

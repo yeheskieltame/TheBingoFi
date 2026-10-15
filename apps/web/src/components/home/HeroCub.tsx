@@ -30,10 +30,9 @@ export default function HeroCub() {
       aria-hidden
       className="mascot-pop pointer-events-none absolute right-3 top-6 size-40 sm:right-0 sm:top-0 sm:size-56 lg:-top-6 lg:right-[2%] lg:size-64"
     >
-      <span className="mascot-shadow absolute bottom-[3%] left-1/2 h-[7%] w-[40%] -translate-x-1/2 rounded-[50%] bg-black/60 blur-md" />
       <span className="mascot-body absolute inset-0">
         <Image
-          src="/images/mascot.webp"
+          src="/images/angel.webp"
           alt=""
           fill
           priority
