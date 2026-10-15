@@ -44,7 +44,7 @@ Numbers are not drawn by a random caller. Instead, **players take turns calling 
 
 ## Winning: 5 lines, B-I-N-G-O
 
-A **line** is 5 marked numbers in a row: horizontal, vertical, or diagonal. The **winner is the first player to complete 5 lines**. Each completed line lights up one letter of B-I-N-G-O in order (1 line = B, 2 lines = B-I, ... 5 lines = B-I-N-G-O), so the win condition is visually legible as it happens.
+A **line** is 5 marked numbers in a row: horizontal, vertical, or diagonal. The **winner is the first player to complete 5 lines**. If one call (or skill) completes 5 lines for several players at once, the player who made it wins, then whoever is next in turn order; the result screen tells a player who lost such a tie. Each completed line lights up one letter of B-I-N-G-O in order (1 line = B, 2 lines = B-I, ... 5 lines = B-I-N-G-O), so the win condition is visually legible as it happens.
 
 ## Players per room
 
@@ -80,7 +80,7 @@ TheBingoFi offers four ways to start playing, all designed so a player is never 
     Manually create a room: choose target player count (2-5), mode (Casual/Standard), and whether it's public (shows up in the Room Browser) or private (code-only, shared manually). The host starts the draft phase once ready.
   </Accordion>
   <Accordion title="VS Bot">
-    Play solo against a bot at **10 difficulty levels**: Level 1 calls numbers almost at random, Level 10 always calls the statistically optimal number. The bot only ever sees public information (its own board plus the numbers already called); it never has access to the human player's board, so it's fair by construction. A VS Bot match is always private and starts instantly with no lobby wait: the bot has already submitted its own board, so as soon as the human submits theirs, the match begins. With skills turned on (Standard), the bot brings its own starter skill from Level 4 and a Nullify from Level 8, playing a skill only when it finishes a line on the spot and spending Nullify only against a rival with 3+ lines; you can bring your own loadout from the draft screen.
+    Play solo against a bot at **10 difficulty levels**: Level 1 (the first-match opponent) calls at random or deliberately weak numbers, Level 10 always calls the statistically optimal number. The bot only ever sees public information (its own board plus the numbers already called); it never has access to the human player's board, so it's fair by construction. A VS Bot match is always private and starts instantly with no lobby wait: the bot has already submitted its own board, so as soon as the human submits theirs, the match begins. With skills turned on (Standard), the bot brings its own starter skill from Level 4 and a Nullify from Level 8, playing a skill only when it finishes a line on the spot and spending Nullify only against a rival with 3+ lines; you can bring your own loadout from the draft screen.
   </Accordion>
 </AccordionGroup>
 

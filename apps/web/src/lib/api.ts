@@ -105,8 +105,12 @@ export function postDailyPlay(
 
 // -- GET /daily/leaderboard ----------------------------------------------
 
-export function getDailyLeaderboard(): Promise<ApiResult<DailyLeaderboardResponse>> {
-  return request<DailyLeaderboardResponse>("/daily/leaderboard");
+/** With the viewer's identity `token`, their own row comes back tagged `me` (nicknames aren't unique). */
+export function getDailyLeaderboard(token?: string): Promise<ApiResult<DailyLeaderboardResponse>> {
+  return request<DailyLeaderboardResponse>(
+    "/daily/leaderboard",
+    token === undefined ? undefined : { headers: { Authorization: `Bearer ${token}` } },
+  );
 }
 
 // -- GET /daily/streak/:playerId -----------------------------------------

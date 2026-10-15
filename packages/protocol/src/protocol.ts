@@ -371,6 +371,8 @@ export interface MatchEndedPayload {
   readonly winnerId: string | null;
   /** Present when the match ended by forfeit rather than a BINGO - see MatchEndReason. */
   readonly reason?: MatchEndReason;
+  /** Players who also completed BINGO on the winning call: ties go to whoever acted, then the next in turn order. Absent without a tie. */
+  readonly tiedWith?: readonly string[];
 }
 
 export interface QuestCompletedPayload {

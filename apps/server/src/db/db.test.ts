@@ -28,6 +28,7 @@ import { migrate } from "./migrate.ts";
 import { pool } from "./pool.ts";
 import { createIdentityStore } from "../identity/identity.ts";
 import { createQuestStore } from "../api/questStore.ts";
+import { createCosmeticStore } from "../api/cosmeticStore.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 import { createActivityStore } from "../social/activityStore.ts";
@@ -175,7 +176,7 @@ test("db.test.ts setup", { skip }, async (t) => {
       // A brand-new store instance sharing the same pool must see the same
       // row - proves this went to Postgres, not some in-process cache.
       const freshStore = createQuestStore(pool);
-      const progress = await freshStore.getProgress(playerId);
+      const progress = await freshStore.getProgress(playerId, "2026-01-01");
       const entry = progress.find((p) => p.questId === "daily_play_3_matches" && p.periodKey === "2026-01-01");
       assert.ok(entry, "expected persisted progress for daily_play_3_matches");
       assert.equal(entry!.count, 1);
@@ -197,6 +198,49 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.equal(entry!.count, 3);
     assert.equal(entry!.completed, true, "target is 3 - should be completed on the 3rd event");
   });
+
+  await t.test("cosmeticStore: a grant is kept once, in grant order (migration 010)", async () => {
+    const { playerId } = await createIdentityStore(pool).hello();
+    const store = createCosmeticStore(pool);
+    await store.grant(playerId, "badge_bot_lv10_slayer");
+    await store.grant(playerId, "frame_weekly_champion");
+    await store.grant(playerId, "badge_bot_lv10_slayer");
+    assert.deepEqual(await createCosmeticStore(pool).list(playerId), [
+      "badge_bot_lv10_slayer",
+      "frame_weekly_champion",
+    ]);
+  });
+
+  await t.test(
+    "questStore: only the current periods are read, and an event writes only the rows it changed",
+    async () => {
+      const { playerId } = await createIdentityStore(pool).hello();
+      const store = createQuestStore(pool);
+      const beatLv1: GameEvent = { type: "match_won", playerId, botLevel: 1 };
+      await store.recordEvent(beatLv1, "2026-01-04", "S1"); // a Sunday, ISO week 2026-W01
+
+      // Monday, a new week and season S2: none of the earlier rows is current.
+      assert.deepEqual(await store.getProgress(playerId, "2026-01-05", "S2"), []);
+      const xminOf = async () =>
+        (
+          await pool!.query<{ quest_id: string; period_key: string; xmin: string }>(
+            `SELECT quest_id, period_key, xmin::text FROM quest_progress WHERE player_id = $1`,
+            [playerId],
+          )
+        ).rows;
+      const before = await xminOf();
+      const s2 = await store.recordEvent(beatLv1, "2026-01-05", "S2");
+      assert.ok(
+        s2.completed.some((quest) => quest.id === "season_beat_bot_lv1"),
+        "S1's ladder row doesn't block S2",
+      );
+      const after = await xminOf();
+      for (const row of before) {
+        const same = after.find((r) => r.quest_id === row.quest_id && r.period_key === row.period_key);
+        assert.equal(same?.xmin, row.xmin, `${row.quest_id}/${row.period_key} was rewritten`);
+      }
+    },
+  );
 
   // -- daily (bearer auth + leaderboard) ------------------------------------
 
@@ -259,6 +303,21 @@ test("db.test.ts setup", { skip }, async (t) => {
     }
     const names = (await store.getLeaderboard("2026-02-03")).map((e) => e.nickname);
     assert.deepEqual(names, ["Zed", "Amy", "Kim"]);
+  });
+
+  await t.test("dailyLeaderboard: only the viewer's row carries `me`, whatever its nickname", async () => {
+    const store = createLeaderboardStore(pool);
+    const [a, b] = [
+      (await createIdentityStore(pool).hello()).playerId,
+      (await createIdentityStore(pool).hello()).playerId,
+    ];
+    await store.submitScore("2026-02-04", { nickname: "Ella", score: 700, callsToBingo: 19, accountId: a, board });
+    await store.submitScore("2026-02-04", { nickname: "Ella", score: 600, callsToBingo: 20, accountId: b, board });
+    assert.deepEqual(
+      (await store.getLeaderboard("2026-02-04", b)).map((e) => e.me),
+      [undefined, true],
+    );
+    assert.ok((await store.getLeaderboard("2026-02-04")).every((e) => e.me === undefined));
   });
 
   // -- plaza ---------------------------------------------------------------
@@ -614,18 +673,21 @@ test("db.test.ts setup", { skip }, async (t) => {
       for (const award of (await store.recordMatch(vsBot(accountId, 10))).awards) botEarned += award.delta;
     }
     assert.equal(botEarned, POINTS_CONFIG.botDailyCap);
-    assert.equal(await store.awardQuest({ accountId, questId: "q", periodKey: "p", seasonPoints: 20, at: AT }), 10);
-    assert.equal(await store.awardDaily({ accountId, date: "2026-10-06", score: 1000, at: AT }), 0);
-    assert.equal((await store.summary(accountId, AT)).earnedToday, 60);
-    assert.equal(await ledgerSum(accountId), 60);
+    assert.equal(await store.awardDaily({ accountId, date: "2026-10-06", score: 1000, at: AT }), 10);
+    // A quest pays in full past the cap (see engine questAward); the cap then stops everything else.
+    assert.equal(await store.awardQuest({ accountId, questId: "q", periodKey: "p", seasonPoints: 20, at: AT }), 20);
+    assert.deepEqual((await store.recordMatch(vsBot(accountId, 1))).awards, []);
+    assert.equal((await store.summary(accountId, AT)).earnedToday, 80);
+    assert.equal(await ledgerSum(accountId), 80);
   });
 
   await t.test("points: concurrent awards for one account never overshoot the cap (advisory lock)", async () => {
     const accountId = await linkedAccount();
     const store = points({ ...POINTS_CONFIG, dailyCap: 30 });
+    // Ten daily-challenge plays (10 BP each, distinct dates so each is its own source) on one UTC day.
     const paid = await Promise.all(
       Array.from({ length: 10 }, (_, i) =>
-        store.awardQuest({ accountId, questId: `q${i}`, periodKey: "p", seasonPoints: 10, at: AT }),
+        store.awardDaily({ accountId, date: `2026-09-${10 + i}`, score: 1000, at: AT }),
       ),
     );
     assert.equal(
@@ -647,6 +709,15 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.deepEqual((await store.recordMatch(pvp(banned, guest))).awards, []);
     assert.equal(await store.awardDaily({ accountId: guest, date: "2026-10-06", score: 1000, at: AT }), 0);
     assert.equal((await store.summary(banned, AT)).eligible, false);
+  });
+
+  await t.test("points: a Daily play names an unnamed account; the first name sticks", async () => {
+    const accountId = await linkedAccount();
+    const store = points();
+    await store.awardDaily({ accountId, date: "2026-10-06", score: 900, nickname: "Ella", at: AT });
+    await store.awardDaily({ accountId, date: "2026-10-07", score: 900, nickname: "Other", at: AT });
+    const { rows } = await pool!.query(`SELECT nickname FROM players WHERE id = $1`, [accountId]);
+    assert.equal(rows[0].nickname, "Ella");
   });
 
   await t.test("points: a pair pays 3 matches a day, then nothing; 10 together flags both", async () => {

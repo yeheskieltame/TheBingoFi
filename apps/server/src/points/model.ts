@@ -63,6 +63,8 @@ export interface DailyAwardInput {
   /** The server's UTC day, "YYYY-MM-DD". */
   readonly date: string;
   readonly score: number;
+  /** The name played under; becomes the account's display name if it has none yet (a match's name replaces it). */
+  readonly nickname?: string;
   readonly at?: Date;
 }
 
@@ -77,6 +79,8 @@ export interface PointsStore {
   touchActivity(accountId: string, at?: Date): Promise<void>;
   /** The account's balance in the current season (the running one, else the latest). */
   seasonBalance(accountId: string): Promise<number>;
+  /** The current season's id (the running one, else the latest) - what season-window quests key their period on. */
+  currentSeasonId(): Promise<string | undefined>;
   summary(accountId: string, at?: Date): Promise<PointsSummaryResponse>;
   /** Top LEADERBOARD_SIZE wallet-linked, non-banned positive balances of the current season. */
   leaderboard(): Promise<PointsLeaderboardResponse>;

@@ -5,6 +5,7 @@ import { useLocale } from "@thebingofi/i18n/react";
 import GoldCoin from "@/components/home/GoldCoin";
 import QuestBadge from "@/components/QuestBadge";
 import { strings } from "@/i18n";
+import { questRowProgress } from "@/lib/questProgress";
 
 export interface QuestListProps {
   readonly quests: readonly QuestDef[];
@@ -40,11 +41,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
     ),
   ];
 
-  function progressFor(quest: QuestDef) {
-    const entry = progress?.find((p) => p.questId === quest.id);
-    const count = entry?.count ?? 0;
-    return { count, completed: entry?.completed ?? false };
-  }
+  const progressFor = (quest: QuestDef) => questRowProgress(quest, progress);
 
   return (
     <div className="space-y-7">

@@ -1,7 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GameEvent } from "./events.ts";
-import { applyEvent, exampleQuests, periodKeyFor, type QuestDef, type QuestProgress } from "./quest.ts";
+import {
+  applyEvent,
+  currentPeriodKeys,
+  currentProgress,
+  exampleQuests,
+  periodKeyFor,
+  type QuestDef,
+  type QuestProgress,
+} from "./quest.ts";
 
 const matchPlayedQuest: QuestDef = {
   id: "q_play_3",
@@ -52,13 +60,15 @@ test("applyEvent increases count on each matching event and reports completion e
   assert.equal(progress[0]!.completed, true);
   assert.deepEqual(r3.completed, [matchPlayedQuest], "quest completes on the event that reaches target");
 
-  // 4th matching event: count keeps moving, but the quest must not be
-  // reported as newly-completed a second time.
+  // 4th matching event: a completed quest is left alone - its count never
+  // runs past the target ("58/1" in the quest list), it is not reported as
+  // newly-completed a second time, and there is nothing for a store to write.
   const r4 = applyEvent([matchPlayedQuest], progress, matchPlayed("p1"), ctx);
   progress = r4.progress;
-  assert.equal(progress[0]!.count, 4);
+  assert.equal(progress[0]!.count, 3);
   assert.equal(progress[0]!.completed, true);
   assert.deepEqual(r4.completed, [], "already-completed quest is not reported again");
+  assert.deepEqual(r4.updated, [], "a completed entry is not rewritten");
 
   assert.equal(progress.length, 1, "still a single progress entry for this player/period");
 });
@@ -268,4 +278,69 @@ test("winning against a human (no botLevel) does not touch any bot-ladder quest 
   const result = applyEvent(botQuests, [], matchWonVsBot("p1", undefined), ctx);
   assert.deepEqual(result.progress, []);
   assert.deepEqual(result.completed, []);
+});
+
+test("applyEvent reports only the entries it created or changed in `updated`, never other periods' rows", () => {
+  const yesterday = {
+    questId: matchPlayedQuest.id,
+    playerId: "p1",
+    periodKey: "2026-07-28",
+    count: 3,
+    completed: true,
+  };
+  const seasonQuest: QuestDef = { ...matchPlayedQuest, id: "q_season", window: "season", target: 10 };
+  const r = applyEvent([matchPlayedQuest, seasonQuest], [yesterday], matchPlayed("p1"), {
+    dateISO: "2026-07-29",
+    seasonId: "S2",
+  });
+  assert.deepEqual(
+    r.updated.map((entry) => [entry.questId, entry.periodKey, entry.count]),
+    [
+      [matchPlayedQuest.id, "2026-07-29", 1],
+      [seasonQuest.id, "S2", 1],
+    ],
+  );
+  assert.ok(r.progress.includes(yesterday), "an old period's row is carried over untouched");
+});
+
+test("season quests key on the season they are played in: S1 progress never blocks S2", () => {
+  const ladder = exampleQuests.find((quest) => quest.id === "season_beat_bot_lv1")!;
+  const win: GameEvent = { type: "match_won", playerId: "p1", botLevel: 1 };
+  const s1 = applyEvent([ladder], [], win, { dateISO: "2026-10-01", seasonId: "S1" });
+  assert.deepEqual(s1.completed, [ladder]);
+  const s2 = applyEvent([ladder], s1.progress, win, { dateISO: "2026-12-01", seasonId: "S2" });
+  assert.deepEqual(s2.completed, [ladder], "a new season completes the ladder quest again");
+  assert.equal(s2.updated[0]!.periodKey, "S2");
+});
+
+test("currentPeriodKeys / currentProgress: only the rows of each quest's current day, ISO week and season", () => {
+  const ctx = { dateISO: "2026-10-14", seasonId: "S2" };
+  assert.deepEqual(currentPeriodKeys(ctx), ["2026-10-14", "2026-W42", "S2"]);
+
+  const weekly: QuestDef = { ...matchPlayedQuest, id: "q_week", window: "weekly" };
+  const season: QuestDef = { ...matchPlayedQuest, id: "q_season", window: "season" };
+  const row = (questId: string, periodKey: string): QuestProgress => ({
+    questId,
+    playerId: "p1",
+    periodKey,
+    count: 1,
+    completed: true,
+  });
+  const rows = [
+    row(matchPlayedQuest.id, "2026-10-13"), // yesterday
+    row(matchPlayedQuest.id, "2026-10-14"),
+    row(weekly.id, "2026-W41"), // last week
+    row(weekly.id, "2026-W42"),
+    row(season.id, "S1"), // last season
+    row(season.id, "S2"),
+    row("q_retired", "2026-10-14"), // no longer in the catalog
+  ];
+  assert.deepEqual(
+    currentProgress([matchPlayedQuest, weekly, season], rows, ctx).map((entry) => [entry.questId, entry.periodKey]),
+    [
+      [matchPlayedQuest.id, "2026-10-14"],
+      [weekly.id, "2026-W42"],
+      [season.id, "S2"],
+    ],
+  );
 });

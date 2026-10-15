@@ -41,7 +41,9 @@ export default function DailyView() {
   const [copied, setCopied] = useState(false);
   /** A friend's "beat my Daily" link (lib/dailyChallenge.ts), if this visit came through one. */
   const challenge = parseChallenge(useSearchParams());
-  const outcome = challenge && daily.result ? versus(daily.result, challenge) : undefined;
+  /** Another day's link is a different puzzle: only today's gets a verdict. */
+  const sameDay = challenge !== undefined && daily.today?.number === challenge.number;
+  const outcome = sameDay && daily.result ? versus(daily.result, challenge) : undefined;
   /** This player's own challenge link, once they have a result to dare others with. */
   const myChallenge =
     daily.result && nickname.trim()
@@ -55,7 +57,8 @@ export default function DailyView() {
       : undefined;
   /** The replay on the board has finished: BINGO, rank and the share card come in after it. */
   const [replayDone, setReplayDone] = useState(false);
-  const rankIndex = daily.leaderboard?.findIndex((entry) => entry.nickname === nickname.trim()) ?? -1;
+  // The server tags the viewer's own row: nicknames aren't unique.
+  const rankIndex = daily.leaderboard?.findIndex((entry) => entry.me) ?? -1;
 
   function handlePlay(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,10 +101,11 @@ export default function DailyView() {
           <div className="relative min-w-0 flex-1 space-y-1 text-left">
             <p className="font-display text-sm font-bold text-cream sm:text-base">
               {(outcome ? t.challenge[outcome] : t.challenge.dare)
-                .replace("{name}", challenge.nickname)
                 .replace("{calls}", String(challenge.calls))
                 .replace("{score}", String(challenge.score))
-                .replace("{n}", String(challenge.number))}
+                .replace("{n}", String(challenge.number))
+                // Last, and through a function: a "{n}", "$&" or "$'" in the name stays literal.
+                .replace("{name}", () => challenge.nickname)}
             </p>
             {daily.today && daily.today.number !== challenge.number && (
               <p className="text-xs text-cream-muted">
@@ -211,6 +215,7 @@ export default function DailyView() {
                 <DailyReplay
                   numbers={daily.playedBoard}
                   marked={daily.result.markedAtBingo}
+                  calls={daily.result.callsToBingo}
                   animate={daily.fresh}
                   onDone={() => setReplayDone(true)}
                 />
@@ -273,7 +278,7 @@ export default function DailyView() {
               {t.leaderboard.title}
             </h2>
             {daily.leaderboard ? (
-              <DailyLeaderboard entries={daily.leaderboard} you={nickname.trim()} />
+              <DailyLeaderboard entries={daily.leaderboard} />
             ) : (
               <p className="text-center text-sm text-cream-muted">{strings[locale].common.loading}</p>
             )}

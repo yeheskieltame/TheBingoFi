@@ -15,7 +15,7 @@ export interface DailyResultProps {
   readonly callsToBingo: number;
   /** Wordle-style share text (headline + emoji grid), built client-side from the active dictionary by lib/dailyShare.ts - used for copy & share. */
   readonly shareCard: string;
-  /** 25 cells, true = marked when BINGO was reached. Source of the visual grid on the card. */
+  /** 25 cells, true = on a line complete at BINGO. Source of the visual grid on the card. */
   readonly markedAtBingo: readonly boolean[];
   readonly copied: boolean;
   readonly onCopy: () => void;

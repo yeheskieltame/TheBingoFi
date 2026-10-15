@@ -538,6 +538,25 @@ test("an unplayed card's number is its holder's: opponents can't call it until t
   assert.deepEqual(reservedNumbersFor(state, "p1"), [], "a played card frees nothing: 13 is now Ghost-locked instead");
 });
 
+test("a Nullify card reserves nothing: it can only answer a rival's skill, so it could lock its number all match", () => {
+  const state = makeMatch([
+    { id: "p1", board: identityBoard() },
+    { id: "p2", board: safeOpponentBoard(), loadout: [skill(WILD_DAUB), skill(NULLIFY)] },
+  ]);
+  assert.deepEqual(reservedNumbersFor(state, "p1"), [7], "Wild Daub's 7 is held back, Nullify's 25 is not");
+  assert.equal(callNumber(state, "p1", 25).calledNumbers.at(-1), 25);
+});
+
+test("a number on the caller's own card is never reserved from them, even when a rival holds the same card", () => {
+  const state = makeMatch([
+    { id: "p1", board: identityBoard(), loadout: [skill(DOUBLE_CALL)] },
+    { id: "p2", board: safeOpponentBoard(), loadout: [skill(DOUBLE_CALL)] },
+  ]);
+  assert.deepEqual(reservedNumbersFor(state, "p1"), []);
+  assert.deepEqual(reservedNumbersFor(state, "p2"), []);
+  assert.equal(callNumber(state, "p1", 22).calledNumbers.at(-1), 22);
+});
+
 test("reservations lift when they would leave nothing to call", () => {
   const start = makeMatch([
     { id: "p1", board: identityBoard() },

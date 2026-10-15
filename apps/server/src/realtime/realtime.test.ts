@@ -69,6 +69,14 @@ function waitForEvent<T>(socket: ClientSocket, event: string): Promise<T> {
   return new Promise((resolve) => socket.once(event, (payload: T) => resolve(payload)));
 }
 
+/** `promise`, or a rejection naming `what` after `ms` - for events a bug would never send. */
+function within<T>(promise: Promise<T>, what: string, ms = 1_000): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`no ${what} within ${ms}ms`)), ms).unref()),
+  ]);
+}
+
 /**
  * A pull-based queue over every `event` a socket receives, in order -
  * needed for the VS Bot test below, where a single socket receives a whole
@@ -265,7 +273,7 @@ async function setupTwoPlayerMatch(): Promise<TwoPlayerMatch> {
 }
 
 test("full 2-player game: alternating calls to a winner, match:ended fires with the right winner", async () => {
-  const { host, guest, hostId } = await setupTwoPlayerMatch();
+  const { host, guest, hostId, guestId } = await setupTwoPlayerMatch();
 
   // identityBoard (host) vs shiftedBoard (guest), alternating 1..21 starting
   // with the host: both cross 5 completed lines the instant 21 is called,
@@ -277,7 +285,7 @@ test("full 2-player game: alternating calls to a winner, match:ended fires with 
     assert.equal(result.ok, true, `call ${n} should succeed`);
   }
 
-  const matchEnded = waitForEvent<{ winnerId: string | null }>(host, "match:ended");
+  const matchEnded = waitForEvent<{ winnerId: string | null; tiedWith?: string[] }>(host, "match:ended");
   const finalCall = await emit(host, "match:call", { number: 21 });
   assert.equal(finalCall.ok, true);
   if (!finalCall.ok) throw new Error("unreachable");
@@ -287,8 +295,15 @@ test("full 2-player game: alternating calls to a winner, match:ended fires with 
 
   const endedPayload = await matchEnded;
   assert.equal(endedPayload.winnerId, hostId);
+  assert.deepEqual(endedPayload.tiedWith, [guestId], "the guest hit BINGO on 21 too and lost the tie to the caller");
 
-  void guest; // guest is only used to make/receive calls above
+  // Anything after the end is MATCH_FINISHED, not "hasn't started yet".
+  const late = await emit(guest, "match:call", { number: 22 });
+  assert.equal(late.ok, false);
+  if (!late.ok) assert.equal(late.code, "MATCH_FINISHED");
+  const lateSkill = await emit(guest, "skill:use", { effectType: WILD_DAUB, args: {} });
+  assert.equal(lateSkill.ok, false);
+  if (!lateSkill.ok) assert.equal(lateSkill.code, "MATCH_FINISHED");
 });
 
 test("match:state redaction: a player's payload never contains another player's board", async () => {
@@ -605,6 +620,9 @@ test('room:createBot mode "standard": the bot plays its own skills and the match
       await emit(human, "draft:submit", { numbers: identityBoard() });
 
       let state = await nextState();
+      // Lv10 always carries Nullify; a reactive card holds no number, so 25 stays callable for a skill-less human.
+      assert.equal((state.reservedNumbers as number[]).length, 1, "only the bot's active card number is reserved");
+      assert.ok(!(state.reservedNumbers as number[]).includes(25));
       let guard = 0;
       while (state.status !== "finished" && guard < 60) {
         guard++;
@@ -1836,8 +1854,10 @@ test("skill:use opens a Nullify window when an opponent holds NULLIFY; skill:res
     if (!useRes.ok) throw new Error("unreachable");
     const hostViewAfterUse = useRes.view as {
       pendingSkill?: { playerId: string; effectType: string; awaiting: string[] };
+      turnDeadline?: number;
     };
     assert.deepEqual(hostViewAfterUse.pendingSkill, { playerId: hostId, effectType: WILD_DAUB, awaiting: [guestId] });
+    assert.equal(hostViewAfterUse.turnDeadline, undefined, "the ack shows the clock paused, like the broadcast");
 
     const pending = await pendingPromise;
     assert.deepEqual(pending, { playerId: hostId, effectType: WILD_DAUB, awaiting: [guestId] });
@@ -2073,6 +2093,60 @@ test("winning via a skill (Wild Daub completing the 5th line) still emits match:
     assert.deepEqual(winQuestPayload.title, dailyWinQuest!.title);
     assert.ok(winQuestPayload.title.en.length > 0, "en title present");
     assert.ok(winQuestPayload.title.ko.length > 0, "ko title present");
+  });
+});
+
+test("a Nullify whose own number finishes the responder's 5th line ends the match like any win: match:ended, the record, the win quest", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  const identity = createIdentityStore(undefined);
+  const { points, records } = recordingPoints(identity);
+  await withServer(
+    { verifyLoadout, resolveLoadout: mockResolveLoadout, identity, pointsStore: points },
+    async ({ connect }) => {
+      // Host holds Nullify (25) on identityBoard, guest holds Wild Daub (7) on shiftedBoard.
+      const { host, guest, hostId } = await setupStandardSkillMatch(connect, [2], [1]);
+      // The host ends on 4 lines with 5-10-15-20 waiting on 25; the guest stays under 4 and is on turn.
+      const calls = [1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 17, 19, 20, 21, 24];
+      for (const [i, n] of calls.entries()) {
+        assert.equal((await emit(i % 2 === 0 ? host : guest, "match:call", { number: n })).ok, true, `call ${n}`);
+      }
+
+      const quests: string[] = [];
+      host.on("quest:completed", (payload: QuestCompletedPayload) => quests.push(payload.questId));
+      const ended = waitForEvent<{ winnerId: string | null }>(host, "match:ended");
+      const pending = waitForEvent(host, "skill:pending");
+      assert.equal((await emit(guest, "skill:use", { effectType: WILD_DAUB, args: {} })).ok, true);
+      await pending;
+      const respond = await emit(host, "skill:respond", { nullify: true });
+      assert.equal(respond.ok, true, JSON.stringify(respond));
+      if (!respond.ok) throw new Error("unreachable");
+      assert.equal((respond.view as { winnerId?: string }).winnerId, hostId);
+
+      assert.deepEqual(await within(ended, "match:ended after the winning Nullify"), { winnerId: hostId });
+      assert.equal(records.length, 1, "the match is recorded");
+      assert.equal(records[0]!.record.endReason, "bingo");
+      assert.ok(quests.includes("daily_win_1_match"), `the win counts for quests: ${JSON.stringify(quests)}`);
+      const late = await emit(guest, "match:call", { number: 6 });
+      assert.equal(late.ok, false);
+      if (!late.ok) assert.equal(late.code, "MATCH_FINISHED");
+    },
+  );
+});
+
+test("when the awaited Nullify holder leaves mid-window, the skill resolves with skill:resolved like every other pass", async () => {
+  const verifyLoadout: LoadoutVerifier = async () => ({ valid: true });
+  await withServer({ verifyLoadout, resolveLoadout: mockResolveLoadout }, async ({ connect }) => {
+    const { host, guest, hostId } = await setupStandardSkillMatch(connect, [1], [2]);
+    const pending = waitForEvent(host, "skill:pending");
+    const resolved = waitForEvent(host, "skill:resolved");
+    assert.equal((await emit(host, "skill:use", { effectType: WILD_DAUB, args: {} })).ok, true);
+    await pending;
+    assert.equal((await emit(guest, "room:leave", {})).ok, true);
+    assert.deepEqual(await within(resolved, "skill:resolved"), {
+      playerId: hostId,
+      effectType: WILD_DAUB,
+      nullified: false,
+    });
   });
 });
 
@@ -2343,9 +2417,17 @@ async function startedMatch(connect: () => Promise<ClientSocket>) {
   };
 }
 
+/** Plays 1..minCalls alternately (host first): enough for the match to count, nobody near 5 lines. */
+async function playMinCalls(host: ClientSocket, guest: ClientSocket): Promise<void> {
+  for (let n = 1; n <= POINTS_CONFIG.minCalls; n++) {
+    assert.equal((await emit(n % 2 === 1 ? host : guest, "match:call", { number: n })).ok, true, `call ${n}`);
+  }
+}
+
 test("room:leave mid-match forfeits: the other player wins and the leaver gets a played loss", async () => {
   await withServer({}, async ({ connect }) => {
-    const { host, guest, guestId, hostAccount } = await startedMatch(connect);
+    const { host, guest, guestId, hostAccount, guestAccount } = await startedMatch(connect);
+    await playMinCalls(host, guest);
     const ended = waitForEvent<{ winnerId: string | null; reason?: string }>(guest, "match:ended");
     assert.equal((await emit(host, "room:leave", {})).ok, true);
     assert.deepEqual(await ended, { winnerId: guestId, reason: "forfeit" });
@@ -2354,6 +2436,70 @@ test("room:leave mid-match forfeits: the other player wins and the leaver gets a
     const progression = await getProgression(hostAccount.accountId);
     assert.equal(progression.matchesPlayed, 1);
     assert.equal(progression.wins, 0);
+    assert.equal((await getProgression(guestAccount.accountId)).wins, 1);
+  });
+});
+
+test("a forfeit before minCalls calls counts for nothing: no played/won tally, XP, quest or PLAY_FIRST pass", async () => {
+  await withServer({ plazaMinMatches: 1 }, async ({ connect }) => {
+    const { host, guest, hostId, hostAccount, guestAccount } = await startedMatch(connect);
+    const quests: string[] = [];
+    host.on("quest:completed", (payload: QuestCompletedPayload) => quests.push(payload.questId));
+    const ended = waitForEvent<{ winnerId: string | null }>(host, "match:ended");
+    assert.equal((await emit(guest, "room:leave", {})).ok, true);
+    assert.equal((await ended).winnerId, hostId, "the host still wins the match itself");
+
+    for (const account of [hostAccount, guestAccount]) {
+      assert.deepEqual(await getProgression(account.accountId), EMPTY_PROGRESSION);
+    }
+    assert.deepEqual(quests, [], "no win, play or invite-a-friend quest moves");
+    const post = await emit(host, "plaza:send", { nickname: "Host", text: "gg" });
+    assert.equal(post.ok, false);
+    if (!post.ok) assert.equal(post.code, "PLAY_FIRST");
+  });
+});
+
+test("once every human has dropped, the last seat standing gets no win (it still gets the played match)", async () => {
+  const identity = createIdentityStore(undefined);
+  const { points, records } = recordingPoints(identity);
+  await withServer({ identity, pointsStore: points, reconnectGraceMs: 60 }, async ({ connect }) => {
+    const { host, guest, hostAccount } = await startedMatch(connect);
+    await playMinCalls(host, guest);
+    guest.disconnect();
+    await sleep(15);
+    host.disconnect(); // the guest's grace runs out first, leaving the absent host as last seat standing
+    await sleep(200);
+
+    assert.equal(records.length, 1);
+    assert.ok(
+      records[0]!.record.participants.every((p) => !p.won),
+      "nobody is recorded as the winner",
+    );
+    const progression = await getProgression(hostAccount.accountId);
+    assert.equal(progression.wins, 0);
+    assert.equal(progression.matchesPlayed, 1);
+  });
+});
+
+test("the draft clock starts no match once every player has dropped; a resumed seat is still drafting", async () => {
+  await withServer({ draftTimeoutMs: 150, reconnectGraceMs: 5_000 }, async ({ connect }) => {
+    const host = await connect();
+    const guest = await connect();
+    const { token } = await hello(host);
+    await hello(guest);
+    const created = await emit(host, "room:create", { nickname: "Host" });
+    if (!created.ok) throw new Error("unreachable");
+    await emit(guest, "room:join", { code: created.code, nickname: "Guest" });
+    assert.equal((await emit(host, "draft:start", {})).ok, true);
+    host.disconnect();
+    guest.disconnect();
+    await sleep(300);
+
+    const back = await connect();
+    await hello(back, token);
+    const resumed = await emit(back, "room:resume", {});
+    assert.equal(resumed.ok, true, JSON.stringify(resumed));
+    if (resumed.ok) assert.equal((resumed.view as { phase: string }).phase, "draft");
   });
 });
 
