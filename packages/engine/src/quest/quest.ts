@@ -249,7 +249,10 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_win_1_match",
     title: { en: "Win a match", ko: "매치 1회 승리" },
-    description: { en: "Win a match in any mode, VS Bot included.", ko: "봇 대전을 포함해 아무 모드에서나 1회 승리하세요." },
+    description: {
+      en: "Win a match in any mode, VS Bot included.",
+      ko: "봇 대전을 포함해 아무 모드에서나 1회 승리하세요.",
+    },
     eventType: "match_won",
     target: 1,
     window: "daily",
@@ -286,7 +289,10 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "weekly_invite_1_friend",
     title: { en: "Play with a friend", ko: "친구와 매치 플레이" },
-    description: { en: "Host a private room and finish a match with a friend who joined by code.", ko: "비공개 방을 만들고 코드로 들어온 친구와 매치를 끝까지 플레이하세요." },
+    description: {
+      en: "Host a private room and finish a match with a friend who joined by code.",
+      ko: "비공개 방을 만들고 코드로 들어온 친구와 매치를 끝까지 플레이하세요.",
+    },
     eventType: "friend_invited",
     target: 1,
     window: "weekly",
@@ -295,7 +301,10 @@ export const exampleQuests: readonly QuestDef[] = [
   {
     id: "daily_share_result",
     title: { en: "Share a result to the Clubhouse", ko: "클럽하우스에 결과 공유" },
-    description: { en: "Post a match result or your board to the Clubhouse.", ko: "매치 결과나 보드를 클럽하우스에 올리세요." },
+    description: {
+      en: "Post a match result or your board to the Clubhouse.",
+      ko: "매치 결과나 보드를 클럽하우스에 올리세요.",
+    },
     eventType: "result_shared",
     target: 1,
     window: "daily",
