@@ -45,7 +45,7 @@ const AIR_BOX =
   "pointer-events-none absolute inset-x-0 bottom-[calc(50%-102px)] md:bottom-[calc(50%-202px)] mx-auto h-auto w-full max-w-[797px] select-none";
 const AIR_MASK = "[mask-image:linear-gradient(to_right,transparent,#000_14%,#000_86%,transparent)]";
 
-/** Card art aspect (640 × 1147), shared by all four files. */
+/** Card box aspect, shared by all four cards; the 2:3 art files are trimmed at the sides by object-cover. */
 const ART_ASPECT = 640 / 1147;
 
 export interface ModesProps {
