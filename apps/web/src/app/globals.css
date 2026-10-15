@@ -710,8 +710,9 @@ html[data-opening-seen] .opening-film {
 
 /*
  * The mascot that stands out of its card (home/DashboardCards.tsx's
- * MascotPop): an idle bob with its shadow breathing in counterpoint, and a
- * hop with a little tilt while the card under it is hovered.
+ * MascotPop): an idle float (the angel casts no floor shadow; her art fades
+ * out at the bottom instead), and a hop with a little tilt while the card
+ * under it is hovered.
  */
 @keyframes mascot-bob {
   0%,
@@ -723,25 +724,9 @@ html[data-opening-seen] .opening-film {
   }
 }
 
-@keyframes mascot-shadow {
-  0%,
-  100% {
-    scale: 1;
-    opacity: 0.75;
-  }
-  50% {
-    scale: 0.86;
-    opacity: 0.5;
-  }
-}
-
 .mascot-pop .mascot-body {
   transform-origin: 50% 100%;
   animation: mascot-bob 3.2s ease-in-out infinite;
-}
-
-.mascot-pop .mascot-shadow {
-  animation: mascot-shadow 3.2s ease-in-out infinite;
 }
 
 .mascot-pop {
@@ -753,8 +738,7 @@ html[data-opening-seen] .opening-film {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot-pop .mascot-body,
-  .mascot-pop .mascot-shadow {
+  .mascot-pop .mascot-body {
     animation: none;
   }
 
@@ -818,9 +802,11 @@ html[data-opening-seen] .opening-film {
  * line's display size and never under 2rem - past that it wraps rather than
  * running under the mascot or the next column. `--name-units` is the name's
  * width in average Latin capitals (lib/greeting.ts nameWidthUnits).
+ * `--mascot-room` tracks HeroCub's box (size-40/56/64): the angel's wings
+ * fill its whole width.
  */
 .greeting-name {
-  --mascot-room: 9rem;
+  --mascot-room: 10.5rem;
   --name-max: 3.75rem;
   font-size: clamp(2rem, calc((100cqw - var(--mascot-room)) / (var(--name-units) * 0.62)), var(--name-max));
   max-width: calc(100cqw - var(--mascot-room));
@@ -829,14 +815,14 @@ html[data-opening-seen] .opening-film {
 
 @media (min-width: 40rem) {
   .greeting-name {
-    --mascot-room: 12.5rem;
+    --mascot-room: 14.5rem;
     --name-max: 4.5rem;
   }
 }
 
 @media (min-width: 64rem) {
   .greeting-name {
-    --mascot-room: 14.5rem;
+    --mascot-room: 16.5rem;
   }
 }
 

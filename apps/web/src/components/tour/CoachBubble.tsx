@@ -160,7 +160,7 @@ export default function CoachBubble({
         }`}
       >
         <Image
-          src="/images/mascot.webp"
+          src="/images/angel.webp"
           alt=""
           width={56}
           height={56}

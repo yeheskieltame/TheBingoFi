@@ -44,12 +44,12 @@ import PlayerLink from "@/components/PlayerLink";
  * the fantasy world, game-face titles, gold paw coins, art that moves.
  */
 
-/** The PLAY art: the mascot walking out of a golden portal, its left half kept dark for the title. */
-const PLAY_ART = "/images/play-portal.webp";
+/** The PLAY art: the masked angel stepping out of a golden portal, its left third kept dark for the title. */
+const PLAY_ART = "/images/play-angel.webp";
 /** The lobby's world, reused as the illustration behind the Skills and Leaderboard cards. */
 const WORLD_ART = "/images/world.webp";
-/** The mascot cub, background cut out. */
-const MASCOT = "/images/mascot.webp";
+/** The masked angel mascot, background cut out, fading out at the bottom. */
+const MASCOT = "/images/angel.webp";
 /** How many leaderboard rows fit a dashboard peek; the full board lives on /daily. */
 const LEADERBOARD_PEEK = 5;
 /** How many owned skills the row shows before it would start scrolling. */
@@ -322,7 +322,6 @@ function MascotPop() {
       aria-hidden
       className="mascot-pop pointer-events-none absolute bottom-1 right-[1%] z-20 aspect-square h-[105%] max-h-80 sm:right-[6%] sm:h-[145%]"
     >
-      <span className="mascot-shadow absolute bottom-[4%] left-1/2 h-[7%] w-[38%] -translate-x-1/2 rounded-[50%] bg-black/70 blur-md" />
       <span className="mascot-body absolute inset-0">
         <Image
           src={MASCOT}
