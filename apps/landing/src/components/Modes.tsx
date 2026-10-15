@@ -1,20 +1,24 @@
 import Image, { type StaticImageData } from "next/image";
 import { MODE_KEYS, modesVocabulary, type ModeKey } from "@thebingofi/i18n";
 import type { Locale } from "@thebingofi/i18n/locale";
-import bot from "@thebingofi/ui/assets/cards/bot.webp";
-import friends from "@thebingofi/ui/assets/cards/friends.webp";
-import quick from "@thebingofi/ui/assets/cards/quick.webp";
-import arena from "@thebingofi/ui/assets/cards/ranked.webp";
 
 import fogFront from "@/assets/fog-2.webp";
 import vaporBack from "@/assets/fog-1.webp";
+import bot from "@/assets/mode-cards/bot.webp";
+import friends from "@/assets/mode-cards/friends.webp";
+import quick from "@/assets/mode-cards/quick.webp";
+import arena from "@/assets/mode-cards/ranked.webp";
 import stage from "@/assets/modes-stage.webp";
 import { EditorialSection } from "@/components/EditorialSection";
 import { CircularCarousel } from "@/components/motion/CircularCarousel";
 import { getDictionary } from "@/i18n";
 import { APP_URL } from "@/lib/env";
 
-/** One card art per way into a match — docs/gameplay.mdx, spec §9.1.3. */
+/**
+ * One card art per way into a match — docs/gameplay.mdx, spec §9.1.3. The app's
+ * Play cards (@thebingofi/ui/assets/cards) with a gilt frame baked in: the
+ * carousel slices each card into strips, so a CSS frame cannot follow the curve.
+ */
 const CARD_ART: Record<ModeKey, StaticImageData> = {
   quickMatch: quick,
   vsBot: bot,
@@ -45,7 +49,7 @@ const AIR_BOX =
   "pointer-events-none absolute inset-x-0 bottom-[calc(50%-102px)] md:bottom-[calc(50%-202px)] mx-auto h-auto w-full max-w-[797px] select-none";
 const AIR_MASK = "[mask-image:linear-gradient(to_right,transparent,#000_14%,#000_86%,transparent)]";
 
-/** Card art aspect (640 × 1147), shared by all four files. */
+/** Card art aspect (720 × 1290, the framed files in assets/mode-cards). */
 const ART_ASPECT = 640 / 1147;
 
 export interface ModesProps {
