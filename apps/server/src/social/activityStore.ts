@@ -13,6 +13,7 @@ import type { Pool } from "pg";
 import { STAMPS, type ActivityData, type ActivityEvent, type FeedReactAckData, type Stamp } from "@thebingofi/protocol";
 
 import { pool as defaultPool } from "../db/pool.ts";
+import { serverError } from "../errors.ts";
 import type { ClubFeedScope } from "./clubStore.ts";
 
 /** Cards per feed:history page. */
@@ -29,8 +30,18 @@ export interface ActivityInput {
 
 export interface ActivityStore {
   add(input: ActivityInput, now?: number): Promise<ActivityEvent>;
-  /** Newest first, FEED_PAGE at most, older than `before` when given, only `authors`' cards when given; `mine` is the viewer's stamps. */
-  list(viewerId: string | undefined, before?: number, authors?: readonly string[]): Promise<ActivityEvent[]>;
+  /**
+   * Newest first, FEED_PAGE at most, older than `before` when given, only
+   * `authors`' cards when given; `mine` is the viewer's stamps. `beforeId`
+   * (the last card of the previous page) breaks ties, so cards written in the
+   * same millisecond as a page's last card aren't skipped.
+   */
+  list(
+    viewerId: string | undefined,
+    before?: number,
+    authors?: readonly string[],
+    beforeId?: string,
+  ): Promise<ActivityEvent[]>;
   /**
    * A club's own feed, newest first, FEED_PAGE at most: its club cards (club_joined/club_goal with its
    * tag since it was founded) and its current members' other cards since they joined.
@@ -44,6 +55,24 @@ export interface ActivityStore {
 
 export function isStamp(value: unknown): value is Stamp {
   return typeof value === "string" && (STAMPS as readonly string[]).includes(value);
+}
+
+/** The furthest a JS Date reaches either side of 1970; past it `new Date(ms)` is Invalid Date. */
+const MAX_DATE_MS = 8.64e15;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** feed:history's paging cursor: nothing (page 1), or a real `before` time and optionally the `beforeId` card. */
+export function parseFeedCursor(payload: unknown): { before?: number; beforeId?: string } {
+  const { before, beforeId } = (payload ?? {}) as { before?: unknown; beforeId?: unknown };
+  if (before === undefined || before === null) return {};
+  if (typeof before !== "number" || !(Math.abs(before) <= MAX_DATE_MS)) {
+    throw serverError("INVALID_PAYLOAD", "before must be a time in epoch ms");
+  }
+  if (beforeId === undefined || beforeId === null) return { before };
+  if (typeof beforeId !== "string" || !UUID_RE.test(beforeId)) {
+    throw serverError("INVALID_PAYLOAD", "beforeId must be a card id");
+  }
+  return { before, beforeId: beforeId.toLowerCase() };
 }
 
 interface StoredEvent {
@@ -96,9 +125,12 @@ function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Om
       notify(event);
       return event;
     },
-    async list(viewerId, before, authors) {
-      return events
-        .filter((e) => (before === undefined || e.at < before) && (!authors || authors.includes(e.accountId)))
+    async list(viewerId, before, authors, beforeId) {
+      const cut = beforeId === undefined ? -1 : events.findIndex((e) => e.id === beforeId);
+      return (cut >= 0 ? events.slice(0, cut) : events)
+        .filter(
+          (e) => (before === undefined || cut >= 0 || e.at < before) && (!authors || authors.includes(e.accountId)),
+        )
         .slice(-FEED_PAGE)
         .reverse()
         .map((e) => view(e, viewerId));
@@ -110,7 +142,8 @@ function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Om
         .reverse()
         .map((e) => view(e, viewerId));
     },
-    async react(eventId, accountId, stamp) {
+    async react(rawId, accountId, stamp) {
+      const eventId = rawId.toLowerCase();
       const e = events.find((candidate) => candidate.id === eventId);
       if (!e) return undefined;
       const who = e.stamps.get(stamp) ?? new Set<string>();
@@ -178,12 +211,20 @@ function createPostgresActivityStore(
       notify(event);
       return event;
     },
-    async list(viewerId, before, authors) {
+    async list(viewerId, before, authors, beforeId) {
+      // Keyset on (created_at, id): cards that share the boundary card's millisecond come on the next page.
       const { rows } = await pg.query<EventRow>(
         `${SELECT_EVENTS}
-         WHERE ($2::timestamptz IS NULL OR e.created_at < $2) AND ($4::uuid[] IS NULL OR e.account_id = ANY($4))
-         ORDER BY e.created_at DESC LIMIT $3`,
-        [viewerId ?? null, before === undefined ? null : new Date(before), FEED_PAGE, authors ?? null],
+         WHERE ($2::timestamptz IS NULL OR e.created_at < $2 OR (e.created_at = $2 AND e.id < $5::uuid))
+           AND ($4::uuid[] IS NULL OR e.account_id = ANY($4))
+         ORDER BY e.created_at DESC, e.id DESC LIMIT $3`,
+        [
+          viewerId ?? null,
+          before === undefined ? null : new Date(before),
+          FEED_PAGE,
+          authors ?? null,
+          beforeId ?? null,
+        ],
       );
       return rows.map(rowToEvent);
     },
@@ -206,24 +247,34 @@ function createPostgresActivityStore(
       );
       return rows.map(rowToEvent);
     },
-    async react(eventId, accountId, stamp) {
+    async react(rawId, accountId, stamp) {
+      const eventId = rawId.toLowerCase();
+      if (!UUID_RE.test(eventId)) return undefined; // a malformed id can't be a card
+      const client = await pg.connect();
       try {
-        const exists = await pg.query(`SELECT 1 FROM activity_events WHERE id = $1`, [eventId]);
-        if (exists.rowCount === 0) return undefined;
-      } catch (err) {
-        // A malformed id can't be a card (22P02 = not a uuid).
-        if ((err as { code?: string }).code === "22P02") return undefined;
-        throw err;
-      }
-      const removed = await pg.query(
-        `DELETE FROM activity_reactions WHERE event_id = $1 AND account_id = $2 AND stamp = $3`,
-        [eventId, accountId, stamp],
-      );
-      if (removed.rowCount === 0) {
-        await pg.query(
-          `INSERT INTO activity_reactions (event_id, account_id, stamp) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        await client.query("BEGIN");
+        // Locking the card runs a double-tap's two toggles one after the other (off -> on -> off).
+        const exists = await client.query(`SELECT 1 FROM activity_events WHERE id = $1 FOR NO KEY UPDATE`, [eventId]);
+        if (exists.rowCount === 0) {
+          await client.query("ROLLBACK");
+          return undefined;
+        }
+        const removed = await client.query(
+          `DELETE FROM activity_reactions WHERE event_id = $1 AND account_id = $2 AND stamp = $3`,
           [eventId, accountId, stamp],
         );
+        if (removed.rowCount === 0) {
+          await client.query(
+            `INSERT INTO activity_reactions (event_id, account_id, stamp) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+            [eventId, accountId, stamp],
+          );
+        }
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw err;
+      } finally {
+        client.release();
       }
       return reactions(eventId, accountId);
     },

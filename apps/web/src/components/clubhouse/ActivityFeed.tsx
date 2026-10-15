@@ -12,6 +12,7 @@ import PlayerLink from "@/components/PlayerLink";
 import PlazaAvatar from "@/components/PlazaAvatar";
 import { muteKey } from "@/hooks/useMutedPlayers";
 import { strings } from "@/i18n";
+import { aroundName, type TemplateValues } from "@/lib/feedSentence";
 import { relativeTime } from "@/lib/relativeTime";
 
 const KIND_ICONS: Record<ActivityKind, IconType> = {
@@ -25,11 +26,6 @@ const KIND_ICONS: Record<ActivityKind, IconType> = {
 };
 
 const STAMP_EMOJI: Record<Stamp, string> = { bingo: "🎉", gg: "🤝", fire: "🔥", clap: "👏" };
-
-/** Fills `{key}` placeholders; unknown ones (like `{name}`) stay for the caller. */
-function fill(template: string, values: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
-}
 
 export interface ActivityFeedProps {
   readonly events: readonly ActivityEvent[] | null;
@@ -78,25 +74,26 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
     );
   }
 
-  function sentence(event: ActivityEvent): string {
+  /** The card's template and its values - filled by aroundName, around the `{name}` link. */
+  function sentence(event: ActivityEvent): readonly [string, TemplateValues] {
     const d = event.data;
     switch (d.kind) {
       case "match_won":
         return d.botLevel
-          ? fill(f.wonVsBot, { level: d.botLevel, calls: d.calls })
-          : fill(f.wonVs, { opponents: d.opponents.join(", "), calls: d.calls });
+          ? [f.wonVsBot, { level: d.botLevel, calls: d.calls }]
+          : [f.wonVs, { opponents: d.opponents.join(", "), calls: d.calls }];
       case "daily_played":
-        return fill(f.daily, { score: d.score, number: d.number });
+        return [f.daily, { score: d.score, number: d.number }];
       case "quest_completed":
-        return fill(f.quest, { quests: d.titles.map((title) => title[locale]).join(", ") });
+        return [f.quest, { quests: d.titles.map((title) => title[locale]).join(", ") }];
       case "level_up":
-        return fill(f.levelUp, { level: d.level });
+        return [f.levelUp, { level: d.level }];
       case "streak":
-        return fill(f.streak, { days: d.days });
+        return [f.streak, { days: d.days }];
       case "club_joined":
-        return fill(f.clubJoined, { tag: d.tag, club: d.club });
+        return [f.clubJoined, { tag: d.tag, club: d.club }];
       case "club_goal":
-        return fill(f.clubGoal, { tag: d.tag, club: d.club, target: d.target });
+        return [f.clubGoal, { tag: d.tag, club: d.club, target: d.target }];
     }
   }
 
@@ -108,7 +105,7 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
           {visible.map((event) => {
             const Icon = KIND_ICONS[event.data.kind];
             // "{name} won ..." - the name is a link, so the template is split around it.
-            const [before, after] = sentence(event).split("{name}");
+            const [before, after] = aroundName(...sentence(event));
             return (
               <li key={event.id} className="rise-in flex gap-3 p-4 sm:p-5">
                 <div className="relative shrink-0 self-start">

@@ -180,9 +180,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
       }
 
       matches.set(record.matchId, record);
-      for (const p of record.participants) {
-        if (!nicknames.has(p.accountId)) nicknames.set(p.accountId, p.nickname);
-      }
+      for (const p of record.participants) nicknames.set(p.accountId, p.nickname); // the latest name played under
 
       const awards: MatchAward[] = [];
       const season = awardSeason(seasons);

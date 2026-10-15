@@ -14,7 +14,7 @@ import type {
 
 export interface MatchParticipantRecord {
   readonly accountId: string;
-  /** The nickname used in this match; becomes the account's display name if it has none yet. */
+  /** The nickname used in this match; becomes the account's display name unless the back office renamed it. */
   readonly nickname: string;
   readonly won: boolean;
   readonly forfeited: boolean;
@@ -85,7 +85,7 @@ export interface DailyAwardInput {
   /** The server's UTC day, "YYYY-MM-DD". */
   readonly date: string;
   readonly score: number;
-  /** The name played under; becomes the account's display name if it has none yet (as a match's does). */
+  /** The name played under; becomes the account's display name if it has none yet (a match's name replaces it). */
   readonly nickname?: string;
   readonly at?: Date;
 }

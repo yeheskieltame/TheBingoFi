@@ -30,8 +30,8 @@ export interface PlazaPostProps {
   readonly nickname: string;
   /** hooks/usePlaza.ts's `sending` - passed through to the inline reply composer. */
   readonly sending: boolean;
-  /** Fires with the reply's (trimmed text, attachment?) - the caller already knows which post this is (closed over `post.id` in app/clubhouse/page.tsx) and calls usePlaza's `reply`. */
-  readonly onReply: (text: string, attachment?: PlazaAttachment) => void;
+  /** Fires with the reply's (trimmed text, attachment?) - the caller already knows which post this is (closed over `post.id` in app/clubhouse/page.tsx) and calls usePlaza's `reply`; resolves whether the server took it. */
+  readonly onReply: (text: string, attachment?: PlazaAttachment) => Promise<boolean>;
   readonly moderation: Moderation;
 }
 
@@ -64,10 +64,14 @@ export default function PlazaPost({
   const visibleReplies = expanded ? replies : replies.slice(0, VISIBLE_REPLIES);
   const hiddenCount = replies.length - visibleReplies.length;
 
-  function handleReplySubmit(text: string, attachment?: PlazaAttachment) {
-    onReply(text, attachment);
-    setReplying(false);
+  async function handleReplySubmit(text: string, attachment?: PlazaAttachment): Promise<boolean> {
+    const ok = await onReply(text, attachment);
+    if (ok) setReplying(false);
+    return ok;
   }
+
+  // A reply whose post is gone (hidden, or aged out of history) shows on its own; it can't take replies.
+  const canReply = post.replyTo === undefined;
 
   return (
     <li className="px-4 py-5 sm:px-6">
@@ -100,16 +104,18 @@ export default function PlazaPost({
           )}
 
           <div className="mt-3 flex items-center gap-4 text-xs text-cream-muted">
-            <button
-              type="button"
-              onClick={() => setReplying((value) => !value)}
-              aria-expanded={replying}
-              className="inline-flex items-center gap-1.5 transition-colors hover:text-cream"
-            >
-              <LuMessageCircle aria-hidden className="size-4" />
-              {t.replyAction}
-              {replies.length > 0 && <span className="tabular-nums">{replies.length}</span>}
-            </button>
+            {canReply && (
+              <button
+                type="button"
+                onClick={() => setReplying((value) => !value)}
+                aria-expanded={replying}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-cream"
+              >
+                <LuMessageCircle aria-hidden className="size-4" />
+                {t.replyAction}
+                {replies.length > 0 && <span className="tabular-nums">{replies.length}</span>}
+              </button>
+            )}
             <MessageActions message={post} moderation={moderation} />
           </div>
 

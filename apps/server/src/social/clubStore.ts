@@ -27,7 +27,8 @@ import type { ClubDetail, ClubMemberView, ClubSummary } from "@thebingofi/protoc
 
 import { pool as defaultPool } from "../db/pool.ts";
 import { serverError } from "../errors.ts";
-import { cleanText } from "./moderation.ts";
+import { containsBlockedWord } from "./moderation.ts";
+import { unprintableReason } from "./nickname.ts";
 
 export const CLUB_MAX_MEMBERS = 30;
 export const CLUB_TOP_N = 10;
@@ -38,10 +39,15 @@ export function weeklyGoal(members: number): number {
   return Math.min(100, Math.max(10, members * 5));
 }
 
-/** 3-24 letters (any script), digits, spaces, `_` or `-`, and nothing the word filter would mask. */
+/**
+ * 3-24 letters (any script), digits, spaces, `_` or `-`, and nothing the word
+ * filter would mask. NFKC first, so a full-width copy of a name is the same
+ * name (and taken); blank-looking letters (Hangul fillers) and Latin mixed
+ * with Cyrillic/Greek look-alikes are refused (social/nickname.ts).
+ */
 export function validateClubName(value: unknown): string {
-  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
-  if (!/^[\p{L}\p{N} _-]{3,24}$/u.test(name) || cleanText(name) !== name) {
+  const name = typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ") : "";
+  if (!/^[\p{L}\p{N} _-]{3,24}$/u.test(name) || unprintableReason(name, "name") || containsBlockedWord(name)) {
     throw serverError("INVALID_CLUB_NAME", "Club names are 3-24 letters, digits, spaces, _ or -");
   }
   return name;
@@ -50,7 +56,7 @@ export function validateClubName(value: unknown): string {
 /** 2-4 letters or digits, stored upper-case. */
 export function validateClubTag(value: unknown): string {
   const tag = typeof value === "string" ? value.trim().toUpperCase() : "";
-  if (!/^[A-Z0-9]{2,4}$/.test(tag) || cleanText(tag) !== tag) {
+  if (!/^[A-Z0-9]{2,4}$/.test(tag) || containsBlockedWord(tag)) {
     throw serverError("INVALID_CLUB_NAME", "Club tags are 2-4 letters or digits");
   }
   return tag;

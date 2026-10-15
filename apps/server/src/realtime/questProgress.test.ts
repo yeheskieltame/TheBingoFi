@@ -17,7 +17,7 @@ import { exampleQuests } from "@thebingofi/engine/quest";
 import type { ActivityEvent, MatchView, QuestCompletedPayload } from "@thebingofi/protocol";
 
 import { listCosmetics } from "../api/cosmeticStore.ts";
-import { recordProgressionEvent } from "../api/progressionStore.ts";
+import { getProgression, recordProgressionEvent } from "../api/progressionStore.ts";
 import { getProgress, recordEvent } from "../api/questStore.ts";
 import { createIdentityStore } from "../identity/identity.ts";
 import { createPointsStore } from "../points/pointsStore.ts";
@@ -211,26 +211,32 @@ test("a guest's completed quests pay their BP once the account links a wallet", 
 
 test("a quest finished outside a match call (a shared result) posts the same cards", async () => {
   await withServer({}, async (connect) => {
-    const sharer = await connect();
+    const [sharer, guest] = [await connect(), await connect()];
     const accountId = await hello(sharer);
+    // Only a card of the sharer's own last match counts as a share: play one (a win on the 21st call).
+    await playPvp(sharer, guest);
+    await emit(sharer, "feed:history", {}); // the match's own cards have arrived
     // 590 XP is level 4; the share quest's 30 XP crosses into level 5.
-    await recordProgressionEvent({ type: "result_shared", playerId: accountId }, [{ xp: 590, seasonPoints: 0 }]);
+    const { xp } = await getProgression(accountId);
+    assert.ok(xp <= 590, `the match alone earned ${xp} XP`);
+    await recordProgressionEvent({ type: "result_shared", playerId: accountId }, [{ xp: 590 - xp, seasonPoints: 0 }]);
     const cards = collectCards(sharer);
     const pushed = once<QuestCompletedPayload>(sharer, "quest:completed");
 
     const sent = await emit(sharer, "plaza:send", {
       nickname: "Sharer",
       text: "gg",
-      attachment: { kind: "result", won: true, lines: 5, calls: 18 },
+      attachment: { kind: "result", won: true, lines: 1, calls: 21 },
     });
     assert.equal(sent.ok, true);
     assert.equal((await pushed).questId, "daily_share_result");
     // The card is written before the handler returns; a round trip makes sure it has arrived.
     await emit(sharer, "feed:history", {});
 
+    // The post (and its card) carry the name the sharer played under.
     assert.deepEqual(
       cards.map((card) => [card.nickname, card.data]),
-      [["Sharer", { kind: "level_up", level: 5 }]],
+      [["Host", { kind: "level_up", level: 5 }]],
     );
   });
 });

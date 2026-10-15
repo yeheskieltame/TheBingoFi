@@ -235,11 +235,12 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
             p.accountId,
             day,
           ]);
-          // First nickname sticks, so a back-office rename isn't undone by the next match.
-          await client.query(`UPDATE players SET nickname = $2 WHERE id = $1 AND nickname IS NULL`, [
-            p.accountId,
-            p.nickname,
-          ]);
+          // The name they last played under, unless a back office rename pinned one (that name sticks).
+          // NUL can't be stored; seat names are validated, this just keeps one bad string from voiding the whole record.
+          await client.query(
+            `UPDATE players SET nickname = $2 WHERE id = $1 AND NOT nickname_pinned AND nickname IS DISTINCT FROM $2`,
+            [p.accountId, p.nickname.replaceAll("\0", "")],
+          );
         }
 
         const awards: MatchAward[] = [];
@@ -300,7 +301,7 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
 
     async awardDaily(input) {
       if (input.nickname) {
-        // Same first-name-sticks rule as recordMatch, so a Daily-only player isn't a bare wallet.
+        // Names an unnamed account, so a Daily-only player isn't a bare wallet; a match's name replaces it.
         await pg.query(`UPDATE players SET nickname = $2 WHERE id = $1 AND nickname IS NULL`, [
           input.accountId,
           input.nickname,
