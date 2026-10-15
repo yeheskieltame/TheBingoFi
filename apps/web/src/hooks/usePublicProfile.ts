@@ -12,12 +12,15 @@ import { getPublicProfile, type PublicProfileResponse } from "@/lib/api";
 export function usePublicProfile(address: string) {
   const [profile, setProfile] = useState<PublicProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  /** The server answered NOT_FOUND: this wallet never played (a failed request is not that). */
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void getPublicProfile(address).then((res) => {
       if (cancelled) return;
       setProfile(res.ok ? res.data : null);
+      setNotFound(!res.ok && res.code === "NOT_FOUND");
       setLoading(false);
     });
     return () => {
@@ -25,5 +28,5 @@ export function usePublicProfile(address: string) {
     };
   }, [address]);
 
-  return { profile, loading };
+  return { profile, loading, notFound };
 }

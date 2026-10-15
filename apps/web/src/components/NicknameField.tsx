@@ -2,6 +2,7 @@
 
 import { useLocale } from "@thebingofi/i18n/react";
 import { strings } from "@/i18n";
+import { NICKNAME_MAX_LENGTH } from "@/lib/playerName";
 
 export interface NicknameFieldProps {
   readonly id: string;
@@ -41,6 +42,8 @@ export default function NicknameField({ id, value, onChange, hint }: NicknameFie
         onChange={(event) => onChange(event.target.value)}
         placeholder={t.nicknamePlaceholder}
         autoComplete="nickname"
+        // Past the server's cap every room entry fails, so the field stops there.
+        maxLength={NICKNAME_MAX_LENGTH}
         // A WELL, not a bordered box: the inset reads from `bg-hall-deep`
         // being darker than the card around it, and focus is a gold ring
         // rather than a brightened hairline (spec 2026-09-04 §1).

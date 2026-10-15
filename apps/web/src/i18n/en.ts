@@ -155,6 +155,8 @@ export const en = {
     dailyTodo: "Not played yet",
     /** `{n}` consecutive days finished, counted by THIS browser (see lib/homeDashboard.ts). */
     freeToPlay: "Free to play",
+    // The PLAY card's big display word (components/home/DashboardCards.tsx).
+    playTitle: "PLAY",
     goToMarket: "Go to Market",
     viewLeaderboard: "View leaderboard",
     dailyStreak: "{n}-day streak",
@@ -247,6 +249,18 @@ export const en = {
   play: {
     title: "Room",
     connecting: "Connecting to room...",
+    // Entering failed (bad code, full room, ...): the way out, instead of a "Connecting" that never ends.
+    backToPlay: "Back to Play",
+    // A seat the player still held won over the mode they picked (app/play/match/page.tsx).
+    resumedNotice: "You were still in a match, so you're back in it. Leave it to start a new one.",
+    leaveMatch: "Leave match",
+    leaveConfirm: {
+      title: "Leave this match?",
+      forfeit: "The match is on: leaving forfeits it, and it counts as a loss.",
+      draft: "The match hasn't started yet, so leaving doesn't count as a loss.",
+      stay: "Stay",
+      leave: "Leave match",
+    },
     leaveRoom: "Leave",
     roomCodeLabel: "Room Code",
     // Template for lib/playerName.ts's displayName(): {level} is replaced with
@@ -263,6 +277,8 @@ export const en = {
       waiting: "Drafting board",
       startDraft: "Start Draft",
       needMorePlayers: "Need at least 2 players to start the draft",
+      // What a guest in a friends' room sees instead of the host's Start Draft button.
+      waitingForHost: "Waiting for {name} to start the draft",
       loadoutTitle: "Your Loadout",
       walletLabel: "Wallet",
       walletNotLinked: "Wallet not linked",
@@ -377,8 +393,9 @@ export const en = {
     challenge: {
       dare: "{name} got BINGO on Daily #{n} in {calls} calls ({score} pts). Can you beat it?",
       won: "You beat {name}! Their {score} pts in {calls} calls didn't stand a chance.",
-      lost: "{name} wins this one with {score} pts in {calls} calls. Share a rematch link!",
+      lost: "{name} wins this one with {score} pts in {calls} calls. Send them your own link, or take them on again tomorrow!",
       tied: "Dead heat with {name}: {score} pts in {calls} calls each.",
+      own: "This is your own result: {score} pts in {calls} calls. Send the link to friends and see who can beat it.",
       otherDay: "That was Daily #{n}; today's numbers are new (#{today}), so it's a fresh race.",
     },
     /** PageHeader micro-label: the context above the title (components/shell/PageHeader.tsx). */
@@ -543,7 +560,7 @@ export const en = {
     loading: "Loading catalog...",
     error: "Failed to load marketplace data",
     empty: "No skills listed yet",
-    price: "Price",
+    basePrice: "Base price",
     stock: "Stock",
     yourBalance: "You own",
     amountLabel: "Amount",
@@ -569,7 +586,6 @@ export const en = {
     viewTx: "View transaction",
     soldOut: "Sold out",
     inactive: "Not for sale",
-    rarity: "Rarity",
     charges: "Charges/match",
     maxPerLoadout: "Max per loadout",
     refundNote:
@@ -788,6 +804,8 @@ export const en = {
       emptyBody:
         "Wins against players or Bot Lv5+, Daily scores, finished quests, level-ups and streaks show up here. Go make some news!",
       loadMore: "Load more",
+      // The pill live cards wait behind, so none slides in under a stamp about to be tapped.
+      newCards: { one: "{count} new card", other: "{count} new cards" },
       wonVsBot: "{name} beat Bot Lv{level} in {calls} calls",
       wonVs: "{name} won against {opponents} in {calls} calls",
       daily: "{name} scored {score} on Daily #{number}",
@@ -969,6 +987,8 @@ export const en = {
   },
   profile: {
     heading: "Skill Collection",
+    // A wallet the server has no player for (GET /profile/:address NOT_FOUND); its on-chain collection still shows.
+    notPlayed: "No player found for this wallet: it hasn't played TheBingoFi yet.",
     totalItemsLabel: "Total items",
     loading: "Loading collection...",
     error: "Failed to load collection",

@@ -87,7 +87,7 @@ export function PlayHeroCard({ className = "" }: { readonly className?: string }
       </span>
 
       <div className="relative flex flex-col items-start p-5 sm:p-7">
-        <p className="title-game text-7xl leading-none sm:text-8xl">PLAY</p>
+        <p className="title-game text-7xl leading-none sm:text-8xl">{t.playTitle}</p>
         {/* A slanted ribbon, not a pill: it reads as a game button. */}
         <span className="mt-4 inline-flex -rotate-3 items-center gap-2 rounded-xl bg-gradient-to-b from-[#1f2a66] to-[#0c1236] px-5 py-2.5 font-game text-base uppercase tracking-[0.08em] text-[#ffe9a3] shadow-[0_0_0_2px_#d9a441,0_6px_0_#6b4410,0_0_24px_-4px_rgb(255_190_80/0.7)] transition-transform group-hover:-translate-y-0.5 group-hover:-rotate-1 sm:text-lg">
           <LuChevronLeft aria-hidden className="size-4" />

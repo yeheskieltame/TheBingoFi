@@ -60,3 +60,18 @@ export function stackedGreeting(template: string): StackedGreeting {
 
   return { lead: after.slice(boundary).trim(), glue: after.slice(0, boundary).trim(), leadBelow: true };
 }
+
+/** Hangul, kana and CJK ideographs: about a full em wide, where a Latin capital is about 0.6. */
+const WIDE_GLYPH_RE = /[ᄀ-ᇿ぀-ヿ㄰-㆏㐀-鿿가-힯＀-￯]/u;
+
+/**
+ * How wide the greeting's name line is, in average Latin capitals - what
+ * globals.css's `.greeting-name` divides its room by, so a long name (or ko's
+ * "님,") shrinks to fit beside the mascot instead of running under it. Never
+ * below 4: a short name stops growing at the line's display size anyway.
+ */
+export function nameWidthUnits(text: string): number {
+  let units = 0;
+  for (const glyph of text) units += WIDE_GLYPH_RE.test(glyph) ? 1.6 : 1;
+  return Math.max(4, units);
+}

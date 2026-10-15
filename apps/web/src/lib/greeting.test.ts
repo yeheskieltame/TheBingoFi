@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { greetingKeyFor, stackedGreeting } from "./greeting.ts";
+import { greetingKeyFor, nameWidthUnits, stackedGreeting } from "./greeting.ts";
 
 /** Every hour of a day, so no bucket can silently swallow a neighbour's range. */
 function keysFor(hours: readonly number[]): readonly string[] {
@@ -86,5 +86,17 @@ describe("stackedGreeting", () => {
 
   it("glues a whole fragment rather than tearing a word when there is no boundary at all", () => {
     assert.deepEqual(stackedGreeting("{name}님"), { lead: "", glue: "님", leadBelow: true });
+  });
+});
+
+describe("nameWidthUnits", () => {
+  it("counts a Latin glyph as one and a Hangul syllable as wider", () => {
+    assert.equal(nameWidthUnits("ABCDEFGHIJ"), 10);
+    assert.equal(nameWidthUnits("게스트님,"), 1.6 * 4 + 1);
+  });
+
+  it("never drops below 4, so a short name keeps the full display size", () => {
+    assert.equal(nameWidthUnits("Al"), 4);
+    assert.equal(nameWidthUnits(""), 4);
   });
 });

@@ -85,7 +85,7 @@ export default function SkillDetail({
   const stats: readonly (readonly [string, string])[] = [
     [t.charges, String(entry.charges)],
     [t.maxPerLoadout, String(entry.maxPerLoadout)],
-    [t.rarity, String(entry.rarity)],
+    // No raw on-chain `rarity` row: it read "1" next to every tier badge; the badge is the rarity.
     [t.yourBalance, ownedBalance.toString()],
     [t.stock, sale ? `${remaining.toString()} / ${sale.maxSupply.toString()}` : "—"],
   ];
@@ -139,9 +139,13 @@ export default function SkillDetail({
             </span>
             <span className="text-sm text-cream-muted">ETH</span>
           </div>
+          {/* Struck through only for a real discount; a price above base just names the base. */}
           {sale && currentPrice !== undefined && currentPrice !== sale.basePrice && (
             <p className="text-xs text-cream-muted">
-              {t.price}: <span className="line-through">{formatEther(sale.basePrice)} ETH</span>
+              {t.basePrice}:{" "}
+              <span className={currentPrice < sale.basePrice ? "line-through" : undefined}>
+                {formatEther(sale.basePrice)} ETH
+              </span>
             </p>
           )}
         </div>

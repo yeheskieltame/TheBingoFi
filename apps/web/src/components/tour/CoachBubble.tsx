@@ -32,6 +32,13 @@ export interface CoachBubbleProps {
   readonly onClose: () => void;
   /** Dim everything but the target (the page tour); off for the in-match coach, which must not hide the board. */
   readonly dim?: boolean;
+  /**
+   * Sit beside the target when the screen has room (the in-match coach): below
+   * the board are its own controls - Shuffle, Lock Board, the skill hand.
+   */
+  readonly preferSide?: boolean;
+  /** Where a bubble with no target sits; "top" keeps a result screen's buttons free. */
+  readonly edge?: "top" | "bottom";
   readonly children?: React.ReactNode;
 }
 
@@ -49,6 +56,8 @@ export default function CoachBubble({
   closeLabel,
   onClose,
   dim = false,
+  preferSide = false,
+  edge = "bottom",
   children,
 }: CoachBubbleProps) {
   const [box, setBox] = useState<Box | null>(null);
@@ -89,9 +98,24 @@ export default function CoachBubble({
     return () => observer.disconnect();
   }, []);
 
-  // Below the target when it fits, else above, else the bottom edge; no target = bottom centre.
+  // Beside the target if asked and there is room; else below it when it fits, else above, else
+  // the bottom edge. No target = the bottom (or top) centre.
   let placement: React.CSSProperties | undefined;
-  if (box && typeof window !== "undefined") {
+  const width = typeof window !== "undefined" ? Math.min(352, window.innerWidth - EDGE * 2) : 0;
+  const rightOf = box ? box.left + box.width + PAD + GAP : 0;
+  const leftOf = box ? box.left - PAD - GAP - width : 0;
+  const side =
+    box && preferSide && typeof window !== "undefined"
+      ? rightOf + width + EDGE <= window.innerWidth
+        ? rightOf
+        : leftOf >= EDGE
+          ? leftOf
+          : null
+      : null;
+  if (box && side !== null) {
+    const centred = box.top + box.height / 2 - bubbleHeight / 2;
+    placement = { top: Math.min(Math.max(EDGE, centred), window.innerHeight - EDGE - bubbleHeight), left: side, width };
+  } else if (box && typeof window !== "undefined") {
     const below = box.top + box.height + PAD + GAP;
     const above = box.top - PAD - GAP - bubbleHeight;
     // A target taller than the room left: sit at the bottom edge rather than over its top.
@@ -101,7 +125,6 @@ export default function CoachBubble({
         : above >= EDGE
           ? above
           : window.innerHeight - EDGE - bubbleHeight;
-    const width = Math.min(352, window.innerWidth - EDGE * 2);
     const centre = box.left + box.width / 2;
     const left = Math.min(Math.max(EDGE, centre - width / 2), window.innerWidth - EDGE - width);
     placement = { top, left, width };
@@ -131,8 +154,9 @@ export default function CoachBubble({
         role="dialog"
         aria-label={title}
         style={placement}
-        className={`rise-in pointer-events-auto absolute flex gap-3 rounded-3xl border border-gold/40 bg-hall-deep/95 p-4 shadow-2xl shadow-black/60 backdrop-blur-md ${
-          placement ? "" : "inset-x-4 bottom-24 mx-auto max-w-[22rem] lg:bottom-8"
+        // Opaque: the gold title has to read over lit BINGO letters too.
+        className={`rise-in pointer-events-auto absolute flex gap-3 rounded-3xl border border-gold/40 bg-hall-deep p-4 shadow-2xl shadow-black/60 ${
+          placement ? "" : `inset-x-4 mx-auto max-w-[22rem] ${edge === "top" ? "top-4" : "bottom-24 lg:bottom-8"}`
         }`}
       >
         <Image

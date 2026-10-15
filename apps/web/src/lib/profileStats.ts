@@ -1,4 +1,4 @@
-import type { QuestProgress } from "@thebingofi/protocol";
+import type { QuestDef, QuestProgress } from "@thebingofi/protocol";
 
 /**
  * What the own-account profile (app/profile/page.tsx) DERIVES, as plain
@@ -14,9 +14,9 @@ import type { QuestProgress } from "@thebingofi/protocol";
  */
 
 export interface QuestSummary {
-  /** Quests the SERVER has marked completed for the active period. */
+  /** Active quests the SERVER has marked completed for the current period. */
   readonly completed: number;
-  /** Progress rows the server holds for this account in that period. */
+  /** Active quests in the catalog - not progress rows: a quest nobody has touched has no row yet. */
   readonly total: number;
 }
 
@@ -35,12 +35,20 @@ export interface QuestSummary {
  * recomputed from `count` against a target - the quest evaluator on the
  * server owns that rule (packages/engine's quest engine), and the catalog
  * this page has may not even be the one a stored row was earned against.
+ *
+ * The denominator is the active catalog (GET /quests), so "7/8" never claims
+ * one quest left when untouched quests (no row yet) remain; a row for a quest
+ * the catalog no longer lists counts toward neither side.
  */
-export function questSummary(progress: readonly QuestProgress[] | null): QuestSummary | null {
-  if (!progress) return null;
+export function questSummary(
+  progress: readonly QuestProgress[] | null,
+  quests: readonly Pick<QuestDef, "id">[] | null,
+): QuestSummary | null {
+  if (!progress || !quests) return null;
+  const done = new Set(progress.filter((row) => row.completed).map((row) => row.questId));
   return {
-    completed: progress.filter((row) => row.completed).length,
-    total: progress.length,
+    completed: quests.filter((quest) => done.has(quest.id)).length,
+    total: quests.length,
   };
 }
 

@@ -21,6 +21,7 @@ import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
 import { buildShareCard } from "@/lib/dailyShare";
 import { cellsOf, challengeQuery, maskOf, parseChallenge, versus } from "@/lib/dailyChallenge";
+import { NICKNAME_MAX_LENGTH } from "@/lib/playerName";
 
 const STEPS = [
   { icon: LuGrid3X3, title: "step1Title", body: "step1Body" },
@@ -43,7 +44,10 @@ export default function DailyView() {
   const challenge = parseChallenge(useSearchParams());
   /** Another day's link is a different puzzle: only today's gets a verdict. */
   const sameDay = challenge !== undefined && daily.today?.number === challenge.number;
-  const outcome = sameDay && daily.result ? versus(daily.result, challenge) : undefined;
+  const outcome =
+    sameDay && daily.result
+      ? versus({ ...daily.result, nickname, mask: maskOf(daily.result.markedAtBingo) }, challenge)
+      : undefined;
   /** This player's own challenge link, once they have a result to dare others with. */
   const myChallenge =
     daily.result && nickname.trim()
@@ -189,6 +193,7 @@ export default function DailyView() {
                       value={nickname}
                       onChange={(event) => session.setNickname(event.target.value)}
                       placeholder={t.nicknameLabel}
+                      maxLength={NICKNAME_MAX_LENGTH}
                       className="w-full rounded-full bg-hall-deep px-4 py-2 text-center font-display text-sm font-medium text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                     />
                     {/* The surface's primary action, so it becomes the plaque -

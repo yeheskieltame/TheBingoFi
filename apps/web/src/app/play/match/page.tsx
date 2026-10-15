@@ -5,10 +5,11 @@ import type { Address } from "viem";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { LuVolume2, LuVolumeX } from "react-icons/lu";
+import { LuDoorOpen, LuVolume2, LuVolumeX } from "react-icons/lu";
 
 import DraftBoard from "@/components/DraftBoard";
 import ConnectWalletPrompt from "@/components/ConnectWalletPrompt";
+import Dialog from "@/components/Dialog";
 import Lobby from "@/components/Lobby";
 import LoadoutPicker from "@/components/LoadoutPicker";
 import MatchBoard from "@/components/MatchBoard";
@@ -29,6 +30,7 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
+import { isCodeRoom, resumedOtherRoom, type MatchEntryRequest } from "@/lib/matchEntry";
 import { boardAttachmentFrom } from "@/lib/matchShare";
 import { getSessionNickname } from "@/lib/sessionStore";
 import { setStoredLastBoard } from "@/lib/storage";
@@ -89,6 +91,17 @@ function PlayScreen() {
   const isPublicParam = searchParams.get("public") === "1";
   /** The new-player tour's first match (lib/tour.ts TUTORIAL_MATCH_HREF): the coach talks the player through it. */
   const tutorial = searchParams.get("tutorial") === "1";
+  /** What this navigation asked for, frozen at mount: the URL itself changes once a code room is entered (below). */
+  const [entryRequest] = useState<MatchEntryRequest>(() => ({
+    code,
+    quickSize: quickSizeParam ? Number(quickSizeParam) : null,
+    botLevel: botLevelParam ? Number(botLevelParam) : null,
+    mode: requestedMode,
+  }));
+  /** The mount-time entry resumed a seat the player still held instead of starting what they asked for. */
+  const [resumedOnEntry, setResumedOnEntry] = useState(false);
+  const [resumeNoticeDismissed, setResumeNoticeDismissed] = useState(false);
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
   // Once room:state arrives the server is authoritative on `mode` (joining
   // via code, the room may already be "standard" regardless of the ?mode=
@@ -147,7 +160,10 @@ function PlayScreen() {
     // A seat still held after a reload or a dropped connection wins over the URL's entry
     // (and an invite's finished room still shows its result).
     void room.resumeRoom(code).then((resumed) => {
-      if (resumed) return;
+      if (resumed) {
+        setResumedOnEntry(true);
+        return;
+      }
       if (code) {
         room.joinRoom(code, nickname);
       } else if (quickSizeParam) {
@@ -181,10 +197,36 @@ function PlayScreen() {
     if (stored) setStoredLastBoard(stored);
   }, [room.phase, room.state.match]);
 
+  // A friends' room keeps its code in the URL, so a reload - or a seat that
+  // timed out meanwhile - comes back to that room instead of opening a new one.
+  // Quick Match and VS Bot rooms are never rejoined by code.
+  const roomCode = room.state.code;
+  const codeRoom =
+    room.state.lobby !== null &&
+    isCodeRoom(room.state.lobby) &&
+    room.state.entryKind !== "quick" &&
+    room.state.entryKind !== "bot";
+  useEffect(() => {
+    if (!roomCode || !codeRoom || code === roomCode) return;
+    // Native history (synced with Next's router): no navigation, no remount.
+    window.history.replaceState(null, "", `/play/match?code=${encodeURIComponent(roomCode)}`);
+  }, [roomCode, codeRoom, code]);
+
   function handleLeave() {
     room.leaveRoom();
     router.push("/");
   }
+
+  /** Nothing to show yet and the entry failed (bad code, full room, invalid nickname): the banner offers the way out. */
+  const entryFailed = room.phase === null && room.state.error !== null;
+  const showResumeNotice =
+    resumedOnEntry &&
+    !resumeNoticeDismissed &&
+    room.state.lobby !== null &&
+    room.phase !== "finished" &&
+    resumedOtherRoom(entryRequest, room.state.lobby);
+  /** Draft and a live match have no Leave of their own (the lobby and the result screen do). */
+  const canLeaveMatch = room.phase === "draft" || room.phase === "playing";
 
   /**
    * Rematch. A room friends made or joined by code goes back to its own
@@ -265,7 +307,8 @@ function PlayScreen() {
         calls: callCountOf(view),
         opponent,
       })
-      .then(() => router.push("/clubhouse"))
+      // Straight to Posts, where the shared result now sits (the Clubhouse opens on Activity otherwise).
+      .then(() => router.push("/clubhouse?tab=posts"))
       .catch(() => {
         // Intentionally ignored here - hooks/usePlazaShare.ts already
         // captured the error in its own `error` state, surfaced via
@@ -388,6 +431,18 @@ function PlayScreen() {
             {juice.muted ? strings[locale].sound.off : strings[locale].sound.on}
           </span>
         </button>
+        {canLeaveMatch && (
+          // Same label-in-name rule as the sound button above: no aria-label, one visible span per breakpoint.
+          <button
+            type="button"
+            onClick={() => setLeaveDialogOpen(true)}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-night/50 px-3 py-1.5 font-display text-xs font-semibold text-ice/70 transition-colors hover:border-red-400/50 hover:bg-red-950/40 hover:text-red-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frost"
+          >
+            <LuDoorOpen aria-hidden className="size-4" />
+            <span className="hidden sm:inline">{t.leaveMatch}</span>
+            <span className="sr-only sm:hidden">{t.leaveMatch}</span>
+          </button>
+        )}
       </div>
 
       {room.state.error && (
@@ -396,15 +451,60 @@ function PlayScreen() {
           className="flex items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
         >
           <span>{errorMessage(strings[locale], room.state.error.code, room.state.error.message)}</span>
+          {/* Dismissing a failed entry would only bring back "Connecting..." over nothing. */}
           <button
             type="button"
-            onClick={room.clearError}
+            onClick={entryFailed ? () => router.push("/play") : room.clearError}
             className="shrink-0 rounded-full border border-red-400/50 px-3 py-0.5 font-display text-xs font-semibold hover:bg-red-900/60"
+          >
+            {entryFailed ? t.backToPlay : strings[locale].common.dismiss}
+          </button>
+        </div>
+      )}
+
+      {showResumeNotice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-night/70 px-4 py-2.5 text-sm text-cream backdrop-blur-md"
+        >
+          <span>{t.resumedNotice}</span>
+          <button
+            type="button"
+            onClick={() => setResumeNoticeDismissed(true)}
+            className="shrink-0 rounded-full border border-gold/50 px-3 py-0.5 font-display text-xs font-semibold hover:bg-gold/15"
           >
             {strings[locale].common.dismiss}
           </button>
         </div>
       )}
+
+      {/* An in-app confirm (never window.confirm): leaving a live match forfeits it. */}
+      <Dialog
+        open={leaveDialogOpen && canLeaveMatch}
+        title={t.leaveConfirm.title}
+        description={room.phase === "playing" ? t.leaveConfirm.forfeit : t.leaveConfirm.draft}
+        onClose={() => setLeaveDialogOpen(false)}
+      >
+        <div className="flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setLeaveDialogOpen(false)}
+            className="rounded-full bg-card-raised px-6 py-2.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep"
+          >
+            {t.leaveConfirm.stay}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLeaveDialogOpen(false);
+              handleLeave();
+            }}
+            className="rounded-full border border-red-400/50 bg-red-950/60 px-6 py-2.5 font-display text-sm font-bold text-red-200 transition-colors hover:bg-red-900/70"
+          >
+            {t.leaveConfirm.leave}
+          </button>
+        </div>
+      </Dialog>
 
       <QuestNotifications notifications={room.state.questNotifications} />
 
@@ -507,7 +607,8 @@ function PlayScreen() {
                       {t.draft.autoArrange.replace("{seconds}", String(draftSeconds))}
                     </p>
                   )}
-                  <div data-tour="draft-board">
+                  {/* As wide as the board, so the tutorial coach can sit beside it rather than over Shuffle and Lock Board. */}
+                  <div data-tour="draft-board" className="mx-auto max-w-[24rem]">
                     <DraftBoard
                       numbers={draft.numbers}
                       selectedIndex={draft.selectedIndex}
@@ -617,7 +718,8 @@ function PlayScreen() {
         <MatchCoach
           phase={room.phase === "draft" || room.phase === "playing" || room.phase === "finished" ? room.phase : "other"}
           boardLocked={me?.hasSubmittedBoard ?? false}
-          myTurn={room.state.match?.currentTurnPlayerId === room.state.playerId}
+          // Unknown until the first match:state lands: the coach waits rather than guessing whose turn it is.
+          myTurn={room.state.match ? room.state.match.currentTurnPlayerId === room.state.playerId : null}
           lineCount={room.state.match?.players.find((p) => p.playerId === room.state.playerId)?.lineCount ?? 0}
           won={
             (room.state.matchEnded?.winnerId ?? room.state.match?.winnerId) === room.state.playerId &&

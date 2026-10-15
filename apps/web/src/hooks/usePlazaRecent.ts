@@ -16,8 +16,11 @@ import type { UiError } from "@/i18n/errors";
  * the whole live feed with its composer/reply state, which is far too much
  * machinery (and traffic) for a three-line peek that sits on every page.
  * An empty feed is a normal state, not an error - `posts` is simply `[]`.
+ *
+ * `refreshKey` refetches whenever it changes (the rail passes the pathname);
+ * the posts already on screen stay up while the new ones load.
  */
-export function usePlazaRecent(limit = 3) {
+export function usePlazaRecent(limit = 3, refreshKey?: string) {
   const [posts, setPosts] = useState<readonly PlazaRecentItem[] | null>(null);
   const [error, setError] = useState<UiError | null>(null);
 
@@ -26,13 +29,15 @@ export function usePlazaRecent(limit = 3) {
     (async () => {
       const res = await getPlazaRecent(limit);
       if (cancelled) return;
-      if (res.ok) setPosts(res.data);
-      else setError({ message: res.error, code: res.code });
+      if (res.ok) {
+        setPosts(res.data);
+        setError(null);
+      } else setError({ message: res.error, code: res.code });
     })();
     return () => {
       cancelled = true;
     };
-  }, [limit]);
+  }, [limit, refreshKey]);
 
   return { posts, error };
 }
