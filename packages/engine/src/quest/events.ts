@@ -36,7 +36,7 @@ export type GameEvent =
   | { readonly type: "skill_used"; readonly playerId: string; readonly effectType: string }
   /** The host of a private room, once per other human who finished a match there (the friend they brought in). */
   | { readonly type: "friend_invited"; readonly playerId: string }
-  /** A match result or board posted to the Plaza. */
+  /** A match result or board posted to the Clubhouse. */
   | { readonly type: "result_shared"; readonly playerId: string }
   /** The referrer, once an account that joined through their link qualifies (referral/referralStore.ts). */
   | { readonly type: "friend_referred"; readonly playerId: string };
