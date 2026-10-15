@@ -302,7 +302,11 @@ export default function MatchResult({
       {celebrating &&
         !filmDone &&
         createPortal(
-          <FilmOverlay src="/video/victory.mp4" poster="/video/victory-poster.webp" onDone={() => setFilmDone(true)} />,
+          <FilmOverlay
+            src="/video/victory-angel.mp4"
+            poster="/video/victory-angel-poster.webp"
+            onDone={() => setFilmDone(true)}
+          />,
           document.body,
         )}
 

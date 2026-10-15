@@ -20,7 +20,7 @@ const SPARKS = [
 
 /**
  * Dumb: the lobby's hero - the mascot out in the world beside the greeting,
- * bobbing (globals.css `.mascot-pop`), with gold paw coins spinning around it
+ * bobbing (globals.css `.mascot-pop`), with gold Bingo Coins spinning around it
  * and sparks twinkling. Decorative only.
  */
 export default function HeroCub() {

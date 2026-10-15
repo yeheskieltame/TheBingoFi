@@ -41,7 +41,7 @@ import PlayerLink from "@/components/PlayerLink";
  * rendering (lib/homeDashboard.ts's `homeCardState`).
  *
  * Card language is the game lobby (globals.css WORLD): navy glass cards over
- * the fantasy world, game-face titles, gold paw coins, art that moves.
+ * the fantasy world, game-face titles, gold Bingo Coins, art that moves.
  */
 
 /** The PLAY art: the masked angel stepping out of a golden portal, its left third kept dark for the title. */
@@ -250,7 +250,7 @@ export function OwnedSkillsCard({
 
   return (
     // The wrapper, not the card, places the mascot: the card clips its
-    // content, and the cub has to stand on its floor and lean out over the top.
+    // content, and the angel has to rise from its floor and lean out over the top.
     <div className={`group relative ${className ?? ""}`}>
       <HomeCard
         href="/market"

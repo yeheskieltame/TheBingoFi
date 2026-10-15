@@ -1,4 +1,4 @@
-import { FaPaw } from "react-icons/fa";
+import Image from "next/image";
 
 export interface GoldCoinProps {
   /** Diameter class, e.g. "size-5". */
@@ -10,12 +10,17 @@ export interface GoldCoinProps {
   readonly duration?: number;
 }
 
-/** Dumb: the lobby's gold paw coin - Bingo Points' icon and the hero's floating loot. Decorative. */
+/** Dumb: the Bingo Coin (the BingoFi grid logo struck in gold) - Bingo Points' icon and the hero's floating loot. Decorative. */
 export default function GoldCoin({ className = "size-5", floating = false, delay = 0, duration = 3.6 }: GoldCoinProps) {
   const coin = (
-    <span aria-hidden className={`gold-coin grid shrink-0 place-items-center rounded-full ${className}`}>
-      <FaPaw className="size-[48%] text-[#9a5a08] drop-shadow-[0_1px_0_rgb(255_240_190/0.7)]" />
-    </span>
+    <Image
+      src="/images/bingo-coin.webp"
+      alt=""
+      aria-hidden
+      width={64}
+      height={64}
+      className={`gold-coin inline-block shrink-0 ${className}`}
+    />
   );
   if (!floating) return coin;
   return (
