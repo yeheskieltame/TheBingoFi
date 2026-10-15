@@ -28,6 +28,7 @@ export function lobbyView(room: Room): LobbyView {
     mode: room.mode,
     maxPlayers: room.maxPlayers,
     visibility: room.visibility,
+    autoStart: room.autoStart,
     players: room.players.map((player) => ({
       playerId: player.playerId,
       nickname: player.nickname,

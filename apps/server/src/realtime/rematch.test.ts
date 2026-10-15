@@ -29,6 +29,7 @@ test("rematch: a finished code room returns to its lobby with the same code and 
 
 test("rematch: refused before the match ends", () => {
   const { room, playerId } = createRoom("Host", "acct-a");
+  room.phase = "playing";
   assert.throws(() => rematchRoom(room.code, playerId), /WRONG_PHASE|Cannot rematch/);
   deleteRoom(room.code);
 });
