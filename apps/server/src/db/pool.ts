@@ -39,6 +39,8 @@ export const pool: Pool | undefined =
   databaseUrl && databaseUrl.length > 0
     ? new Pool({
         connectionString: databaseUrl,
+        // pg's default of 10 was the first bottleneck at ~300 players in the load playtest (CPU <25%).
+        max: Number(process.env.PG_POOL_MAX) || 20,
         ssl: shouldUseSsl(databaseUrl) ? { rejectUnauthorized: false } : undefined,
       })
     : undefined;
