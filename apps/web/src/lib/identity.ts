@@ -165,9 +165,10 @@ export function ensureIdentity(socket: AppSocket): Promise<IdentityResult> {
       entry.key = after.accountId === result.accountId ? sessionKey(after.active) : "stale:re-handshake";
     },
     () => {
-      // A rejected handshake stays cached under its key until disconnect,
-      // exactly as before this phase - callers already treat identity as
-      // best-effort.
+      // Forgotten, so the next caller tries again: the server refuses an
+      // account switch while this socket holds a seat, and the switch should
+      // land once the seat is given up. Callers treat identity as best-effort.
+      if (pendingBySocket.get(socket) === entry) pendingBySocket.delete(socket);
     },
   );
 
@@ -175,6 +176,27 @@ export function ensureIdentity(socket: AppSocket): Promise<IdentityResult> {
     if (pendingBySocket.get(socket) === entry) pendingBySocket.delete(socket);
   });
 
+  return entry.promise;
+}
+
+/**
+ * Says hello as a SPECIFIC account (`token`) without touching stored
+ * sessions or the active one: a reconnect takes back the seat its account
+ * holds even when the UI has switched session since (hooks/useRoom.ts). The
+ * next ensureIdentity re-handshakes as the active session, which the server
+ * lets through once the seat is given up.
+ */
+export function helloAs(socket: AppSocket, token: string): Promise<IdentityResult> {
+  const existing = pendingBySocket.get(socket);
+  const prior = existing ? existing.promise.catch(() => undefined) : Promise.resolve(undefined);
+  const entry: PendingEntry = {
+    key: "stale:re-handshake",
+    promise: prior.then(() => emitHello(socket, token)).then((ack) => ({ accountId: ack.playerId, token: ack.token })),
+  };
+  pendingBySocket.set(socket, entry);
+  socket.once("disconnect", () => {
+    if (pendingBySocket.get(socket) === entry) pendingBySocket.delete(socket);
+  });
   return entry.promise;
 }
 

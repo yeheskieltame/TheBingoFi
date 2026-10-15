@@ -53,6 +53,7 @@ import type {
   RoomJoinedAckData,
   RoomListAckData,
   RoomQuickPayload,
+  RoomResumePayload,
   ServerToClientEvents,
   SkillRespondPayload,
   SkillUsePayload,
@@ -106,10 +107,11 @@ import {
   createBotRoom,
   createRoom,
   deleteRoom,
-  dropDraftSeat,
+  dropAwaySeat,
   type ExitKind,
   type ExitResult,
   exitRoom,
+  findActiveSeat,
   forfeitSeat,
   getRoom,
   hasConnectedHuman,
@@ -119,6 +121,7 @@ import {
   MAX_LOADOUT_SIZE,
   MAX_PLAYERS,
   maybeStartMatch,
+  mergeQuickLobby,
   quickMatch,
   respondToSkillInRoom,
   resumeSeat,
@@ -155,6 +158,8 @@ const SWEEP_INTERVAL_MS = 60_000;
 /** Per-socket token bucket over every client event. */
 const RATE_BUCKET_SIZE = 30;
 const RATE_REFILL_PER_SEC = 10;
+/** Fresh guest accounts per client network: a burst, then one every refillMs (a person mints one, a script thousands). */
+const DEFAULT_MINT_LIMIT = { burst: 30, refillMs: 6_000 };
 
 /**
  * A thin, injectable stand-in for chain/skillService.ts's `verifyLoadout` -
@@ -222,6 +227,8 @@ export interface RealtimeServerOptions {
   readonly rng?: () => number;
   /** Per-socket token bucket over every client event; `false` disables it (tests). */
   readonly rateLimit?: { readonly burst: number; readonly perSecond: number } | false;
+  /** Per-network bucket over new guest accounts (loopback is never limited); `false` disables it. */
+  readonly mintLimit?: { readonly burst: number; readonly refillMs: number } | false;
   /**
    * Stable player identity store (see ../identity/identity.ts) backing
    * `identity:hello` and every place a persisted, cross-match identity is
@@ -523,11 +530,27 @@ async function ensureAccountId(socket: RealtimeSocket, identity: IdentityStore):
     socket.data.walletAddress = (await identity.walletOf(known)) ?? undefined;
     return known;
   }
+  mintGuardsByServer.get(socket.nsp.server)?.(socket);
   const { playerId } = await identity.hello();
   socket.data.accountId = playerId;
   socket.data.walletAddress = undefined;
   socket.join(accountChannel(playerId));
   return playerId;
+}
+
+/** Per server: throws RATE_LIMITED when the socket's network minted too many guest accounts. */
+const mintGuardsByServer = new WeakMap<RealtimeServer, (socket: RealtimeSocket) => void>();
+
+/**
+ * The client's network for per-network limits: the last X-Forwarded-For hop
+ * (set by the reverse proxy in production), else the peer address. Undefined
+ * for loopback - local dev and playtests are never limited.
+ */
+function clientIp(socket: RealtimeSocket): string | undefined {
+  const forwarded = socket.handshake.headers["x-forwarded-for"];
+  const hop = typeof forwarded === "string" ? forwarded.split(",").at(-1)?.trim() : undefined;
+  const ip = hop || socket.handshake.address;
+  return /^(127\.|::1$|::ffff:127\.)/.test(ip) ? undefined : ip;
 }
 
 function joinSocketToRoom(socket: RealtimeSocket, code: string, playerId: string): void {
@@ -1288,6 +1311,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   const reconnectGraceMs = opts.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
   const rng = opts.rng ?? Math.random;
   const rateLimit = opts.rateLimit ?? { burst: RATE_BUCKET_SIZE, perSecond: RATE_REFILL_PER_SEC };
+  const mintLimit = opts.mintLimit ?? DEFAULT_MINT_LIMIT;
   const startOpts = { resolveLoadout, rng };
 
   /** A banned account keeps its session (hello still works) but can't take a seat or chat. */
@@ -1415,6 +1439,12 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     if (!room || room.phase !== "draft") return;
     // Nobody left at the table: no ghost match. Grace expiry drops the seats; a resume re-arms the clock.
     if (!hasConnectedHuman(room)) return;
+    // A seat that is away (or banned) when the clock runs out is dropped, not
+    // auto-played into a match it could only forfeit.
+    const banned = await bannedSeats(room);
+    const away = room.players.filter((p) => !p.connected && !isBotSeat(room, p.playerId)).map((p) => p.playerId);
+    for (const playerId of new Set([...banned, ...away])) await evictSeat(code, playerId);
+    if (getRoom(code) !== room || room.phase !== "draft") return;
     autoArrangeMissingBoards(room, rng);
     const started = await maybeStartMatch(room, startOpts);
     broadcastLobby(io, room);
@@ -1462,8 +1492,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     const room = getRoom(code);
     const seat = room?.players.find((p) => p.playerId === playerId);
     if (!room || !seat || seat.connected) return;
-    if (room.phase === "draft") {
-      await applyExit(code, playerId, dropDraftSeat(code, playerId));
+    if (room.phase === "lobby" || room.phase === "draft") {
+      await applyExit(code, playerId, dropAwaySeat(code, playerId));
       return;
     }
     const forfeit = forfeitSeat(code, playerId);
@@ -1487,31 +1517,98 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       broadcastLobby(io, room);
       onMatchStarted(room);
     }
+    if (room.autoStart && room.phase === "lobby" && getRoom(code) === room) settleQuickLobby(code);
   }
 
   async function handleExit(code: string, playerId: string, kind: ExitKind): Promise<void> {
     await applyExit(code, playerId, exitRoom(code, playerId, kind));
   }
 
+  /** Whether the socket still owes play to its room: seated in an unfinished room and not forfeited. */
+  function holdsLiveSeat(socket: RealtimeSocket): boolean {
+    const { roomCode, playerId } = socket.data;
+    const room = roomCode ? getRoom(roomCode) : undefined;
+    if (!room || room.phase === "finished" || !playerId) return false;
+    const forfeited = room.match?.players.find((p) => p.id === playerId)?.forfeited === true;
+    return room.players.some((p) => p.playerId === playerId) && !forfeited;
+  }
+
   /**
-   * Before taking a new seat: a socket still seated in an unfinished room must
-   * resume or leave it first; a finished room is released automatically.
+   * Before taking a new seat (or another account): a socket still seated in an
+   * unfinished room must resume or leave it first; a finished room is released
+   * automatically.
    */
   async function releaseFinishedRoom(socket: RealtimeSocket): Promise<void> {
     const { roomCode, playerId } = socket.data;
     if (!roomCode || !playerId) return;
-    const room = getRoom(roomCode);
-    const seated = room?.players.some((p) => p.playerId === playerId);
-    const forfeited = room?.match?.players.find((p) => p.id === playerId)?.forfeited === true;
-    if (room && room.phase !== "finished" && seated && !forfeited) {
-      throw serverError("ALREADY_IN_ROOM", `Already seated in room ${roomCode}`);
-    }
+    if (holdsLiveSeat(socket)) throw serverError("ALREADY_IN_ROOM", `Already seated in room ${roomCode}`);
+    const seated = getRoom(roomCode)?.players.some((p) => p.playerId === playerId);
     clearSocketRoom(socket);
-    if (room && seated) await handleExit(roomCode, playerId, "leave");
+    if (seated) await handleExit(roomCode, playerId, "leave");
   }
+
+  /** Every socket on this seat (but `keep`) stops following its room. */
+  function detachSeat(playerId: string, keep?: RealtimeSocket): void {
+    for (const id of io.sockets.adapter.rooms.get(playerChannel(playerId)) ?? []) {
+      const other = io.sockets.sockets.get(id);
+      if (other && other !== keep) clearSocketRoom(other);
+    }
+  }
+
+  /** Takes a seat out of a room before its match (away when the draft clock ran out, or banned). */
+  async function evictSeat(code: string, playerId: string): Promise<void> {
+    detachSeat(playerId);
+    clearGrace(code, playerId);
+    await handleExit(code, playerId, "leave");
+  }
+
+  /** The room's seats whose account is banned: a ban keeps them out of the next match. */
+  async function bannedSeats(room: Room): Promise<string[]> {
+    const banned = await Promise.all(room.players.map((p) => (p.accountId ? identity.isBanned(p.accountId) : false)));
+    return room.players.filter((_, i) => banned[i]).map((p) => p.playerId);
+  }
+
+  /** A waiting Quick Match room that re-opened or regained a player joins any other waiting room of its kind. */
+  function settleQuickLobby(code: string): void {
+    const merged = mergeQuickLobby(code);
+    if (!merged) return;
+    const into = merged.into.code;
+    for (const playerId of merged.moved) {
+      for (const id of io.sockets.adapter.rooms.get(playerChannel(playerId)) ?? []) {
+        const moving = io.sockets.sockets.get(id);
+        if (!moving) continue;
+        moving.leave(roomChannel(code));
+        moving.join(roomChannel(into));
+        moving.data.roomCode = into;
+      }
+    }
+    const left = getRoom(code);
+    if (left) broadcastLobby(io, left);
+    else clearRoomClocks(code);
+    broadcastLobby(io, merged.into);
+  }
+
+  /** Fresh guest accounts one client network may mint: a burst, then one per refill. */
+  const mintBuckets = new Map<string, { tokens: number; at: number }>();
+  mintGuardsByServer.set(io, (socket) => {
+    const ip = clientIp(socket);
+    if (!mintLimit || ip === undefined) return;
+    const now = Date.now();
+    const bucket = mintBuckets.get(ip) ?? { tokens: mintLimit.burst, at: now };
+    bucket.tokens = Math.min(mintLimit.burst, bucket.tokens + (now - bucket.at) / mintLimit.refillMs);
+    bucket.at = now;
+    mintBuckets.set(ip, bucket);
+    if (bucket.tokens < 1) throw serverError("RATE_LIMITED", "Too many new accounts from this network");
+    bucket.tokens -= 1;
+  });
 
   const sweeper = setInterval(() => {
     for (const code of sweepRooms()) clearRoomClocks(code);
+    const now = Date.now();
+    for (const [ip, bucket] of mintBuckets) {
+      if (mintLimit && bucket.tokens + (now - bucket.at) / mintLimit.refillMs >= mintLimit.burst)
+        mintBuckets.delete(ip);
+    }
   }, SWEEP_INTERVAL_MS);
   sweeper.unref?.();
   httpServer.on("close", () => clearInterval(sweeper));
@@ -1537,6 +1634,13 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       "identity:hello",
       safeHandler<IdentityHelloPayload, IdentityHelloAckData>(async (payload, ack) => {
         const token = typeof payload?.token === "string" ? payload.token : undefined;
+        const known = token ? await identity.resolveToken(token) : undefined;
+        // A seat belongs to the account that took it: switching mid-match would
+        // credit the match to one account and leave the other unable to resume.
+        if (holdsLiveSeat(socket) && known?.playerId !== socket.data.accountId) {
+          throw serverError("ALREADY_IN_ROOM", "Finish or leave the match before switching accounts");
+        }
+        if (!known) mintGuardsByServer.get(io)?.(socket);
         const { playerId, token: resolvedToken, wallet } = await identity.hello(token);
         // Mid-connection re-hellos that switch sessions are a designed flow
         // now (Phase 17: the client re-handshakes whenever its active
@@ -1546,6 +1650,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // this socket is no longer that account.
         const previousAccountId = socket.data.accountId;
         if (previousAccountId && previousAccountId !== playerId) {
+          // A finished room's seat stays with the account that played it.
+          await releaseFinishedRoom(socket);
           socket.leave(accountChannel(previousAccountId));
         }
         socket.data.accountId = playerId;
@@ -1609,19 +1715,21 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
     socket.on(
       "room:resume",
-      safeHandler<EmptyAckData, RoomJoinedAckData>(async (_payload, ack) => {
+      safeHandler<RoomResumePayload, RoomJoinedAckData>(async (payload, ack) => {
         const accountId = socket.data.accountId;
         if (accountId) await assertNotBanned(accountId);
-        const seat = accountId ? resumeSeat(accountId) : undefined;
+        const code = typeof payload?.code === "string" ? validateRoomCode(payload.code) : undefined;
+        const seat = accountId ? resumeSeat(accountId, code) : undefined;
         if (!seat) throw serverError("NOT_IN_ROOM", "No match to resume");
-        const { room, playerId } = seat;
+        const { playerId } = seat;
+        if (socket.data.roomCode && socket.data.roomCode !== seat.room.code) await releaseFinishedRoom(socket);
         // Another socket (an old tab, a not-yet-timed-out connection) loses the seat.
-        for (const id of io.sockets.adapter.rooms.get(playerChannel(playerId)) ?? []) {
-          const other = io.sockets.sockets.get(id);
-          if (other && other.id !== socket.id) clearSocketRoom(other);
-        }
-        clearGrace(room.code, playerId);
-        joinSocketToRoom(socket, room.code, playerId);
+        detachSeat(playerId, socket);
+        clearGrace(seat.room.code, playerId);
+        joinSocketToRoom(socket, seat.room.code, playerId);
+        // A Quick Match player back in a waiting room pairs up with anyone queued meanwhile.
+        settleQuickLobby(seat.room.code);
+        const room = getRoom(socket.data.roomCode ?? seat.room.code) ?? seat.room;
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
@@ -1721,13 +1829,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           console.error(`[realtime] owed quest BP for ${accountId} failed:`, err),
         );
 
-        const { roomCode, playerId } = socket.data;
-        if (roomCode && playerId) {
-          const room = getRoom(roomCode);
-          if (room) {
-            setPlayerWallet(room, playerId, linkedAddress);
-            broadcastLobby(io, room);
-          }
+        // Only this account's own seat takes the wallet - whichever tab holds it.
+        const seat = findActiveSeat(accountId);
+        if (seat) {
+          setPlayerWallet(seat.room, seat.player.playerId, linkedAddress);
+          broadcastLobby(io, seat.room);
         }
       }),
     );
@@ -1743,13 +1849,15 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         // is consumed, so the same signature works after room:leave; and
         // again after, in case a room was joined while verifying.
         const refuseInRoom = (): void => {
-          if (socket.data.roomCode) {
+          if (holdsLiveSeat(socket)) {
             throw serverError("WALLET_LOGIN_IN_ROOM", "Leave the room before signing in with a wallet");
           }
         };
         refuseInRoom();
         const address = await challenges.verify({ owner: socket.id, purpose: "login", message, signature });
         refuseInRoom();
+        // A finished room's seat stays with the account that played it.
+        await releaseFinishedRoom(socket);
 
         // Throws WALLET_NO_ACCOUNT when nothing is linked (login never
         // creates an account). The acked token is rotated; the old one is dead.
@@ -1817,9 +1925,19 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
     socket.on(
       "room:rematch",
-      safeHandler<EmptyAckData, LobbyAckData>((_payload, ack) => {
+      safeHandler<EmptyAckData, LobbyAckData>(async (_payload, ack) => {
         const ctx = requireSocketRoom(socket);
+        if (socket.data.accountId) await assertNotBanned(socket.data.accountId);
+        const before = getRoom(ctx.roomCode);
+        const finished = before?.phase === "finished";
+        const seats = before?.players.map((p) => p.playerId) ?? [];
         const room = rematchRoom(ctx.roomCode, ctx.playerId);
+        if (finished) {
+          // A fresh match: no idle strikes or timers carried over from the last one.
+          clearRoomClocks(room.code);
+          // A seat dropped from the rematch (gone, or seated elsewhere) stops following this room.
+          for (const id of seats) if (!room.players.some((p) => p.playerId === id)) detachSeat(id);
+        }
         ack({ ok: true, view: lobbyView(room) });
         broadcastLobby(io, room);
       }),
@@ -1827,9 +1945,15 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
     socket.on(
       "draft:start",
-      safeHandler<EmptyAckData, LobbyAckData>((_payload, ack) => {
+      safeHandler<EmptyAckData, LobbyAckData>(async (_payload, ack) => {
         const ctx = requireSocketRoom(socket);
+        if (socket.data.accountId && (await identity.isBanned(socket.data.accountId))) {
+          // Out of the room, so host passes on and the others can still play.
+          if (getRoom(ctx.roomCode)?.phase === "lobby") await evictSeat(ctx.roomCode, ctx.playerId);
+          throw serverError("BANNED", "This account is suspended");
+        }
         const room = startDraft(ctx.roomCode, ctx.playerId);
+        for (const playerId of await bannedSeats(room)) await evictSeat(room.code, playerId);
         ack({ ok: true, view: lobbyView(room) });
         broadcastLobby(io, room);
       }),
@@ -1840,6 +1964,10 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<DraftSubmitPayload, LobbyAckData>(async (payload, ack) => {
         const ctx = requireSocketRoom(socket);
         const numbers = validateNumbersArray(payload?.numbers);
+        if (socket.data.accountId && (await identity.isBanned(socket.data.accountId))) {
+          if (getRoom(ctx.roomCode)?.phase === "draft") await evictSeat(ctx.roomCode, ctx.playerId);
+          throw serverError("BANNED", "This account is suspended");
+        }
         const wasPlaying = getRoom(ctx.roomCode)?.phase === "playing";
         const room = await submitBoard(ctx.roomCode, ctx.playerId, numbers, startOpts);
         ack({ ok: true, view: lobbyView(room) });

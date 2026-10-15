@@ -36,6 +36,8 @@ export interface LobbyView {
   readonly maxPlayers: number;
   /** "public" rooms are discoverable via room:list/room:quick; "private" are code-only. */
   readonly visibility: RoomVisibility;
+  /** A Quick Match room: it starts on its own once full (no draft:start), and plays again by queueing anew. */
+  readonly autoStart: boolean;
   readonly players: readonly LobbyPlayerView[];
   /** Epoch ms when missing boards get auto-arranged; set during "draft". */
   readonly draftDeadline?: number;
