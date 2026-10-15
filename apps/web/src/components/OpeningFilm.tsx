@@ -22,8 +22,8 @@ export default function OpeningFilm() {
 
   return (
     <FilmOverlay
-      src="/video/opening.mp4"
-      poster="/video/opening-poster.webp"
+      src="/video/opening-angel.mp4"
+      poster="/video/opening-angel-poster.webp"
       withSound
       className="opening-film"
       onDone={() => {
