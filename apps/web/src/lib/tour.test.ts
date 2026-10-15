@@ -75,6 +75,18 @@ describe("coachTip", () => {
     assert.equal(coachTip(base, seen("firstCall"), "firstCall"), "strategy", "firstCall is not sticky");
   });
 
+  it("says nothing until the match view says whose turn it is", () => {
+    // The phase flips to "playing" before the first match:state: guessing "not my turn" put up a sticky bot tip.
+    assert.equal(coachTip({ ...base, myTurn: null }, seen("draft", "lock")), null);
+    assert.equal(coachTip({ ...base, myTurn: null }, seen()), null);
+  });
+
+  it("lets the player's first turn replace a bot-turn tip still on screen", () => {
+    assert.equal(coachTip({ ...base, myTurn: false }, seen()), "botTurn");
+    assert.equal(coachTip(base, seen(), "botTurn"), "firstCall");
+    assert.equal(coachTip({ ...base, myTurn: false }, seen("botTurn", "firstCall")), null);
+  });
+
   it("celebrates the first line once, and closes with the result", () => {
     assert.equal(coachTip({ ...base, lineCount: 1 }, seen("firstCall")), "line");
     assert.equal(coachTip({ ...base, lineCount: 2 }, seen("firstCall", "line")), "strategy");

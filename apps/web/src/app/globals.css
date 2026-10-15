@@ -798,6 +798,48 @@ html[data-opening-seen] .opening-film {
   animation: title-shine 5s ease-in-out 1.2s infinite;
 }
 
+/*
+ * Lilita One has no Hangul, so Korean falls back to a much thinner system
+ * face, and the 2px dark outline ate most of each stroke: the line read dark.
+ * A heavy Korean face (without faux-bolding the Latin) and a 1px outline keep
+ * the gold fill readable.
+ */
+:lang(ko) .title-game {
+  font-family:
+    var(--font-lilita), "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", var(--font-baloo), sans-serif;
+  font-weight: 800;
+  font-synthesis-weight: none;
+  -webkit-text-stroke-width: 1px;
+}
+
+/*
+ * Home's greeting name (app/page.tsx): as large as fits in the room the
+ * mascot leaves in the header (an inline-size container), never past the
+ * line's display size and never under 2rem - past that it wraps rather than
+ * running under the mascot or the next column. `--name-units` is the name's
+ * width in average Latin capitals (lib/greeting.ts nameWidthUnits).
+ */
+.greeting-name {
+  --mascot-room: 9rem;
+  --name-max: 3.75rem;
+  font-size: clamp(2rem, calc((100cqw - var(--mascot-room)) / (var(--name-units) * 0.62)), var(--name-max));
+  max-width: calc(100cqw - var(--mascot-room));
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 40rem) {
+  .greeting-name {
+    --mascot-room: 12.5rem;
+    --name-max: 4.5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .greeting-name {
+    --mascot-room: 14.5rem;
+  }
+}
+
 @keyframes title-shine {
   0%,
   55% {

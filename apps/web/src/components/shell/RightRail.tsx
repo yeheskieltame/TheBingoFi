@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { IconType } from "react-icons";
 import { LuChevronRight, LuCrown, LuMessageCircle, LuPaperclip } from "react-icons/lu";
@@ -132,7 +133,9 @@ function LeaderboardModule() {
 function ClubhouseModule() {
   const locale = useLocale();
   const t = strings[locale];
-  const { posts, error } = usePlazaRecent(RAIL_POST_COUNT);
+  // The shell never remounts, so the peek refreshes on every page change (its relative times re-render with it).
+  const pathname = usePathname();
+  const { posts, error } = usePlazaRecent(RAIL_POST_COUNT, pathname);
   const state = homeCardState(posts, error);
 
   return (

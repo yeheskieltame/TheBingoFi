@@ -151,8 +151,10 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
           // Both presentations now sit at the TOP of their container (the
           // right rail's first card, the floating corner button), so both
           // menus open downward - the full chip used to open upward when it
-          // was pinned to the old sidebar's bottom edge.
-          className={`absolute z-50 w-52 overflow-hidden rounded-2xl bg-card py-1 shadow-2xl shadow-black/60 ${
+          // was pinned to the old sidebar's bottom edge. The card tint sits on
+          // an opaque hall ground: `.world`'s card colour is translucent, and
+          // the page showed through the menu.
+          className={`absolute z-50 w-52 overflow-hidden rounded-2xl bg-hall bg-[linear-gradient(var(--color-card),var(--color-card))] py-1 shadow-2xl shadow-black/60 ${
             compact ? "right-0 top-12" : "left-0 top-full mt-2"
           }`}
         >

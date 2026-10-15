@@ -1,5 +1,17 @@
 import type { AppDictionary } from "../i18n/index.ts";
 
+/** The server's nickname cap (trimmed length): every nickname input carries it as `maxLength`. */
+export const NICKNAME_MAX_LENGTH = 24;
+
+/**
+ * A stored nickname as the server will accept it: trimmed and cut to the cap.
+ * Inputs stop at the cap, but a name saved before they did would otherwise
+ * fail every room entry with INVALID_NICKNAME.
+ */
+export function clampNickname(nickname: string): string {
+  return nickname.trim().slice(0, NICKNAME_MAX_LENGTH).trim();
+}
+
 /**
  * Localized display name for a player, threaded from LobbyPlayerView /
  * MatchPlayerPublicView's `isBot`/`botLevel` (@thebingofi/protocol's

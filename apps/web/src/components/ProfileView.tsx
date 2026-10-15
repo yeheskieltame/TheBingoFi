@@ -39,7 +39,7 @@ export default function ProfileView({ address }: ProfileViewProps) {
   const catalogSkillIds = useMemo(() => catalog.catalog?.map((entry) => entry.skillId) ?? [], [catalog.catalog]);
   const ownership = useSkillOwnership(address as Address, catalogSkillIds);
   const sales = useMarketplaceSales(catalogSkillIds);
-  const { profile } = usePublicProfile(address);
+  const { profile, notFound } = usePublicProfile(address);
   const name = profile?.nickname ?? truncateAddress(address);
   // `?? []`: a server deployed before quest cosmetics sends no such field.
   const cosmetics = profile?.cosmetics ?? [];
@@ -107,7 +107,12 @@ export default function ProfileView({ address }: ProfileViewProps) {
             <PlazaAvatar nickname={name} className="size-14 text-lg sm:size-16 sm:text-xl" />
             <div className="min-w-0 space-y-1">
               {/* The player's name is the page title; the address stays as the verifiable id under it. */}
-              <h1 className="truncate font-regal text-xl font-bold uppercase tracking-[0.06em] text-cream sm:text-3xl">
+              {/* Caps for a nickname only: an address set in caps reads "0X..." and stops matching the wallet. */}
+              <h1
+                className={`truncate font-regal text-xl font-bold tracking-[0.06em] text-cream sm:text-3xl ${
+                  profile?.nickname ? "uppercase" : ""
+                }`}
+              >
                 {name}
               </h1>
               <p className="font-mono text-sm text-cream-muted" title={address}>
@@ -137,6 +142,12 @@ export default function ProfileView({ address }: ProfileViewProps) {
               </li>
             ))}
           </ul>
+        )}
+
+        {notFound && (
+          <p role="status" className="relative mt-4 rounded-2xl bg-hall-deep/70 px-4 py-2.5 text-sm text-cream-muted">
+            {t.notPlayed}
+          </p>
         )}
 
         {stats.length > 0 && (

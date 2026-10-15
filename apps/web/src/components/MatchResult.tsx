@@ -368,13 +368,16 @@ export default function MatchResult({
           </div>
         )}
 
-        {stats && iWon && (
+        {/* A defeat shows the same two numbers, settled: only a win counts them up. */}
+        {stats && (
           <dl className="flex items-stretch justify-center gap-8">
             <div className="space-y-1">
               <dt className="font-regal text-[10px] font-bold uppercase tracking-[0.3em] text-gold">
                 {dict.play.match.lines}
               </dt>
-              <dd className="font-regal text-4xl font-bold tabular-nums text-cream">{shownLines}</dd>
+              <dd className="font-regal text-4xl font-bold tabular-nums text-cream">
+                {iWon ? shownLines : stats.lines}
+              </dd>
             </div>
             <span
               aria-hidden
@@ -384,7 +387,9 @@ export default function MatchResult({
               <dt className="font-regal text-[10px] font-bold uppercase tracking-[0.3em] text-gold">
                 {dict.play.match.calledNumbers}
               </dt>
-              <dd className="font-regal text-4xl font-bold tabular-nums text-cream">{shownCalls}</dd>
+              <dd className="font-regal text-4xl font-bold tabular-nums text-cream">
+                {iWon ? shownCalls : stats.calls}
+              </dd>
             </div>
           </dl>
         )}

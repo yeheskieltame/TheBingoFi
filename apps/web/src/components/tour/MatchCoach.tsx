@@ -52,6 +52,10 @@ export default function MatchCoach(props: CoachInput) {
       body={copy.body}
       closeLabel={t.skip}
       onClose={() => setOff(true)}
+      // Never over the controls under the board (Lock Board's tip goes under the button,
+      // over the player list), nor over the result's Play again.
+      preferSide={tip !== "lock"}
+      edge={finished ? "top" : "bottom"}
     >
       {finished ? (
         <>

@@ -66,4 +66,11 @@ describe("daily challenge links", () => {
     assert.equal(versus({ score: 500, callsToBingo: 17 }, theirs), "won");
     assert.equal(versus({ score: 500, callsToBingo: 18 }, theirs), "tied");
   });
+
+  it("knows the viewer's own link: same name, same result", () => {
+    const mine = { nickname: "Big Kim", number: 1, score: 500, calls: 18, mask: 7 };
+    assert.equal(versus({ score: 500, callsToBingo: 18, nickname: " big kim ", mask: 7 }, mine), "own");
+    assert.equal(versus({ score: 500, callsToBingo: 18, nickname: "Other", mask: 7 }, mine), "tied");
+    assert.equal(versus({ score: 500, callsToBingo: 18, nickname: "Big Kim", mask: 3 }, mine), "tied");
+  });
 });

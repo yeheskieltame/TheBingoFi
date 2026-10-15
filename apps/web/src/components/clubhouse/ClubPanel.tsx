@@ -245,7 +245,16 @@ export default function ClubPanel({ clubs, nickname, muted, onSetNickname }: Clu
             <button
               type="button"
               disabled={clubs.pending}
-              onClick={() => (confirmLeave ? clubs.leave() : setConfirmLeave(true))}
+              onClick={() => {
+                if (!confirmLeave) return setConfirmLeave(true);
+                // Disarmed here: the button unmounts with the club, so no blur would reset it,
+                // and the next club's Leave would go on one tap. The found-a-club form comes
+                // back too, so it starts empty.
+                setConfirmLeave(false);
+                setName("");
+                setTag("");
+                clubs.leave();
+              }}
               onBlur={() => setConfirmLeave(false)}
               className="rounded-full px-4 py-2 font-display text-sm font-bold text-cream-muted transition-colors hover:bg-hall-deep hover:text-red-300"
             >

@@ -192,7 +192,7 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
   const stats: readonly (readonly [string, string])[] = [
     [t.charges, String(entry.charges)],
     [t.maxPerLoadout, String(entry.maxPerLoadout)],
-    [t.rarity, String(entry.rarity)],
+    // No raw on-chain `rarity` row: it read "1" next to every tier badge; the badge is the rarity.
   ];
 
   function handleBuy() {
@@ -363,9 +363,13 @@ export default function SkillCodexView({ skillId }: SkillCodexViewProps) {
                 </span>
                 <span className="text-sm text-cream-muted">ETH</span>
               </p>
+              {/* Struck through only for a real discount; a price above base just names the base. */}
               {sale && currentPrice !== undefined && currentPrice !== sale.basePrice && (
                 <p className="text-xs text-cream-muted">
-                  {t.price}: <span className="line-through">{formatEther(sale.basePrice)} ETH</span>
+                  {t.basePrice}:{" "}
+                  <span className={currentPrice < sale.basePrice ? "line-through" : undefined}>
+                    {formatEther(sale.basePrice)} ETH
+                  </span>
                 </p>
               )}
             </div>

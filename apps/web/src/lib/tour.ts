@@ -84,7 +84,8 @@ export type CoachTipId = "draft" | "lock" | "firstCall" | "botTurn" | "strategy"
 export interface CoachInput {
   readonly phase: "draft" | "playing" | "finished" | "other";
   readonly boardLocked: boolean;
-  readonly myTurn: boolean;
+  /** Null while the match view has not arrived yet (the phase flips to "playing" first). */
+  readonly myTurn: boolean | null;
   readonly lineCount: number;
   readonly won: boolean;
 }
@@ -106,7 +107,10 @@ export function coachTip(
   const fresh = (id: CoachTipId) => (seen.has(id) ? null : id);
   if (input.phase === "finished") return input.won ? "won" : "lost";
   if (input.phase === "draft") return input.boardLocked ? null : (fresh("draft") ?? "lock");
-  if (input.phase !== "playing") return null;
+  if (input.phase !== "playing" || input.myTurn === null) return null;
+  // The player's first turn is the one tip that must not wait behind a sticky one:
+  // the bot's turn is over by then, and the board is waiting for a call.
+  if (input.myTurn && !seen.has("firstCall")) return "firstCall";
   if (current && STICKY.has(current) && !seen.has(current)) return current;
   if (input.lineCount >= 1 && !seen.has("line")) return "line";
   if (input.myTurn) return fresh("firstCall") ?? fresh("strategy");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
@@ -26,6 +26,16 @@ import { countText } from "@/lib/plural";
 import { tierForMaxSupply, type SkillTier } from "@/lib/skillTier";
 import { getStoredLastBoard } from "@/lib/storage";
 
+type ClubhouseTab = "activity" | "club" | "posts";
+
+/** The URL never changes under this page except through selectTab, so there is nothing to subscribe to. */
+const subscribeNoop = () => () => {};
+
+function tabFromUrl(): ClubhouseTab | null {
+  const value = new URLSearchParams(window.location.search).get("tab");
+  return value === "activity" || value === "club" || value === "posts" ? value : null;
+}
+
 /**
  * Global social feed (docs/social-growth.mdx "Clubhouse (née Plaza)") - guest play
  * works fully for posting/replying; connecting a wallet only unlocks
@@ -44,7 +54,15 @@ export default function PlazaPage() {
   const feed = useFeed();
   const clubs = useClubs();
   const mutes = useMutedPlayers();
-  const [tab, setTab] = useState<"activity" | "club" | "posts">("activity");
+  // `?tab=` opens a tab (Share to Clubhouse lands on Posts) and survives a
+  // reload. Read after hydration: the server render has no URL to go by.
+  const urlTab = useSyncExternalStore(subscribeNoop, tabFromUrl, () => null);
+  const [pickedTab, setPickedTab] = useState<ClubhouseTab | null>(null);
+  const tab = pickedTab ?? urlTab ?? "activity";
+  function selectTab(key: ClubhouseTab) {
+    setPickedTab(key);
+    window.history.replaceState(null, "", key === "activity" ? "/clubhouse" : `/clubhouse?tab=${key}`);
+  }
 
   // Session-scoped identity (Phase 17): posts/replies carry the ACTIVE
   // account's nickname (components/SessionProvider.tsx). The draft below is
@@ -159,7 +177,7 @@ export default function PlazaPage() {
             type="button"
             role="tab"
             aria-selected={tab === key}
-            onClick={() => setTab(key)}
+            onClick={() => selectTab(key)}
             className={`flex-1 rounded-full px-4 py-2 font-display text-sm font-bold transition-colors ${
               tab === key
                 ? "bg-arctic-deep text-cream shadow-[0_0_18px_-6px_rgb(198_160_84/0.6)]"
@@ -217,6 +235,7 @@ export default function PlazaPage() {
                   value={nicknameDraft}
                   onChange={(event) => setNicknameDraft(event.target.value)}
                   placeholder={t.nicknameLabel}
+                  maxLength={24}
                   className="flex-1 rounded-full bg-hall-deep px-4 py-2 text-cream placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                 />
                 {/* Same `type="submit"`, same disabled gate - the gate's primary

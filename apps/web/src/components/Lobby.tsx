@@ -116,7 +116,8 @@ export default function Lobby({
         </span>
       </div>
 
-      <PlayerList players={players} hostId={hostId} mode={mode} skillEffects={skillEffects} />
+      {/* No boards exist before the draft, so no "board ready" column either. */}
+      <PlayerList players={players} hostId={hostId} mode={mode} skillEffects={skillEffects} showBoardStatus={false} />
 
       {mode === "standard" && (
         <section className="space-y-3 rounded-2xl border border-white/10 bg-night/40 p-3">
@@ -180,20 +181,26 @@ export default function Lobby({
         <p className="rounded-2xl border border-glacier/40 bg-glacier/15 px-4 py-2.5 text-center text-sm text-frost/85">
           {t.lobby.waitingForPlayers} {players.length}/{maxPlayers} · {t.lobby.autoStartNote}
         </p>
+      ) : isHost ? (
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={onStartDraft}
+            disabled={pending || !canStart}
+            className="w-full rounded-full bg-glacier-deep px-8 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            {t.lobby.startDraft}
+          </button>
+          {!canStart && <p className="text-center text-xs text-amber-200">{t.lobby.needMorePlayers}</p>}
+        </div>
       ) : (
-        isHost && (
-          <div className="space-y-1">
-            <button
-              type="button"
-              onClick={onStartDraft}
-              disabled={pending || !canStart}
-              className="w-full rounded-full bg-glacier-deep px-8 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
-            >
-              {t.lobby.startDraft}
-            </button>
-            {!canStart && <p className="text-center text-xs text-amber-200">{t.lobby.needMorePlayers}</p>}
-          </div>
-        )
+        // A guest has nothing to press here: say who starts the match.
+        <p className="rounded-2xl border border-white/10 bg-night/40 px-4 py-2.5 text-center text-sm text-frost/85">
+          {t.lobby.waitingForHost.replace("{name}", () => {
+            const host = players.find((player) => player.playerId === hostId);
+            return host ? host.nickname : t.lobby.host;
+          })}
+        </p>
       )}
 
       <button

@@ -21,6 +21,8 @@ export interface PlayerListProps {
   readonly mode?: LobbyView["mode"];
   /** Catalog skillId -> effectType, so a loadout reads as skill names (lib/loadoutNames.ts). Empty while the catalog loads. */
   readonly skillEffects?: ReadonlyMap<number, string>;
+  /** The "board ready" column - off in the lobby, where nobody has a board yet. */
+  readonly showBoardStatus?: boolean;
 }
 
 /**
@@ -30,7 +32,13 @@ export interface PlayerListProps {
  * linked (`wallet` is public per server/API.md, regardless of room mode) -
  * plain text otherwise, since there's no address to link to.
  */
-export default function PlayerList({ players, hostId, mode, skillEffects = NO_SKILLS }: PlayerListProps) {
+export default function PlayerList({
+  players,
+  hostId,
+  mode,
+  skillEffects = NO_SKILLS,
+  showBoardStatus = true,
+}: PlayerListProps) {
   const locale = useLocale();
   const dict = strings[locale];
   const t = dict.play.lobby;
@@ -59,9 +67,11 @@ export default function PlayerList({ players, hostId, mode, skillEffects = NO_SK
             <th scope="col" className="py-1 pr-2">
               {t.connected}
             </th>
-            <th scope="col" className="py-1 pr-2">
-              {t.submitted}
-            </th>
+            {showBoardStatus && (
+              <th scope="col" className="py-1 pr-2">
+                {t.submitted}
+              </th>
+            )}
             {showLoadout && (
               <th scope="col" className="py-1 pr-2">
                 {t.loadoutLabel}
@@ -101,7 +111,9 @@ export default function PlayerList({ players, hostId, mode, skillEffects = NO_SK
                     {player.connected ? t.connected : t.disconnected}
                   </span>
                 </td>
-                <td className="py-2 pr-2 text-ice/70">{player.hasSubmittedBoard ? t.submitted : t.waiting}</td>
+                {showBoardStatus && (
+                  <td className="py-2 pr-2 text-ice/70">{player.hasSubmittedBoard ? t.submitted : t.waiting}</td>
+                )}
                 {showLoadout && (
                   <td className="py-2 pr-2 text-ice/70">
                     {player.botSkills?.length

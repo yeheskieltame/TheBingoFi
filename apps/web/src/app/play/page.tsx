@@ -571,7 +571,8 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
                   name="joinCode"
                   value={joinCode}
                   onChange={(event) => setJoinCode(event.target.value)}
-                  placeholder="ABC123"
+                  // Room codes are 8 characters (server ROOM_CODE_LENGTH), never 0/1/I/O.
+                  placeholder="ABCD2345"
                   /* A WELL like NicknameField's input: hall-deep ground, gold focus ring, no hairline (spec 2026-09-04 §1). */
                   className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-mono text-sm uppercase tracking-widest text-cream placeholder:tracking-normal placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                 />

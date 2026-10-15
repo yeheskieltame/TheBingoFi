@@ -24,7 +24,8 @@ import { useSkillMetadata } from "@/hooks/useSkillMetadata";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
-import { greetingKeyFor, stackedGreeting } from "@/lib/greeting";
+import { greetingKeyFor, nameWidthUnits, stackedGreeting } from "@/lib/greeting";
+import { clampNickname } from "@/lib/playerName";
 
 /**
  * Home: the launcher's dashboard. It picks no game mode any more - that is
@@ -104,7 +105,7 @@ export default function Home() {
    * `mounted` snapshot as everything else on this page: no hydration
    * mismatch, and no time-of-day word guessed on the server.
    */
-  const displayName = nickname.trim() || t.shell.guest;
+  const displayName = clampNickname(nickname) || t.shell.guest;
   // Split rather than `.replace()`: the name is printed as gilt display caps
   // while the rest of the line stays `cream` Nunito, so the two halves of
   // the sentence have to be separate nodes. Before mount the template is just
@@ -122,7 +123,8 @@ export default function Home() {
       {/* The lobby's top row: the greeting with the mascot out in the world
           beside it (left), the level card (right), after the reference. */}
       <section className="relative grid items-end gap-4 lg:grid-cols-12">
-        <header className="relative min-h-44 lg:col-span-6 lg:min-h-56">
+        {/* A size container: the name line sizes itself to the room beside the mascot (globals.css .greeting-name). */}
+        <header className="@container relative min-h-44 lg:col-span-6 lg:min-h-56">
           <h1 className="relative z-10 text-cream">
             {!greeting.leadBelow && greeting.lead.length > 0 && (
               <span className="block font-game text-sm uppercase tracking-[0.3em] text-[#9fb4ff] sm:text-base">
@@ -131,7 +133,10 @@ export default function Home() {
             )}
             {/* Which line leads is the locale template's call (lib/greeting.ts's
                 stackedGreeting); ko keeps "님," welded to the name. */}
-            <span className="title-game mt-1 text-6xl uppercase leading-[1.05] sm:text-7xl">
+            <span
+              className="title-game greeting-name mt-1 uppercase leading-[1.05]"
+              style={{ "--name-units": nameWidthUnits(displayName + greeting.glue) } as React.CSSProperties}
+            >
               {displayName}
               {greeting.glue}
             </span>

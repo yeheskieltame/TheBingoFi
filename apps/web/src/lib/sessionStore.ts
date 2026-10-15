@@ -20,6 +20,7 @@
  * a recompute actually differs (`sameSnapshot`), never rebuilt per call.
  */
 
+import { clampNickname } from "./playerName.ts";
 import { selectSession, type ActiveSession, type SessionWalletState } from "./session.ts";
 import { getNicknameFor, getStoredAccountId, getStoredIdentityToken, getWalletSessions } from "./storage.ts";
 
@@ -117,5 +118,6 @@ export function notifySessionStorageChanged(): void {
  * brand-new-guest room-join default is unchanged.
  */
 export function getSessionNickname(): string {
-  return getSessionSnapshot().nickname;
+  // What the server is sent: a name stored before the inputs were capped still enters a room.
+  return clampNickname(getSessionSnapshot().nickname);
 }

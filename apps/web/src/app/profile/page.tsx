@@ -83,7 +83,7 @@ export default function MyProfilePage() {
   // tint seeded on the accountId so the disc survives a rename) - one tested
   // rule, two surfaces, rather than a second copy of it here.
   const display = playerChipDisplay(progression, accountId, shownNickname);
-  const summary = questSummary(quests.progress);
+  const summary = questSummary(quests.progress, quests.quests);
 
   const owned = (catalog.catalog ?? []).filter((entry) => (ownership.balances.get(entry.skillId) ?? 0n) > 0n);
   const chainError = catalog.error ?? ownership.error;
@@ -137,7 +137,8 @@ export default function MyProfilePage() {
         <div className="relative flex flex-col items-center gap-5">
           <div
             aria-hidden
-            className="pointer-events-none absolute left-1/2 top-[38%] size-[26rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgb(198_160_84/0.2),transparent_65%)]"
+            // Never wider than the screen: on a phone a 26rem glow widened the page into a sideways scroll.
+            className="pointer-events-none absolute left-1/2 top-[38%] size-[min(26rem,100vw)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgb(198_160_84/0.2),transparent_65%)]"
           />
           <Tilt3D maxY={12} maxX={10} className="relative">
             <GiltRing size={MEDALLION_SIZE}>

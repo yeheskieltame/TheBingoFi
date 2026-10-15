@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import { useState } from "react";
 import type { IconType } from "react-icons";
-import { LuCalendarCheck, LuFlag, LuFlame, LuScrollText, LuShield, LuStar, LuTrophy } from "react-icons/lu";
+import { LuArrowUp, LuCalendarCheck, LuFlag, LuFlame, LuScrollText, LuShield, LuStar, LuTrophy } from "react-icons/lu";
 
 import { STAMPS, type ActivityEvent, type ActivityKind, type Stamp } from "@thebingofi/protocol";
 import { useLocale } from "@thebingofi/i18n/react";
@@ -12,7 +13,9 @@ import PlayerLink from "@/components/PlayerLink";
 import PlazaAvatar from "@/components/PlazaAvatar";
 import { muteKey } from "@/hooks/useMutedPlayers";
 import { strings } from "@/i18n";
+import { holdBackLive } from "@/lib/feedHoldback";
 import { aroundName, type TemplateValues } from "@/lib/feedSentence";
+import { countText } from "@/lib/plural";
 import { relativeTime } from "@/lib/relativeTime";
 
 const KIND_ICONS: Record<ActivityKind, IconType> = {
@@ -44,6 +47,11 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
   const locale = useLocale();
   const t = strings[locale].clubhouse;
   const f = t.feed;
+  /** Cards the viewer has had on screen; live ones wait behind the "N new" pill (lib/feedHoldback.ts). */
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const revealAll = () => setSeen(new Set((events ?? []).map((event) => event.id)));
+  // The first list (or a whole new one) counts as seen - React's adjust-state-during-render pattern.
+  if (events && events.length > 0 && !events.some((event) => seen.has(event.id))) revealAll();
 
   if (events === null) {
     return (
@@ -55,7 +63,10 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
     );
   }
 
-  const visible = events.filter((event) => !muted.has(muteKey(event)));
+  const { shown: visible, held } = holdBackLive(
+    events.filter((event) => !muted.has(muteKey(event))),
+    seen,
+  );
 
   if (visible.length === 0) {
     return (
@@ -99,6 +110,18 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
 
   return (
     <div className="space-y-3">
+      {held > 0 && (
+        <div className="sticky top-3 z-20 flex justify-center">
+          <button
+            type="button"
+            onClick={revealAll}
+            className="inline-flex items-center gap-1.5 rounded-full bg-arctic-deep px-4 py-1.5 font-display text-sm font-bold text-cream shadow-lg shadow-black/50 ring-1 ring-gold/50 transition-colors hover:bg-card-raised"
+          >
+            <LuArrowUp aria-hidden className="size-4" />
+            {countText(f.newCards, held)}
+          </button>
+        </div>
+      )}
       <div className="relative rounded-3xl bg-card card-lit">
         <GiltFrame corners={false} className="rounded-3xl" />
         <ul className="divide-y divide-gold/12">

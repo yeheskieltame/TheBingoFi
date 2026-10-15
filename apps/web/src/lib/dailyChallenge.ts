@@ -87,9 +87,17 @@ export function parseChallenge(
   return possible(score, calls, mask) ? { nickname, number, score, calls, mask } : undefined;
 }
 
-/** How a result stands against the challenge: the higher score wins, fewer calls breaks a tie. */
-export function versus(mine: { score: number; callsToBingo: number }, theirs: DailyChallenge): "won" | "lost" | "tied" {
+/**
+ * How a result stands against the challenge: the higher score wins, fewer calls breaks a tie.
+ * The viewer's own link (their name, their exact result) is "own", not a dead heat with themselves.
+ */
+export function versus(
+  mine: { score: number; callsToBingo: number; nickname?: string; mask?: number },
+  theirs: DailyChallenge,
+): "won" | "lost" | "tied" | "own" {
   if (mine.score !== theirs.score) return mine.score > theirs.score ? "won" : "lost";
   if (mine.callsToBingo !== theirs.calls) return mine.callsToBingo < theirs.calls ? "won" : "lost";
-  return "tied";
+  const sameName =
+    mine.nickname !== undefined && cleanName(mine.nickname).toLowerCase() === theirs.nickname.toLowerCase();
+  return sameName && mine.mask === theirs.mask ? "own" : "tied";
 }
