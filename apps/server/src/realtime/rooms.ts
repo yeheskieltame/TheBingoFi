@@ -814,7 +814,8 @@ export interface ExitResult {
  *  - lobby + leave: the seat is removed.
  *  - lobby/draft/playing + disconnect: the seat is kept, marked disconnected,
  *    and can be resumed until the realtime layer's grace timer gives up. A
- *    lobby hands host on to a seat that is still here.
+ *    host keeps host meanwhile, so a reload comes back as host; only when
+ *    the grace expires (dropAwaySeat, a leave) does host pass on.
  *  - draft + leave: the seat is removed (a bot room is deleted).
  *  - playing + leave: the player forfeits - they get a played loss, and the
  *    last player standing wins.
@@ -840,7 +841,6 @@ export function exitRoom(code: string, playerId: string, kind: ExitKind): ExitRe
 
   if (kind === "disconnect") {
     player.connected = false;
-    if (room.phase === "lobby" && room.hostId === playerId) handOverHost(room);
     touch(room);
     return { room, awaitingReconnect: true };
   }

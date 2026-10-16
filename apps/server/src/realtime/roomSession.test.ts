@@ -164,6 +164,45 @@ test(
   },
 );
 
+interface SeatsView {
+  hostId: string;
+  players: { playerId: string; connected: boolean }[];
+}
+
+test(
+  "a host who reloads the lobby comes back as host; away past the grace, host passes on",
+  { timeout: 15_000 },
+  async () => {
+    await withServer({ reconnectGraceMs: 300 }, async (connect) => {
+      const [host, guest] = [await connect(), await connect()];
+      const hostAccount = await hello(host);
+      await hello(guest);
+      const created = await emit(host, "room:create", { nickname: "Host" });
+      if (!created.ok) throw new Error(created.error);
+      const hostSeat = created.playerId as string;
+      const joined = await emit(guest, "room:join", { code: created.code, nickname: "Guest" });
+      if (!joined.ok) throw new Error(joined.error);
+
+      // The reload: the old socket drops, a new one says hello with the same token and resumes.
+      const away = waitFor<SeatsView>(guest, "room:state", (view) => view.players.some((p) => !p.connected));
+      host.disconnect();
+      assert.equal((await away).hostId, hostSeat, "the guest is not made host while the host reloads");
+      const back = await connect();
+      await hello(back, hostAccount.token);
+      const resumed = await emit(back, "room:resume", {});
+      if (!resumed.ok) throw new Error(resumed.error);
+      assert.equal(resumed.playerId, hostSeat);
+      assert.equal((resumed.view as SeatsView).hostId, hostSeat, "same account, same seat, still host");
+
+      // Gone for good: once the grace runs out the seat goes and the guest hosts.
+      const handedOver = waitFor<SeatsView>(guest, "room:state", (view) => view.players.length === 1);
+      back.disconnect();
+      assert.equal((await handedOver).hostId, joined.playerId);
+      assert.equal((await emit(guest, "draft:start", {})).code, "NOT_ENOUGH_PLAYERS", "the guest is host now");
+    });
+  },
+);
+
 test("a waiting Quick Match player keeps their place through a connection blip", { timeout: 15_000 }, async () => {
   await withServer({}, async (connect) => {
     const a = await connect();

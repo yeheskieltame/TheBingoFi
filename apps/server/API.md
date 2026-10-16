@@ -326,8 +326,9 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   open). The first two timeouts in a row are auto-called; the third forfeits the seat without a call. Any call or
   skill resets the count. No clock on a bot's turn or while a Nullify window is open.
 - **Draft clock (60 s).** `LobbyView.draftDeadline`; at zero every missing board is auto-arranged and the match starts.
-- **Reconnect grace (60 s).** A dropped socket keeps its lobby/draft/playing seat (`connected: false`; a lobby hands
-  host on to a player who is still there). The client calls `room:resume` after `identity:hello` on the new socket to
+- **Reconnect grace (60 s).** A dropped socket keeps its lobby/draft/playing seat (`connected: false`; a host stays
+  host, so a lobby reload comes back as host, and only when the grace expires does host pass on to a player who is
+  still there; `room:leave` hands it on at once). The client calls `room:resume` after `identity:hello` on the new socket to
   take it back (acks like `room:join`, then `room:state` and `match:state` follow); `room:resume({ code })` also
   reaches the player's seat in that room once its match has finished, to show the result. Grace expiry drops a
   lobby/draft seat or forfeits a playing one, and a seat still away when the draft clock runs out (while someone else
