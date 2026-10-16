@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
-import { isCodeRoom, resumedOtherRoom, type MatchEntryRequest } from "./matchEntry.ts";
+import { isCodeRoom, matchFlagsAt, resumedOtherRoom, type MatchEntryRequest } from "./matchEntry.ts";
 
 function seat(overrides: Partial<LobbyPlayerView> = {}): LobbyPlayerView {
   return { playerId: "p1", nickname: "kiel", connected: true, hasSubmittedBoard: false, isBot: false, ...overrides };
@@ -61,5 +61,29 @@ describe("resumedOtherRoom", () => {
 
   it("always flags a resume when a new friends' room was asked for", () => {
     assert.equal(resumedOtherRoom(ask({}), room()), true);
+  });
+});
+
+describe("matchFlagsAt", () => {
+  it("closes a Leave confirm left open when the match ended, so the next match starts without it", () => {
+    let flags = { leaveDialogOpen: true, resumedOnEntry: false };
+    flags = matchFlagsAt("playing", flags);
+    assert.equal(flags.leaveDialogOpen, true, "still open while there is a match to leave");
+    for (const phase of ["finished", "lobby", "draft", "playing"] as const) flags = matchFlagsAt(phase, flags);
+    assert.equal(flags.leaveDialogOpen, false);
+  });
+
+  it("drops the resume notice once the resumed match is over, so a Play Again match doesn't show it", () => {
+    let flags = { leaveDialogOpen: false, resumedOnEntry: true };
+    flags = matchFlagsAt("playing", flags);
+    assert.equal(flags.resumedOnEntry, true, "shown for the match it was resumed into");
+    for (const phase of ["finished", "draft", "playing"] as const) flags = matchFlagsAt(phase, flags);
+    assert.equal(flags.resumedOnEntry, false);
+  });
+
+  it("returns the same object when nothing changes (safe to set while rendering)", () => {
+    const flags = { leaveDialogOpen: false, resumedOnEntry: true };
+    assert.equal(matchFlagsAt("lobby", flags), flags);
+    assert.equal(matchFlagsAt(null, flags), flags);
   });
 });
