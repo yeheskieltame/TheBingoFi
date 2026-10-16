@@ -217,6 +217,12 @@ function PlayScreen() {
     router.push("/");
   }
 
+  /** A full page load: the entry request is frozen at mount, so a client-side push would keep the old one. */
+  function handleFallback(query: string) {
+    room.leaveRoom();
+    window.location.assign(`/play/match${query}`);
+  }
+
   /** Nothing to show yet and the entry failed (bad code, full room, invalid nickname): the banner offers the way out. */
   const entryFailed = room.phase === null && room.state.error !== null;
   const showResumeNotice =
@@ -554,6 +560,7 @@ function PlayScreen() {
               pending={room.state.pending}
               onStartDraft={room.startDraft}
               onLeave={handleLeave}
+              onFallback={handleFallback}
               connectedWalletAddress={wallet.address}
               walletLinkPending={room.state.pending}
               onLinkWallet={handleLinkWallet}

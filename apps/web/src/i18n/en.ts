@@ -311,6 +311,9 @@ export const en = {
       visibilityPrivate: "Private",
       waitingForPlayers: "Waiting for players",
       autoStartNote: "match starts automatically once full",
+      slowFill: "Taking a while to fill up. Keep waiting, or:",
+      slowFillBot: "Play VS Bot now",
+      slowFillSmaller: "Find a 2-player match",
       botBadge: "BOT",
     },
     draft: {

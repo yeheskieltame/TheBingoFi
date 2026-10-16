@@ -217,6 +217,9 @@ export const ko: AppDictionary = {
       visibilityPrivate: "비공개",
       waitingForPlayers: "플레이어를 기다리는 중",
       autoStartNote: "인원이 다 차면 매치가 자동으로 시작됩니다",
+      slowFill: "인원이 모이는 데 시간이 걸리고 있습니다. 계속 기다리시거나:",
+      slowFillBot: "지금 봇과 대전하기",
+      slowFillSmaller: "2인 매치 찾기",
       botBadge: "BOT",
     },
     draft: {
