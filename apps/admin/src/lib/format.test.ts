@@ -5,6 +5,7 @@ import {
   formatDateTime,
   formatDetail,
   formatDuration,
+  formatEth,
   formatNumber,
   formatPercent,
   formatSigned,
@@ -13,6 +14,14 @@ import {
   shortId,
   shortWallet,
 } from "./format.ts";
+
+describe("formatEth", () => {
+  it("shows a wei string in ETH without rounding", () => {
+    assert.equal(formatEth("6666010000000000"), "0.00666601");
+    assert.equal(formatEth("0"), "0");
+    assert.equal(formatEth("1000000000000000001"), "1.000000000000000001");
+  });
+});
 
 describe("percent and ratio", () => {
   it("formats 0..1 as a percentage", () => {

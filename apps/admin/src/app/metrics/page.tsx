@@ -8,6 +8,7 @@ import { AddExclusionForm, ImportRosterForm } from "@/components/ExclusionForms"
 import { ExclusionsTable } from "@/components/ExclusionsTable";
 import { KpiCard } from "@/components/KpiCard";
 import { MetricsTable } from "@/components/MetricsTable";
+import { OnchainSection } from "@/components/OnchainSection";
 import { Empty, ErrorNotice, Loading, Mono, PageHeader, Section, Time } from "@/components/ui";
 import { useAdminMutation, useExclusions, useMetrics } from "@/hooks/queries";
 import { useCan } from "@/hooks/useAdminSession";
@@ -46,6 +47,22 @@ const DEFINITIONS: readonly (readonly [string, string])[] = [
   [
     "Referrals",
     "Sign-ups through a referral link, on the day they joined; counted on the day the friend linked a wallet and finished a match. The new account decides exclusion.",
+  ],
+  [
+    "On-chain transactions",
+    "Distinct GIWA Sepolia transactions, by block time (UTC), with at least one user event on the live contracts: a Marketplace purchase (Purchased) or voucher redemption (VoucherRedeemed), a SkillCollection transfer or burn between holders (TransferSingle / TransferBatch; mints are the purchase itself), or an approval (ApprovalForAll). Admin calls (sales setup, skill creation, roles, withdrawals) never count; SkillFactory and SkillRegistry have no user functions. Reverted transactions emit no events and don't count.",
+  ],
+  [
+    "On-chain wallets",
+    "Distinct wallets behind those events: the buyer of a purchase, the player a voucher mints to (anyone may submit it), the caller of a transfer or burn, the holder who set an approval. The window and all-time figures count each wallet once.",
+  ],
+  [
+    "Purchase volume",
+    "What buyers paid (Purchased.total), in testnet ETH. A wallet may send more than the price; the excess is refunded in the same transaction and not counted, so this is lower than the explorer's transaction values. Vouchers mint for off-chain credits and add nothing.",
+  ],
+  [
+    "On-chain exclusions",
+    "Every on-chain number leaves out the deployer, the treasury and each contract's owner() (read from the contracts at every scan), and the wallets on the exclusion list: wallet keys, and the wallet linked to each excluded account.",
   ],
 ];
 
@@ -173,6 +190,12 @@ export default function MetricsPage() {
           <Section title="By day">
             <MetricsTable data={data} />
           </Section>
+
+          {data.onchain ? (
+            <Section title="On-chain · GIWA Sepolia">
+              <OnchainSection onchain={data.onchain} />
+            </Section>
+          ) : null}
         </>
       ) : null}
 
@@ -186,6 +209,10 @@ export default function MetricsPage() {
             <span className="font-semibold text-ink">Daily challenge link visits</span> (
             <span className="font-mono">?vs=</span> links). The web app reads the link in the browser; nothing reaches
             the server, so visits aren&apos;t counted anywhere yet.
+          </li>
+          <li>
+            <span className="font-semibold text-ink">Earlier contract deployments.</span> The on-chain numbers cover the
+            live contracts (v2, deployed 2026-10-05). Purchases on the test deployments before that are not counted.
           </li>
         </ul>
       </Section>
@@ -206,6 +233,7 @@ export default function MetricsPage() {
           <p className="mb-3 max-w-3xl text-ink-2">
             Accounts left out of every number above: the seeded roster (BIN-10) and the team&apos;s own wallets. A
             wallet key matches the account that wallet is linked to; an account id matches that account even as a guest.
+            On-chain, a wallet key leaves out that wallet, and an account id the wallet linked to that account.
           </p>
           <ErrorNotice error={exclusions.error} />
           {exclusions.isPending ? <Loading /> : null}

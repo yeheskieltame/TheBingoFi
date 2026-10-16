@@ -1,6 +1,13 @@
 /** Display formatting. Pure and deterministic (UTC, en-US), so it tests without a clock. */
 
+import { formatEther } from "viem";
+
 export const EMPTY = "—";
+
+/** A wei amount (decimal string, as the API sends it) in ETH, exact: "0.00666601". */
+export function formatEth(wei: string): string {
+  return formatEther(BigInt(wei));
+}
 
 /** part / total, or null when there is nothing to divide by. */
 export function ratio(part: number, total: number): number | null {
