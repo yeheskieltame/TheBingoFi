@@ -18,7 +18,8 @@ export type AdminAction =
   | "season.create"
   | "quest.edit"
   | "settings.points"
-  | "skills.edit";
+  | "skills.edit"
+  | "metrics.exclude";
 
 const RANK: Readonly<Record<AdminRole, number>> = { viewer: 0, admin: 1, owner: 2 };
 
@@ -35,6 +36,7 @@ const REQUIRED: Readonly<Record<AdminAction, AdminRole>> = {
   "quest.edit": "admin",
   "settings.points": "owner",
   "skills.edit": "admin",
+  "metrics.exclude": "admin",
 };
 
 export const ADMIN_ROLES: readonly AdminRole[] = ["owner", "admin", "viewer"];

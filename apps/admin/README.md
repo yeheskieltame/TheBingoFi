@@ -1,6 +1,7 @@
 # @thebingofi/admin
 
-The back office (Next.js 16, App Router, client-rendered): KPIs, player moderation (ban, BP adjustments, rename),
+The back office (Next.js 16, App Router, client-rendered): KPIs, the Metrics page (per-day numbers for the weekly
+report, with the exclusion list for seeded and team accounts), player moderation (ban, BP adjustments, rename),
 matches, the flag review queue, Plaza moderation, seasons, the audit log, admins and the game announcement. Internal
 tool: English only, black and white, dense tables.
 
@@ -9,8 +10,8 @@ Sign-in is a wallet signature: connect an injected wallet, `POST /admin/auth/non
 `Authorization: Bearer`; any 401 returns to the login screen. The wallet must be in the server's `ADMIN_WALLETS`
 (owners) or added by an owner under Settings.
 
-Roles: `viewer` reads; `admin` also moderates players, flags, Plaza and the announcement; `owner` also manages admins
-and seasons. The UI hides what a role can't do (`src/lib/permissions.ts`); the server enforces it regardless.
+Roles: `viewer` reads; `admin` also moderates players, flags, Plaza and the announcement and edits the metrics
+exclusion list; `owner` also manages admins and seasons. The UI hides what a role can't do (`src/lib/permissions.ts`); the server enforces it regardless.
 
 ```
 src/

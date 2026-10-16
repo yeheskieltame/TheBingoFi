@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AdminFlagStatus } from "@thebingofi/protocol";
+import type { AdminFlagStatus, AdminMetricsDays } from "@thebingofi/protocol";
 
 import { adminApi } from "@/lib/adminClient";
 
@@ -50,12 +50,17 @@ export const useSkillMeta = () => useQuery({ queryKey: ["skill-meta"], queryFn: 
 export const usePointsOverview = () =>
   useQuery({ queryKey: ["points-overview"], queryFn: () => adminApi.pointsOverview(), refetchInterval: 60_000 });
 
+export const useMetrics = (days: AdminMetricsDays) =>
+  useQuery({ queryKey: ["metrics", days], queryFn: () => adminApi.metrics(days) });
+
+export const useExclusions = () => useQuery({ queryKey: ["exclusions"], queryFn: () => adminApi.exclusions() });
+
 export const useSettings = () => useQuery({ queryKey: ["settings"], queryFn: () => adminApi.settings() });
 
 export const useAnnouncement = () => useQuery({ queryKey: ["announcement"], queryFn: () => adminApi.announcement() });
 
 /** A write. Every write changes something (and the audit log), so success refetches what is on screen. */
-export function useAdminMutation<TVars>(fn: (vars: TVars) => Promise<unknown>) {
+export function useAdminMutation<TVars, TData = unknown>(fn: (vars: TVars) => Promise<TData>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,

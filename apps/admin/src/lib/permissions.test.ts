@@ -11,6 +11,7 @@ const ADMIN_ACTIONS: readonly AdminAction[] = [
   "plaza.delete",
   "club.moderate",
   "announcement.edit",
+  "metrics.exclude",
 ];
 const OWNER_ACTIONS: readonly AdminAction[] = ["admins.manage", "season.create"];
 

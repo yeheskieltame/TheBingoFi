@@ -8,7 +8,13 @@ import { useState, type ReactNode } from "react";
 import { Wallet } from "@/components/ui";
 
 const NAV: readonly { readonly group: string; readonly items: readonly { href: string; label: string }[] }[] = [
-  { group: "", items: [{ href: "/", label: "Overview" }] },
+  {
+    group: "",
+    items: [
+      { href: "/", label: "Overview" },
+      { href: "/metrics", label: "Metrics" },
+    ],
+  },
   {
     group: "Players & economy",
     items: [

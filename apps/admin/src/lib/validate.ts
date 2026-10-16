@@ -36,6 +36,21 @@ export function isWalletAddress(input: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(input.trim());
 }
 
+export function isAccountId(input: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.trim());
+}
+
+/** The server's exclusion label limit (apps/server/src/admin/validate.ts). */
+export const MAX_EXCLUSION_LABEL_LENGTH = 64;
+
+/** One exclusion key typed by hand: a wallet or an account id, lowercased like the server stores it. */
+export function parseExclusionKey(input: string): Parsed<{ wallet: string } | { accountId: string }> {
+  const value = input.trim().toLowerCase();
+  if (isWalletAddress(value)) return { ok: true, value: { wallet: value } };
+  if (isAccountId(value)) return { ok: true, value: { accountId: value } };
+  return { ok: false, error: "Enter a 0x wallet address (40 hex characters) or an account id (UUID)." };
+}
+
 /** Season ids are short slugs such as "S2" (the server's rule: 1-16 of A-Z, a-z, 0-9, _ or -). */
 export function parseSeasonId(input: string, existing: readonly string[]): Parsed<string> {
   const value = input.trim();
