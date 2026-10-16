@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { LobbyPlayerView, LobbyView } from "@thebingofi/protocol";
 
 import { useLocale } from "@thebingofi/i18n/react";
@@ -12,6 +12,10 @@ import ConnectWalletPrompt from "@/components/ConnectWalletPrompt";
 import PlayerList from "@/components/PlayerList";
 
 const NO_SKILLS: ReadonlyMap<number, string> = new Map();
+/** How long a Quick Match may sit unfilled before the lobby offers a way out (load test: size 5 often never fills). */
+const QUICK_FALLBACK_MS = 30_000;
+const FALLBACK_BOT_LEVEL = 3;
+const MIN_QUICK_SIZE = 2;
 
 export interface LobbyProps {
   readonly code: string;
@@ -30,6 +34,8 @@ export interface LobbyProps {
   readonly pending: boolean;
   readonly onStartDraft: () => void;
   readonly onLeave: () => void;
+  /** Leave this Quick Match for another entry (a `/play/match` query), offered once the room has waited too long. */
+  readonly onFallback?: (query: string) => void;
   /** Connected wallet address (see hooks/useWallet.ts), if any - independent of whether it's linked to THIS room yet. */
   readonly connectedWalletAddress?: string;
   readonly walletLinkPending?: boolean;
@@ -55,6 +61,7 @@ export default function Lobby({
   pending,
   onStartDraft,
   onLeave,
+  onFallback,
   connectedWalletAddress,
   walletLinkPending,
   onLinkWallet,
@@ -66,6 +73,15 @@ export default function Lobby({
   const effectNames: Record<string, string> = strings[locale].play.skills.effectNames;
   const me = players.find((player) => player.playerId === playerId);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const [slowFill, setSlowFill] = useState(false);
+
+  useEffect(() => {
+    if (!isQuickMatch) return;
+    const timer = setTimeout(() => setSlowFill(true), QUICK_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [isQuickMatch]);
+
+  const modeQuery = mode === "standard" ? "&mode=standard" : "";
 
   function copy(what: "code" | "link") {
     // The invite drops a friend straight into this room; one without a nickname is sent to the hub's Join tab with the code filled in.
@@ -178,9 +194,34 @@ export default function Lobby({
       )}
 
       {isQuickMatch ? (
-        <p className="rounded-2xl border border-glacier/40 bg-glacier/15 px-4 py-2.5 text-center text-sm text-frost/85">
-          {t.lobby.waitingForPlayers} {players.length}/{maxPlayers} · {t.lobby.autoStartNote}
-        </p>
+        <div className="space-y-3">
+          <p className="rounded-2xl border border-glacier/40 bg-glacier/15 px-4 py-2.5 text-center text-sm text-frost/85">
+            {t.lobby.waitingForPlayers} {players.length}/{maxPlayers} · {t.lobby.autoStartNote}
+          </p>
+          {slowFill && onFallback && (
+            <div className="space-y-2 text-center">
+              <p className="text-xs text-amber-200">{t.lobby.slowFill}</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onFallback(`?bot=${FALLBACK_BOT_LEVEL}${modeQuery}`)}
+                  className="rounded-full bg-glacier-deep px-5 py-2 font-display text-sm font-bold text-frost transition-colors hover:bg-glacier"
+                >
+                  {t.lobby.slowFillBot}
+                </button>
+                {maxPlayers > MIN_QUICK_SIZE && (
+                  <button
+                    type="button"
+                    onClick={() => onFallback(`?quick=${MIN_QUICK_SIZE}${modeQuery}`)}
+                    className="rounded-full border border-white/15 px-5 py-2 font-display text-sm font-semibold text-ice/80 transition-colors hover:border-white/35 hover:text-frost"
+                  >
+                    {t.lobby.slowFillSmaller}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       ) : isHost ? (
         <div className="space-y-1">
           <button
