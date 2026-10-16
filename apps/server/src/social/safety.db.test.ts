@@ -18,7 +18,7 @@ import { pool } from "../db/pool.ts";
 import { createIdentityStore } from "../identity/identity.ts";
 import { createPlazaStore } from "../plaza/plaza.ts";
 import { createPointsStore, type MatchRecord } from "../points/pointsStore.ts";
-import { createActivityStore, FEED_PAGE } from "./activityStore.ts";
+import { createActivityStore, FEED_PAGE, parseFeedCursor } from "./activityStore.ts";
 
 const RUN = process.env.RUN_DB_TESTS === "1" && !!pool;
 const skip = RUN ? false : "set RUN_DB_TESTS=1 and DATABASE_URL to a scratch Postgres database to run these";
@@ -75,6 +75,18 @@ test("safety.db.test.ts", { skip }, async (t) => {
     }
     assert.deepEqual([...seen].sort(), [...ids].sort());
   });
+
+  await t.test(
+    "feed: a cursor from before 4713 BC (Postgres' oldest timestamp) is an empty page, not an error",
+    async () => {
+      const feed = createActivityStore(pool);
+      for (const before of [-8.64e15, -210_870_000_000_000]) {
+        const { before: cursor, beforeId } = parseFeedCursor({ before, beforeId: randomUUID() });
+        assert.deepEqual(await feed.list(undefined, cursor, undefined, beforeId), [], String(before));
+        assert.deepEqual(await feed.list(undefined, parseFeedCursor({ before }).before), [], String(before));
+      }
+    },
+  );
 
   await t.test("feed: a double-tap toggles twice (ends off), and an upper-case id answers the stored one", async () => {
     const feed = createActivityStore(pool);

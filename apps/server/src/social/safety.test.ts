@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 
 import { BOARD_SIZE, EngineError } from "@thebingofi/engine";
-import { createActivityStore, FEED_PAGE } from "./activityStore.ts";
+import { createActivityStore, FEED_PAGE, parseFeedCursor } from "./activityStore.ts";
 import { validateClubName, validateClubTag } from "./clubStore.ts";
 import { createRealtimeServer, type RealtimeServerOptions } from "../realtime/server.ts";
 
@@ -160,7 +160,21 @@ test("feed:history: an out-of-range or malformed cursor is INVALID_PAYLOAD, not 
       "INVALID_PAYLOAD",
     );
     assert.equal(codeOf(await emit(socket, "feed:history", {})), "ok");
+    // Older than any card but still a JS date: an empty page.
+    const ancient = await emit(socket, "feed:history", { before: -8.64e15 });
+    assert.deepEqual(ancient, { ok: true, events: [] });
   });
+});
+
+test("a feed cursor older than any card is clamped into the range Postgres can store", () => {
+  // timestamptz starts at 4713 BC (about -2.1e14 ms); a JS date reaches -8.64e15.
+  for (const before of [-8.64e15, -210_870_000_000_000, -1]) {
+    const cursor = parseFeedCursor({ before, beforeId: "00000000-0000-4000-8000-000000000000" });
+    assert.ok(cursor.before !== undefined && cursor.before >= 0, `${before} -> ${cursor.before}`);
+    assert.equal(cursor.beforeId, "00000000-0000-4000-8000-000000000000");
+  }
+  const now = Date.now();
+  assert.deepEqual(parseFeedCursor({ before: now }), { before: now }, "a real time is kept as it is");
 });
 
 test("feed paging with (before, beforeId) returns every card, even many in one millisecond", async () => {
