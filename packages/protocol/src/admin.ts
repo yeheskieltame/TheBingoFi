@@ -445,6 +445,76 @@ export interface AdminMetricsResponse {
   };
   /** Accounts the exclusion list matches now, and how many keys it holds. */
   readonly excluded: { readonly accounts: number; readonly entries: number };
+  /** User transactions with the live contracts on GIWA Sepolia, same window; null when the server has no chain configured. */
+  readonly onchain: AdminOnchainMetrics | null;
+}
+
+/**
+ * One UTC day (by block time) of user transactions with the live contracts.
+ * Every count leaves out the default-excluded addresses and the wallets on
+ * the exclusion list; apps/server/API.md §7 defines which events count.
+ */
+export interface AdminOnchainDay {
+  /** "YYYY-MM-DD", UTC. */
+  readonly day: string;
+  /** Distinct wallets behind the counted events. */
+  readonly wallets: number;
+  /** Distinct transactions with at least one counted event. */
+  readonly transactions: number;
+  /** Marketplace `Purchased` events (one per `buy`). */
+  readonly purchases: number;
+  /** Sum of `Purchased.total` (the price paid, refunds already deducted), in wei, as a decimal string. */
+  readonly volumeWei: string;
+}
+
+export type AdminOnchainTotals = Omit<AdminOnchainDay, "day">;
+
+export interface AdminOnchainContract {
+  readonly name: string;
+  /** Lowercase. */
+  readonly address: string;
+  /** The block it was created in. */
+  readonly deployBlock: number;
+  /** The events counted as user transactions; empty when every function needs a platform role. */
+  readonly userEvents: readonly string[];
+}
+
+/** An address left out of every on-chain number whatever the exclusion list says, and why. */
+export interface AdminOnchainExcludedAddress {
+  /** Lowercase. */
+  readonly address: string;
+  /** e.g. "Deployer (Deploy.s.sol broadcast)", "Marketplace treasury()". */
+  readonly sources: readonly string[];
+}
+
+/** A completed scan of the chain, aggregated for the window. */
+export interface AdminOnchainScan {
+  /** The last block scanned: the chain's safe head when the server last reached the RPC. */
+  readonly scannedToBlock: number;
+  /** That block's time (ISO 8601): every number is complete up to here. */
+  readonly asOf: string;
+  /** Newest day first, the same days as the off-chain rows. */
+  readonly rows: readonly AdminOnchainDay[];
+  /** `wallets` and `transactions` are distinct over the window; the rest are sums. */
+  readonly totals: AdminOnchainTotals;
+  /** Since the contracts were deployed. */
+  readonly overall: AdminOnchainTotals;
+  /** Wallets the exclusion list adds: wallet keys and the wallets linked to excluded accounts. */
+  readonly listExcludedWallets: number;
+}
+
+/**
+ * `scan` null: no scan has completed yet (RPC down, or the first scan is
+ * still running) and `error` says which. `scan` and `error` both set: the
+ * latest refresh failed and the numbers are from the last completed scan.
+ */
+export interface AdminOnchainMetrics {
+  readonly chainId: number;
+  readonly contracts: readonly AdminOnchainContract[];
+  /** Deployer, treasury and contract owners: listed in the code or read from the contracts at scan time. */
+  readonly defaultExcluded: readonly AdminOnchainExcludedAddress[];
+  readonly scan: AdminOnchainScan | null;
+  readonly error: string | null;
 }
 
 /** One key on the exclusion list: exactly one of `wallet` / `accountId` is set. */

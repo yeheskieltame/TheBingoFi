@@ -1,7 +1,8 @@
 /**
  * Opt-in Metrics tests against a REAL Postgres, over HTTP: every per-day
  * number, the window totals, D1/D7 retention, and the exclusion list (add,
- * import, remove, role gates, audit) applied to all of them.
+ * import, remove, role gates, audit) applied to all of them, the on-chain
+ * section included (over a scripted chain scan: no RPC).
  *
  * SKIPPED BY DEFAULT. Needs RUN_DB_TESTS=1 and DATABASE_URL pointing at a
  * scratch database; everything runs in its own `metrics_test` schema
@@ -23,11 +24,13 @@ import type {
   AdminExclusionListResponse,
   AdminMetricsDay,
   AdminMetricsResponse,
+  AdminOnchainDay,
   AdminSessionResponse,
 } from "@thebingofi/protocol";
 
 import { createHttpHandler } from "../api/http.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
+import type { ActivityEvent, ActivityRead, ActivityScan, ActivityScanner } from "../chain/activity.ts";
 import { migrate } from "../db/migrate.ts";
 import { createIdentityStore } from "../identity/identity.ts";
 import type { SignatureVerifier } from "../identity/siwe.ts";
@@ -49,6 +52,46 @@ const eoaVerifier: SignatureVerifier = {
 
 const wallet = (c: string): string => `0x${c.repeat(40)}`;
 
+/** The chain scan, scripted: what read() answers is whatever the test last set. */
+const DEPLOYER = wallet("9");
+const chain = {
+  current: { scan: null, error: "GIWA Sepolia RPC: not scanned yet" } as ActivityRead,
+};
+const scanner: ActivityScanner = {
+  chainId: 91342,
+  contracts: [
+    {
+      name: "Marketplace",
+      address: "0x53926A22912Afa178b7D6BfC2181D9FE2616aC82",
+      deployBlock: 1_000,
+      userEvents: ["Purchased"],
+    },
+  ],
+  listedExcluded: [{ address: DEPLOYER, sources: ["Deployer"] }],
+  read: async () => chain.current,
+};
+
+/** A completed scan: one event per [time, kind, wallet, tx, wei]; each in its own block. */
+function scanOf(rows: readonly [string, ActivityEvent["kind"], string, string, bigint?][]): ActivityScan {
+  const blockTimes = new Map<number, number>();
+  const events = rows.map(([at, kind, who, tx, wei], i): ActivityEvent => {
+    blockTimes.set(1_000 + i, Date.parse(at) / 1000);
+    return { kind, block: 1_000 + i, txHash: `0x${tx}`, wallet: who, wei: wei ?? 0n };
+  });
+  return {
+    events,
+    blockTimes,
+    scannedToBlock: 2_000,
+    scannedToTime: Date.parse("2026-10-16T11:55:00Z") / 1000,
+    // The scan read one more default from the contracts: an owner.
+    defaultExcluded: [
+      { address: DEPLOYER, sources: ["Deployer", "Marketplace owner()"] },
+      { address: wallet("d"), sources: ["SkillCollection owner()"] },
+    ],
+    completedAt: 0,
+  };
+}
+
 test("metrics.db.test.ts", { skip }, async (t) => {
   const pool = new Pool({ connectionString: DATABASE_URL, options: `-c search_path=${SCHEMA}` });
   await pool.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
@@ -65,7 +108,7 @@ test("metrics.db.test.ts", { skip }, async (t) => {
       leaderboardStore: createLeaderboardStore(undefined),
       dailySalt: "metrics-db-test",
       allowedOrigins: [ADMIN_ORIGIN],
-      admin: { pool, signatureVerifier: eoaVerifier, adminWallets: owner.address, now: () => NOW },
+      admin: { pool, signatureVerifier: eoaVerifier, adminWallets: owner.address, now: () => NOW, onchain: scanner },
     }),
   );
   await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -391,6 +434,88 @@ test("metrics.db.test.ts", { skip }, async (t) => {
       d7: { fromDay: "2026-10-02", toDay: "2026-10-08", cohort: 2, retained: 1 },
     });
     assert.deepEqual(m.overall, { accounts: 6, walletLinked: 4, referralsJoined: 1, referralsQualified: 1 });
+  });
+
+  await t.test("on-chain: the exclusion list's wallets and the defaults leave every number", async () => {
+    // Seed 2 is listed by account id; the wallet it links now is excluded with it.
+    await pool.query(`UPDATE players SET wallet = $2 WHERE id = $1`, [S2, wallet("5")]);
+    chain.current = {
+      scan: scanOf([
+        ["2026-10-01T10:00:00Z", "purchase", wallet("6"), "08", 500n], // before the window: all time only
+        ["2026-10-12T09:00:00Z", "purchase", wallet("6"), "07", 2_000n], // a wallet no account has: counts
+        ["2026-10-14T09:00:00Z", "voucher", wallet("d"), "06"], // the owner read during the scan
+        ["2026-10-15T09:00:00Z", "purchase", wallet("a"), "01", 1_000n], // A: counts
+        ["2026-10-15T10:00:00Z", "purchase", wallet("b"), "02", 9_000n], // Seed 1, listed by wallet
+        ["2026-10-16T09:00:00Z", "approval", wallet("5"), "03"], // Seed 2's wallet, listed by account id
+        ["2026-10-16T09:30:00Z", "transfer", wallet("2"), "04"], // a listed wallet nobody linked
+        ["2026-10-16T10:00:00Z", "purchase", DEPLOYER, "05", 7_000n], // the deployer
+      ]),
+      error: null,
+    };
+    const m = await data<AdminMetricsResponse>("GET", "/admin/metrics?days=7", { token: viewerToken });
+    assert.ok(m.onchain?.scan);
+    const { scan } = m.onchain;
+    assert.equal(m.onchain.error, null);
+    assert.equal(m.onchain.chainId, 91342);
+    assert.equal(m.onchain.contracts[0]!.address, "0x53926a22912afa178b7d6bfc2181d9fe2616ac82");
+    assert.deepEqual(
+      m.onchain.defaultExcluded.map((e) => e.address),
+      [DEPLOYER, wallet("d")],
+    );
+    assert.deepEqual([scan.scannedToBlock, scan.asOf], [2_000, "2026-10-16T11:55:00.000Z"]);
+    assert.equal(scan.listExcludedWallets, 4, "wallet keys 7, 2, b and Seed 2's linked wallet");
+    assert.deepEqual(
+      scan.rows.map((r) => r.day),
+      m.rows.map((r) => r.day),
+      "the same days as the off-chain rows",
+    );
+    const onchainDay = (d: string): AdminOnchainDay => scan.rows.find((r) => r.day === d)!;
+    assert.deepEqual(onchainDay("2026-10-15"), {
+      day: "2026-10-15",
+      wallets: 1,
+      transactions: 1,
+      purchases: 1,
+      volumeWei: "1000",
+    });
+    assert.deepEqual(onchainDay("2026-10-16"), {
+      day: "2026-10-16",
+      wallets: 0,
+      transactions: 0,
+      purchases: 0,
+      volumeWei: "0",
+    });
+    assert.equal(onchainDay("2026-10-14").transactions, 0);
+    assert.deepEqual(scan.totals, { wallets: 2, transactions: 2, purchases: 2, volumeWei: "3000" });
+    assert.deepEqual(scan.overall, { wallets: 2, transactions: 3, purchases: 3, volumeWei: "3500" });
+    await pool.query(`UPDATE players SET wallet = NULL WHERE id = $1`, [S2]);
+  });
+
+  await t.test("on-chain: an RPC outage leaves the off-chain numbers whole", async () => {
+    const lastScan = chain.current.scan;
+    chain.current = { scan: null, error: "GIWA Sepolia RPC: HTTP request failed." };
+    const down = await data<AdminMetricsResponse>("GET", "/admin/metrics?days=7", { token: viewerToken });
+    assert.equal(down.totals.newPlayers, 3, "the same off-chain numbers as before");
+    assert.deepEqual(down.retention.d1, { fromDay: "2026-10-08", toDay: "2026-10-14", cohort: 3, retained: 2 });
+    assert.deepEqual(down.onchain, {
+      chainId: 91342,
+      contracts: [
+        {
+          name: "Marketplace",
+          address: "0x53926a22912afa178b7d6bfc2181d9fe2616ac82",
+          deployBlock: 1_000,
+          userEvents: ["Purchased"],
+        },
+      ],
+      defaultExcluded: [{ address: DEPLOYER, sources: ["Deployer"] }],
+      scan: null,
+      error: "GIWA Sepolia RPC: HTTP request failed.",
+    });
+
+    // A failed refresh after a completed scan: the last numbers, with the error.
+    chain.current = { scan: lastScan, error: "GIWA Sepolia RPC: HTTP request failed." };
+    const stale = await data<AdminMetricsResponse>("GET", "/admin/metrics?days=7", { token: viewerToken });
+    assert.equal(stale.onchain?.error, "GIWA Sepolia RPC: HTTP request failed.");
+    assert.equal(stale.onchain?.scan?.totals.transactions, 3, "Seed 2's wallet is unlinked again, so it counts");
   });
 
   await t.test("30 days shows D7 per sign-up day; 1 day is today only", async () => {

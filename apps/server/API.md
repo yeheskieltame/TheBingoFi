@@ -1574,6 +1574,11 @@ chain.
     `createHttpHandler` (`resolveSkill`). `undefined` → `room:create` with
     `mode: "standard"` is rejected with "Chain not configured" and the
     metadata endpoint replies `503`.
+- `activity.ts` — the back office Metrics page's on-chain scan (§7
+  "Metrics"), with its own batched viem client: `createActivityScanner(opts)`
+  → `{ read() }` (never throws) over the user events of the committed
+  deployment, and `createDefaultActivityScanner(env?, deployment?)`, which
+  `admin/handler.ts` builds once per process. Gameplay never reads it.
 
 The `client` in every `reader.ts`/`skillService.ts` function is a thin
 interface (`ChainReadClient`, it only needs `readContract`) — a real viem
@@ -1585,7 +1590,7 @@ so both can be fully mocked in tests without touching a chain at all (see
 `realtime.test.ts`/`http.test.ts`).
 
 Tests: `apps/server/src/chain/reader.test.ts`, `catalogCache.test.ts`,
-`skillService.test.ts` (unit, plain `node --test`, fake clients) +
+`skillService.test.ts`, `activity.test.ts` (unit, plain `node --test`, fake clients) +
 `apps/server/src/chain/defaultVerifier.test.ts` (unit, env/deployment
 resolution without a real RPC) + `apps/server/src/chain/chain.integration.test.ts`
 (optional, really spawns anvil + forge — run it with `pnpm test:chain`,
@@ -1979,6 +1984,44 @@ NOT_FOUND`.
     `referralsQualified`: referrals that counted that day (`qualified_at`).
     The referred account decides exclusion.
   - `overall`: all time, exclusions applied.
+  - `onchain` (`AdminOnchainMetrics`, `null` without a committed
+    deployment): user transactions with the live contracts on GIWA Sepolia
+    (`chain/activity.ts` scans them, `admin/onchainMetrics.ts` counts them),
+    per UTC day by block time, the same days as `rows`, plus `totals` (the
+    window) and `overall` (since the deploy block). Counted events and the
+    wallet each is attributed to:
+
+    | Contract | Event | Wallet |
+    | --- | --- | --- |
+    | Marketplace | `Purchased` | `buyer` (called `buy`, paid `total`) |
+    | Marketplace | `VoucherRedeemed` | `to` (the player; anyone may submit a voucher) |
+    | SkillCollection | `TransferSingle` / `TransferBatch` from a holder (not a mint; a burn counts) | `operator` (called the transfer) |
+    | SkillCollection | `ApprovalForAll` | `account` |
+    | SkillFactory, SkillRegistry | none: every function needs a platform role | |
+
+    `wallets` / `transactions` are distinct wallets / transaction hashes
+    (distinct over the window in `totals`); `purchases` counts `Purchased`
+    events; `volumeWei` sums `Purchased.total` (wei, decimal string): the
+    price paid, so a refunded excess is not in it. Reverted transactions emit
+    nothing and never count. Every number leaves out `defaultExcluded` (the
+    deployer `DEPLOYER` and the deployment's treasury, listed in
+    `chain/activity.ts`, plus each contract's `owner()` and the Marketplace's
+    `treasury()`, read at every scan) and the exclusion list's wallets
+    (wallet keys and the wallet linked to each excluded account id;
+    `scan.listExcludedWallets` counts them).
+    - Scan: `eth_getLogs` from `DEPLOY_BLOCK` (contracts v2, block
+      37,886,006) to the chain's `safe` head, 10,000 blocks per call (the
+      public RPC's cap), 6 calls per batched request; block times from each
+      log's `blockTimestamp` (one `eth_getBlockByNumber` per block when a
+      provider leaves it out). Events and block times stay in memory; a
+      refresh scans only the new blocks, and a completed scan is served for
+      2 minutes without touching the RPC.
+    - Failure: the endpoint never fails or waits more than 8 s on the chain's
+      account. `scan: null` + `error`: no scan has completed (RPC down, or
+      the first scan still running, with its progress). `scan` + `error`:
+      the latest refresh failed and the numbers are the last completed
+      scan's. After a failure the RPC is left alone for 30 s.
+    - Earlier test deployments (before contracts v2) are not counted.
   - Not recorded server-side, so not reported: visits through Daily
     challenge links (`?vs=` is read by the web app only).
 - **Player detail**: `progression.seasonPoints` is the running season's
@@ -2041,11 +2084,14 @@ The one active announcement for the game, or `null`. No auth;
 | --- | --- |
 | `ADMIN_WALLETS` | empty: nobody can sign in until an owner is listed. A malformed entry stops the boot. |
 | `ALLOWED_ORIGINS` | must include the back office origin (`deploy/compose.yml` does). |
+| `RPC_URL` | the public GIWA Sepolia RPC; also what the Metrics page's on-chain scan reads (the committed deployment's addresses). |
 
 ### Tests
 
 `apps/server/src/admin/*.test.ts` run without a database (validation, sign-in
-helpers, the role table, the 503 mount). `admin.db.test.ts` and
+helpers, the role table, the 503 mount, the on-chain aggregation in
+`onchainMetrics.test.ts`; the scanner itself is `chain/activity.test.ts`, over
+a stubbed JSON-RPC transport). `admin.db.test.ts` and
 `metrics.db.test.ts` are opt-in and run in their own `admin_test` /
 `metrics_test` schemas:
 
