@@ -56,7 +56,9 @@ import {
   type QuestSqlRow,
   type SkillMetaSqlRow,
 } from "../liveops/liveOps.ts";
-import { deleteExclusion, insertExclusions, listExclusions, readMetrics } from "./metrics.ts";
+import type { ActivityScanner } from "../chain/activity.ts";
+import { deleteExclusion, insertExclusions, listExclusions, metricsWindow, readMetrics } from "./metrics.ts";
+import { readOnchainMetrics } from "./onchainMetrics.ts";
 import {
   AdminHttpError,
   encodeTimeCursor,
@@ -398,7 +400,8 @@ export interface AdminStore {
   removeExclusion(admin: string, id: string): Promise<null>;
 }
 
-export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
+/** `onchain`: the Metrics page's chain scan (../chain/activity.ts); null leaves that section out. */
+export function createAdminStore(pool: Pool, clock: () => Date, onchain: ActivityScanner | null = null): AdminStore {
   async function inTx<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await pool.connect();
     try {
@@ -1219,8 +1222,13 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
       });
     },
 
-    metrics(days) {
-      return readMetrics(pool, clock(), days);
+    async metrics(days) {
+      const now = clock();
+      const [offchain, chain] = await Promise.all([
+        readMetrics(pool, now, days),
+        onchain ? readOnchainMetrics(pool, onchain, metricsWindow(now, days)) : null,
+      ]);
+      return { ...offchain, onchain: chain };
     },
 
     listExclusions() {

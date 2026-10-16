@@ -1,7 +1,7 @@
 # @thebingofi/admin
 
 The back office (Next.js 16, App Router, client-rendered): KPIs, the Metrics page (per-day numbers for the weekly
-report, with the exclusion list for seeded and team accounts), player moderation (ban, BP adjustments, rename),
+report, off-chain and on GIWA Sepolia, with the exclusion list for seeded and team accounts), player moderation (ban, BP adjustments, rename),
 matches, the flag review queue, Plaza moderation, seasons, the audit log, admins and the game announcement. Internal
 tool: English only, black and white, dense tables.
 

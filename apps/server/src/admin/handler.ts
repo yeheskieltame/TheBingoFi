@@ -16,6 +16,7 @@ import type {
   ErrorCode,
 } from "@thebingofi/protocol";
 
+import { createDefaultActivityScanner, type ActivityScanner } from "../chain/activity.ts";
 import { createChainClient, loadChainConfig } from "../chain/config.ts";
 import { pool as defaultPool } from "../db/pool.ts";
 import { forgetBan } from "../identity/identity.ts";
@@ -84,6 +85,12 @@ export interface AdminHandlerOptions {
   readonly onPlazaRemoved?: (messageIds: readonly string[]) => void;
   /** The on-chain catalog (api/http.ts's resolveSkill): skill meta is only saved for a registered token id. */
   readonly resolveSkill?: (skillId: number) => Promise<unknown>;
+  /**
+   * The Metrics page's chain scan. Default: the committed deployment on
+   * RPC_URL (../chain/activity.ts), which reaches the RPC only when the page
+   * is read. null leaves the on-chain section out.
+   */
+  readonly onchain?: ActivityScanner | null;
 }
 
 interface Session {
@@ -169,7 +176,8 @@ function clientAddress(req: IncomingMessage): string {
 export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
   const pool = "pool" in opts ? opts.pool : defaultPool;
   const clock = opts.now ?? (() => new Date());
-  const store: AdminStore | undefined = pool ? createAdminStore(pool, clock) : undefined;
+  const onchain = "onchain" in opts ? (opts.onchain ?? null) : (createDefaultActivityScanner() ?? null);
+  const store: AdminStore | undefined = pool ? createAdminStore(pool, clock, onchain) : undefined;
   const envOwners = parseAdminWallets(opts.adminWallets ?? process.env.ADMIN_WALLETS);
   /** Env owners have no row; their createdAt reads as the server start. */
   const envSince = clock();

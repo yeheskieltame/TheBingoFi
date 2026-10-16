@@ -1,11 +1,16 @@
 /**
- * The Metrics page's per-day columns, shared by the table and its
- * tab-separated copy (pasted into the weekly report). Pure.
+ * The Metrics page's per-day columns, off-chain and on-chain, shared by the
+ * tables and their tab-separated copy (pasted into the weekly report). Pure.
  */
 
-import type { AdminMetricsDay, AdminMetricsResponse, AdminRetentionCell } from "@thebingofi/protocol";
+import type {
+  AdminMetricsDay,
+  AdminMetricsResponse,
+  AdminOnchainTotals,
+  AdminRetentionCell,
+} from "@thebingofi/protocol";
 
-import { EMPTY, formatNumber, formatPercent } from "./format.ts";
+import { EMPTY, formatEth, formatNumber, formatPercent } from "./format.ts";
 
 type Totals = AdminMetricsResponse["totals"];
 
@@ -76,13 +81,65 @@ export const METRICS_COLUMNS: readonly MetricsColumn[] = [
   },
 ];
 
-/** The table as tab-separated text: a header, one line per day (newest first), then the window total. */
+export interface OnchainColumn {
+  readonly label: string;
+  /** The column's name in the copied report, next to the off-chain columns. */
+  readonly reportLabel: string;
+  readonly title: string;
+  /** A day row, the window totals and the all-time totals share one shape. */
+  readonly cell: (row: AdminOnchainTotals) => string;
+}
+
+export const ONCHAIN_COLUMNS: readonly OnchainColumn[] = [
+  {
+    label: "Wallets",
+    reportLabel: "On-chain wallets",
+    title: "Distinct wallets behind the counted events; the window and all-time figures count each wallet once",
+    cell: (row) => formatNumber(row.wallets),
+  },
+  {
+    label: "Transactions",
+    reportLabel: "On-chain transactions",
+    title: "Distinct transactions with at least one counted event",
+    cell: (row) => formatNumber(row.transactions),
+  },
+  {
+    label: "Purchases",
+    reportLabel: "On-chain purchases",
+    title: "Marketplace purchases (one Purchased event per buy)",
+    cell: (row) => formatNumber(row.purchases),
+  },
+  {
+    label: "Volume (ETH)",
+    reportLabel: "Purchase volume (ETH)",
+    title: "What buyers paid (Purchased.total), refunds deducted",
+    cell: (row) => formatEth(row.volumeWei),
+  },
+];
+
+/**
+ * The tables as tab-separated text: a header, one line per day (newest
+ * first), then the window total. On-chain columns follow when the server has
+ * a chain configured; they are empty while no scan has completed.
+ */
 export function metricsTsv(data: AdminMetricsResponse): string {
   const plain = (value: string) => (value === EMPTY || value === "not yet" ? "" : value.replaceAll(",", ""));
+  const chain = data.onchain;
+  const chainDay = new Map((chain?.scan?.rows ?? []).map((row) => [row.day, row]));
+  const chainCells = (row: AdminOnchainTotals | undefined): string[] =>
+    chain ? ONCHAIN_COLUMNS.map((c) => (row ? plain(c.cell(row)) : "")) : [];
   const lines = [
-    ["Day (UTC)", ...METRICS_COLUMNS.map((c) => c.label)],
-    ...data.rows.map((row) => [row.day, ...METRICS_COLUMNS.map((c) => plain(c.cell(row)))]),
-    [`Total ${data.from} to ${data.to}`, ...METRICS_COLUMNS.map((c) => (c.total ? plain(c.total(data.totals)) : ""))],
+    ["Day (UTC)", ...METRICS_COLUMNS.map((c) => c.label), ...(chain ? ONCHAIN_COLUMNS.map((c) => c.reportLabel) : [])],
+    ...data.rows.map((row) => [
+      row.day,
+      ...METRICS_COLUMNS.map((c) => plain(c.cell(row))),
+      ...chainCells(chainDay.get(row.day)),
+    ]),
+    [
+      `Total ${data.from} to ${data.to}`,
+      ...METRICS_COLUMNS.map((c) => (c.total ? plain(c.total(data.totals)) : "")),
+      ...chainCells(chain?.scan?.totals),
+    ],
   ];
   return lines.map((line) => line.join("\t")).join("\n");
 }

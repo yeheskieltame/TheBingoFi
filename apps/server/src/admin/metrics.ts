@@ -181,7 +181,12 @@ function pooled(cells: readonly AdminRetentionCell[]): AdminRetentionCell {
   });
 }
 
-export async function readMetrics(pool: Pool, now: Date, days: AdminMetricsDays): Promise<AdminMetricsResponse> {
+/** Everything but the on-chain section (./onchainMetrics.ts), which the store adds. */
+export async function readMetrics(
+  pool: Pool,
+  now: Date,
+  days: AdminMetricsDays,
+): Promise<Omit<AdminMetricsResponse, "onchain">> {
   const window = metricsWindow(now, days);
   const tomorrow = addDays(window.today, 1);
   const [rangeStart, from, end] = [midnight(window.rangeStart), midnight(window.from), midnight(tomorrow)];
