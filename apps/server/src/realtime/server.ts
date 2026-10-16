@@ -877,6 +877,14 @@ async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEnd
 // Every way a match can finish - a winning call (human or bot), a resolved
 // skill, a forfeit - ends in finishMatch, which records the match (history,
 // Bingo Points, review flags) exactly once and then announces match:ended.
+//
+// Only the transition that finished the match announces it, after its own
+// processQuestEvents (the played/won tally) has been written. Each handler
+// keeps the match state its own transition produced, read before any await:
+// a slower handler for an earlier call wakes up to a match a later call has
+// finished, and must neither announce it (match:ended would beat that
+// call's tally, so a first-match Plaza post got PLAY_FIRST) nor derive quest
+// events from it (they would be counted twice).
 
 const pointsByServer = new WeakMap<RealtimeServer, PointsStore>();
 const activityByServer = new WeakMap<RealtimeServer, ActivityStore>();
@@ -941,10 +949,15 @@ function sharesLastMatch(accountId: string, card: PlazaAttachment): boolean {
   return false;
 }
 
-/** Records a just-finished match once, then emits match:ended. A no-op for a match still running or already ended. */
-async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReason): Promise<void> {
+/**
+ * Records a just-finished match once, then emits match:ended. `after` is the
+ * state the caller's own transition produced (read before its awaits). A
+ * no-op when that transition did not finish the match, or the match was
+ * already announced. See "match end" above.
+ */
+async function finishMatch(io: RealtimeServer, room: Room, after: MatchState, reason?: MatchEndReason): Promise<void> {
   const match = room.match;
-  if (match?.status !== "finished" || room.matchEnded) return;
+  if (after.status !== "finished" || match !== after || room.matchEnded) return;
   room.matchEnded = true;
   rememberLastMatch(room);
   const record = matchRecordFor(room, reason, new Date());
@@ -1040,7 +1053,7 @@ async function announceSkillResolved(
 ): Promise<void> {
   await announceSkillPlayed(io, room, pending);
   await processQuestEvents(io, room, prevMatch, nextMatch);
-  await finishMatch(io, room);
+  await finishMatch(io, room, nextMatch);
 }
 
 /** skill:resolved (not Nullified) plus the caster's skill_used quest event - also used when a forfeit closes the window (afterTransition). */
@@ -1188,11 +1201,12 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
   if (!result.ok || !result.room) return; // unreachable in practice: pickCall only ever returns a legal, uncalled number
 
   const updatedRoom = result.room;
+  const nextMatch = updatedRoom.match!; // this call's own result, see "match end"
   broadcastMatchState(io, updatedRoom);
-  await processQuestEvents(io, updatedRoom, prevMatch, updatedRoom.match!);
+  await processQuestEvents(io, updatedRoom, prevMatch, nextMatch);
 
-  if (updatedRoom.match?.status === "finished") {
-    await finishMatch(io, updatedRoom);
+  if (nextMatch.status === "finished") {
+    await finishMatch(io, updatedRoom, nextMatch);
     return;
   }
 
@@ -1254,7 +1268,8 @@ async function settleSkillResponse(
   responderId: string,
   nullify: boolean,
 ): Promise<void> {
-  if (room.match!.pendingSkill) return;
+  const nextMatch = room.match!; // the response's own result, see "match end"
+  if (nextMatch.pendingSkill) return;
   clearNullifyTimer(room.code);
 
   if (nullify) {
@@ -1273,12 +1288,12 @@ async function settleSkillResponse(
       ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
     }
     // Nullify marks its own number, which can finish lines - and the match - like any call.
-    await processQuestEvents(io, room, prevMatch, room.match!);
-    await finishMatch(io, room);
+    await processQuestEvents(io, room, prevMatch, nextMatch);
+    await finishMatch(io, room, nextMatch);
     return;
   }
 
-  await announceSkillResolved(io, room, prevMatch, room.match!, pending);
+  await announceSkillResolved(io, room, prevMatch, nextMatch, pending);
 }
 
 // -- server ---------------------------------------------------------
@@ -1481,17 +1496,18 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
   /** Broadcast, quest events, and match:ended after any server-driven match change. */
   async function afterTransition(room: Room, prevMatch: MatchState, reason?: MatchEndReason): Promise<void> {
+    const nextMatch = room.match; // this change's own result, see "match end"
     broadcastMatchState(io, room);
     // A forfeit by the last awaited responder resolves the open skill (forfeitPlayer passes for them).
     const pending = prevMatch.pendingSkill;
-    const caster = room.match?.players.find((p) => p.id === pending?.playerId);
-    if (pending && !room.match?.pendingSkill && caster && !caster.forfeited) {
+    const caster = nextMatch?.players.find((p) => p.id === pending?.playerId);
+    if (pending && !nextMatch?.pendingSkill && caster && !caster.forfeited) {
       clearNullifyTimer(room.code);
       await announceSkillPlayed(io, room, pending);
     }
-    if (room.match) await processQuestEvents(io, room, prevMatch, room.match);
-    if (room.match?.status === "finished" && prevMatch.status !== "finished") {
-      await finishMatch(io, room, reason);
+    if (nextMatch) await processQuestEvents(io, room, prevMatch, nextMatch);
+    if (nextMatch?.status === "finished" && prevMatch.status !== "finished") {
+      await finishMatch(io, room, nextMatch, reason);
       clearRoomClocks(room.code);
       if (!hasConnectedHuman(room)) deleteRoom(room.code);
       return;
@@ -2091,12 +2107,14 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         ack({ ok: true, view });
         broadcastMatchState(io, updatedRoom);
 
-        if (prevMatch && updatedRoom.match) {
-          await processQuestEvents(io, updatedRoom, prevMatch, updatedRoom.match);
+        // This call's own result: the next call can land while the writes below are awaited (see "match end").
+        const nextMatch = updatedRoom.match;
+        if (prevMatch && nextMatch) {
+          await processQuestEvents(io, updatedRoom, prevMatch, nextMatch);
         }
 
-        if (updatedRoom.match?.status === "finished") {
-          await finishMatch(io, updatedRoom);
+        if (nextMatch?.status === "finished") {
+          await finishMatch(io, updatedRoom, nextMatch);
         } else {
           maybeScheduleBotTurn(io, updatedRoom, botDelayMs);
         }

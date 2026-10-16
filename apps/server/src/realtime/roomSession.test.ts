@@ -13,6 +13,7 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 
 import { getProgression } from "../api/progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
 import { createRealtimeServer, type RealtimeServerOptions } from "./server.ts";
 
 type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
@@ -388,6 +389,46 @@ test(
       assert.equal(submit.ok, false);
       if (!submit.ok) assert.equal(submit.code, "BANNED");
       assert.equal((await emit(third, "draft:submit", { numbers: shiftedBoard() })).ok, false);
+    });
+  },
+);
+
+test(
+  "match:ended waits for the winning call's played tally, even when an earlier call's writes finish later",
+  { timeout: 15_000 },
+  async () => {
+    const identity = createIdentityStore(undefined);
+    const base = createPointsStore(identity, undefined);
+    // Every quest event asks for the season before it writes anything: a queued gate holds that event.
+    const gates: Promise<void>[] = [];
+    const pointsStore: PointsStore = {
+      ...base,
+      currentSeasonId: async () => {
+        await gates.shift();
+        return base.currentSeasonId();
+      },
+    };
+    await withServer({ identity, pointsStore, plazaMinMatches: 1 }, async (connect) => {
+      const { host, guest } = await startedMatch(connect);
+      for (let n = 1; n <= 19; n++) {
+        assert.equal((await emit(n % 2 === 1 ? host : guest, "match:call", { number: n })).ok, true, `call ${n}`);
+      }
+      // The first match's result screen: the player posts the moment match:ended lands.
+      const posted = new Promise<AckResponse>((resolve) =>
+        host.once("match:ended", () => void emit(host, "plaza:send", { nickname: "Host", text: "gg" }).then(resolve)),
+      );
+      let releaseLine = () => {};
+      let releaseWin = () => {};
+      gates.push(new Promise((resolve) => (releaseLine = resolve)), new Promise((resolve) => (releaseWin = resolve)));
+      // Call 20 completes a line (one event, held by the first gate); call 21 wins while it is still held.
+      assert.equal((await emit(guest, "match:call", { number: 20 })).ok, true);
+      assert.equal((await emit(host, "match:call", { number: 21 })).ok, true);
+      // Call 20's writes finish first, then that handler sees a finished match; the win's tally is still held.
+      releaseLine();
+      await sleep(100);
+      releaseWin();
+      const res = await posted;
+      assert.equal(res.ok, true, `the first match counts by the time match:ended arrives: ${JSON.stringify(res)}`);
     });
   },
 );
