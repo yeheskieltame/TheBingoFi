@@ -12,7 +12,7 @@ import { giwaSepolia } from "@/lib/chain";
  * messages without each re-deriving "the" connector to use.
  */
 export function useWallet() {
-  const { address, isConnected, isConnecting, chainId } = useAccount();
+  const { address, isConnected, chainId } = useAccount();
   const { connect, connectors, isPending: isConnectPending, error: connectError } = useConnect();
   const { disconnect } = useDisconnect();
   const { signMessageAsync } = useSignMessage();
@@ -35,7 +35,9 @@ export function useWallet() {
   return {
     address,
     isConnected,
-    isConnecting: isConnecting || isConnectPending,
+    // Only the player's own connect: wagmi's silent wallet probe on page load also reports
+    // "connecting" and can hang on some extensions, which left the button disabled for good.
+    isConnecting: isConnectPending,
     chainId,
     hasConnector: connector !== undefined,
     wrongNetwork,
