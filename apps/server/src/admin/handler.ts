@@ -52,7 +52,9 @@ import {
   requireSkillId,
   validateFlagResolve,
   validateFlagStatusFilter,
+  validateExclusionAdd,
   validateLogin,
+  validateMetricsDays,
   validateNickname,
   validatePointsAdjust,
   validateQuery,
@@ -61,6 +63,8 @@ import {
 } from "./validate.ts";
 
 const MAX_BODY_BYTES = 10 * 1024;
+/** A roster import (POST /admin/metrics/exclusions): up to 500 entries. */
+const MAX_IMPORT_BODY_BYTES = 128 * 1024;
 const BEARER_RE = /^Bearer\s+(\S+)$/i;
 const ANNOUNCEMENT_CACHE_CONTROL = "public, max-age=60";
 
@@ -115,18 +119,18 @@ function methodNotAllowed(res: ServerResponse, method: string, pathname: string,
   fail(res, 405, `Method ${method} is not allowed on ${pathname}`);
 }
 
-/** The request body as JSON, capped at MAX_BODY_BYTES; `undefined` when empty. */
-function readJsonBody(req: IncomingMessage): Promise<unknown> {
+/** The request body as JSON, capped at `maxBytes`; `undefined` when empty. */
+function readJsonBody(req: IncomingMessage, maxBytes: number = MAX_BODY_BYTES): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
       // Keep draining past the cap so the 400 reaches the client.
-      if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+      if (size <= maxBytes) chunks.push(chunk);
     });
     req.on("end", () => {
-      if (size > MAX_BODY_BYTES) return reject(invalid(`Request body exceeds ${MAX_BODY_BYTES} bytes`));
+      if (size > maxBytes) return reject(invalid(`Request body exceeds ${maxBytes} bytes`));
       if (chunks.length === 0) return resolve(undefined);
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
@@ -362,6 +366,14 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
       }
       case "points.overview":
         return db.pointsOverview();
+      case "metrics.get":
+        return db.metrics(validateMetricsDays(query("days")));
+      case "metrics.exclusions.list":
+        return db.listExclusions();
+      case "metrics.exclusions.add":
+        return db.addExclusions(admin, validateExclusionAdd(await readJsonBody(req, MAX_IMPORT_BODY_BYTES)));
+      case "metrics.exclusions.remove":
+        return db.removeExclusion(admin, requireSerialId(params[0]!, "exclusion id"));
       case "settings.points": {
         const settings = await db.setPointsConfig(admin, validatePointsConfig(await readJsonBody(req)));
         await reloadLiveOps(pool);

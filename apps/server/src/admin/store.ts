@@ -2,7 +2,7 @@
  * Back office reads and writes (Postgres only). Reads the gameplay tables
  * other modules own; writes only admin rows, bans, renames, flag
  * resolutions, plaza deletions and unhides, club renames and closures,
- * seasons, announcements and admin_adjust ledger rows. Every write runs in
+ * seasons, announcements, metrics exclusions and admin_adjust ledger rows. Every write runs in
  * one transaction with exactly one admin_audit row. Timestamps come from the
  * injected clock.
  */
@@ -11,6 +11,10 @@ import type { Pool, PoolClient } from "pg";
 import { POINTS_CONFIG, type PointsConfig } from "@thebingofi/engine/points";
 import { levelForXp } from "@thebingofi/engine/progression";
 import type {
+  AdminExclusionAddResponse,
+  AdminExclusionListResponse,
+  AdminMetricsDays,
+  AdminMetricsResponse,
   AdminPointsOverviewResponse,
   AdminSkillMetaListResponse,
   AdminSkillMetaRow,
@@ -52,12 +56,14 @@ import {
   type QuestSqlRow,
   type SkillMetaSqlRow,
 } from "../liveops/liveOps.ts";
+import { deleteExclusion, insertExclusions, listExclusions, readMetrics } from "./metrics.ts";
 import {
   AdminHttpError,
   encodeTimeCursor,
   escapeLike,
   isUuid,
   MAX_POINTS_BALANCE,
+  type ExclusionKey,
   type TimeCursor,
 } from "./validate.ts";
 
@@ -385,6 +391,11 @@ export interface AdminStore {
   listSkillMeta(): Promise<AdminSkillMetaListResponse>;
   saveSkillMeta(admin: string, skillId: number, input: AdminSkillMetaSaveRequest): Promise<AdminSkillMetaRow | null>;
   pointsOverview(): Promise<AdminPointsOverviewResponse>;
+  /** The Metrics page: the last `days` UTC days, exclusion list applied (./metrics.ts). */
+  metrics(days: AdminMetricsDays): Promise<AdminMetricsResponse>;
+  listExclusions(): Promise<AdminExclusionListResponse>;
+  addExclusions(admin: string, keys: readonly ExclusionKey[]): Promise<AdminExclusionAddResponse>;
+  removeExclusion(admin: string, id: string): Promise<null>;
 }
 
 export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
@@ -1205,6 +1216,31 @@ export function createAdminStore(pool: Pool, clock: () => Date): AdminStore {
           [JSON.stringify(config), now, admin],
         );
         return { result: settingsView(config), detail: { ...config } };
+      });
+    },
+
+    metrics(days) {
+      return readMetrics(pool, clock(), days);
+    },
+
+    listExclusions() {
+      return listExclusions(pool);
+    },
+
+    addExclusions(admin, keys) {
+      // A single key is the audit target; an import names only its counts.
+      const only = keys.length === 1 ? (keys[0]!.wallet ?? keys[0]!.accountId) : null;
+      return write(admin, "exclusion.add", only, async (client, now) => {
+        const result = await insertExclusions(client, admin, keys, now);
+        return { result, detail: { ...result, labels: [...new Set(keys.map((key) => key.label))].slice(0, 5) } };
+      });
+    },
+
+    removeExclusion(admin, id) {
+      return write(admin, "exclusion.remove", id, async (client) => {
+        const removed = await deleteExclusion(client, id);
+        if (!removed) throw notFound("Exclusion not found");
+        return { result: null, detail: removed };
       });
     },
   };

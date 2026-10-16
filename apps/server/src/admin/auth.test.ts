@@ -142,7 +142,7 @@ test("challenge: a verifier that throws (RPC down, malformed signature) is a fai
 
 // -- route table -------------------------------------------------------------
 
-test("routes: reads need viewer; player/flag/plaza/announcement/quest writes admin; admins/seasons/settings writes owner", () => {
+test("routes: reads need viewer; player/flag/plaza/announcement/quest/exclusion writes admin; admins/seasons/settings writes owner", () => {
   for (const route of ADMIN_ROUTES) {
     if (route.name === "auth.logout") {
       assert.equal(route.role, "viewer", "sign-out needs a session, any role");
@@ -166,6 +166,10 @@ test("matchRoute resolves method + path and decodes params", () => {
   assert.equal(matchRoute("DELETE", "/announcement")?.route.name, "announcement.clear");
   assert.equal(matchRoute("POST", "/announcement")?.route.name, "announcement.set");
   assert.deepEqual(matchRoute("POST", "/seasons/S%202/close")?.params, ["S 2"]);
+  assert.equal(matchRoute("GET", "/metrics")?.route.name, "metrics.get");
+  assert.equal(matchRoute("POST", "/metrics/exclusions")?.route.name, "metrics.exclusions.add");
+  assert.deepEqual(matchRoute("DELETE", "/metrics/exclusions/12")?.params, ["12"]);
+  assert.equal(matchRoute("DELETE", "/metrics/exclusions")?.route.name, undefined);
   assert.equal(matchRoute("DELETE", "/players"), undefined);
   assert.equal(matchRoute("GET", "/nope"), undefined);
   assert.throws(() => matchRoute("GET", "/players/%zz"), URIError);
@@ -174,6 +178,7 @@ test("matchRoute resolves method + path and decodes params", () => {
 test("allowedMethods lists what a known path answers to (the 405's Allow), nothing for an unknown one", () => {
   assert.deepEqual(allowedMethods("/announcement").sort(), ["DELETE", "POST"]);
   assert.deepEqual(allowedMethods("/players"), ["GET"]);
+  assert.deepEqual(allowedMethods("/metrics/exclusions").sort(), ["GET", "POST"]);
   assert.deepEqual(allowedMethods("/nope"), []);
 });
 

@@ -75,7 +75,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Only the Postgres suites (the rest run in-memory in `checks`), one file at a time.
-      - run: node --test --test-concurrency=1 src/db/db.test.ts src/admin/admin.db.test.ts src/referral/referralStore.test.ts
+      - run: node --test --test-concurrency=1 src/db/db.test.ts src/admin/admin.db.test.ts src/admin/metrics.db.test.ts src/referral/referralStore.test.ts
         working-directory: apps/server
 
   server-image:
