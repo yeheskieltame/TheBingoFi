@@ -7,18 +7,7 @@
  * without one the guide talks from the middle of the screen.
  */
 
-export type TourStepId =
-  | "welcome"
-  | "learnDemo"
-  | "learnLines"
-  | "learnSkills"
-  | "home"
-  | "play"
-  | "quests"
-  | "market"
-  | "clubhouse"
-  | "profile"
-  | "ready";
+export type TourStepId = "welcome" | "learnDemo" | "learnLines" | "learnSkills" | "play" | "ready";
 
 export interface TourStep {
   readonly id: TourStepId;
@@ -31,12 +20,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   { id: "learnDemo", path: "/learn", target: "learn-demo" },
   { id: "learnLines", path: "/learn", target: "learn-lines" },
   { id: "learnSkills", path: "/learn", target: "learn-skills" },
-  { id: "home", path: "/", target: "nav-home" },
   { id: "play", path: "/play", target: "play-modes" },
-  { id: "quests", path: "/quests", target: "nav-quests" },
-  { id: "market", path: "/market", target: "nav-market" },
-  { id: "clubhouse", path: "/clubhouse", target: "nav-clubhouse" },
-  { id: "profile", path: "/", target: "player-chip" },
   { id: "ready", path: "/play", target: "nickname" },
 ];
 

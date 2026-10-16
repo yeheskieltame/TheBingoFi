@@ -353,10 +353,10 @@ export function useRoom() {
 
   /** VS Bot (docs/gameplay.mdx): private casual room against a bot, jumps straight to draft - see server/API.md's "VS Bot". */
   const createBotRoom = useCallback(
-    (nickname: string, level: number, mode: RoomMode = "casual") => {
+    (nickname: string, level: number, mode: RoomMode = "casual", tutorial = false) => {
       dispatch({ type: "pending", value: true });
       withIdentity(() => {
-        socketRef.current.emit("room:createBot", { nickname, level, mode }, (res) => {
+        socketRef.current.emit("room:createBot", { nickname, level, mode, tutorial }, (res) => {
           if (!res.ok) {
             dispatch({ type: "error", message: res.error, code: res.code });
             return;

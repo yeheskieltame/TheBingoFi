@@ -110,6 +110,7 @@ export interface Room {
   readonly autoStart: boolean;
   /** Set only for a VS Bot room (room:createBot) - see RoomBot. */
   bot?: RoomBot;
+  untimed?: boolean;
   players: RoomPlayer[];
   phase: RoomPhase;
   match?: MatchState;
@@ -373,6 +374,7 @@ export interface CreateBotRoomOptions {
   readonly mode?: RoomMode;
   /** Wallet already linked on this socket, if any - needed for loadout:set. */
   readonly wallet?: string;
+  readonly tutorial?: boolean;
 }
 
 /**
@@ -417,6 +419,7 @@ export async function createBotRoom(
   const botPlayerId = `bot:${randomUUID()}`;
   room.players.push({ playerId: botPlayerId, nickname: `Bot Lv${level}`, connected: true });
   room.bot = { level, playerId: botPlayerId, loadout: mode === "standard" ? botLoadout(level, rng) : undefined };
+  if (opts.tutorial) room.untimed = true;
   room.phase = "draft";
 
   await submitBoard(room.code, botPlayerId, arrangeBoard(rng));

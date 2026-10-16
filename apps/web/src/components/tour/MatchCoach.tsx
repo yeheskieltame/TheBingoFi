@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { useLocale } from "@thebingofi/i18n/react";
@@ -57,26 +56,10 @@ export default function MatchCoach(props: CoachInput) {
       preferSide={tip !== "lock"}
       edge={finished ? "top" : "bottom"}
     >
-      {finished ? (
-        <>
-          <Link
-            href="/"
-            className="rounded-full px-3 py-1.5 font-display text-sm font-bold text-cream-muted transition-colors hover:text-cream"
-          >
-            {t.home}
-          </Link>
-          <GiltButton as={Link} href="/play">
-            {t.playAgain}
-          </GiltButton>
-        </>
-      ) : (
-        // The call/lock tips finish themselves when the player acts; the rest wait for a tap.
-        tip !== "firstCall" &&
-        tip !== "lock" && (
-          <GiltButton type="button" onClick={markSeen}>
-            {t.gotIt}
-          </GiltButton>
-        )
+      {tip !== "firstCall" && tip !== "lock" && (
+        <GiltButton type="button" onClick={finished ? () => setOff(true) : markSeen}>
+          {t.gotIt}
+        </GiltButton>
       )}
     </CoachBubble>
   );

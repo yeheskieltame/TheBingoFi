@@ -169,7 +169,7 @@ function PlayScreen() {
       } else if (quickSizeParam) {
         room.quickMatch(nickname, Number(quickSizeParam), requestedMode);
       } else if (botLevelParam) {
-        room.createBotRoom(nickname, Number(botLevelParam), requestedMode);
+        room.createBotRoom(nickname, Number(botLevelParam), requestedMode, tutorial);
       } else {
         room.createRoom(nickname, requestedMode === "standard" ? "standard" : undefined, {
           maxPlayers: maxPlayersParam ? Number(maxPlayersParam) : undefined,

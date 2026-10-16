@@ -915,29 +915,9 @@ export const en = {
         title: "Skills bend the rules",
         body: "Skill cards act on the number printed on them: mark it for free, call it for everyone and still make your own call, or keep it for yourself. Turn Skills On when you play.",
       },
-      home: {
-        title: "Home",
-        body: "Your lobby: level, today's Daily Challenge, quests and the top players at a glance. Tap here any time to come back.",
-      },
       play: {
         title: "Pick how to play",
         body: "Quick Match finds real players, VS Bot is for practice from Lv1 to Lv10, and a private room is for playing with friends.",
-      },
-      quests: {
-        title: "Quests",
-        body: "Daily and weekly goals. Finish them for XP and Bingo Points that count toward the season leaderboard.",
-      },
-      market: {
-        title: "Market",
-        body: "Collect Skill cards to use in matches. You buy abilities here, never bets - TheBingoFi is free to play.",
-      },
-      clubhouse: {
-        title: "Clubhouse",
-        body: "Follow everyone's wins in Activity, team up in a Club for the weekly Club Battle, and chat in Posts. Tap any name to see that player's profile.",
-      },
-      profile: {
-        title: "Your profile",
-        body: "Your name, level and collection live here. Link a wallet to keep your account safe and earn Bingo Points.",
       },
       ready: {
         title: "Ready for your first match?",
@@ -948,8 +928,6 @@ export const en = {
   coach: {
     gotIt: "Got it",
     skip: "Skip the tips",
-    home: "Home",
-    playAgain: "Quick Match",
     tips: {
       draft: {
         title: "This is your board",
