@@ -130,7 +130,7 @@ export function ImportRosterForm({ pending, error, onImport }: ImportRosterFormP
       <Field
         label="Roster JSON"
         htmlFor={`${id}-json`}
-        hint="An array of members with an address (or wallet), a pk and/or an accountId, and a name. A pk is only used here to work out its address; private keys and tokens never leave this browser."
+        hint="The address-only roster (*.addresses.json): an array of members with an address (or wallet) and/or an accountId, and a name. A file with private keys or tokens is refused."
       >
         <textarea
           id={`${id}-json`}

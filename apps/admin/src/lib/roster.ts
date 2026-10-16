@@ -1,20 +1,18 @@
 /**
- * A seeded player roster (BIN-10's prod seeding writes one: a JSON array of
- * members) turned into metrics exclusion entries. Each member gives its
- * wallet - `address` / `wallet`, or derived here from its private key `pk` -
- * and its `accountId` once it has played. Keys and tokens never leave this
- * module: only addresses, account ids and labels come out.
+ * A seeded player roster (BIN-10's prod seeding writes an address-only copy:
+ * a JSON array of members) turned into metrics exclusion entries. Each member
+ * gives its wallet (`address` / `wallet`) and/or its `accountId` once it has
+ * played. A file that still carries private keys (`pk`) is refused outright:
+ * keys never belong in a web page, even one that would not send them.
  */
 
 import type { AdminExclusionEntry } from "@thebingofi/protocol";
-import { privateKeyToAccount } from "viem/accounts";
 
 import { isAccountId, isWalletAddress, MAX_EXCLUSION_LABEL_LENGTH, type Parsed } from "./validate.ts";
 
 /** The server takes at most this many entries per import. */
 export const MAX_ROSTER_ENTRIES = 500;
 
-const PRIVATE_KEY_RE = /^0x[0-9a-fA-F]{64}$/;
 /** What the server refuses in a label: control and invisible bidi/zero-width characters. */
 const HIDDEN_CHARS_RE = /[\p{Cc}​‎‏‪-‮⁦-⁩﻿]/gu;
 
@@ -43,12 +41,11 @@ const text = (value: unknown): string | undefined => (typeof value === "string" 
 
 function walletOf(member: Record<string, unknown>): string | undefined {
   const given = text(member.address) ?? text(member.wallet);
-  if (given !== undefined && isWalletAddress(given)) return given.toLowerCase();
-  const pk = text(member.pk);
-  return pk !== undefined && PRIVATE_KEY_RE.test(pk)
-    ? privateKeyToAccount(pk as `0x${string}`).address.toLowerCase()
-    : undefined;
+  return given !== undefined && isWalletAddress(given) ? given.toLowerCase() : undefined;
 }
+
+const carriesSecrets = (item: unknown): boolean =>
+  typeof item === "object" && item !== null && ("pk" in item || "privateKey" in item || "token" in item);
 
 export function parseRoster(input: string, prefix: string): Parsed<RosterImport> {
   if (exclusionLabel(prefix) === "") return { ok: false, error: "Label is required." };
@@ -59,6 +56,12 @@ export function parseRoster(input: string, prefix: string): Parsed<RosterImport>
     return { ok: false, error: "That is not valid JSON." };
   }
   if (!Array.isArray(data)) return { ok: false, error: "Expected a JSON array of roster members." };
+  if (data.some(carriesSecrets)) {
+    return {
+      ok: false,
+      error: "This file holds private keys or tokens. Import the address-only roster (*.addresses.json) instead.",
+    };
+  }
 
   const entries: AdminExclusionEntry[] = [];
   let wallets = 0;
@@ -79,7 +82,7 @@ export function parseRoster(input: string, prefix: string): Parsed<RosterImport>
     });
   }
   if (entries.length === 0) {
-    return { ok: false, error: "No member has an address, a private key (pk) or an account id." };
+    return { ok: false, error: "No member has an address or an account id." };
   }
   if (entries.length > MAX_ROSTER_ENTRIES) {
     return { ok: false, error: `At most ${MAX_ROSTER_ENTRIES} members per import; this file has ${entries.length}.` };
