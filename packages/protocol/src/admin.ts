@@ -376,3 +376,111 @@ export interface AdminPointsOverviewResponse {
     readonly banned: boolean;
   }[];
 }
+
+/** GET /admin/metrics?days=: the window, in UTC days ending today. */
+export type AdminMetricsDays = 1 | 7 | 30;
+
+/** Of the `cohort` accounts created on a day, `retained` were active N days later. */
+export interface AdminRetentionCell {
+  readonly cohort: number;
+  readonly retained: number;
+}
+
+/** A retention figure pooled over the sign-up days `fromDay`..`toDay` (UTC, inclusive). */
+export interface AdminRetentionSummary extends AdminRetentionCell {
+  readonly fromDay: string;
+  readonly toDay: string;
+}
+
+/**
+ * One UTC day of the window. Every count leaves out the accounts on the
+ * exclusion list (GET /admin/metrics/exclusions); apps/server/API.md §7
+ * defines each one.
+ */
+export interface AdminMetricsDay {
+  /** "YYYY-MM-DD", UTC. */
+  readonly day: string;
+  /** Accounts created that day. */
+  readonly newPlayers: number;
+  /** Of those, the ones with a wallet linked now. */
+  readonly newWalletLinked: number;
+  /** Accounts that finished a match or played the Daily that day. */
+  readonly activePlayers: number;
+  /** That day's sign-ups active the next day; null until that next day has ended. */
+  readonly d1: AdminRetentionCell | null;
+  /** That day's sign-ups active 7 days later; null until that seventh day has ended. */
+  readonly d7: AdminRetentionCell | null;
+  readonly matchesVsBot: number;
+  /** Quick Match and private rooms together: match records don't say which. */
+  readonly matchesHuman: number;
+  readonly dailyPlays: number;
+  /** Clubs with a member active that day. */
+  readonly activeClubs: number;
+  /** Clubhouse (Plaza) messages, replies included. */
+  readonly plazaPosts: number;
+  readonly plazaReplies: number;
+  /** Accounts that joined through a referral link that day. */
+  readonly referralsJoined: number;
+  /** Referrals that counted (wallet linked + a finished match) that day. */
+  readonly referralsQualified: number;
+}
+
+export interface AdminMetricsResponse {
+  readonly days: AdminMetricsDays;
+  /** The window, UTC days inclusive; `to` is today. */
+  readonly from: string;
+  readonly to: string;
+  /** Newest day first. */
+  readonly rows: readonly AdminMetricsDay[];
+  /** Sums over `rows`, except `activePlayers` and `activeClubs`: distinct over the whole window. */
+  readonly totals: Omit<AdminMetricsDay, "day" | "d1" | "d7">;
+  /** Pooled over the latest `days` sign-up days whose D1 / D7 day has ended. */
+  readonly retention: { readonly d1: AdminRetentionSummary; readonly d7: AdminRetentionSummary };
+  /** All time, exclusions applied. */
+  readonly overall: {
+    readonly accounts: number;
+    readonly walletLinked: number;
+    readonly referralsJoined: number;
+    readonly referralsQualified: number;
+  };
+  /** Accounts the exclusion list matches now, and how many keys it holds. */
+  readonly excluded: { readonly accounts: number; readonly entries: number };
+}
+
+/** One key on the exclusion list: exactly one of `wallet` / `accountId` is set. */
+export interface AdminExclusionRow {
+  readonly id: string;
+  readonly wallet: string | null;
+  readonly accountId: string | null;
+  readonly label: string;
+  readonly addedBy: string;
+  /** ISO 8601. */
+  readonly createdAt: string;
+  /** The account this key matches now, if any. */
+  readonly account: { readonly id: string; readonly nickname: string | null } | null;
+}
+
+/** GET /admin/metrics/exclusions (newest first). */
+export interface AdminExclusionListResponse {
+  readonly exclusions: readonly AdminExclusionRow[];
+}
+
+/** One entry to exclude; each key it gives becomes its own row. */
+export interface AdminExclusionEntry {
+  readonly wallet?: string;
+  readonly accountId?: string;
+  readonly label: string;
+}
+
+/**
+ * POST /admin/metrics/exclusions (admin): 1-500 entries, e.g. a seeded
+ * roster; keys already listed are skipped. DELETE
+ * /admin/metrics/exclusions/:id (admin) → null.
+ */
+export interface AdminExclusionAddRequest {
+  readonly entries: readonly AdminExclusionEntry[];
+}
+export interface AdminExclusionAddResponse {
+  readonly added: number;
+  readonly skipped: number;
+}

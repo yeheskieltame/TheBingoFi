@@ -1848,7 +1848,7 @@ and `GET /announcement` returns `{ announcement: null }`.
 | Role | Can |
 | --- | --- |
 | `viewer` | Every `GET`. |
-| `admin` | + ban/unban, points adjust, rename, flag resolve, plaza delete/unhide, club rename/close, announcement set/clear, quest save. |
+| `admin` | + ban/unban, points adjust, rename, flag resolve, plaza delete/unhide, club rename/close, announcement set/clear, quest save, metrics exclusion add/remove. |
 | `owner` | + add/remove admins, create/close seasons, BP settings. |
 
 Owners are the wallets in `ADMIN_WALLETS` (comma-separated, any case) and are
@@ -1931,6 +1931,10 @@ NOT_FOUND`.
 | `GET /admin/skills/meta` | viewer | | `AdminSkillMetaListResponse` |
 | `POST /admin/skills/:id/meta` | admin | `AdminSkillMetaSaveRequest` (all null clears; otherwise a token id the on-chain catalog doesn't know is `404`) | `AdminSkillMetaRow` or `null` |
 | `GET /admin/points` | viewer | | `AdminPointsOverviewResponse` (season issued, today by source, top 100) |
+| `GET /admin/metrics` | viewer | `?days=1\|7\|30` (default 7; anything else `400`) | `AdminMetricsResponse` (see **Metrics** below) |
+| `GET /admin/metrics/exclusions` | viewer | | `AdminExclusionListResponse` (newest first, each with the account it matches now) |
+| `POST /admin/metrics/exclusions` | admin | `{ entries: [{ wallet?, accountId?, label }] }`, 1-500 entries, body up to 128 KiB; every key given is its own row, `label` 1-64 chars | `{ added, skipped }` (keys already listed are skipped) |
+| `DELETE /admin/metrics/exclusions/:id` | admin | | `null` |
 
 - **Lists** return 50 rows, newest first, and `nextCursor` (opaque; pass it
   back as `?cursor=`, `null` on the last page). A malformed cursor is `400`.
@@ -1947,6 +1951,36 @@ NOT_FOUND`.
   (UTC) active today, `d7Retention` the share of those created 7 days ago
   active today (`null` for an empty cohort). `seasonId` is `""` while no
   season runs.
+- **Metrics** (the Monday report): the last `days` UTC days ending today,
+  newest first, plus totals. Every number leaves out the accounts the
+  exclusion list (`metrics_exclusions`, migration 015) matches now: by account
+  id, or by the wallet linked to the account. `excluded` says how many.
+  - `newPlayers`: accounts created that day (every new browser that reached
+    the game server, guest or wallet); `newWalletLinked`: those of them with a
+    wallet linked now.
+  - `activePlayers`: accounts that finished a match (any mode, VS Bot
+    included, forfeits too) or played the Daily that day. The window total is
+    distinct accounts, not a sum. (Overview's DAU counts any connection,
+    `activity_days`; this one counts play.)
+  - `d1` / `d7`: of the accounts created that day, how many were active on day
+    +1 / +7; `null` until that day has ended. `retention.d1` / `.d7` pool the
+    latest `days` sign-up days whose return day has ended (`fromDay`..`toDay`),
+    so a 7-day window still has a D7 figure.
+  - `matchesVsBot` / `matchesHuman`: finished matches with / without a
+    `bot_level`, counted when at least one participant is a counted account.
+    Quick Match and private rooms are not told apart: `match_results` has no
+    room kind.
+  - `dailyPlays`: Daily Challenge plays (`daily_scores`) by counted accounts.
+  - `activeClubs`: clubs with a current member who was active that day, on or
+    after the day they joined; the window total is distinct clubs.
+  - `plazaPosts` / `plazaReplies`: Clubhouse (Plaza) messages, report-hidden
+    and guests' ones included; replies are also in `plazaPosts`.
+  - `referralsJoined`: referral sign-ups (`referrals.created_at`);
+    `referralsQualified`: referrals that counted that day (`qualified_at`).
+    The referred account decides exclusion.
+  - `overall`: all time, exclusions applied.
+  - Not recorded server-side, so not reported: visits through Daily
+    challenge links (`?vs=` is read by the web app only).
 - **Player detail**: `progression.seasonPoints` is the running season's
   balance; `ledger` is that season's last 50 rows; `matches` the last 20.
 - **Text rules**: `reason` 1-200 chars; season `name` 1-48; announcement
@@ -1985,9 +2019,10 @@ same transaction: `auth.login`, `auth.logout`, `player.ban`, `player.unban`,
 `plaza.unhide`, `club.rename`, `club.delete`,
 `season.create`, `season.close`, `admin.add`, `admin.remove`,
 `announcement.set`, `announcement.clear`, `quests.save`, `settings.points`,
-`skills.meta`.
+`skills.meta`, `exclusion.add`, `exclusion.remove`.
 `target` is the player id, flag id, message id, club id, season id, wallet,
-announcement id, quest id or `points`; `detail` holds the
+announcement id, quest id, exclusion id (an `exclusion.add` of one key names
+the key, an import none) or `points`; `detail` holds the
 inputs and what changed (e.g. `{ from, to }` for a rename, `sourceId` and
 the new balance for a points adjust). A refused write leaves no row.
 
@@ -2010,10 +2045,11 @@ The one active announcement for the game, or `null`. No auth;
 ### Tests
 
 `apps/server/src/admin/*.test.ts` run without a database (validation, sign-in
-helpers, the role table, the 503 mount). `admin.db.test.ts` is opt-in and
-runs in its own `admin_test` schema:
+helpers, the role table, the 503 mount). `admin.db.test.ts` and
+`metrics.db.test.ts` are opt-in and run in their own `admin_test` /
+`metrics_test` schemas:
 
 ```bash
 RUN_DB_TESTS=1 DATABASE_URL=postgres://user:pass@localhost:5432/scratch \
-  node --test src/admin/admin.db.test.ts
+  node --test --test-concurrency=1 src/admin/admin.db.test.ts src/admin/metrics.db.test.ts
 ```

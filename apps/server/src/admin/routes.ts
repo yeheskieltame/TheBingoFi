@@ -1,7 +1,8 @@
 /**
  * The back office route table: method, path, and the minimum role. Reads
- * need any role; player, flag, plaza, club, announcement and quest actions need
- * admin; admins, seasons and BP settings writes need owner. Nonce and login are public.
+ * need any role; player, flag, plaza, club, announcement, quest and metrics
+ * exclusion writes need admin; admins, seasons and BP settings writes need
+ * owner. Nonce and login are public.
  */
 import type { AdminRole } from "@thebingofi/protocol";
 
@@ -42,7 +43,11 @@ export type AdminRouteName =
   | "referrals.list"
   | "skills.meta.list"
   | "skills.meta.save"
-  | "points.overview";
+  | "points.overview"
+  | "metrics.get"
+  | "metrics.exclusions.list"
+  | "metrics.exclusions.add"
+  | "metrics.exclusions.remove";
 
 export interface AdminRoute {
   readonly name: AdminRouteName;
@@ -93,6 +98,15 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   { name: "skills.meta.list", method: "GET", pattern: /^\/skills\/meta$/, role: "viewer" },
   { name: "skills.meta.save", method: "POST", pattern: new RegExp(`^/skills/${SEGMENT}/meta$`), role: "admin" },
   { name: "points.overview", method: "GET", pattern: /^\/points$/, role: "viewer" },
+  { name: "metrics.get", method: "GET", pattern: /^\/metrics$/, role: "viewer" },
+  { name: "metrics.exclusions.list", method: "GET", pattern: /^\/metrics\/exclusions$/, role: "viewer" },
+  { name: "metrics.exclusions.add", method: "POST", pattern: /^\/metrics\/exclusions$/, role: "admin" },
+  {
+    name: "metrics.exclusions.remove",
+    method: "DELETE",
+    pattern: new RegExp(`^/metrics/exclusions/${SEGMENT}$`),
+    role: "admin",
+  },
 ];
 
 export interface MatchedRoute {

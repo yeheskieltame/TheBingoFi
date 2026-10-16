@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { isWalletAddress, parseBpDelta, parseSeasonId, requiredText, suggestNextSeasonId } from "./validate.ts";
+import {
+  isAccountId,
+  isWalletAddress,
+  parseBpDelta,
+  parseExclusionKey,
+  parseSeasonId,
+  requiredText,
+  suggestNextSeasonId,
+} from "./validate.ts";
 
 describe("parseBpDelta", () => {
   it("accepts signed integers", () => {
@@ -49,5 +57,22 @@ describe("season ids", () => {
     assert.equal(suggestNextSeasonId([]), "S1");
     assert.equal(suggestNextSeasonId(["S1", "S3", "beta"]), "S4");
     assert.equal(suggestNextSeasonId(["preseason"]), "S1");
+  });
+});
+
+describe("exclusion keys", () => {
+  it("parseExclusionKey tells a wallet from an account id and lowercases both", () => {
+    assert.deepEqual(parseExclusionKey(` 0x${"AB".repeat(20)} `), {
+      ok: true,
+      value: { wallet: `0x${"ab".repeat(20)}` },
+    });
+    assert.deepEqual(parseExclusionKey("0B8F3C2E-6A1D-4F7E-9C35-2D4B8E1F0A67"), {
+      ok: true,
+      value: { accountId: "0b8f3c2e-6a1d-4f7e-9c35-2d4b8e1f0a67" },
+    });
+    for (const bad of ["", "0x1234", "Hannah", "0b8f3c2e6a1d4f7e9c352d4b8e1f0a67"]) {
+      assert.equal(parseExclusionKey(bad).ok, false, bad);
+    }
+    assert.equal(isAccountId("0b8f3c2e-6a1d-4f7e-9c35-2d4b8e1f0a67"), true);
   });
 });

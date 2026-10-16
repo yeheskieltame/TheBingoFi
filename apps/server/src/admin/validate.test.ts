@@ -26,6 +26,8 @@ import {
   validateNickname,
   validatePointsAdjust,
   validateClubRename,
+  validateExclusionAdd,
+  validateMetricsDays,
   validateQuery,
   validateReason,
   validateSeasonCreate,
@@ -198,4 +200,44 @@ test("cursors round-trip and reject garbage", () => {
   assert.equal(decodeSerialCursor("17"), "17");
   assert.equal(decodeSerialCursor(null), null);
   throwsCode(() => decodeSerialCursor("0"), "INVALID_PAYLOAD");
+});
+
+test("metrics window: 1, 7 or 30 days, 7 by default", () => {
+  assert.equal(validateMetricsDays(null), 7);
+  assert.equal(validateMetricsDays(""), 7);
+  assert.equal(validateMetricsDays("1"), 1);
+  assert.equal(validateMetricsDays("30"), 30);
+  for (const bad of ["2", "07", "-7", "7.0", "all"]) throwsCode(() => validateMetricsDays(bad), "INVALID_PAYLOAD", bad);
+});
+
+test("exclusion entries: each key becomes a row, lowercased, a repeated key kept once", () => {
+  assert.deepEqual(
+    validateExclusionAdd({
+      entries: [
+        { wallet: `0x${"AB".repeat(20)}`, accountId: UUID.toUpperCase(), label: "  Seed  " },
+        { accountId: UUID, label: "again" },
+        { wallet: `0x${"cd".repeat(20)}`, label: "Team" },
+      ],
+    }),
+    [
+      { wallet: `0x${"ab".repeat(20)}`, accountId: null, label: "Seed" },
+      { wallet: null, accountId: UUID, label: "Seed" },
+      { wallet: `0x${"cd".repeat(20)}`, accountId: null, label: "Team" },
+    ],
+  );
+  for (const bad of [
+    null,
+    {},
+    { entries: [] },
+    { entries: "x" },
+    { entries: [null] },
+    { entries: [{ label: "no key" }] },
+    { entries: [{ wallet: "0x12", label: "x" }] },
+    { entries: [{ accountId: 7, label: "x" }] },
+    { entries: [{ wallet: `0x${"a".repeat(40)}` }] },
+    { entries: [{ wallet: `0x${"a".repeat(40)}`, label: "x".repeat(65) }] },
+    { entries: Array.from({ length: 501 }, () => ({ wallet: `0x${"a".repeat(40)}`, label: "x" })) },
+  ]) {
+    throwsCode(() => validateExclusionAdd(bad), "INVALID_PAYLOAD", JSON.stringify(bad)?.slice(0, 60));
+  }
 });

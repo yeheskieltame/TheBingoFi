@@ -8,6 +8,7 @@ import type { PointsConfig } from "@thebingofi/engine/points";
 import { GAME_EVENT_TYPES, QUEST_WINDOWS, type QuestDef, type QuestFilter } from "@thebingofi/engine/quest";
 import type {
   AdminFlagStatus,
+  AdminMetricsDays,
   AdminQuestSaveRequest,
   AdminRole,
   AdminSkillMetaSaveRequest,
@@ -363,4 +364,56 @@ export function validateSkillMeta(body: unknown): AdminSkillMetaSaveRequest {
 export function requireSkillId(value: string): number {
   if (!/^[1-9][0-9]{0,8}$/.test(value)) throw invalid("skill id must be a positive integer");
   return Number(value);
+}
+
+// -- metrics --------------------------------------------------------------------
+
+export const MAX_EXCLUSION_LABEL_LENGTH = 64;
+/** One POST: a seeded roster fits with room to spare. */
+export const MAX_EXCLUSION_ENTRIES = 500;
+
+/** GET /admin/metrics?days=: 1, 7 (the default) or 30. */
+export function validateMetricsDays(value: string | null): AdminMetricsDays {
+  if (value === null || value === "") return 7;
+  if (value === "1" || value === "7" || value === "30") return Number(value) as AdminMetricsDays;
+  throw invalid("days must be 1, 7 or 30");
+}
+
+/** One row of metrics_exclusions: exactly one of wallet / accountId. */
+export interface ExclusionKey {
+  readonly wallet: string | null;
+  readonly accountId: string | null;
+  readonly label: string;
+}
+
+/** POST /admin/metrics/exclusions: every wallet and accountId given becomes one key; a repeated key keeps its first label. */
+export function validateExclusionAdd(body: unknown): ExclusionKey[] {
+  const entries = requireObject(body).entries;
+  if (!Array.isArray(entries) || entries.length === 0 || entries.length > MAX_EXCLUSION_ENTRIES) {
+    throw invalid(`entries must list 1-${MAX_EXCLUSION_ENTRIES} entries`);
+  }
+  const keys: ExclusionKey[] = [];
+  const seen = new Set<string>();
+  const push = (key: ExclusionKey): void => {
+    const id = key.wallet ?? key.accountId!;
+    if (seen.has(id)) return;
+    seen.add(id);
+    keys.push(key);
+  };
+  entries.forEach((raw: unknown, i) => {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw invalid(`entries[${i}] must be an object`);
+    const entry = raw as Record<string, unknown>;
+    const label = requireText(entry.label, `entries[${i}].label`, MAX_EXCLUSION_LABEL_LENGTH);
+    const wallet =
+      entry.wallet === undefined || entry.wallet === null ? null : requireWallet(entry.wallet, `entries[${i}].wallet`);
+    let accountId: string | null = null;
+    if (entry.accountId !== undefined && entry.accountId !== null) {
+      if (typeof entry.accountId !== "string") throw invalid(`entries[${i}].accountId must be a UUID`);
+      accountId = requireUuid(entry.accountId, `entries[${i}].accountId`);
+    }
+    if (wallet === null && accountId === null) throw invalid(`entries[${i}] needs a wallet or an accountId`);
+    if (wallet !== null) push({ wallet, accountId: null, label });
+    if (accountId !== null) push({ wallet: null, accountId, label });
+  });
+  return keys;
 }

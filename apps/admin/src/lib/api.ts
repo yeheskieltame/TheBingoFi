@@ -11,11 +11,16 @@ import type {
   AdminAuditListResponse,
   AdminClubListResponse,
   AdminClubRenameRequest,
+  AdminExclusionAddRequest,
+  AdminExclusionAddResponse,
+  AdminExclusionListResponse,
   AdminFlagListResponse,
   AdminFlagResolveRequest,
   AdminFlagStatus,
   AdminMatchListResponse,
   AdminMeResponse,
+  AdminMetricsDays,
+  AdminMetricsResponse,
   AdminNonceResponse,
   AdminOverviewResponse,
   AdminPlayerDetailResponse,
@@ -200,6 +205,8 @@ export function createAdminApi(options: AdminApiOptions) {
     referrals: () => get<AdminReferralsResponse>("/admin/referrals"),
     skillMeta: () => get<AdminSkillMetaListResponse>("/admin/skills/meta"),
     pointsOverview: () => get<AdminPointsOverviewResponse>("/admin/points"),
+    metrics: (days: AdminMetricsDays) => get<AdminMetricsResponse>(`/admin/metrics?days=${days}`),
+    exclusions: () => get<AdminExclusionListResponse>("/admin/metrics/exclusions"),
     /** The public game route: no bearer, so a 401 here never signs the operator out. */
     announcement: () => request<AnnouncementResponse>("GET", "/announcement", { auth: false }),
 
@@ -219,6 +226,9 @@ export function createAdminApi(options: AdminApiOptions) {
     clearAnnouncement: () => del("/admin/announcement"),
     saveQuest: (body: AdminQuestSaveRequest) => post("/admin/quests", body),
     saveSkillMeta: (skillId: number, body: AdminSkillMetaSaveRequest) => post(`/admin/skills/${skillId}/meta`, body),
+    addExclusions: (body: AdminExclusionAddRequest) =>
+      request<AdminExclusionAddResponse>("POST", "/admin/metrics/exclusions", { body }),
+    removeExclusion: (id: string) => del(`/admin/metrics/exclusions/${seg(id)}`),
 
     // -- writes (owner) --
     createSeason: (body: AdminSeasonCreateRequest) => post("/admin/seasons", body),

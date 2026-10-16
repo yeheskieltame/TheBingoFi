@@ -45,6 +45,7 @@ test("without Postgres every /admin route is 503 INTERNAL, auth routes included"
   await withServer(async (baseUrl) => {
     for (const [method, path] of [
       ["GET", "/admin/overview"],
+      ["GET", "/admin/metrics"],
       ["POST", "/admin/auth/nonce"],
       ["DELETE", "/admin/announcement"],
       ["GET", "/admin/nope"],
