@@ -102,7 +102,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `room:quick` | `{ nickname: string, size: number, mode?: "casual" \| "standard" }` | `{ code, playerId, view: LobbyView }` | Quick Match: join a matching public quick-match room of the same `mode` (default `"casual"`), or create a new one. `size` = target player count (2-5). `"standard"` is the Skills On queue, matched only with other standard rooms. See "Quick Match & Room Browser" below. |
 | `room:createBot` | `{ nickname: string, level: number, mode?: "casual" \| "standard" }` | `{ code, playerId, view: LobbyView }` | VS Bot: a private 1v1 room against a bot, straight into the `draft` phase. `level` 1-10. `mode` defaults to `"casual"`; `"standard"` gives the bot starter skills (Lv4+) and lets you set a loadout. See "VS Bot" below. |
 | `room:resume` | `{}` | `{ code, playerId, view: LobbyView }` | Takes back the `draft`/`playing` seat this account still holds after a reconnect or reload (call it after `identity:hello`); `room:state` and `match:state` follow. `NOT_IN_ROOM` when there is none. See "Clocks, disconnects and forfeits" below. |
-| `room:rematch` | `{}` | `{ view: LobbyView }` | After a match in a code room (Create Room): the SAME room goes back to `lobby`, same code, keeping the seats that are still connected (the host role passes on if the host left). Any seated player may call it; the host then starts the next draft as usual, and everyone in the room gets `room:state`. `WRONG_PHASE` before the match has ended, and in Quick Match and VS Bot rooms (the client starts a fresh room of the same kind instead). |
+| `room:rematch` | `{}` | `{ view: LobbyView }` | After a match in a code room (Create Room): the SAME room goes back to `lobby`, same code, keeping the seats that are still connected (the host role passes on if the host left). Any seated player may call it; the host then starts the next draft as usual, and everyone in the room gets `room:state`. `WRONG_PHASE` before the match has ended, and in Quick Match and VS Bot rooms (the client starts a fresh room of the same kind instead). `RESULT_PENDING` while the finished match is still being recorded (until `match:ended` has gone out): ask again in a moment. |
 | `draft:start` | `{}` | `{ view: LobbyView }` | Host only, only from the `lobby` phase, at least 2 players. |
 | `draft:submit` | `{ numbers: number[] }` | `{ view: LobbyView }` | `numbers` = a 5x5 board (25 numbers 1-25, row-major, no duplicates). The room moves to `playing` as soon as ALL players have submitted (including the bot, which already submitted automatically in `room:createBot`), or when the 60 s draft clock auto-arranges the missing boards. |
 | `match:call` | `{ number: number }` | `{ view: MatchView }` | Only valid when it is the caller's turn (`match.currentTurnPlayerId`), the number 1-25 has not been called or locked yet, and it is not on an opponent's unplayed skill card (`MatchView.reservedNumbers`, else `NUMBER_RESERVED`). A call passes the turn. In a VS Bot room the bot's turn is played automatically by the server (see "VS Bot" below) — the client never sends `match:call` for the bot. |
@@ -332,7 +332,9 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   take it back (acks like `room:join`, then `room:state` and `match:state` follow); `room:resume({ code })` also
   reaches the player's seat in that room once its match has finished, to show the result. Grace expiry drops a
   lobby/draft seat or forfeits a playing one, and a seat still away when the draft clock runs out (while someone else
-  is still there) is dropped rather than auto-arranged. A room whose only seats are away is not listed or matched. While seated,
+  is still there) is dropped rather than auto-arranged. A room whose only seats are away is not listed or matched. A
+  waiting Quick Match lobby is the exception: a dropped seat there is freed at once (it would otherwise fill the room
+  and start a draft with someone who is gone), and a player who comes back simply queues again. While seated,
   `identity:hello` cannot switch the socket to another account (`ALREADY_IN_ROOM`).
 - **Room lifetime.** A finished room, or a lobby idle for 30 min, is deleted once nobody in it is connected.
 - **Forfeit.** `room:leave` mid-match, an expired grace, or a third timed-out turn in a row take the seat out
@@ -982,7 +984,7 @@ Broadcasts go to every socket with the Clubhouse open (its first `feed:history` 
 The server also guards free text:
 
 - `plaza:send` and `plaza:report` need one finished match on the account, or they answer `PLAY_FIRST`. Stamps don't need one.
-- Blocked words in Plaza text and result-card opponents are replaced with asterisks (`social/moderation.ts`). Matching folds case, full-width and accented letters, look-alike Cyrillic/Greek letters, leetspeak, `_ - .` and zero-width characters inside a word, spaced-out letters and glued words; a short allowlist keeps innocent compounds (출시발표, 시발점, Scunthorpe) intact.
+- Blocked words in Plaza text and result-card opponents are replaced with asterisks (`social/moderation.ts`). Matching folds case, full-width and accented letters, look-alike Cyrillic/Greek letters, leetspeak (`1` and `|` read as i or l, `9`/`6` as g), `_ - .` and zero-width characters inside a word, spaced-out letters and glued words; a short allowlist keeps innocent compounds (출시발표, 시발점, Scunthorpe) intact.
 - Nicknames and club names with a blocked word are refused.
 - Muting a player happens in the client only.
 
@@ -998,14 +1000,18 @@ Every event that takes a `nickname` (`room:create`, `room:join`, `room:quick`,
   cell. Emoji sequences (a ZWJ between pictographs, VS16) are fine.
 - At least one visible letter, number or symbol; at most 4 combining marks on a letter.
 - No Latin mixed with Cyrillic or Greek letters (look-alikes).
-- Reserved: names starting with "Bot Lv", "Admin" or "Moderator", or containing
-  "TheBingoFi", in any case or spacing.
+- Reserved: a name posing as staff, the game or a bot, anywhere in the name
+  and in any case, spacing or leetspeak (`social/moderation.ts` RESERVED_EN /
+  RESERVED_KO): the whole words official, staff, mod team, support team and GM (so "GM Kim"
+  but not "Gmail"); admin and moderator also inside a word (not in
+  "badminton"); "Bot Lv" / "Bot Level" and the Korean bot label "봇 Lv" /
+  "봇 레벨"; 관리자, 운영자, 운영팀, 운영진; and "BingoFi".
 - No blocked words.
 
 The back office rename (`POST /admin/players/:id/rename`) applies the same rule
 minus the reserved names and blocked words. Club names are NFKC-folded first
 (a full-width copy of a name is that name, so it's taken) and refuse the same
-invisible, look-alike and blocked characters (`INVALID_CLUB_NAME`). Plaza
+invisible, look-alike and blocked characters and reserved names (`INVALID_CLUB_NAME`). Plaza
 posts and club rosters use the name the account last took a seat under, when
 the server knows it.
 
@@ -1765,6 +1771,7 @@ wire with exactly the code the engine threw.
 | `NOT_HOST` | Host-only action (`draft:start`) attempted by a non-host. |
 | `NOT_ENOUGH_PLAYERS` | Draft needs at least 2 players. |
 | `WRONG_PHASE` | Action isn't legal in the room's current phase. |
+| `RESULT_PENDING` | `room:rematch` before the finished match was recorded and `match:ended` sent; retry shortly. |
 
 ### Payload / form validation
 
@@ -1817,7 +1824,7 @@ wire with exactly the code the engine threw.
 | `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
 | `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
 | `PLAY_FIRST` | Posting in the Clubhouse, or founding/joining a club, needs one finished match on the account (`plazaMinMatches`). |
-| `INVALID_CLUB_NAME` | Club name or tag breaks the naming rules, or contains a blocked word. |
+| `INVALID_CLUB_NAME` | Club name or tag breaks the naming rules, contains a blocked word, or (a name) is reserved. |
 | `NOT_IN_CLUB` | The caller has no club. |
 | `ALREADY_IN_CLUB` | The caller is in a club; leave it first. |
 | `CLUB_FULL` | The club already has 30 members. |

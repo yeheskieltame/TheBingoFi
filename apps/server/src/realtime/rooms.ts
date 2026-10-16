@@ -125,7 +125,9 @@ export interface Room {
   matchId?: string;
   /** Epoch ms the match started. */
   matchStartedAt?: number;
-  /** Set once the realtime layer has recorded and announced the match's end. */
+  /** Set when the realtime layer starts recording the match's end, so it is recorded and announced once. */
+  matchEnding?: boolean;
+  /** Set once that end has been recorded and announced (match:ended). Only then may the room play again. */
   matchEnded?: boolean;
 }
 
@@ -465,7 +467,9 @@ export function leaveRoom(code: string, playerId: string): Room | undefined {
  * (a fresh room of the same kind, see the web client). Seats whose account
  * already sits in another live room are dropped too (one live seat per
  * account). A second Play Again on a room that is already back in its lobby
- * just returns that lobby.
+ * just returns that lobby. A finished match whose end is still being recorded
+ * is RESULT_PENDING: its record and match:ended read room.match, which a
+ * rematch clears.
  */
 export function rematchRoom(code: string, playerId: string): Room {
   const room = requireRoom(code);
@@ -480,6 +484,9 @@ export function rematchRoom(code: string, playerId: string): Room {
   if (!caller) {
     throw serverError("NOT_IN_ROOM", "You are not seated in this room");
   }
+  if (!room.matchEnded) {
+    throw serverError("RESULT_PENDING", "The match result is still being recorded; try again in a moment");
+  }
   const seatedElsewhere = (p: RoomPlayer): boolean => p.accountId !== undefined && !!findActiveSeat(p.accountId);
   if (seatedElsewhere(caller)) throw serverError("ALREADY_IN_ROOM", "Already seated in another room");
   room.players = room.players.filter((p) => p === caller || (p.connected && !seatedElsewhere(p)));
@@ -489,6 +496,7 @@ export function rematchRoom(code: string, playerId: string): Room {
   room.match = undefined;
   room.matchId = undefined;
   room.matchStartedAt = undefined;
+  room.matchEnding = undefined;
   room.matchEnded = undefined;
   room.turnDeadline = undefined;
   room.draftDeadline = undefined;
@@ -812,6 +820,9 @@ export interface ExitResult {
  * A player is gone, deliberately ("leave") or because their socket dropped
  * ("disconnect"):
  *  - lobby + leave: the seat is removed.
+ *  - Quick Match lobby + disconnect: the seat is removed too. An away seat
+ *    there would count toward filling the room and start a draft with a
+ *    ghost; a player who only reloaded simply queues again.
  *  - lobby/draft/playing + disconnect: the seat is kept, marked disconnected,
  *    and can be resumed until the realtime layer's grace timer gives up. A
  *    host keeps host meanwhile, so a reload comes back as host; only when
@@ -827,7 +838,7 @@ export function exitRoom(code: string, playerId: string, kind: ExitKind): ExitRe
   const player = room.players.find((p) => p.playerId === playerId);
   if (!player) return { room };
 
-  if (room.phase === "lobby" && kind === "leave") return { room: leaveRoom(code, playerId) };
+  if (room.phase === "lobby" && (kind === "leave" || room.autoStart)) return { room: leaveRoom(code, playerId) };
 
   if (room.phase === "finished") {
     player.connected = false;

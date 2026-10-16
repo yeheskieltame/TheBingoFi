@@ -15,7 +15,7 @@ import type { SkillArgs } from "@thebingofi/engine";
 
 import type { UiError } from "@/i18n/errors";
 import { adoptLinkedWallet, ensureIdentity, helloAs, type IdentityResult } from "@/lib/identity";
-import { deriveRoomPhase, type RoomUiPhase } from "@/lib/roomPhase";
+import { deriveRoomPhase, REMATCH_RETRY, retriesRematch, type RoomUiPhase } from "@/lib/roomPhase";
 import { getSessionSnapshot } from "@/lib/sessionStore";
 import { getSocket } from "@/lib/socket";
 import { setStoredPlayerId } from "@/lib/storage";
@@ -393,16 +393,21 @@ export function useRoom() {
     });
   }, []);
 
-  /** Same room, same friends: back to the lobby after a match (code rooms only). */
+  /** Same room, same friends: back to the lobby after a match (code rooms only). Asked again while the result is still being saved. */
   const rematch = useCallback(() => {
     dispatch({ type: "pending", value: true });
-    socketRef.current.emit("room:rematch", {}, (res) => {
-      if (!res.ok) {
-        dispatch({ type: "error", message: res.error, code: res.code });
-        return;
-      }
-      dispatch({ type: "lobby", view: res.view });
-    });
+    const ask = (attempt: number) => {
+      socketRef.current.emit("room:rematch", {}, (res) => {
+        if (res.ok) {
+          dispatch({ type: "lobby", view: res.view });
+        } else if (retriesRematch(res.code, attempt)) {
+          setTimeout(() => ask(attempt + 1), REMATCH_RETRY.delayMs);
+        } else {
+          dispatch({ type: "error", message: res.error, code: res.code });
+        }
+      });
+    };
+    ask(0);
   }, []);
 
   const startDraft = useCallback(() => {

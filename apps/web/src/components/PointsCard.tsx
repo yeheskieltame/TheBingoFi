@@ -7,7 +7,7 @@ import { CardError, CardSkeleton } from "@/components/home/HomeCard";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import { strings } from "@/i18n";
 import type { UiError } from "@/i18n/errors";
-import { dailyCapPercent, shortWallet } from "@/lib/points";
+import { dailyCapPercent, dailyEarnedShown, shortWallet } from "@/lib/points";
 import PlayerLink from "@/components/PlayerLink";
 
 const LABEL_CLASS = "font-regal text-[10px] font-bold uppercase tracking-[0.2em] text-gold";
@@ -43,7 +43,9 @@ export default function PointsCard({ summary, leaderboard, error }: PointsCardPr
           {summary.eligible ? (
             <div className="space-y-1">
               <p className="font-mono text-xs text-cream-muted">
-                {t.today.replace("{earned}", String(summary.earnedToday)).replace("{cap}", String(summary.dailyCap))}
+                {t.today
+                  .replace("{earned}", String(dailyEarnedShown(summary)))
+                  .replace("{cap}", String(summary.dailyCap))}
               </p>
               <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-hall-deep">
                 <div className="h-full rounded-full bar-gilt" style={{ width: `${dailyCapPercent(summary)}%` }} />

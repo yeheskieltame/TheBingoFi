@@ -30,7 +30,13 @@ import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
 import { errorMessage } from "@/i18n/errors";
-import { isCodeRoom, resumedOtherRoom, type MatchEntryRequest } from "@/lib/matchEntry";
+import {
+  isCodeRoom,
+  matchFlagsAt,
+  resumedOtherRoom,
+  type MatchEntryRequest,
+  type MatchScreenFlags,
+} from "@/lib/matchEntry";
 import { boardAttachmentFrom } from "@/lib/matchShare";
 import { getSessionNickname } from "@/lib/sessionStore";
 import { setStoredLastBoard } from "@/lib/storage";
@@ -98,10 +104,13 @@ function PlayScreen() {
     botLevel: botLevelParam ? Number(botLevelParam) : null,
     mode: requestedMode,
   }));
-  /** The mount-time entry resumed a seat the player still held instead of starting what they asked for. */
-  const [resumedOnEntry, setResumedOnEntry] = useState(false);
+  const [flags, setFlags] = useState<MatchScreenFlags>({ leaveDialogOpen: false, resumedOnEntry: false });
+  // Both flags belong to one match (see matchFlagsAt). Settled while rendering,
+  // so the next match never paints with the last one's Leave confirm or notice.
+  const settledFlags = matchFlagsAt(room.phase, flags);
+  if (settledFlags !== flags) setFlags(settledFlags);
+  const setLeaveDialogOpen = (open: boolean) => setFlags((current) => ({ ...current, leaveDialogOpen: open }));
   const [resumeNoticeDismissed, setResumeNoticeDismissed] = useState(false);
-  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
   // Once room:state arrives the server is authoritative on `mode` (joining
   // via code, the room may already be "standard" regardless of the ?mode=
@@ -161,7 +170,7 @@ function PlayScreen() {
     // (and an invite's finished room still shows its result).
     void room.resumeRoom(code).then((resumed) => {
       if (resumed) {
-        setResumedOnEntry(true);
+        setFlags((current) => ({ ...current, resumedOnEntry: true }));
         return;
       }
       if (code) {
@@ -226,7 +235,7 @@ function PlayScreen() {
   /** Nothing to show yet and the entry failed (bad code, full room, invalid nickname): the banner offers the way out. */
   const entryFailed = room.phase === null && room.state.error !== null;
   const showResumeNotice =
-    resumedOnEntry &&
+    settledFlags.resumedOnEntry &&
     !resumeNoticeDismissed &&
     room.state.lobby !== null &&
     room.phase !== "finished" &&
@@ -486,7 +495,7 @@ function PlayScreen() {
 
       {/* An in-app confirm (never window.confirm): leaving a live match forfeits it. */}
       <Dialog
-        open={leaveDialogOpen && canLeaveMatch}
+        open={settledFlags.leaveDialogOpen && canLeaveMatch}
         title={t.leaveConfirm.title}
         description={room.phase === "playing" ? t.leaveConfirm.forfeit : t.leaveConfirm.draft}
         onClose={() => setLeaveDialogOpen(false)}

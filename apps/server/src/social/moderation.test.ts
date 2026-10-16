@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { cleanText, containsBlockedWord, foldForMatching } from "./moderation.ts";
+import { cleanText, containsBlockedWord, containsReservedName } from "./moderation.ts";
 
 test("cleanText masks whole English words in any case and leaves look-alikes alone", () => {
   assert.equal(cleanText("what the FUCK was that"), "what the **** was that");
@@ -79,8 +79,86 @@ test("innocent words and names that contain a blocked one stay intact", () => {
   }
 });
 
-test("foldForMatching reduces a name to the letters a reserved-name check compares", () => {
-  assert.equal(foldForMatching("The Bingo-Fi"), "thebingofi");
-  assert.equal(foldForMatching("\u{FF21}\u{FF24}\u{FF2D}\u{FF29}\u{FF2E}"), "admin");
-  assert.equal(foldForMatching("\u{410}dm1n"), "admin");
+test("round-2 dodges hit: slurs in leetspeak, 1 or | or I for l, and the words that were missing", () => {
+  for (const text of [
+    "ni99er",
+    "ni66a",
+    "kike club",
+    "fuq club",
+    "Phuck Club",
+    "Rape Club",
+    "r4pe club",
+    "kill yourself",
+    "killyourself",
+    "go kill urself",
+    "Nazi Club",
+    "Hitler Youth",
+    "\u{3148}\u{AC19}\u{C740}", // compatibility jamo + 같은
+    "\u{3148}\u{3134}",
+    "Hojin bu11shit",
+    "Hojin bu11sh1t",
+    "bu||shit",
+    "buIIshit",
+    "s1ut_r2",
+    "Assho1e",
+  ]) {
+    assert.equal(containsBlockedWord(text), true, text);
+  }
+  assert.equal(cleanText("total bu11shit"), "total ********");
+  assert.equal(cleanText("you s1ut"), "you ****");
+  assert.equal(cleanText("you assho1e"), "you *******");
+});
+
+test("their innocent neighbours stay intact", () => {
+  for (const text of [
+    "grapes and drapes",
+    "my therapist",
+    "rapeseed oil",
+    "Rapee",
+    "Phuket trip",
+    "Phúc",
+    "salut",
+    "Lily",
+    "llama",
+    "Bill",
+    "I killed it",
+    "kill the boss",
+    "skill yourself up",
+    "Kiki",
+    "Nazih",
+    "11 calls, 1 line left",
+    "같은 팀",
+    "\u{3131}\u{3131}",
+  ]) {
+    assert.equal(containsBlockedWord(text), false, text);
+  }
+});
+
+test("containsReservedName: staff words anywhere as whole words, the bot label and the brand, in any disguise", () => {
+  for (const text of [
+    "\u{FF21}\u{FF24}\u{FF2D}\u{FF29}\u{FF2E}", // full-width
+    "\u{410}dm1n", // Cyrillic A
+    "Official Admin",
+    "KimAdmin",
+    "Admin2",
+    "4dmin",
+    "GM Kim",
+    "gm_kim",
+    "GM2",
+    "Mod Team",
+    "5taff",
+    "Bot Lv10",
+    "봇 Lv10",
+    "봇Lv5",
+    "봇 레벨10",
+    "관리자입니다",
+    "운영팀",
+    "BingoFi Support",
+    "The Bingo Fi",
+  ]) {
+    assert.equal(containsReservedName(text), true, text);
+  }
+  for (const text of ["Admiral", "Gmail", "Badminton Pro", "Staffordshire", "Officially Cute", "Bingo Fiona", "로봇"]) {
+    assert.equal(containsReservedName(text), false, text);
+  }
 });

@@ -9,7 +9,7 @@
  * pose as another or render blank.
  */
 import { serverError } from "../errors.ts";
-import { containsBlockedWord, foldForMatching } from "./moderation.ts";
+import { containsBlockedWord, containsReservedName } from "./moderation.ts";
 
 export const MAX_NICKNAME_LENGTH = 24;
 
@@ -26,10 +26,6 @@ const HIDDEN_RE =
 /** No script stacks this many combining marks on one letter - that's "zalgo" text. */
 const MARK_FLOOD_RE = /\p{M}{5,}/u;
 const VISIBLE_RE = /[\p{L}\p{N}\p{P}\p{S}]/u;
-
-/** Folded (moderation.ts) prefixes a player name may not start with: the bots' seat names and the game's own voice. */
-const RESERVED_PREFIXES = ["Bot Lv", "Admin", "Moderator"].map(foldForMatching);
-const BRAND = foldForMatching("TheBingoFi");
 
 /** `text` without control or invisible characters (emoji glue stays, and so does any character in `keep`, e.g. "\n"). */
 export function stripInvisible(text: string, keep = ""): string {
@@ -68,10 +64,8 @@ export function checkNickname(value: unknown, trusted = false): NicknameCheck {
   const unprintable = unprintableReason(nickname, "nickname");
   if (unprintable) return { error: unprintable };
   if (trusted) return { nickname };
-  const folded = foldForMatching(nickname);
-  if (folded.includes(BRAND) || RESERVED_PREFIXES.some((prefix) => folded.startsWith(prefix))) {
-    return { error: "That name is reserved" };
-  }
+  // Staff, the game and its bots (moderation.ts RESERVED_EN/RESERVED_KO): anywhere in the name, as whole words.
+  if (containsReservedName(nickname)) return { error: "That name is reserved" };
   if (containsBlockedWord(nickname)) return { error: "nickname contains a blocked word" };
   return { nickname };
 }

@@ -35,6 +35,7 @@ export type ErrorCode =
   | "NOT_HOST"
   | "NOT_ENOUGH_PLAYERS"
   | "WRONG_PHASE"
+  | "RESULT_PENDING"
   // -- payload / form validation --------------------------------------
   | "INVALID_NICKNAME"
   | "INVALID_ROOM_CODE"
@@ -129,6 +130,7 @@ export const ALL_ERROR_CODES = [
   "NOT_HOST",
   "NOT_ENOUGH_PLAYERS",
   "WRONG_PHASE",
+  "RESULT_PENDING",
   // -- payload / form validation --------------------------------------
   "INVALID_NICKNAME",
   "INVALID_ROOM_CODE",

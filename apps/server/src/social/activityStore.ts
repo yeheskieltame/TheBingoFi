@@ -61,13 +61,19 @@ export function isStamp(value: unknown): value is Stamp {
 const MAX_DATE_MS = 8.64e15;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** feed:history's paging cursor: nothing (page 1), or a real `before` time and optionally the `beforeId` card. */
+/**
+ * feed:history's paging cursor: nothing (page 1), or a real `before` time and
+ * optionally the `beforeId` card. No card predates 1970, so an older time is
+ * clamped to it and reads as an empty page: Postgres timestamptz stops at
+ * 4713 BC, well inside the JS Date range, and used to answer INTERNAL.
+ */
 export function parseFeedCursor(payload: unknown): { before?: number; beforeId?: string } {
-  const { before, beforeId } = (payload ?? {}) as { before?: unknown; beforeId?: unknown };
-  if (before === undefined || before === null) return {};
-  if (typeof before !== "number" || !(Math.abs(before) <= MAX_DATE_MS)) {
+  const { before: raw, beforeId } = (payload ?? {}) as { before?: unknown; beforeId?: unknown };
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== "number" || !(Math.abs(raw) <= MAX_DATE_MS)) {
     throw serverError("INVALID_PAYLOAD", "before must be a time in epoch ms");
   }
+  const before = Math.max(raw, 0);
   if (beforeId === undefined || beforeId === null) return { before };
   if (typeof beforeId !== "string" || !UUID_RE.test(beforeId)) {
     throw serverError("INVALID_PAYLOAD", "beforeId must be a card id");
