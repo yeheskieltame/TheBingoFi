@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { ProgressionView } from "@thebingofi/protocol";
 import { useLocale } from "@thebingofi/i18n/react";
 
@@ -53,6 +54,8 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
   const locale = useLocale();
   const t = strings[locale];
   const trimmed = nickname.trim();
+  // The field stays up while it has focus: hiding it on the first keystroke ate the rest of the name.
+  const [editing, setEditing] = useState(false);
   const percent = progression ? xpPercent(progression) : 0;
 
   return (
@@ -128,8 +131,8 @@ export default function PlayerBanner({ progression, error, nickname, onNicknameC
       </div>
 
       {/* A player with no nickname is asked for one here rather than at the door of the Play hub. */}
-      {trimmed.length === 0 && (
-        <div className="relative mt-4 max-w-sm">
+      {(trimmed.length === 0 || editing) && (
+        <div className="relative mt-4 max-w-sm" onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}>
           <NicknameField id="nickname-home" value={nickname} onChange={onNicknameChange} hint={t.home.nicknameHint} />
         </div>
       )}

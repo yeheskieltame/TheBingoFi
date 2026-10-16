@@ -808,7 +808,7 @@ html[data-opening-seen] .opening-film {
 .greeting-name {
   --mascot-room: 10.5rem;
   --name-max: 3.75rem;
-  font-size: clamp(2rem, calc((100cqw - var(--mascot-room)) / (var(--name-units) * 0.62)), var(--name-max));
+  font-size: clamp(2rem, calc((100cqw - var(--mascot-room)) / (var(--name-units) * 0.7)), var(--name-max));
   max-width: calc(100cqw - var(--mascot-room));
   overflow-wrap: anywhere;
 }

@@ -320,7 +320,7 @@ function MascotPop() {
   return (
     <div
       aria-hidden
-      className="mascot-pop pointer-events-none absolute bottom-1 right-[1%] z-20 aspect-square h-[105%] max-h-80 sm:right-[6%] sm:h-[145%]"
+      className="mascot-pop pointer-events-none absolute bottom-1 right-[1%] z-20 aspect-square h-[105%] max-h-80 sm:right-[6%] sm:h-[120%]"
     >
       <span className="mascot-body absolute inset-0">
         <Image
