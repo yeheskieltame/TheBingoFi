@@ -517,6 +517,14 @@ function accountChannel(accountId: string): string {
 }
 
 /**
+ * Sockets with the Clubhouse open. A socket joins on its first feed:history
+ * or plaza:history, and feed:event, feed:reaction, plaza:message and
+ * plaza:hidden go only here, so a match or lobby socket never pays for
+ * Clubhouse traffic. Still global: every Clubhouse viewer, never one room.
+ */
+export const CLUBHOUSE_CHANNEL = "clubhouse";
+
+/**
  * Resolves this socket's stable accountId, creating one via `identity`'s
  * anonymous-hello path the first time it's needed if the client never called
  * identity:hello explicitly - see SocketData.accountId's doc and
@@ -1309,7 +1317,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   const referrals = opts.referralStore ?? createReferralStore();
   const activity = opts.activityStore ?? createActivityStore();
   activityByServer.set(io, activity);
-  activity.subscribe((event) => io.emit("feed:event", event));
+  activity.subscribe((event) => io.to(CLUBHOUSE_CHANNEL).emit("feed:event", event));
   const plazaMinMatches = opts.plazaMinMatches ?? 1;
   const clubs = opts.clubStore ?? createClubStore();
   clubsByServer.set(io, clubs);
@@ -2187,8 +2195,9 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
     // -- plaza (global chat, see plaza/plaza.ts) -------------------------
     //
-    // Deliberately NOT room-scoped: plaza:send broadcasts to every
-    // connected socket via io.emit, never io.to(roomChannel(...)) - see
+    // Deliberately NOT room-scoped: plaza:send broadcasts to every socket
+    // with the Clubhouse open (CLUBHOUSE_CHANNEL, joined by plaza:history or
+    // feed:history), never io.to(roomChannel(...)) - one global chat, see
     // docs/social-growth.mdx. Validation, trimming, rate limiting, and reply
     // rules (optional `replyTo`, max depth 1) all live in plaza.ts's
     // addMessage; this handler only forwards the raw payload in and the
@@ -2222,7 +2231,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           (id) => ownsSkill(wallet, id),
         );
         ack({ ok: true, message });
-        io.emit("plaza:message", message);
+        io.to(CLUBHOUSE_CHANNEL).emit("plaza:message", message);
         // Only a card of the sender's own last match counts as sharing a result.
         if (accountId && message.attachment && sharesLastMatch(accountId, message.attachment)) {
           await emitQuestEventWithCards(
@@ -2249,6 +2258,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "plaza:history",
       safeHandler<EmptyAckData, PlazaHistoryAckData>(async (_payload, ack) => {
+        // Joined before the read: a message posted meanwhile is in the history or broadcast, never lost.
+        socket.join(CLUBHOUSE_CHANNEL);
         ack({ ok: true, messages: await plaza.getHistory() });
       }),
     );
@@ -2265,7 +2276,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const result = await plaza.report(payload?.messageId, accountId);
         if (!result) throw serverError("NOT_FOUND", "No such message");
         ack({ ok: true, hidden: result.hidden });
-        if (result.hidden) io.emit("plaza:hidden", { messageId: result.messageId });
+        if (result.hidden) io.to(CLUBHOUSE_CHANNEL).emit("plaza:hidden", { messageId: result.messageId });
       }),
     );
 
@@ -2333,6 +2344,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "feed:history",
       safeHandler<FeedHistoryPayload, FeedHistoryAckData>(async (payload, ack) => {
+        socket.join(CLUBHOUSE_CHANNEL);
         const { before, beforeId } = parseFeedCursor(payload);
         ack({ ok: true, events: await activity.list(socket.data.accountId, before, undefined, beforeId) });
       }),
@@ -2349,7 +2361,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const result = await activity.react(payload.eventId, accountId, payload.stamp);
         if (!result) throw serverError("NOT_FOUND", "No such card");
         ack({ ok: true, ...result });
-        io.emit("feed:reaction", { eventId: result.eventId, reactions: result.reactions });
+        io.to(CLUBHOUSE_CHANNEL).emit("feed:reaction", { eventId: result.eventId, reactions: result.reactions });
       }),
     );
 

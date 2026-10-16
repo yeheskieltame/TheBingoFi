@@ -113,7 +113,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `skill:use` | `{ effectType: string, args?: { cellIndex?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn, before your call (it never ends the turn). Only `CELL_SWAP` takes `args`. See "Skill in-match" below. |
 | `skill:respond` | `{ nullify: boolean }` | `{ view: MatchView }` | Answer a Nullify window (`true` = cancel the opponent's skill, `false` = let it through). See "Skill in-match" below. |
 | `plaza:send` | `{ nickname: string, text: string, skillId?: number, replyTo?: string, attachment?: PlazaAttachment }` | `{ message: PlazaMessage }` | Post to the Clubhouse (the GLOBAL chat, not per room; the event keeps its old Plaza name) — works without joining a room or linking a wallet (guest play), once the account has finished one match (`PLAY_FIRST` otherwise). `replyTo` optional = the parent message id being replied to (max depth 1 level). `attachment` optional = a structured attachment (skill card/match result/board) — the OLD `skillId` is still accepted too. See "Plaza chat" below. |
-| `plaza:history` | `{}` | `{ messages: PlazaMessage[] }` | Fetch the Plaza history buffer (the last 300 messages at most, oldest→newest, posts AND replies mixed flat — the client is the one that groups them into threads). See "Plaza chat" below. |
+| `plaza:history` | `{}` | `{ messages: PlazaMessage[] }` | Fetch the Plaza history buffer (the last 300 messages at most, oldest→newest, posts AND replies mixed flat — the client is the one that groups them into threads). Also subscribes the socket to the Clubhouse broadcasts. See "Plaza chat" below. |
 
 The Clubhouse feed and club events (`feed:history`, `feed:react`, `plaza:report`, `club:*`) and `referral:claim` have their own tables below: "Clubhouse feed and moderation", "Clubs" and "Socket `referral:claim`".
 
@@ -127,8 +127,8 @@ The Clubhouse feed and club events (`feed:history`, `feed:react`, `plaza:report`
 | `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Sent to **that player's own socket only** (not a room broadcast) whenever one of that player's quests has just completed — including quests of type `skill_used` and bot ladder quests (`minBotLevel`, see "Quest bot ladder" below). Targeted through the stable `accountId` (see "Identity" above) — transparent for the FE (the same socket still receives it), but it does mean progress is now consistent across matches/reconnects instead of resetting every match as it used to. `title` is a `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — an `{ en, ko }` object, NOT a single string; the client picks the language with `pickText(title, locale)`, the server never decides the language. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast to the room when a skill use opens a Nullify window (once, when the window opens — see "Skill in-match" below). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast to the room when a pending skill finishes — either cancelled (`nullified: true`, `nullifiedBy` filled in) or successful (`nullified: false`), including when the 15-second window expires with no answer. |
-| `plaza:message` | `PlazaMessage` | Broadcast to **EVERY connected socket** (`io.emit`, not just one room) on every successful `plaza:send` — including back to the sender. Always exactly ONE message (post or reply, same shape — check `replyTo` to tell them apart), the client assembles the rest. See "Plaza chat" below. |
-| `plaza:hidden`, `feed:event`, `feed:reaction` | see "Clubhouse feed and moderation" | Broadcast to every socket. |
+| `plaza:message` | `PlazaMessage` | Broadcast to **every socket with the Clubhouse open** (not just one room) on every successful `plaza:send` — including back to the sender when it has the Clubhouse open. A socket opens the Clubhouse with its first `plaza:history` or `feed:history`; a reconnected socket is a new socket and asks again. Always exactly ONE message (post or reply, same shape — check `replyTo` to tell them apart), the client assembles the rest. See "Plaza chat" below. |
+| `plaza:hidden`, `feed:event`, `feed:reaction` | see "Clubhouse feed and moderation" | Broadcast to every socket with the Clubhouse open, like `plaza:message`. |
 
 ### `LobbyView`
 
@@ -834,15 +834,16 @@ type PlazaAttachment =
       "Structured attachments" below, e.g. `"attachment.kind must be
       \"skill\", \"result\", or \"board\""`.
   - On success → ack `{ message: PlazaMessage }`, then `plaza:message` is
-    broadcast (`io.emit`, **not** to a single room) to EVERY currently
-    connected socket, including the sender. Always exactly one
-    `PlazaMessage` (post or reply, identical shape).
+    broadcast (**not** to a single room) to every socket with the Clubhouse
+    open (it sent `plaza:history` or `feed:history`), the sender included
+    when it has. Always exactly one `PlazaMessage` (post or reply, identical
+    shape).
 - **`plaza:history {}`** — ack `{ messages: PlazaMessage[] }`, the buffer
   contents (the last 300 messages at most, oldest→newest) **flat and
   chronological** — posts and replies mixed, distinguished by `replyTo`.
   The client groups replies under their parent post into threads; the
-  server never groups. Useful to backfill the chat history the moment a
-  client connects/opens the Plaza.
+  server never groups. Send it when the Clubhouse opens, and again after a
+  reconnect: it also subscribes the socket to the Clubhouse broadcasts.
 
 #### Structured attachments
 
@@ -967,11 +968,11 @@ Cards carry the nickname and the linked `wallet` when there is one. They never c
 
 | Event | Payload | Ack / data | Notes |
 |---|---|---|---|
-| `feed:history` | `{ before?: number, beforeId?: string }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). For the next page send the last card's `at` and `id`: the id breaks ties, so cards from the same millisecond aren't skipped. `INVALID_PAYLOAD` for a `before` outside the Date range or a malformed `beforeId`. `mine` lists the caller's own stamps. |
+| `feed:history` | `{ before?: number, beforeId?: string }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). For the next page send the last card's `at` and `id`: the id breaks ties, so cards from the same millisecond aren't skipped. `INVALID_PAYLOAD` for a `before` outside the Date range or a malformed `beforeId`. `mine` lists the caller's own stamps. Also subscribes the socket to the Clubhouse broadcasts below. |
 | `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`); two quick toggles cancel out. `eventId` comes back (and is broadcast) as stored, lower-case. `NOT_FOUND` for an unknown card. |
 | `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player; needs `identity:hello` and one finished match (`PLAY_FIRST`), like posting. Three distinct reporters hide the message (and its replies) for everyone. `hidden` is true only for the report that hid it. |
 
-Broadcasts go to every socket:
+Broadcasts go to every socket with the Clubhouse open (its first `feed:history` or `plaza:history` subscribes it; a reconnected socket asks again):
 
 - `feed:event` (`ActivityEvent`): a new card.
 - `feed:reaction` (`{ eventId, reactions }`): a card's stamp counts changed.

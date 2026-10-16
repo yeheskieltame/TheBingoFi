@@ -18,7 +18,7 @@ import { reloadLiveOps } from "./liveops/liveOps.ts";
 import { createIdentityStore } from "./identity/identity.ts";
 import { createPlazaStore } from "./plaza/plaza.ts";
 import { createPointsStore } from "./points/pointsStore.ts";
-import { createRealtimeServer } from "./realtime/server.ts";
+import { CLUBHOUSE_CHANNEL, createRealtimeServer } from "./realtime/server.ts";
 import { createReferralStore } from "./referral/referralStore.ts";
 import { createActivityStore } from "./social/activityStore.ts";
 
@@ -76,9 +76,9 @@ if (import.meta.main) {
       referralStore,
       activityStore,
       admin: {
-        // The back office deletes Plaza posts over HTTP; open Plaza screens hear it through Socket.IO.
+        // The back office deletes Plaza posts over HTTP; open Clubhouse screens hear it through Socket.IO.
         onPlazaRemoved: (ids) => {
-          for (const messageId of ids) io.emit("plaza:hidden", { messageId });
+          for (const messageId of ids) io.to(CLUBHOUSE_CHANNEL).emit("plaza:hidden", { messageId });
         },
       },
     }),

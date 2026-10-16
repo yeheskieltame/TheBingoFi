@@ -53,9 +53,11 @@ function reducer(state: PlazaState, action: Action): PlazaState {
  * (lib/socket.ts), connected/disconnected on this hook's own mount/unmount
  * since /clubhouse is its own page.
  *
- * `plaza:message` is broadcast to EVERY connected socket including the
- * sender (server/API.md), so a sent message simply arrives back through the
- * same listener - no separate optimistic local append needed.
+ * `plaza:message` is broadcast to every socket with the Clubhouse open,
+ * including the sender (server/API.md), so a sent message simply arrives
+ * back through the same listener - no separate optimistic local append
+ * needed. `plaza:history` is what opens the Clubhouse for this socket, so it
+ * is asked again on every reconnect (a new socket server-side).
  */
 export function usePlaza() {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -68,23 +70,28 @@ export function usePlaza() {
     socket.on("plaza:message", (message) => dispatch({ type: "message", message }));
     socket.on("plaza:hidden", ({ messageId }) => dispatch({ type: "hidden", id: messageId }));
 
-    // Best-effort identity handshake (lib/identity.ts) so Plaza
-    // participation is attributable to a stable accountId when one exists -
-    // fired in parallel with plaza:history below, never blocks chat itself.
-    // On failure the server just treats this socket as a fresh anonymous
-    // identity (see server/API.md's "Identity" section) - nothing to
-    // surface to the user here.
-    ensureIdentity(socket).catch(() => {
-      // Intentionally ignored - see comment above.
-    });
-
-    socket.emit("plaza:history", {}, (res) => {
-      if (res.ok) dispatch({ type: "history", messages: res.messages });
-    });
+    // Runs on every (re)connect: a reconnected socket is a new one server-side.
+    const open = () => {
+      // Best-effort identity handshake (lib/identity.ts) so Plaza
+      // participation is attributable to a stable accountId when one exists -
+      // fired in parallel with plaza:history below, never blocks chat itself.
+      // On failure the server just treats this socket as a fresh anonymous
+      // identity (see server/API.md's "Identity" section) - nothing to
+      // surface to the user here.
+      ensureIdentity(socket).catch(() => {
+        // Intentionally ignored - see comment above.
+      });
+      socket.emit("plaza:history", {}, (res) => {
+        if (res.ok) dispatch({ type: "history", messages: res.messages });
+      });
+    };
+    socket.on("connect", open);
+    if (socket.connected) open();
 
     return () => {
       socket.off("plaza:message");
       socket.off("plaza:hidden");
+      socket.off("connect", open);
       socket.disconnect();
     };
   }, []);

@@ -415,13 +415,13 @@ export interface ServerToClientEvents {
   "quest:completed": (payload: QuestCompletedPayload) => void;
   "skill:pending": (payload: SkillPendingPayload) => void;
   "skill:resolved": (payload: SkillResolvedPayload) => void;
-  /** Broadcast to EVERY connected socket (not room-scoped, see io.emit in realtime/server.ts) whenever any Plaza message is sent. */
+  /** Broadcast to every socket with the Clubhouse open (it sent plaza:history or feed:history; not room-scoped, see CLUBHOUSE_CHANNEL in realtime/server.ts) whenever any Plaza message is sent. */
   "plaza:message": (message: PlazaMessage) => void;
-  /** A Plaza message was hidden by reports - drop it from the feed. Broadcast to every socket. */
+  /** A Plaza message was hidden by reports - drop it from the feed. Broadcast to every socket with the Clubhouse open. */
   "plaza:hidden": (payload: PlazaReportPayload) => void;
-  /** A new activity card. Broadcast to every socket. */
+  /** A new activity card. Broadcast to every socket with the Clubhouse open. */
   "feed:event": (event: ActivityEvent) => void;
-  /** A card's stamp counts changed. Broadcast to every socket. */
+  /** A card's stamp counts changed. Broadcast to every socket with the Clubhouse open. */
   "feed:reaction": (payload: FeedReactionPayload) => void;
 }
 

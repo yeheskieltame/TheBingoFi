@@ -2157,9 +2157,12 @@ test("when the awaited Nullify holder leaves mid-window, the skill resolves with
 // logic is unit tested directly in plaza/plaza.test.ts; this section only
 // exercises the transport: broadcast fan-out, ack shape, boundary rejects.
 
-test("plaza:send broadcasts plaza:message to every connected socket, including the sender", async () => {
+test("plaza:send broadcasts plaza:message to every socket with the Clubhouse open, including the sender", async () => {
   const a = await connectClient();
   const b = await connectClient();
+  // Opening the Clubhouse (plaza:history) is what subscribes a socket to its broadcasts.
+  assert.equal((await emit(a, "plaza:history", {})).ok, true);
+  assert.equal((await emit(b, "plaza:history", {})).ok, true);
 
   const aMsg = waitForEvent<Record<string, unknown>>(a, "plaza:message");
   const bMsg = waitForEvent<Record<string, unknown>>(b, "plaza:message");
@@ -2280,6 +2283,7 @@ test("plaza:send rate limit is per socket, not global", async () => {
 test("plaza:send accepts a replyTo pointing at an existing message, broadcast carries it", async () => {
   const a = await connectClient();
   const b = await connectClient(); // separate socket - avoids the 2s rate limit for the second send
+  assert.equal((await emit(b, "plaza:history", {})).ok, true); // b has the Clubhouse open
 
   // Register + drain the PARENT's own broadcast on b first - otherwise the
   // listener registered below could race with it (b receives plaza:message
