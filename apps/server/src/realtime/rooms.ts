@@ -820,6 +820,9 @@ export interface ExitResult {
  * A player is gone, deliberately ("leave") or because their socket dropped
  * ("disconnect"):
  *  - lobby + leave: the seat is removed.
+ *  - Quick Match lobby + disconnect: the seat is removed too. An away seat
+ *    there would count toward filling the room and start a draft with a
+ *    ghost; a player who only reloaded simply queues again.
  *  - lobby/draft/playing + disconnect: the seat is kept, marked disconnected,
  *    and can be resumed until the realtime layer's grace timer gives up. A
  *    host keeps host meanwhile, so a reload comes back as host; only when
@@ -835,7 +838,7 @@ export function exitRoom(code: string, playerId: string, kind: ExitKind): ExitRe
   const player = room.players.find((p) => p.playerId === playerId);
   if (!player) return { room };
 
-  if (room.phase === "lobby" && kind === "leave") return { room: leaveRoom(code, playerId) };
+  if (room.phase === "lobby" && (kind === "leave" || room.autoStart)) return { room: leaveRoom(code, playerId) };
 
   if (room.phase === "finished") {
     player.connected = false;

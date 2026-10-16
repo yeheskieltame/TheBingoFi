@@ -204,27 +204,37 @@ test(
   },
 );
 
-test("a waiting Quick Match player keeps their place through a connection blip", { timeout: 15_000 }, async () => {
-  await withServer({}, async (connect) => {
-    const a = await connect();
-    const aAccount = await hello(a);
-    const queued = await emit(a, "room:quick", { nickname: "A", size: 3 });
-    if (!queued.ok) throw new Error(queued.error);
-    a.disconnect();
-    await sleep(20);
+test(
+  "a waiting Quick Match player who drops frees the seat at once (never a ghost that fills the room) and queues again",
+  { timeout: 15_000 },
+  async () => {
+    await withServer({}, async (connect) => {
+      const [a, b] = [await connect(), await connect()];
+      const aAccount = await hello(a);
+      const queued = await emit(a, "room:quick", { nickname: "A", size: 3 });
+      if (!queued.ok) throw new Error(queued.error);
+      assert.equal((await emit(b, "room:quick", { nickname: "B", size: 3 })).code, queued.code);
+      const freed = waitFor<SeatsView>(b, "room:state", (view) => view.players.length === 1);
+      a.disconnect();
+      await freed;
 
-    const back = await connect();
-    await hello(back, aAccount.token);
-    const resumed = await emit(back, "room:resume", {});
-    assert.equal(resumed.ok, true);
-    if (resumed.ok) assert.equal(resumed.code, queued.code);
+      const c = await connect();
+      const joined = await emit(c, "room:quick", { nickname: "C", size: 3 });
+      if (!joined.ok) throw new Error(joined.error);
+      assert.equal(joined.code, queued.code);
+      assert.equal((joined.view as { phase: string }).phase, "lobby", "two of three present: still waiting");
 
-    const b = await connect();
-    const joined = await emit(b, "room:quick", { nickname: "B", size: 3 });
-    assert.ok(joined.ok);
-    if (joined.ok) assert.equal(joined.code, queued.code, "the next player lands in the same room");
-  });
-});
+      // Back after a blip: nothing to resume, the player just queues again.
+      const back = await connect();
+      await hello(back, aAccount.token);
+      assert.equal((await emit(back, "room:resume", {})).ok, false);
+      const again = await emit(back, "room:quick", { nickname: "A", size: 3 });
+      if (!again.ok) throw new Error(again.error);
+      assert.equal(again.code, queued.code, "the same waiting room, which is now full");
+      assert.equal((again.view as { phase: string }).phase, "draft");
+    });
+  },
+);
 
 test(
   "a room whose only seat is a dropped player is neither listed nor offered to Quick Match",

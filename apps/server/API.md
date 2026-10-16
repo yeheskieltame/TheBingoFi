@@ -332,7 +332,9 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   take it back (acks like `room:join`, then `room:state` and `match:state` follow); `room:resume({ code })` also
   reaches the player's seat in that room once its match has finished, to show the result. Grace expiry drops a
   lobby/draft seat or forfeits a playing one, and a seat still away when the draft clock runs out (while someone else
-  is still there) is dropped rather than auto-arranged. A room whose only seats are away is not listed or matched. While seated,
+  is still there) is dropped rather than auto-arranged. A room whose only seats are away is not listed or matched. A
+  waiting Quick Match lobby is the exception: a dropped seat there is freed at once (it would otherwise fill the room
+  and start a draft with someone who is gone), and a player who comes back simply queues again. While seated,
   `identity:hello` cannot switch the socket to another account (`ALREADY_IN_ROOM`).
 - **Room lifetime.** A finished room, or a lobby idle for 30 min, is deleted once nobody in it is connected.
 - **Forfeit.** `room:leave` mid-match, an expired grace, or a third timed-out turn in a row take the seat out
