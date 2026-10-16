@@ -1059,6 +1059,7 @@ export const en = {
     NOT_HOST: "Only the host can do that.",
     NOT_ENOUGH_PLAYERS: "You need at least 2 players to start.",
     WRONG_PHASE: "You can't do that at this point in the match.",
+    RESULT_PENDING: "The result is still being saved. Try again in a moment.",
     // -- payload / form validation ----------------------------------------
     INVALID_NICKNAME:
       "Pick a nickname of 1-24 visible characters, with no blocked words and not posing as the game or a bot.",

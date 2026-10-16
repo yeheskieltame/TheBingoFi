@@ -433,6 +433,50 @@ test(
   },
 );
 
+test(
+  "Play Again sent the instant the winning call lands is refused until the result is recorded and announced",
+  { timeout: 15_000 },
+  async () => {
+    const identity = createIdentityStore(undefined);
+    const base = createPointsStore(identity, undefined);
+    // The winning call's quest writes wait on this gate, so its match end has not been recorded yet.
+    const gates: Promise<void>[] = [];
+    const recorded: string[] = [];
+    const pointsStore: PointsStore = {
+      ...base,
+      currentSeasonId: async () => {
+        await gates.shift();
+        return base.currentSeasonId();
+      },
+      recordMatch: async (record) => {
+        recorded.push(record.matchId);
+        return base.recordMatch(record);
+      },
+    };
+    await withServer({ identity, pointsStore }, async (connect) => {
+      const { host, guest } = await startedMatch(connect);
+      for (let n = 1; n <= 20; n++) {
+        assert.equal((await emit(n % 2 === 1 ? host : guest, "match:call", { number: n })).ok, true, `call ${n}`);
+      }
+      let release = () => {};
+      gates.push(new Promise((resolve) => (release = resolve)));
+      const ended = Promise.all([waitFor(host, "match:ended"), waitFor(guest, "match:ended")]);
+      const finished = waitFor<{ status: string }>(guest, "match:state", (view) => view.status === "finished");
+      assert.equal((await emit(host, "match:call", { number: 21 })).ok, true);
+      await finished;
+
+      const early = await emit(guest, "room:rematch", {});
+      assert.equal(early.ok, false, "a rematch now would cancel the record and match:ended");
+      if (!early.ok) assert.equal(early.code, "RESULT_PENDING");
+
+      release();
+      await ended;
+      assert.equal(recorded.length, 1, "the match is recorded");
+      assert.equal((await emit(guest, "room:rematch", {})).ok, true, "once announced, Play Again works");
+    });
+  },
+);
+
 test("idle strikes from the last match don't carry into the rematch", { timeout: 15_000 }, async () => {
   await withServer({ turnTimeoutMs: 120 }, async (connect) => {
     const { host, guest } = await startedMatch(connect);

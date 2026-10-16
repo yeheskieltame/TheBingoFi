@@ -905,6 +905,7 @@ export const ko: AppDictionary = {
     NOT_HOST: "방장만 할 수 있습니다.",
     NOT_ENOUGH_PLAYERS: "시작하려면 최소 2명이 필요합니다.",
     WRONG_PHASE: "지금 단계에서는 할 수 없습니다.",
+    RESULT_PENDING: "결과를 저장하고 있습니다. 잠시 후 다시 시도해 주세요.",
     // -- payload / form validation ----------------------------------------
     INVALID_NICKNAME:
       "닉네임은 보이는 문자 1~24자로 입력하세요. 게임이나 봇을 사칭하는 이름과 금칙어는 사용할 수 없습니다.",

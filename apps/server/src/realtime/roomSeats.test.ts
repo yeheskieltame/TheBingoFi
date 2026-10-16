@@ -120,6 +120,7 @@ test("rematch drops a seat whose account already sits elsewhere, and refuses a c
   const { room, playerId: aSeat } = createRoom("A", a);
   const { playerId: bSeat } = joinRoom(room.code, "B", b);
   room.phase = "finished";
+  room.matchEnded = true;
   const elsewhere = createRoom("B", b).room;
 
   assert.throws(() => rematchRoom(room.code, bSeat), { code: "ALREADY_IN_ROOM" });
@@ -138,6 +139,7 @@ test("a second Play Again on a room already back in its lobby just returns that 
   const { room, playerId: aSeat } = createRoom("A", a);
   const { playerId: bSeat } = joinRoom(room.code, "B", b);
   room.phase = "finished";
+  room.matchEnded = true;
   assert.equal(rematchRoom(room.code, aSeat).phase, "lobby");
   assert.equal(rematchRoom(room.code, bSeat), room);
   deleteRoom(room.code);

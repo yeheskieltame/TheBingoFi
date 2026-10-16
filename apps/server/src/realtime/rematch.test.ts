@@ -33,3 +33,15 @@ test("rematch: refused before the match ends", () => {
   assert.throws(() => rematchRoom(room.code, playerId), /WRONG_PHASE|Cannot rematch/);
   deleteRoom(room.code);
 });
+
+test("rematch: refused while the finished match's end is still being recorded", () => {
+  const { room, playerId } = createRoom("Host", "acct-pending");
+  joinRoom(room.code, "Guest", "acct-pending-guest");
+  room.phase = "finished";
+  room.matchEnding = true;
+  assert.throws(() => rematchRoom(room.code, playerId), { code: "RESULT_PENDING" });
+  assert.equal(room.phase, "finished", "the match the record still needs is kept");
+  room.matchEnded = true;
+  assert.equal(rematchRoom(room.code, playerId).phase, "lobby");
+  deleteRoom(room.code);
+});

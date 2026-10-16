@@ -954,11 +954,26 @@ function sharesLastMatch(accountId: string, card: PlazaAttachment): boolean {
  * state the caller's own transition produced (read before its awaits). A
  * no-op when that transition did not finish the match, or the match was
  * already announced. See "match end" above.
+ *
+ * Until it returns the room refuses Play Again (rooms.ts rematchRoom): a
+ * rematch clears room.match, which every step below reads.
  */
 async function finishMatch(io: RealtimeServer, room: Room, after: MatchState, reason?: MatchEndReason): Promise<void> {
-  const match = room.match;
-  if (after.status !== "finished" || match !== after || room.matchEnded) return;
-  room.matchEnded = true;
+  if (after.status !== "finished" || room.match !== after || room.matchEnding) return;
+  room.matchEnding = true;
+  try {
+    await recordMatchEnd(io, room, after, reason);
+  } finally {
+    room.matchEnded = true;
+  }
+}
+
+async function recordMatchEnd(
+  io: RealtimeServer,
+  room: Room,
+  match: MatchState,
+  reason?: MatchEndReason,
+): Promise<void> {
   rememberLastMatch(room);
   const record = matchRecordFor(room, reason, new Date());
   const points = pointsByServer.get(io);

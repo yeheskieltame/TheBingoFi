@@ -1,4 +1,4 @@
-import type { LobbyView, MatchEndedPayload } from "@thebingofi/protocol";
+import type { ErrorCode, LobbyView, MatchEndedPayload } from "@thebingofi/protocol";
 
 /** Which phase-specific screen /play/match should render. */
 export type RoomUiPhase = "lobby" | "draft" | "playing" | "finished";
@@ -18,4 +18,17 @@ export function deriveRoomPhase(lobby: LobbyView | null, matchEnded: MatchEndedP
   if (!lobby) return null;
   if (lobby.phase === "playing") return "playing";
   return lobby.phase;
+}
+
+/** How many times, and how far apart, Play Again asks again while the server is still saving the last result. */
+export const REMATCH_RETRY = { attempts: 10, delayMs: 400 } as const;
+
+/**
+ * Play Again pressed while the server is still recording the match it just
+ * finished gets RESULT_PENDING for a moment (a room:state can bring up the
+ * result screen before match:ended lands). That is worth asking again, not an
+ * error to show - up to REMATCH_RETRY.attempts times.
+ */
+export function retriesRematch(code: ErrorCode | undefined, attempt: number): boolean {
+  return code === "RESULT_PENDING" && attempt < REMATCH_RETRY.attempts;
 }
