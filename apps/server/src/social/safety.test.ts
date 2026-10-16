@@ -204,9 +204,17 @@ test("club names: no blank-looking letters, look-alike scripts, full-width copie
     "Fuck2026",
     "FuckClub",
     "씨 발 클럽",
+    "ni99er",
+    "kike club",
+    "Rape Club",
+    "kill yourself",
+    "\u{3148}\u{AC19}\u{C740} 클럽",
+    "Official Admin",
+    "운영팀 클럽",
   ]) {
     refused(() => validateClubName(name));
   }
+  assert.equal(validateClubName("Admiral Club"), "Admiral Club");
   assert.equal(
     validateClubName("\u{FF2D}\u{FF41}\u{FF50}\u{FF4F} Night Owls"),
     "Mapo Night Owls",

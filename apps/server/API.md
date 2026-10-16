@@ -984,7 +984,7 @@ Broadcasts go to every socket with the Clubhouse open (its first `feed:history` 
 The server also guards free text:
 
 - `plaza:send` and `plaza:report` need one finished match on the account, or they answer `PLAY_FIRST`. Stamps don't need one.
-- Blocked words in Plaza text and result-card opponents are replaced with asterisks (`social/moderation.ts`). Matching folds case, full-width and accented letters, look-alike Cyrillic/Greek letters, leetspeak, `_ - .` and zero-width characters inside a word, spaced-out letters and glued words; a short allowlist keeps innocent compounds (출시발표, 시발점, Scunthorpe) intact.
+- Blocked words in Plaza text and result-card opponents are replaced with asterisks (`social/moderation.ts`). Matching folds case, full-width and accented letters, look-alike Cyrillic/Greek letters, leetspeak (`1` and `|` read as i or l, `9`/`6` as g), `_ - .` and zero-width characters inside a word, spaced-out letters and glued words; a short allowlist keeps innocent compounds (출시발표, 시발점, Scunthorpe) intact.
 - Nicknames and club names with a blocked word are refused.
 - Muting a player happens in the client only.
 
@@ -1000,14 +1000,18 @@ Every event that takes a `nickname` (`room:create`, `room:join`, `room:quick`,
   cell. Emoji sequences (a ZWJ between pictographs, VS16) are fine.
 - At least one visible letter, number or symbol; at most 4 combining marks on a letter.
 - No Latin mixed with Cyrillic or Greek letters (look-alikes).
-- Reserved: names starting with "Bot Lv", "Admin" or "Moderator", or containing
-  "TheBingoFi", in any case or spacing.
+- Reserved: a name posing as staff, the game or a bot, anywhere in the name
+  and in any case, spacing or leetspeak (`social/moderation.ts` RESERVED_EN /
+  RESERVED_KO): the whole words official, staff, mod team, support team and GM (so "GM Kim"
+  but not "Gmail"); admin and moderator also inside a word (not in
+  "badminton"); "Bot Lv" / "Bot Level" and the Korean bot label "봇 Lv" /
+  "봇 레벨"; 관리자, 운영자, 운영팀, 운영진; and "BingoFi".
 - No blocked words.
 
 The back office rename (`POST /admin/players/:id/rename`) applies the same rule
 minus the reserved names and blocked words. Club names are NFKC-folded first
 (a full-width copy of a name is that name, so it's taken) and refuse the same
-invisible, look-alike and blocked characters (`INVALID_CLUB_NAME`). Plaza
+invisible, look-alike and blocked characters and reserved names (`INVALID_CLUB_NAME`). Plaza
 posts and club rosters use the name the account last took a seat under, when
 the server knows it.
 
@@ -1820,7 +1824,7 @@ wire with exactly the code the engine threw.
 | `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
 | `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
 | `PLAY_FIRST` | Posting in the Clubhouse, or founding/joining a club, needs one finished match on the account (`plazaMinMatches`). |
-| `INVALID_CLUB_NAME` | Club name or tag breaks the naming rules, or contains a blocked word. |
+| `INVALID_CLUB_NAME` | Club name or tag breaks the naming rules, contains a blocked word, or (a name) is reserved. |
 | `NOT_IN_CLUB` | The caller has no club. |
 | `ALREADY_IN_CLUB` | The caller is in a club; leave it first. |
 | `CLUB_FULL` | The club already has 30 members. |

@@ -1062,7 +1062,7 @@ export const en = {
     RESULT_PENDING: "The result is still being saved. Try again in a moment.",
     // -- payload / form validation ----------------------------------------
     INVALID_NICKNAME:
-      "Pick a nickname of 1-24 visible characters, with no blocked words and not posing as the game or a bot.",
+      "Pick a nickname of 1-24 visible characters, with no blocked words and not posing as the game, its staff or a bot.",
     INVALID_ROOM_CODE: "That room code doesn't look right.",
     INVALID_BOT_LEVEL: "Pick a bot difficulty from 1 to 10.",
     INVALID_PAYLOAD: "Something went wrong - please try again.",
@@ -1099,7 +1099,7 @@ export const en = {
     ALREADY_IN_CLUB: "You're already in a club. Leave it first.",
     NOT_IN_CLUB: "You're not in a club.",
     INVALID_CLUB_NAME:
-      "Club names are 3-24 letters, digits, spaces, _ or -, with no blocked words. Tags are 2-4 Latin letters (A-Z) or digits.",
+      "Club names are 3-24 letters, digits, spaces, _ or -, with no blocked words and not posing as the game or its staff. Tags are 2-4 Latin letters (A-Z) or digits.",
     REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",

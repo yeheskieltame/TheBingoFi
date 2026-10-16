@@ -82,6 +82,32 @@ test("names that pose as the game or its bots are reserved, in any case or spaci
   for (const name of ["Botanist", "Lv10 Bot fan", "Adele"]) assert.equal(validateNickname(name), name);
 });
 
+test("staff-looking names are reserved anywhere in the name, as whole words, in English and Korean", () => {
+  for (const name of [
+    "Official Admin",
+    "Game Admin",
+    "Real Moderator",
+    "Mod Team",
+    "Support Team",
+    "GM Kim",
+    "Kim GM",
+    "Staff",
+    "Bingo Staff",
+    "관리자",
+    "운영자",
+    "운영팀",
+    "봇 Lv10",
+    "봇 레벨10",
+    "Bot Level 10",
+    "BingoFi Support",
+  ]) {
+    rejects(name, /reserved/);
+  }
+  for (const name of ["Admiral", "Gmail Fan", "Badminton Pro", "Officially Cute", "Bot", "Moderate Kim", "관리"]) {
+    assert.equal(validateNickname(name), name);
+  }
+});
+
 test("blocked words are refused in nicknames", () => {
   for (const name of ["fuck_you", "Hojin bullshit", "씨발놈", "fucking idiot", "f u c k"])
     rejects(name, /blocked word/);
