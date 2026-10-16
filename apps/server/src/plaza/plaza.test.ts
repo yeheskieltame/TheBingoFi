@@ -1,7 +1,7 @@
 /**
  * Unit tests for Plaza's pure logic (validation, rate limiting, ring
  * buffer) - no socket involved. Socket-level wiring (broadcast to every
- * connected client, ack shape) is covered separately in
+ * socket with the Clubhouse open, ack shape) is covered separately in
  * realtime/realtime.test.ts. addMessage/getHistory are async (see
  * plaza.ts's doc - they may go through Postgres), so every call here is
  * awaited even though the default (no DATABASE_URL) store resolves them

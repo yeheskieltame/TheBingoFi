@@ -86,10 +86,11 @@ async function linkWallet(socket: ClientSocket, account: PrivateKeyAccount): Pro
   if (!linked.ok) throw new Error(linked.error);
 }
 
-/** Every feed card `socket` receives from now on. */
-function collectCards(socket: ClientSocket): ActivityEvent[] {
+/** Every feed card `socket` receives from now on; feed:history opens the Clubhouse, which subscribes it. */
+async function collectCards(socket: ClientSocket): Promise<ActivityEvent[]> {
   const cards: ActivityEvent[] = [];
   socket.on("feed:event", (event: ActivityEvent) => cards.push(event));
+  await emit(socket, "feed:history", {});
   return cards;
 }
 
@@ -140,7 +141,7 @@ test("a winning call posts cards for weekly quests and the milestone level only,
     // 9 of 10 weekly wins and 2 of 3 daily matches already: this win completes both.
     for (let i = 0; i < 9; i++) await recordEvent({ type: "match_won", playerId: hostId }, today(), "S1");
     for (let i = 0; i < 2; i++) await recordEvent({ type: "match_played", playerId: hostId }, today(), "S1");
-    const cards = collectCards(host);
+    const cards = await collectCards(host);
 
     await playPvp(host, guest);
 
@@ -220,7 +221,7 @@ test("a quest finished outside a match call (a shared result) posts the same car
     const { xp } = await getProgression(accountId);
     assert.ok(xp <= 590, `the match alone earned ${xp} XP`);
     await recordProgressionEvent({ type: "result_shared", playerId: accountId }, [{ xp: 590 - xp, seasonPoints: 0 }]);
-    const cards = collectCards(sharer);
+    const cards = await collectCards(sharer);
     const pushed = once<QuestCompletedPayload>(sharer, "quest:completed");
 
     const sent = await emit(sharer, "plaza:send", {

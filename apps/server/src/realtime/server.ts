@@ -517,6 +517,14 @@ function accountChannel(accountId: string): string {
 }
 
 /**
+ * Sockets with the Clubhouse open. A socket joins on its first feed:history
+ * or plaza:history, and feed:event, feed:reaction, plaza:message and
+ * plaza:hidden go only here, so a match or lobby socket never pays for
+ * Clubhouse traffic. Still global: every Clubhouse viewer, never one room.
+ */
+export const CLUBHOUSE_CHANNEL = "clubhouse";
+
+/**
  * Resolves this socket's stable accountId, creating one via `identity`'s
  * anonymous-hello path the first time it's needed if the client never called
  * identity:hello explicitly - see SocketData.accountId's doc and
@@ -869,6 +877,14 @@ async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEnd
 // Every way a match can finish - a winning call (human or bot), a resolved
 // skill, a forfeit - ends in finishMatch, which records the match (history,
 // Bingo Points, review flags) exactly once and then announces match:ended.
+//
+// Only the transition that finished the match announces it, after its own
+// processQuestEvents (the played/won tally) has been written. Each handler
+// keeps the match state its own transition produced, read before any await:
+// a slower handler for an earlier call wakes up to a match a later call has
+// finished, and must neither announce it (match:ended would beat that
+// call's tally, so a first-match Plaza post got PLAY_FIRST) nor derive quest
+// events from it (they would be counted twice).
 
 const pointsByServer = new WeakMap<RealtimeServer, PointsStore>();
 const activityByServer = new WeakMap<RealtimeServer, ActivityStore>();
@@ -933,10 +949,15 @@ function sharesLastMatch(accountId: string, card: PlazaAttachment): boolean {
   return false;
 }
 
-/** Records a just-finished match once, then emits match:ended. A no-op for a match still running or already ended. */
-async function finishMatch(io: RealtimeServer, room: Room, reason?: MatchEndReason): Promise<void> {
+/**
+ * Records a just-finished match once, then emits match:ended. `after` is the
+ * state the caller's own transition produced (read before its awaits). A
+ * no-op when that transition did not finish the match, or the match was
+ * already announced. See "match end" above.
+ */
+async function finishMatch(io: RealtimeServer, room: Room, after: MatchState, reason?: MatchEndReason): Promise<void> {
   const match = room.match;
-  if (match?.status !== "finished" || room.matchEnded) return;
+  if (after.status !== "finished" || match !== after || room.matchEnded) return;
   room.matchEnded = true;
   rememberLastMatch(room);
   const record = matchRecordFor(room, reason, new Date());
@@ -1032,7 +1053,7 @@ async function announceSkillResolved(
 ): Promise<void> {
   await announceSkillPlayed(io, room, pending);
   await processQuestEvents(io, room, prevMatch, nextMatch);
-  await finishMatch(io, room);
+  await finishMatch(io, room, nextMatch);
 }
 
 /** skill:resolved (not Nullified) plus the caster's skill_used quest event - also used when a forfeit closes the window (afterTransition). */
@@ -1180,11 +1201,12 @@ async function playBotTurn(io: RealtimeServer, code: string, delayMs: number): P
   if (!result.ok || !result.room) return; // unreachable in practice: pickCall only ever returns a legal, uncalled number
 
   const updatedRoom = result.room;
+  const nextMatch = updatedRoom.match!; // this call's own result, see "match end"
   broadcastMatchState(io, updatedRoom);
-  await processQuestEvents(io, updatedRoom, prevMatch, updatedRoom.match!);
+  await processQuestEvents(io, updatedRoom, prevMatch, nextMatch);
 
-  if (updatedRoom.match?.status === "finished") {
-    await finishMatch(io, updatedRoom);
+  if (nextMatch.status === "finished") {
+    await finishMatch(io, updatedRoom, nextMatch);
     return;
   }
 
@@ -1246,7 +1268,8 @@ async function settleSkillResponse(
   responderId: string,
   nullify: boolean,
 ): Promise<void> {
-  if (room.match!.pendingSkill) return;
+  const nextMatch = room.match!; // the response's own result, see "match end"
+  if (nextMatch.pendingSkill) return;
   clearNullifyTimer(room.code);
 
   if (nullify) {
@@ -1265,12 +1288,12 @@ async function settleSkillResponse(
       ).catch((err: unknown) => console.error("[realtime] skill_used quest event failed:", err));
     }
     // Nullify marks its own number, which can finish lines - and the match - like any call.
-    await processQuestEvents(io, room, prevMatch, room.match!);
-    await finishMatch(io, room);
+    await processQuestEvents(io, room, prevMatch, nextMatch);
+    await finishMatch(io, room, nextMatch);
     return;
   }
 
-  await announceSkillResolved(io, room, prevMatch, room.match!, pending);
+  await announceSkillResolved(io, room, prevMatch, nextMatch, pending);
 }
 
 // -- server ---------------------------------------------------------
@@ -1309,7 +1332,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   const referrals = opts.referralStore ?? createReferralStore();
   const activity = opts.activityStore ?? createActivityStore();
   activityByServer.set(io, activity);
-  activity.subscribe((event) => io.emit("feed:event", event));
+  activity.subscribe((event) => io.to(CLUBHOUSE_CHANNEL).emit("feed:event", event));
   const plazaMinMatches = opts.plazaMinMatches ?? 1;
   const clubs = opts.clubStore ?? createClubStore();
   clubsByServer.set(io, clubs);
@@ -1473,17 +1496,18 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
   /** Broadcast, quest events, and match:ended after any server-driven match change. */
   async function afterTransition(room: Room, prevMatch: MatchState, reason?: MatchEndReason): Promise<void> {
+    const nextMatch = room.match; // this change's own result, see "match end"
     broadcastMatchState(io, room);
     // A forfeit by the last awaited responder resolves the open skill (forfeitPlayer passes for them).
     const pending = prevMatch.pendingSkill;
-    const caster = room.match?.players.find((p) => p.id === pending?.playerId);
-    if (pending && !room.match?.pendingSkill && caster && !caster.forfeited) {
+    const caster = nextMatch?.players.find((p) => p.id === pending?.playerId);
+    if (pending && !nextMatch?.pendingSkill && caster && !caster.forfeited) {
       clearNullifyTimer(room.code);
       await announceSkillPlayed(io, room, pending);
     }
-    if (room.match) await processQuestEvents(io, room, prevMatch, room.match);
-    if (room.match?.status === "finished" && prevMatch.status !== "finished") {
-      await finishMatch(io, room, reason);
+    if (nextMatch) await processQuestEvents(io, room, prevMatch, nextMatch);
+    if (nextMatch?.status === "finished" && prevMatch.status !== "finished") {
+      await finishMatch(io, room, nextMatch, reason);
       clearRoomClocks(room.code);
       if (!hasConnectedHuman(room)) deleteRoom(room.code);
       return;
@@ -2083,12 +2107,14 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         ack({ ok: true, view });
         broadcastMatchState(io, updatedRoom);
 
-        if (prevMatch && updatedRoom.match) {
-          await processQuestEvents(io, updatedRoom, prevMatch, updatedRoom.match);
+        // This call's own result: the next call can land while the writes below are awaited (see "match end").
+        const nextMatch = updatedRoom.match;
+        if (prevMatch && nextMatch) {
+          await processQuestEvents(io, updatedRoom, prevMatch, nextMatch);
         }
 
-        if (updatedRoom.match?.status === "finished") {
-          await finishMatch(io, updatedRoom);
+        if (nextMatch?.status === "finished") {
+          await finishMatch(io, updatedRoom, nextMatch);
         } else {
           maybeScheduleBotTurn(io, updatedRoom, botDelayMs);
         }
@@ -2187,8 +2213,9 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
     // -- plaza (global chat, see plaza/plaza.ts) -------------------------
     //
-    // Deliberately NOT room-scoped: plaza:send broadcasts to every
-    // connected socket via io.emit, never io.to(roomChannel(...)) - see
+    // Deliberately NOT room-scoped: plaza:send broadcasts to every socket
+    // with the Clubhouse open (CLUBHOUSE_CHANNEL, joined by plaza:history or
+    // feed:history), never io.to(roomChannel(...)) - one global chat, see
     // docs/social-growth.mdx. Validation, trimming, rate limiting, and reply
     // rules (optional `replyTo`, max depth 1) all live in plaza.ts's
     // addMessage; this handler only forwards the raw payload in and the
@@ -2222,7 +2249,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           (id) => ownsSkill(wallet, id),
         );
         ack({ ok: true, message });
-        io.emit("plaza:message", message);
+        io.to(CLUBHOUSE_CHANNEL).emit("plaza:message", message);
         // Only a card of the sender's own last match counts as sharing a result.
         if (accountId && message.attachment && sharesLastMatch(accountId, message.attachment)) {
           await emitQuestEventWithCards(
@@ -2249,6 +2276,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "plaza:history",
       safeHandler<EmptyAckData, PlazaHistoryAckData>(async (_payload, ack) => {
+        // Joined before the read: a message posted meanwhile is in the history or broadcast, never lost.
+        socket.join(CLUBHOUSE_CHANNEL);
         ack({ ok: true, messages: await plaza.getHistory() });
       }),
     );
@@ -2265,7 +2294,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const result = await plaza.report(payload?.messageId, accountId);
         if (!result) throw serverError("NOT_FOUND", "No such message");
         ack({ ok: true, hidden: result.hidden });
-        if (result.hidden) io.emit("plaza:hidden", { messageId: result.messageId });
+        if (result.hidden) io.to(CLUBHOUSE_CHANNEL).emit("plaza:hidden", { messageId: result.messageId });
       }),
     );
 
@@ -2333,6 +2362,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     socket.on(
       "feed:history",
       safeHandler<FeedHistoryPayload, FeedHistoryAckData>(async (payload, ack) => {
+        socket.join(CLUBHOUSE_CHANNEL);
         const { before, beforeId } = parseFeedCursor(payload);
         ack({ ok: true, events: await activity.list(socket.data.accountId, before, undefined, beforeId) });
       }),
@@ -2349,7 +2379,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const result = await activity.react(payload.eventId, accountId, payload.stamp);
         if (!result) throw serverError("NOT_FOUND", "No such card");
         ack({ ok: true, ...result });
-        io.emit("feed:reaction", { eventId: result.eventId, reactions: result.reactions });
+        io.to(CLUBHOUSE_CHANNEL).emit("feed:reaction", { eventId: result.eventId, reactions: result.reactions });
       }),
     );
 

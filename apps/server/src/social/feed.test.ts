@@ -1,7 +1,8 @@
 /**
- * The Clubhouse over real sockets: a win posts a feed card everyone receives,
- * stamps toggle and broadcast, Plaza posting waits for a finished match, and
- * three reports hide a message.
+ * The Clubhouse over real sockets: a win posts a feed card everyone in the
+ * Clubhouse receives, stamps toggle and broadcast, Plaza posting waits for a
+ * finished match, and three reports hide a message. A socket opens the
+ * Clubhouse (and hears its broadcasts) with feed:history or plaza:history.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -72,9 +73,10 @@ async function playPvp(host: ClientSocket, guest: ClientSocket): Promise<void> {
   await ended;
 }
 
-test("a PvP win posts a card to everyone, and stamps toggle and broadcast", async () => {
+test("a PvP win posts a card to everyone in the Clubhouse, and stamps toggle and broadcast", async () => {
   await withServer({ plazaMinMatches: 0 }, async (connect) => {
     const [host, guest, watcher] = [await connect(), await connect(), await connect()];
+    for (const socket of [host, watcher]) assert.ok((await emit(socket, "feed:history", {})).ok);
     const card = new Promise<ActivityEvent>((resolve) =>
       watcher.on("feed:event", (event: ActivityEvent) => event.data.kind === "match_won" && resolve(event)),
     );
@@ -105,6 +107,7 @@ test("a PvP win posts a card to everyone, and stamps toggle and broadcast", asyn
 test("a VS Bot win below Lv5 posts no card", async () => {
   await withServer({ botDelayMs: 0 }, async (connect) => {
     const human = await connect();
+    assert.ok((await emit(human, "feed:history", {})).ok);
     let cards = 0;
     human.on("feed:event", (event: ActivityEvent) => event.data.kind === "match_won" && cards++);
     const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
@@ -139,6 +142,7 @@ test("Plaza posting waits for a finished match", async () => {
 test("three distinct reports hide a Plaza message for everyone", async () => {
   await withServer({ plazaMinMatches: 0 }, async (connect) => {
     const author = await connect();
+    assert.ok((await emit(author, "plaza:history", {})).ok);
     const sent = await emit(author, "plaza:send", { nickname: "Troll", text: "you all are shit" });
     assert.ok(sent.ok);
     const message = sent.message as { id: string; text: string };
@@ -159,6 +163,41 @@ test("three distinct reports hide a Plaza message for everyone", async () => {
 
     const again = await emit(reporters[0]!, "plaza:report", { messageId: message.id });
     assert.equal(again.ok, false, "a hidden message can't be reported again");
+  });
+});
+
+test("Clubhouse broadcasts reach only sockets that opened the Clubhouse, through either history", async () => {
+  await withServer({ plazaMinMatches: 0 }, async (connect) => {
+    const [feedViewer, plazaViewer, player] = [await connect(), await connect(), await connect()];
+    assert.ok((await emit(feedViewer, "feed:history", {})).ok);
+    assert.ok((await emit(plazaViewer, "plaza:history", {})).ok);
+    const heard = new Map<ClientSocket, string[]>();
+    for (const socket of [feedViewer, plazaViewer, player]) {
+      const events: string[] = [];
+      heard.set(socket, events);
+      for (const event of ["feed:event", "feed:reaction", "plaza:message", "plaza:hidden"]) {
+        socket.on(event, () => events.push(event));
+      }
+    }
+    const card = new Promise<ActivityEvent>((resolve) => feedViewer.once("feed:event", resolve));
+
+    // The player (in a match or lobby, never in the Clubhouse) sets off all four broadcasts.
+    assert.ok((await emit(player, "club:create", { name: "Quiet Ones", tag: "QT", nickname: "Player" })).ok);
+    assert.ok((await emit(player, "feed:react", { eventId: (await card).id, stamp: "gg" })).ok);
+    const sent = await emit(player, "plaza:send", { nickname: "Player", text: "hello all" });
+    assert.ok(sent.ok);
+    for (let i = 0; i < 3; i++) {
+      const reporter = await connect();
+      assert.ok((await emit(reporter, "identity:hello", {})).ok);
+      assert.ok((await emit(reporter, "plaza:report", { messageId: (sent.message as { id: string }).id })).ok);
+    }
+
+    // A round trip that subscribes nobody, so every broadcast has arrived.
+    for (const socket of heard.keys()) await emit(socket, "club:list", {});
+    const all = ["feed:event", "feed:reaction", "plaza:message", "plaza:hidden"];
+    assert.deepEqual(heard.get(feedViewer), all, "feed:history opens the Clubhouse");
+    assert.deepEqual(heard.get(plazaViewer), all, "plaza:history opens it too");
+    assert.deepEqual(heard.get(player), [], "a socket that never opened the Clubhouse hears none of it");
   });
 });
 
@@ -250,6 +289,7 @@ test("a join/leave loop posts one club_joined card", async () => {
     const created = await emit(owner, "club:create", { name: "Night Owls", tag: "OWL", nickname: "Owner" });
     assert.ok(created.ok);
     const clubId = (created.club as { id: string }).id;
+    assert.ok((await emit(watcher, "feed:history", {})).ok);
     let cards = 0;
     watcher.on("feed:event", (event: ActivityEvent) => event.nickname === "Looper" && cards++);
     for (let i = 0; i < 5; i++) {

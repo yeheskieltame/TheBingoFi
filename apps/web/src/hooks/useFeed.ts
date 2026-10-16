@@ -32,18 +32,24 @@ export function useFeed() {
     socket.on("feed:event", onEvent);
     socket.on("feed:reaction", onReaction);
     // Identity first, so the server can mark which cards this player already stamped.
-    void ensureIdentity(socket)
-      .catch(() => undefined)
-      .then(() =>
-        socket.emit("feed:history", {}, (res) => {
-          if (!res.ok) return setError({ message: res.error, code: res.code });
-          setEvents(res.events);
-          setHasMore(res.events.length === PAGE);
-        }),
-      );
+    // feed:history also subscribes this socket to the live cards, so a reconnect asks again.
+    const loadFirstPage = () => {
+      void ensureIdentity(socket)
+        .catch(() => undefined)
+        .then(() =>
+          socket.emit("feed:history", {}, (res) => {
+            if (!res.ok) return setError({ message: res.error, code: res.code });
+            setEvents(res.events);
+            setHasMore(res.events.length === PAGE);
+          }),
+        );
+    };
+    socket.on("connect", loadFirstPage);
+    if (socket.connected) loadFirstPage();
     return () => {
       socket.off("feed:event", onEvent);
       socket.off("feed:reaction", onReaction);
+      socket.off("connect", loadFirstPage);
     };
   }, []);
 

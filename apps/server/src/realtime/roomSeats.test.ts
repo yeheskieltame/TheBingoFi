@@ -62,7 +62,7 @@ test("a draft that falls back to its lobby keeps the dropped seat resumable, and
   deleteRoom(createRoom("A", a).room.code);
 });
 
-test("a lobby seat survives a dropped connection; host goes to a player who is still here", () => {
+test("a lobby seat survives a dropped connection, and a dropped host stays host", () => {
   const [host, guest] = [acct(), acct()];
   const { room, playerId: hostSeat } = createRoom("Host", host, { visibility: "public" });
   const { playerId: guestSeat } = joinRoom(room.code, "Guest", guest);
@@ -70,12 +70,30 @@ test("a lobby seat survives a dropped connection; host goes to a player who is s
   const exit = exitRoom(room.code, hostSeat, "disconnect");
   assert.equal(exit.awaitingReconnect, true);
   assert.equal(room.players.length, 2);
-  assert.equal(room.hostId, guestSeat);
+  assert.equal(room.hostId, hostSeat, "a reload is not a leave");
   assert.ok(listJoinableRooms().includes(room), "someone is still here");
 
   exitRoom(room.code, guestSeat, "leave");
   assert.ok(!listJoinableRooms().includes(room), "only a disconnected seat is left");
   assert.equal(resumeSeat(host)?.playerId, hostSeat);
+  assert.equal(room.hostId, hostSeat, "the same account comes back as host");
+  deleteRoom(room.code);
+});
+
+test("host passes on only when a dropped host's grace expires; leaving hands it on at once", () => {
+  const [host, guest, third] = [acct(), acct(), acct()];
+  const { room, playerId: hostSeat } = createRoom("Host", host);
+  const { playerId: guestSeat } = joinRoom(room.code, "Guest", guest);
+  const { playerId: thirdSeat } = joinRoom(room.code, "Third", third);
+
+  exitRoom(room.code, hostSeat, "disconnect");
+  assert.equal(room.hostId, hostSeat);
+  dropAwaySeat(room.code, hostSeat);
+  assert.equal(room.hostId, guestSeat, "away past the grace: the seat goes, host to a player still here");
+  assert.equal(findActiveSeat(host), undefined);
+
+  exitRoom(room.code, guestSeat, "leave");
+  assert.equal(room.hostId, thirdSeat, "an explicit leave doesn't wait");
   deleteRoom(room.code);
 });
 

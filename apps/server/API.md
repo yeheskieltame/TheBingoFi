@@ -113,7 +113,7 @@ socket.emit("room:create", { nickname: "Alice" }, (res) => {
 | `skill:use` | `{ effectType: string, args?: { cellIndex?: number } }` | `{ view: MatchView }` | Use 1 skill from your own loadout on your own turn, before your call (it never ends the turn). Only `CELL_SWAP` takes `args`. See "Skill in-match" below. |
 | `skill:respond` | `{ nullify: boolean }` | `{ view: MatchView }` | Answer a Nullify window (`true` = cancel the opponent's skill, `false` = let it through). See "Skill in-match" below. |
 | `plaza:send` | `{ nickname: string, text: string, skillId?: number, replyTo?: string, attachment?: PlazaAttachment }` | `{ message: PlazaMessage }` | Post to the Clubhouse (the GLOBAL chat, not per room; the event keeps its old Plaza name) — works without joining a room or linking a wallet (guest play), once the account has finished one match (`PLAY_FIRST` otherwise). `replyTo` optional = the parent message id being replied to (max depth 1 level). `attachment` optional = a structured attachment (skill card/match result/board) — the OLD `skillId` is still accepted too. See "Plaza chat" below. |
-| `plaza:history` | `{}` | `{ messages: PlazaMessage[] }` | Fetch the Plaza history buffer (the last 300 messages at most, oldest→newest, posts AND replies mixed flat — the client is the one that groups them into threads). See "Plaza chat" below. |
+| `plaza:history` | `{}` | `{ messages: PlazaMessage[] }` | Fetch the Plaza history buffer (the last 300 messages at most, oldest→newest, posts AND replies mixed flat — the client is the one that groups them into threads). Also subscribes the socket to the Clubhouse broadcasts. See "Plaza chat" below. |
 
 The Clubhouse feed and club events (`feed:history`, `feed:react`, `plaza:report`, `club:*`) and `referral:claim` have their own tables below: "Clubhouse feed and moderation", "Clubs" and "Socket `referral:claim`".
 
@@ -123,12 +123,12 @@ The Clubhouse feed and club events (`feed:history`, `feed:react`, `plaza:report`
 |---|---|---|
 | `room:state` | `LobbyView` | Broadcast to every socket in the room whenever the lobby/draft state changes (join, start draft, submit board, wallet:link, loadout:set). A `room:quick`/`room:createBot` that CREATES a new room on its own does NOT trigger this broadcast (there is nobody else to notify, exactly like `room:create`) — only the side that really JOINS (including a `room:quick` that finds a matching room) triggers it, exactly like `room:join`. |
 | `match:state` | `MatchView` | Broadcast **per viewer** (see below) on every successful `match:call`/`skill:use`/`skill:respond` (including a bot turn played automatically), and once when the room has just moved to `playing`. |
-| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason, tiedWith?: string[] }` | The match is over, and the server always fills `winnerId` in (the `null` in the type is never sent). No `reason`: a BINGO, through a call, a skill effect or a bot's turn. When one action gives several boards their 5th line, the player who acted wins, then the next in turn order; `tiedWith` lists the other players who completed BINGO on that action (absent without a tie). `reason: "forfeit"`: every other seat forfeited (left, reconnect grace expired, or idle) and `winnerId` is the last player standing. `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union, today only `"forfeit"`, so a client maps each case to a localized sentence and the compiler catches one it forgot. |
+| `match:ended` | `{ winnerId: string \| null, reason?: MatchEndReason, tiedWith?: string[] }` | The match is over, and the server always fills `winnerId` in (the `null` in the type is never sent). Sent only after the players' played/won tally for this match is written, so a `plaza:send` right after it already passes `PLAY_FIRST` (when the match counts, see "Matches that don't count"). No `reason`: a BINGO, through a call, a skill effect or a bot's turn. When one action gives several boards their 5th line, the player who acted wins, then the next in turn order; `tiedWith` lists the other players who completed BINGO on that action (absent without a tie). `reason: "forfeit"`: every other seat forfeited (left, reconnect grace expired, or idle) and `winnerId` is the last player standing. `MatchEndReason` (`@thebingofi/protocol`) is a CLOSED union, today only `"forfeit"`, so a client maps each case to a localized sentence and the compiler catches one it forgot. |
 | `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Sent to **that player's own socket only** (not a room broadcast) whenever one of that player's quests has just completed — including quests of type `skill_used` and bot ladder quests (`minBotLevel`, see "Quest bot ladder" below). Targeted through the stable `accountId` (see "Identity" above) — transparent for the FE (the same socket still receives it), but it does mean progress is now consistent across matches/reconnects instead of resetting every match as it used to. `title` is a `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — an `{ en, ko }` object, NOT a single string; the client picks the language with `pickText(title, locale)`, the server never decides the language. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast to the room when a skill use opens a Nullify window (once, when the window opens — see "Skill in-match" below). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast to the room when a pending skill finishes — either cancelled (`nullified: true`, `nullifiedBy` filled in) or successful (`nullified: false`), including when the 15-second window expires with no answer. |
-| `plaza:message` | `PlazaMessage` | Broadcast to **EVERY connected socket** (`io.emit`, not just one room) on every successful `plaza:send` — including back to the sender. Always exactly ONE message (post or reply, same shape — check `replyTo` to tell them apart), the client assembles the rest. See "Plaza chat" below. |
-| `plaza:hidden`, `feed:event`, `feed:reaction` | see "Clubhouse feed and moderation" | Broadcast to every socket. |
+| `plaza:message` | `PlazaMessage` | Broadcast to **every socket with the Clubhouse open** (not just one room) on every successful `plaza:send` — including back to the sender when it has the Clubhouse open. A socket opens the Clubhouse with its first `plaza:history` or `feed:history`; a reconnected socket is a new socket and asks again. Always exactly ONE message (post or reply, same shape — check `replyTo` to tell them apart), the client assembles the rest. See "Plaza chat" below. |
+| `plaza:hidden`, `feed:event`, `feed:reaction` | see "Clubhouse feed and moderation" | Broadcast to every socket with the Clubhouse open, like `plaza:message`. |
 
 ### `LobbyView`
 
@@ -326,8 +326,9 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   open). The first two timeouts in a row are auto-called; the third forfeits the seat without a call. Any call or
   skill resets the count. No clock on a bot's turn or while a Nullify window is open.
 - **Draft clock (60 s).** `LobbyView.draftDeadline`; at zero every missing board is auto-arranged and the match starts.
-- **Reconnect grace (60 s).** A dropped socket keeps its lobby/draft/playing seat (`connected: false`; a lobby hands
-  host on to a player who is still there). The client calls `room:resume` after `identity:hello` on the new socket to
+- **Reconnect grace (60 s).** A dropped socket keeps its lobby/draft/playing seat (`connected: false`; a host stays
+  host, so a lobby reload comes back as host, and only when the grace expires does host pass on to a player who is
+  still there; `room:leave` hands it on at once). The client calls `room:resume` after `identity:hello` on the new socket to
   take it back (acks like `room:join`, then `room:state` and `match:state` follow); `room:resume({ code })` also
   reaches the player's seat in that room once its match has finished, to show the result. Grace expiry drops a
   lobby/draft seat or forfeits a playing one, and a seat still away when the draft clock runs out (while someone else
@@ -834,15 +835,16 @@ type PlazaAttachment =
       "Structured attachments" below, e.g. `"attachment.kind must be
       \"skill\", \"result\", or \"board\""`.
   - On success → ack `{ message: PlazaMessage }`, then `plaza:message` is
-    broadcast (`io.emit`, **not** to a single room) to EVERY currently
-    connected socket, including the sender. Always exactly one
-    `PlazaMessage` (post or reply, identical shape).
+    broadcast (**not** to a single room) to every socket with the Clubhouse
+    open (it sent `plaza:history` or `feed:history`), the sender included
+    when it has. Always exactly one `PlazaMessage` (post or reply, identical
+    shape).
 - **`plaza:history {}`** — ack `{ messages: PlazaMessage[] }`, the buffer
   contents (the last 300 messages at most, oldest→newest) **flat and
   chronological** — posts and replies mixed, distinguished by `replyTo`.
   The client groups replies under their parent post into threads; the
-  server never groups. Useful to backfill the chat history the moment a
-  client connects/opens the Plaza.
+  server never groups. Send it when the Clubhouse opens, and again after a
+  reconnect: it also subscribes the socket to the Clubhouse broadcasts.
 
 #### Structured attachments
 
@@ -967,11 +969,11 @@ Cards carry the nickname and the linked `wallet` when there is one. They never c
 
 | Event | Payload | Ack / data | Notes |
 |---|---|---|---|
-| `feed:history` | `{ before?: number, beforeId?: string }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). For the next page send the last card's `at` and `id`: the id breaks ties, so cards from the same millisecond aren't skipped. `INVALID_PAYLOAD` for a `before` outside the Date range or a malformed `beforeId`. `mine` lists the caller's own stamps. |
+| `feed:history` | `{ before?: number, beforeId?: string }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). For the next page send the last card's `at` and `id`: the id breaks ties, so cards from the same millisecond aren't skipped. `INVALID_PAYLOAD` for a `before` outside the Date range or a malformed `beforeId`. `mine` lists the caller's own stamps. Also subscribes the socket to the Clubhouse broadcasts below. |
 | `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`); two quick toggles cancel out. `eventId` comes back (and is broadcast) as stored, lower-case. `NOT_FOUND` for an unknown card. |
 | `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player; needs `identity:hello` and one finished match (`PLAY_FIRST`), like posting. Three distinct reporters hide the message (and its replies) for everyone. `hidden` is true only for the report that hid it. |
 
-Broadcasts go to every socket:
+Broadcasts go to every socket with the Clubhouse open (its first `feed:history` or `plaza:history` subscribes it; a reconnected socket asks again):
 
 - `feed:event` (`ActivityEvent`): a new card.
 - `feed:reaction` (`{ eventId, reactions }`): a card's stamp counts changed.

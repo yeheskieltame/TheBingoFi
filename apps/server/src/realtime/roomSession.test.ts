@@ -13,6 +13,7 @@ import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 
 
 import { getProgression } from "../api/progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { createPointsStore, type PointsStore } from "../points/pointsStore.ts";
 import { createRealtimeServer, type RealtimeServerOptions } from "./server.ts";
 
 type AckResponse = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
@@ -160,6 +161,45 @@ test(
       await hello(later, aAccount.token);
       assert.equal((await emit(later, "room:resume", {})).ok, false);
       assert.equal((await emit(later, "room:quick", { nickname: "A", size: 3 })).ok, true);
+    });
+  },
+);
+
+interface SeatsView {
+  hostId: string;
+  players: { playerId: string; connected: boolean }[];
+}
+
+test(
+  "a host who reloads the lobby comes back as host; away past the grace, host passes on",
+  { timeout: 15_000 },
+  async () => {
+    await withServer({ reconnectGraceMs: 300 }, async (connect) => {
+      const [host, guest] = [await connect(), await connect()];
+      const hostAccount = await hello(host);
+      await hello(guest);
+      const created = await emit(host, "room:create", { nickname: "Host" });
+      if (!created.ok) throw new Error(created.error);
+      const hostSeat = created.playerId as string;
+      const joined = await emit(guest, "room:join", { code: created.code, nickname: "Guest" });
+      if (!joined.ok) throw new Error(joined.error);
+
+      // The reload: the old socket drops, a new one says hello with the same token and resumes.
+      const away = waitFor<SeatsView>(guest, "room:state", (view) => view.players.some((p) => !p.connected));
+      host.disconnect();
+      assert.equal((await away).hostId, hostSeat, "the guest is not made host while the host reloads");
+      const back = await connect();
+      await hello(back, hostAccount.token);
+      const resumed = await emit(back, "room:resume", {});
+      if (!resumed.ok) throw new Error(resumed.error);
+      assert.equal(resumed.playerId, hostSeat);
+      assert.equal((resumed.view as SeatsView).hostId, hostSeat, "same account, same seat, still host");
+
+      // Gone for good: once the grace runs out the seat goes and the guest hosts.
+      const handedOver = waitFor<SeatsView>(guest, "room:state", (view) => view.players.length === 1);
+      back.disconnect();
+      assert.equal((await handedOver).hostId, joined.playerId);
+      assert.equal((await emit(guest, "draft:start", {})).code, "NOT_ENOUGH_PLAYERS", "the guest is host now");
     });
   },
 );
@@ -349,6 +389,46 @@ test(
       assert.equal(submit.ok, false);
       if (!submit.ok) assert.equal(submit.code, "BANNED");
       assert.equal((await emit(third, "draft:submit", { numbers: shiftedBoard() })).ok, false);
+    });
+  },
+);
+
+test(
+  "match:ended waits for the winning call's played tally, even when an earlier call's writes finish later",
+  { timeout: 15_000 },
+  async () => {
+    const identity = createIdentityStore(undefined);
+    const base = createPointsStore(identity, undefined);
+    // Every quest event asks for the season before it writes anything: a queued gate holds that event.
+    const gates: Promise<void>[] = [];
+    const pointsStore: PointsStore = {
+      ...base,
+      currentSeasonId: async () => {
+        await gates.shift();
+        return base.currentSeasonId();
+      },
+    };
+    await withServer({ identity, pointsStore, plazaMinMatches: 1 }, async (connect) => {
+      const { host, guest } = await startedMatch(connect);
+      for (let n = 1; n <= 19; n++) {
+        assert.equal((await emit(n % 2 === 1 ? host : guest, "match:call", { number: n })).ok, true, `call ${n}`);
+      }
+      // The first match's result screen: the player posts the moment match:ended lands.
+      const posted = new Promise<AckResponse>((resolve) =>
+        host.once("match:ended", () => void emit(host, "plaza:send", { nickname: "Host", text: "gg" }).then(resolve)),
+      );
+      let releaseLine = () => {};
+      let releaseWin = () => {};
+      gates.push(new Promise((resolve) => (releaseLine = resolve)), new Promise((resolve) => (releaseWin = resolve)));
+      // Call 20 completes a line (one event, held by the first gate); call 21 wins while it is still held.
+      assert.equal((await emit(guest, "match:call", { number: 20 })).ok, true);
+      assert.equal((await emit(host, "match:call", { number: 21 })).ok, true);
+      // Call 20's writes finish first, then that handler sees a finished match; the win's tally is still held.
+      releaseLine();
+      await sleep(100);
+      releaseWin();
+      const res = await posted;
+      assert.equal(res.ok, true, `the first match counts by the time match:ended arrives: ${JSON.stringify(res)}`);
     });
   },
 );
