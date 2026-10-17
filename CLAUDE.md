@@ -37,6 +37,10 @@ contracts/    Foundry: SkillRegistry, SkillFactory, SkillCollection (ERC-1155), 
 docs/         public Mintlify whitepaper — nothing internal goes here
 ```
 
+Environments (DEPLOYMENT.md): merging to `main` updates staging (`app-staging`, `admin-staging`, `api-staging` with its
+own database and contracts); production is branch `production`, fast-forwarded to a tested `main`. Deploy the server
+with `deploy/deploy.sh staging|production root@<vps>`, never from a working tree.
+
 Dependency rules (ESLint-enforced): apps never import other apps; no relative imports across workspaces;
 packages never import apps; `engine` and `i18n` have zero runtime deps.
 

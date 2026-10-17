@@ -376,13 +376,36 @@ export function createActivityScanner(opts: ActivityScannerOptions): ActivitySca
 }
 
 /**
- * The scanner over the deployment committed in @thebingofi/chain, on RPC_URL
- * (default: the public GIWA Sepolia RPC); undefined when no deployment is
- * committed. Building it never calls the RPC.
+ * A deployment named by env, for staging's own contracts on the same chain: all of REGISTRY_ADDRESS,
+ * COLLECTION_ADDRESS, MARKETPLACE_ADDRESS, FACTORY_ADDRESS and TREASURY_ADDRESS, else null.
+ */
+export function envDeployment(env: NodeJS.ProcessEnv): Deployment | null {
+  const { REGISTRY_ADDRESS, COLLECTION_ADDRESS, MARKETPLACE_ADDRESS, FACTORY_ADDRESS, TREASURY_ADDRESS } = env;
+  if (!REGISTRY_ADDRESS || !COLLECTION_ADDRESS || !MARKETPLACE_ADDRESS || !FACTORY_ADDRESS || !TREASURY_ADDRESS) {
+    return null;
+  }
+  return {
+    chainId: DEFAULT_CHAIN_ID,
+    contracts: {
+      SkillRegistry: REGISTRY_ADDRESS as Address,
+      SkillCollection: COLLECTION_ADDRESS as Address,
+      Marketplace: MARKETPLACE_ADDRESS as Address,
+      SkillFactory: FACTORY_ADDRESS as Address,
+    },
+    treasury: TREASURY_ADDRESS as Address,
+    timestamp: 0,
+  };
+}
+
+/**
+ * The scanner over the env-named deployment, else the one committed in
+ * @thebingofi/chain, on RPC_URL (default: the public GIWA Sepolia RPC);
+ * undefined when neither exists. Building it never calls the RPC.
  */
 export function createDefaultActivityScanner(
   env: NodeJS.ProcessEnv = process.env,
-  deployment: Deployment | null = hasDeployment(DEFAULT_CHAIN_ID) ? getDeployment(DEFAULT_CHAIN_ID) : null,
+  deployment: Deployment | null = envDeployment(env) ??
+    (hasDeployment(DEFAULT_CHAIN_ID) ? getDeployment(DEFAULT_CHAIN_ID) : null),
 ): ActivityScanner | undefined {
   if (!deployment) return undefined;
   const client = createPublicClient({

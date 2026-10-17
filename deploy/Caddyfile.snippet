@@ -2,3 +2,8 @@
 api.thebingofi.xyz {
 	reverse_proxy thebingofi-server:3001
 }
+
+# Staging: its own stack (compose project thebingofi-staging), never production's database.
+api-staging.thebingofi.xyz {
+	reverse_proxy thebingofi-staging-server:3001
+}
