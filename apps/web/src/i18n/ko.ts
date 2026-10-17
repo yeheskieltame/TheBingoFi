@@ -62,6 +62,7 @@ export const ko: AppDictionary = {
     langFlag: "🇰🇷",
     langSwitch: "Switch to English (영어로 전환)",
     language: "언어",
+    followX: "X에서 TheBingoFi 보기",
     leaderboard: "오늘의 순위",
     clubhouseLatest: "최근 글",
     viewAll: "전체 보기",
@@ -410,6 +411,9 @@ export const ko: AppDictionary = {
     rewardsBody:
       "XP와 레벨, 퀘스트, 그리고 시즌 랭킹의 빙고 포인트(지갑 연결 시)를 얻습니다. 베팅은 절대 없습니다. 내가 이겨도 누구도 잃지 않습니다.",
     cta: "지금 플레이",
+    communityTitle: "커뮤니티에 참여하세요",
+    communityBody: "X에서 TheBingoFi를 팔로우하고 업데이트, 이벤트, 데일리 하이라이트를 받아 보세요.",
+    communityCta: "X에서 팔로우",
   },
   quests: {
     title: "퀘스트",
@@ -782,29 +786,9 @@ export const ko: AppDictionary = {
         title: "스킬로 규칙을 바꾸세요",
         body: "스킬 카드는 카드에 적힌 숫자에 작용합니다. 무료로 마킹하거나, 모두에게 부르고 내 차례를 이어 가거나, 나만 갖도록 지킬 수 있습니다. 플레이할 때 스킬을 켜 보세요.",
       },
-      home: {
-        title: "홈",
-        body: "레벨, 오늘의 데일리 챌린지, 퀘스트, 상위 플레이어를 한눈에 볼 수 있는 로비입니다. 언제든 여기를 눌러 돌아올 수 있습니다.",
-      },
       play: {
         title: "플레이 방식 선택",
         body: "퀵 매치는 실제 플레이어를 찾아 주고, VS 봇은 Lv1부터 Lv10까지 연습용이며, 방 만들기로 친구와 함께 플레이할 수 있습니다.",
-      },
-      quests: {
-        title: "퀘스트",
-        body: "일일 및 주간 목표입니다. 완료하면 XP와 시즌 랭킹에 반영되는 빙고 포인트를 받습니다.",
-      },
-      market: {
-        title: "마켓",
-        body: "매치에서 사용할 스킬 카드를 모으세요. 여기서는 능력을 구매할 뿐, 베팅은 없습니다. TheBingoFi는 무료로 플레이할 수 있습니다.",
-      },
-      clubhouse: {
-        title: "클럽하우스",
-        body: "활동 탭에서 주요 승리 소식을 보고, 클럽에 들어가 주간 클럽 배틀에 함께하고, 게시글 탭에서 대화하세요. 지갑을 연결한 플레이어는 공개 프로필이 있어 이름을 누르면 열립니다.",
-      },
-      profile: {
-        title: "내 프로필",
-        body: "이름, 레벨, 컬렉션이 여기에 있습니다. 지갑을 연결하면 계정을 안전하게 지키고 빙고 포인트를 받을 수 있습니다.",
       },
       ready: {
         title: "첫 매치를 시작할까요?",
@@ -815,8 +799,6 @@ export const ko: AppDictionary = {
   coach: {
     gotIt: "확인",
     skip: "팁 건너뛰기",
-    home: "홈",
-    playAgain: "퀵 매치",
     tips: {
       draft: {
         title: "내 보드입니다",

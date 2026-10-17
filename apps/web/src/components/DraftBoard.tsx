@@ -184,7 +184,7 @@ export default function DraftBoard({
         <button
           type="button"
           onClick={onShuffle}
-          className="rounded-full border border-white/15 px-3 py-1 font-display text-xs font-semibold text-ice transition-colors hover:border-white/30 hover:text-frost"
+          className="rounded-full border border-white/15 px-4 py-2 font-display text-xs font-semibold text-ice transition-colors hover:border-white/30 hover:text-frost"
         >
           {t.shuffle}
         </button>

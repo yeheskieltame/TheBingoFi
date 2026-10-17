@@ -48,6 +48,8 @@ export function SiteBar({ locale }: SiteBarProps) {
         playLabel: t.menu.playLabel,
         playValue: t.menu.playValue,
         copyright: t.menu.copyright,
+        followLabel: t.menu.followLabel,
+        followX: t.menu.followX,
         nav: t.nav.primaryLabel,
       }}
       links={MENU_LINKS.map(({ id, key }) => ({ href: `#${id}`, label: t.nav[key] }))}

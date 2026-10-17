@@ -135,7 +135,7 @@ export default function TourGuide() {
       progress={t.progress.replace("{n}", String(index + 1)).replace("{total}", String(TOUR_STEPS.length))}
       closeLabel={t.skip}
       onClose={finish}
-      dim={!isLast}
+      dim
     >
       {index > 0 && (
         <button

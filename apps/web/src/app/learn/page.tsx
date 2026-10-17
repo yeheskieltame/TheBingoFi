@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { LuCompass, LuGraduationCap } from "react-icons/lu";
-import { SkillArt } from "@thebingofi/ui";
+import { SkillArt, X_URL, XLogo } from "@thebingofi/ui";
 
 import LearnDemo from "@/components/LearnDemo";
 import GiltButton from "@/components/ornament/GiltButton";
@@ -147,6 +147,21 @@ export default function LearnPage() {
           <GiltButton as={Link} href="/play" className="min-w-48">
             {t.cta}
           </GiltButton>
+        </div>
+      </Panel>
+
+      <Panel title={t.communityTitle}>
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm leading-relaxed text-cream-muted">{t.communityBody}</p>
+          <a
+            href={X_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full bg-hall-deep px-4 py-2 font-display text-sm font-bold text-cream ring-1 ring-gold/40 transition-colors hover:ring-gold"
+          >
+            <XLogo className="size-4" />
+            {t.communityCta}
+          </a>
         </div>
       </Panel>
     </main>

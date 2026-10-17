@@ -80,7 +80,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                     <QuestBadge eventType={quest.eventType} done={completed} />
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-baseline gap-2">
-                        <span className="min-w-0 flex-1 truncate font-display text-sm font-bold text-cream sm:text-base">
+                        <span className="min-w-0 flex-1 font-display text-sm font-bold text-cream sm:text-base">
                           {pickText(quest.title, locale)}
                         </span>
                         <span className="shrink-0 font-display text-xs font-bold text-cream-muted">
@@ -88,7 +88,7 @@ export default function QuestList({ quests, progress }: QuestListProps) {
                         </span>
                       </div>
                       {quest.description && (
-                        <p className="truncate text-xs text-cream-muted">{pickText(quest.description, locale)}</p>
+                        <p className="text-xs text-cream-muted">{pickText(quest.description, locale)}</p>
                       )}
                       <div
                         aria-hidden
