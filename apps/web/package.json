@@ -11,7 +11,8 @@
     "start": "next start",
     "test": "node --test \"src/**/*.test.ts\"",
     "lint": "eslint .",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "social": "node scripts/social/render.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.1",
@@ -30,6 +31,7 @@
     "wagmi": "^3.7.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4",
     "@thebingofi/config": "workspace:*",
     "@types/node": "^24.19.1",
