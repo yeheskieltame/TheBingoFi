@@ -77,7 +77,7 @@ export default function LearnDemo() {
             setStep(reduced ? frames.length - 1 : -1);
             setRun((n) => n + 1);
           }}
-          className="flex items-center gap-1.5 rounded-full border border-gold/40 px-3 py-1 font-display text-xs font-bold text-gold-bright transition-colors hover:border-gold hover:bg-gold/10"
+          className="flex items-center gap-1.5 rounded-full border border-gold/40 px-4 py-2 font-display text-xs font-bold text-gold-bright transition-colors hover:border-gold hover:bg-gold/10"
         >
           <LuRotateCcw aria-hidden className="size-3.5" />
           {t.replay}

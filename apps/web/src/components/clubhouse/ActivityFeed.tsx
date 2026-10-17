@@ -172,7 +172,7 @@ export default function ActivityFeed({ events, hasMore, muted, onLoadMore, onSta
                           aria-pressed={mine}
                           onClick={() => onStamp(event.id, stamp)}
                           title={f.stamps[stamp]}
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-display text-xs font-bold transition-all active:scale-95 ${
+                          className={`inline-flex items-center gap-1 rounded-full px-3 py-2 font-display text-xs font-bold transition-all active:scale-95 ${
                             mine
                               ? "bg-gold/25 text-gold-bright ring-1 ring-gold/70"
                               : "bg-hall-deep text-cream-muted hover:bg-card-raised hover:text-cream"

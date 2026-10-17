@@ -168,12 +168,12 @@ export default function SkillMarketCard({
                       {priceLoading || currentPrice === undefined ? "—" : formatEther(currentPrice)}
                     </span>
                     <span className="text-sm text-cream-muted">ETH</span>
-                    {priceBadge === "discount" && (
-                      <span className="text-sm text-cream-muted line-through">{formatEther(sale.basePrice)}</span>
-                    )}
                   </span>
                   {priceBadge === "discount" && (
-                    <span className="font-display text-[0.7rem] font-bold text-gold">▼ {pricePct}%</span>
+                    <span className="flex items-baseline gap-1.5 font-display text-[0.7rem] font-bold">
+                      <span className="text-gold">▼ {pricePct}%</span>
+                      <span className="font-normal text-cream-muted line-through">{formatEther(sale.basePrice)}</span>
+                    </span>
                   )}
                   {priceBadge === "premium" && (
                     <span className="font-display text-[0.7rem] font-bold text-cream-muted">▲ {pricePct}%</span>
