@@ -15,7 +15,7 @@ import {
 } from "wagmi";
 
 import { ErrorNotice, Field, Mono } from "@/components/ui";
-import { deployment } from "@/hooks/useChainCatalog";
+import { contracts } from "@/hooks/useChainCatalog";
 import { giwaSepolia } from "@/lib/chain";
 
 /** Effects the game server implements (apps/server chain/reader.ts IMPLEMENTED_EFFECT_TYPES). A new effect needs engine code first. */
@@ -57,7 +57,7 @@ export function ReleaseSkillForm({ onReleased }: { readonly onReleased: (skillId
   const [connector] = useConnectors();
   const [d, setD] = useState(INITIAL);
   const [invalid, setInvalid] = useState<string | null>(null);
-  const factory = deployment.contracts.SkillFactory;
+  const factory = contracts.SkillFactory;
 
   const role = useReadContract({
     address: factory,

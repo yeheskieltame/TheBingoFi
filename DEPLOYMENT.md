@@ -27,7 +27,8 @@ package it uses changed (`npx turbo-ignore`), so promoting a web-only change lea
 
 Vercel projects: Git-integrated, Production Branch `production`, "Include source files outside of the Root
 Directory" ON, Ignored Build Step `npx turbo-ignore` (in each `vercel.json`). The staging domains are assigned to
-branch `main`; Preview env vars (every non-production deployment) point at staging. Rollback: Vercel → Deployments →
+branch `main`; Preview env vars (every non-production deployment) point at staging. Previews stay behind Vercel
+Authentication; the team opens them through each project's Protection Bypass link (in the Linear Home doc). Rollback: Vercel → Deployments →
 Instant Rollback; the server: `deploy/deploy.sh` with the previous commit pushed to the branch, or `/opt/<dir>.prev`.
 
 ## Environment
@@ -36,8 +37,9 @@ Instant Rollback; the server: `deploy/deploy.sh` with the previous commit pushed
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SERVER_URL` | web (required) | `https://api.thebingofi.xyz` | `https://api-staging.thebingofi.xyz` |
 | `NEXT_PUBLIC_LANDING_URL` | web | `https://thebingofi.xyz` | `https://staging.thebingofi.xyz` |
-| `NEXT_PUBLIC_*_ADDRESS` | web | unset (committed deployment) | staging's four contracts |
+| `NEXT_PUBLIC_*_ADDRESS` | web, admin | unset (committed deployment) | staging's four contracts |
 | `NEXT_PUBLIC_API_URL` | admin (required) | `https://api.thebingofi.xyz` | `https://api-staging.thebingofi.xyz` |
+| `NEXT_PUBLIC_ENV_LABEL` | web, admin, landing | unset | `STAGING` (the tag pinned to the top) |
 | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SITE_URL` | landing (required) | `https://app.thebingofi.xyz`, `https://thebingofi.xyz` | `https://app-staging…`, `https://staging…` |
 | server env | `deploy/.env` on the VPS | `/opt/thebingofi` | `/opt/thebingofi-staging` — see `deploy/.env.example` |
 

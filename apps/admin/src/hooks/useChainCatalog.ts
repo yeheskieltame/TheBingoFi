@@ -8,11 +8,23 @@ import {
   skillCollectionAbi,
   skillRegistryAbi,
 } from "@thebingofi/chain";
+import type { Address } from "viem";
 import { usePublicClient } from "wagmi";
 
 import { giwaSepolia } from "@/lib/chain";
 
-export const deployment = getDeployment(giwaSepolia.id);
+const committed = getDeployment(giwaSepolia.id).contracts;
+
+/**
+ * Contract addresses: staging's own set from env (the same NEXT_PUBLIC_*_ADDRESS as the game app), else the committed
+ * deployment. Without the override a staging back office would read, and release skills on, production's contracts.
+ */
+export const contracts = {
+  SkillRegistry: (process.env.NEXT_PUBLIC_REGISTRY_ADDRESS || committed.SkillRegistry) as Address,
+  SkillFactory: (process.env.NEXT_PUBLIC_FACTORY_ADDRESS || committed.SkillFactory) as Address,
+  SkillCollection: (process.env.NEXT_PUBLIC_COLLECTION_ADDRESS || committed.SkillCollection) as Address,
+  Marketplace: (process.env.NEXT_PUBLIC_MARKETPLACE_ADDRESS || committed.Marketplace) as Address,
+};
 
 /** One token id as the chain sees it. */
 export interface ChainSkill {
@@ -39,7 +51,7 @@ export function useChainCatalog() {
     enabled: client !== undefined,
     staleTime: 30_000,
     queryFn: async (): Promise<ChainSkill[]> => {
-      const { SkillRegistry, SkillCollection, Marketplace } = deployment.contracts;
+      const { SkillRegistry, SkillCollection, Marketplace } = contracts;
       const next = await client!.readContract({
         address: SkillRegistry,
         abi: skillRegistryAbi,
