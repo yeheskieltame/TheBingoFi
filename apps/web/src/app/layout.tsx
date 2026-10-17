@@ -62,7 +62,7 @@ const OPENING_SCRIPT = `try{var k="${OPENING_SEEN_KEY}",s=sessionStorage;if(loca
  * staying "en" until the player toggles it (screen readers and translate
  * prompts read it). The i18n store keeps it in sync after hydration.
  */
-const LOCALE_SCRIPT = `try{var l=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)});if(${JSON.stringify(LOCALES)}.indexOf(l)>=0)document.documentElement.lang=l}catch(e){}`;
+const LOCALE_SCRIPT = `try{var l=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)}),h=document.documentElement;if(${JSON.stringify(LOCALES)}.indexOf(l)>=0){h.lang=l;if(l!=="en"){h.dataset.localePending="";setTimeout(function(){delete h.dataset.localePending},3000)}}}catch(e){}`;
 
 const DESCRIPTION = "Strategic multiplayer bingo. Web2 gameplay, web3 ownership.";
 

@@ -31,6 +31,17 @@ const VALID_BOARD = Array.from({ length: BOARD_SIZE }, (_, i) => i + 1);
 
 // -- addMessage: happy path -------------------------------------------------
 
+test("addMessage tags each account with its own author key, kept across nickname changes, so muting one guest never mutes another of the same name", async () => {
+  const plaza = createPlazaStore();
+  const a1 = await plaza.addMessage("s1", { nickname: "Alex", text: "hi" }, 1000, "account-a");
+  const b = await plaza.addMessage("s2", { nickname: "Alex", text: "hi" }, 1000, "account-b");
+  const a2 = await plaza.addMessage("s3", { nickname: "Renamed", text: "hi" }, 10_000, "account-a");
+  assert.ok(a1.author);
+  assert.notEqual(a1.author, b.author);
+  assert.equal(a1.author, a2.author);
+  assert.ok(!a1.author.includes("account-a"));
+});
+
 test("addMessage returns a message with id/nickname/text/at, no skillId/replyTo when omitted", async () => {
   const plaza = createPlazaStore();
   const msg = await plaza.addMessage("s1", { nickname: "Alice", text: "gm" }, 1000);

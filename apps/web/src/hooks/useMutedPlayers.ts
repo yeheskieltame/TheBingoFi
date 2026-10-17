@@ -6,9 +6,13 @@ const KEY = "thebingofi:muted";
 const EVENT = "thebingofi:muted";
 const NONE = "[]";
 
-/** The key a muted author is remembered by: their wallet when they linked one, else their name. */
-export function muteKey(author: { readonly nickname: string; readonly wallet?: string }): string {
-  return author.wallet ?? `name:${author.nickname.toLowerCase()}`;
+/** The key a muted author is remembered by: their wallet, else their account's opaque key, else (older servers) their name. */
+export function muteKey(author: {
+  readonly nickname: string;
+  readonly wallet?: string;
+  readonly author?: string;
+}): string {
+  return author.wallet ?? (author.author ? `author:${author.author}` : `name:${author.nickname.toLowerCase()}`);
 }
 
 function read(): string {

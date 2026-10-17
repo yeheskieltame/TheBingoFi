@@ -33,6 +33,7 @@ export interface PlazaMessage {
   readonly attachment?: PlazaAttachment;
   /** The author's linked wallet (lowercase), if any - their public profile lives at /profile/<wallet>. */
   readonly wallet?: string;
+  readonly author?: string;
 }
 
 /**

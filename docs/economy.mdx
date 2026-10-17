@@ -3,13 +3,13 @@ title: "Economy & Business Model"
 description: "Revenue sources, on-chain dynamic pricing, seeded rarity tiers, and the season model"
 ---
 
-TheBingoFi's entire business model is the sale of Skill and Skin NFTs. There is no other revenue mechanism, and, as covered in [Solution](/solution), no stake, pot, pool, or token anywhere in the product.
+TheBingoFi's entire business model is the sale of Skill NFTs (cosmetic Skin NFTs are planned). There is no other revenue mechanism, and, as covered in [Solution](/solution), no stake, pot, pool, or token anywhere in the product.
 
 ## Revenue sources
 
 <CardGroup cols={2}>
   <Card title="Primary sale" icon="cart-shopping">
-    Players buy skills/skins directly from the platform through `Marketplace.buy()`, which mints the NFT straight to the buyer. Price is set by the on-chain dynamic pricing model below, not a fixed number.
+    Players buy skills directly from the platform through `Marketplace.buy()`, which mints the NFT straight to the buyer. Price is set by the on-chain dynamic pricing model below, not a fixed number.
   </Card>
   <Card title="Secondary royalty" icon="rotate">
     Any resale on a third-party NFT marketplace pays a **5% royalty** (500 basis points) back to the platform, via the `SkillCollection` contract's EIP-2981 default royalty.

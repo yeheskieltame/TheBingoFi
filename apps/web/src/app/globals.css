@@ -702,6 +702,10 @@ html[data-opening-seen] .opening-film {
   display: none;
 }
 
+html[data-locale-pending] body {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .opening-film {
     display: none;

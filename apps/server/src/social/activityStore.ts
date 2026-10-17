@@ -15,6 +15,7 @@ import { STAMPS, type ActivityData, type ActivityEvent, type FeedReactAckData, t
 import { pool as defaultPool } from "../db/pool.ts";
 import { serverError } from "../errors.ts";
 import type { ClubFeedScope } from "./clubStore.ts";
+import { authorKey } from "./authorKey.ts";
 
 /** Cards per feed:history page. */
 export const FEED_PAGE = 30;
@@ -116,6 +117,7 @@ function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Om
     id: e.id,
     nickname: e.nickname,
     ...(e.wallet ? { wallet: e.wallet } : {}),
+    author: authorKey(e.accountId),
     at: e.at,
     data: e.data,
     reactions: countsOf(e.stamps),
@@ -165,6 +167,7 @@ interface EventRow {
   readonly id: string;
   readonly nickname: string;
   readonly wallet: string | null;
+  readonly account_id: string;
   readonly data: ActivityData;
   readonly created_at: Date;
   readonly reactions: Partial<Record<Stamp, number>>;
@@ -172,7 +175,7 @@ interface EventRow {
 }
 
 const SELECT_EVENTS = `
-  SELECT e.id, e.nickname, p.wallet, e.data, e.created_at,
+  SELECT e.id, e.nickname, p.wallet, e.account_id, e.data, e.created_at,
          COALESCE((SELECT jsonb_object_agg(stamp, n) FROM (
            SELECT stamp, count(*)::int AS n FROM activity_reactions WHERE event_id = e.id GROUP BY stamp) s), '{}') AS reactions,
          COALESCE((SELECT array_agg(stamp) FROM activity_reactions WHERE event_id = e.id AND account_id = $1), '{}') AS mine
@@ -183,6 +186,7 @@ function rowToEvent(row: EventRow): ActivityEvent {
     id: row.id,
     nickname: row.nickname,
     ...(row.wallet ? { wallet: row.wallet } : {}),
+    author: authorKey(row.account_id),
     at: row.created_at.getTime(),
     data: row.data,
     reactions: row.reactions,
