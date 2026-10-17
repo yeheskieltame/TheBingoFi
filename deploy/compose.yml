@@ -31,6 +31,9 @@ services:
       REGISTRY_ADDRESS: ${REGISTRY_ADDRESS:-}
       COLLECTION_ADDRESS: ${COLLECTION_ADDRESS:-}
       MARKETPLACE_ADDRESS: ${MARKETPLACE_ADDRESS:-}
+      # Staging's own contracts: with the three above, the back office Metrics page scans these instead.
+      FACTORY_ADDRESS: ${FACTORY_ADDRESS:-}
+      TREASURY_ADDRESS: ${TREASURY_ADDRESS:-}
     tmpfs: [/tmp]
     expose: ["3001"]
     mem_limit: 384m
@@ -39,7 +42,8 @@ services:
     networks:
       default: {}
       gateway:
-        aliases: [thebingofi-server]
+        # Caddy's upstream name: staging sets its own, or Caddy would round-robin onto it.
+        aliases: ["${SERVER_ALIAS:-thebingofi-server}"]
 
   postgres:
     <<: *hardened
@@ -86,6 +90,38 @@ services:
     mem_limit: 64m
     depends_on:
       postgres: { condition: service_healthy }
+
+  # Hourly copy of the dumps off the VPS (any S3 API: Cloudflare R2, Backblaze B2), 30 days kept there.
+  # Idle until OFFSITE_BUCKET is set.
+  offsite:
+    <<: *hardened
+    image: rclone/rclone:1.75.1
+    environment:
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${OFFSITE_PROVIDER:-Cloudflare}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${OFFSITE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_ACCESS_KEY:-}
+      # The token may only read and write objects, not create buckets.
+      RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET: "true"
+      OFFSITE_TARGET: offsite:${OFFSITE_BUCKET:-}/${OFFSITE_PREFIX:-thebingofi}
+      OFFSITE_BUCKET: ${OFFSITE_BUCKET:-}
+      HOME: /tmp
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        [ -n "$$OFFSITE_BUCKET" ] || echo "offsite: OFFSITE_BUCKET unset, dumps stay on this VPS only"
+        while :; do
+          if [ -n "$$OFFSITE_BUCKET" ]; then
+            rclone copy /backups "$$OFFSITE_TARGET" --include '*.dump' && echo "offsite: copied to $$OFFSITE_TARGET"
+            rclone delete "$$OFFSITE_TARGET" --min-age 30d
+          fi
+          sleep 3600
+        done
+    volumes:
+      - pg_backups:/backups:ro
+    tmpfs: [/tmp]
+    mem_limit: 64m
 
 volumes:
   pg_data:

@@ -23,6 +23,7 @@ import {
   CHUNKS_IN_FLIGHT,
   createActivityScanner,
   createDefaultActivityScanner,
+  envDeployment,
   DEPLOY_BLOCK,
   DEPLOYER,
   describeRpcError,
@@ -482,4 +483,22 @@ test("the default scanner covers the committed deployment from its deploy block,
     [DEPLOYER, TREASURY],
   );
   assert.equal(createDefaultActivityScanner({}, null), undefined);
+});
+
+test("env names staging's own deployment only when all five addresses are set", () => {
+  const env = {
+    REGISTRY_ADDRESS: ADDRESSES.SkillRegistry,
+    COLLECTION_ADDRESS: COLLECTION,
+    MARKETPLACE_ADDRESS: MARKETPLACE,
+    FACTORY_ADDRESS: ADDRESSES.SkillFactory,
+    TREASURY_ADDRESS: TREASURY,
+  };
+  assert.deepEqual(envDeployment(env), { chainId: 91342, contracts: ADDRESSES, treasury: TREASURY, timestamp: 0 });
+  assert.equal(
+    createDefaultActivityScanner(env)?.contracts.find((c) => c.name === "Marketplace")?.address,
+    MARKETPLACE,
+  );
+  // The game server only needs REGISTRY + COLLECTION; that alone must not move the Metrics scan.
+  assert.equal(envDeployment({ REGISTRY_ADDRESS: ADDRESSES.SkillRegistry, COLLECTION_ADDRESS: COLLECTION }), null);
+  assert.equal(envDeployment({ ...env, TREASURY_ADDRESS: "" }), null);
 });
