@@ -16,6 +16,7 @@ interface Box {
 const GAP = 14;
 const EDGE = 16;
 const PAD = 8;
+const TALL = 0.7;
 
 function sameBox(a: Box | null, b: Box | null): boolean {
   return a?.top === b?.top && a?.left === b?.left && a?.width === b?.width && a?.height === b?.height;
@@ -72,7 +73,8 @@ export default function CoachBubble({
     const tick = () => {
       const el = visibleTarget(target);
       if (el && !scrolled) {
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
+        const tall = el.getBoundingClientRect().height > window.innerHeight * TALL;
+        el.scrollIntoView({ block: tall ? "start" : "center", behavior: "smooth" });
         scrolled = true;
       }
       const r = el?.getBoundingClientRect();
@@ -101,21 +103,26 @@ export default function CoachBubble({
   // Beside the target if asked and there is room; else below it when it fits, else above, else
   // the bottom edge. No target = the bottom (or top) centre.
   let placement: React.CSSProperties | undefined;
+  const tall = box !== null && typeof window !== "undefined" && box.height > window.innerHeight * TALL;
+  const ring = tall ? null : box;
   const width = typeof window !== "undefined" ? Math.min(352, window.innerWidth - EDGE * 2) : 0;
-  const rightOf = box ? box.left + box.width + PAD + GAP : 0;
-  const leftOf = box ? box.left - PAD - GAP - width : 0;
+  const rightOf = ring ? ring.left + ring.width + PAD + GAP : 0;
+  const leftOf = ring ? ring.left - PAD - GAP - width : 0;
   const side =
-    box && preferSide && typeof window !== "undefined"
+    ring && preferSide && typeof window !== "undefined"
       ? rightOf + width + EDGE <= window.innerWidth
         ? rightOf
         : leftOf >= EDGE
           ? leftOf
           : null
       : null;
-  if (box && side !== null) {
-    const centred = box.top + box.height / 2 - bubbleHeight / 2;
+  if (ring && side !== null) {
+    const centred = ring.top + ring.height / 2 - bubbleHeight / 2;
     placement = { top: Math.min(Math.max(EDGE, centred), window.innerHeight - EDGE - bubbleHeight), left: side, width };
-  } else if (box && typeof window !== "undefined") {
+  } else if (ring && preferSide && typeof window !== "undefined") {
+    placement = { top: EDGE, left: (window.innerWidth - width) / 2, width };
+  } else if (ring && typeof window !== "undefined") {
+    const box = ring;
     const below = box.top + box.height + PAD + GAP;
     const above = box.top - PAD - GAP - bubbleHeight;
     // A target taller than the room left: sit at the bottom edge rather than over its top.
@@ -132,21 +139,21 @@ export default function CoachBubble({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]">
-      {box ? (
+      {ring ? (
         <div
           aria-hidden
           className="coach-ring absolute rounded-2xl ring-2 ring-gold-bright transition-all duration-300"
           style={{
-            top: box.top - PAD,
-            left: box.left - PAD,
-            width: box.width + PAD * 2,
-            height: box.height + PAD * 2,
+            top: ring.top - PAD,
+            left: ring.left - PAD,
+            width: ring.width + PAD * 2,
+            height: ring.height + PAD * 2,
             // The pulse animates box-shadow, so the dim rides along as a second shadow.
             ...(dim ? ({ "--coach-dim": "0 0 0 9999px rgb(4 6 14 / 0.62)" } as React.CSSProperties) : {}),
           }}
         />
       ) : (
-        dim && <div aria-hidden className="absolute inset-0 bg-[rgb(4_6_14/0.62)]" />
+        dim && !tall && <div aria-hidden className="absolute inset-0 bg-[rgb(4_6_14/0.62)]" />
       )}
 
       <div

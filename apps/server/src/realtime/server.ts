@@ -1477,6 +1477,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
 
   clocksByServer.set(io, {
     sync(room) {
+      if (room.untimed) {
+        clearDraftClock(room);
+        clearTurnClock(room);
+        return;
+      }
       if (room.phase === "draft") {
         if (!draftTimers.has(room.code)) {
           room.draftDeadline = Date.now() + draftTimeoutMs;
@@ -1885,6 +1890,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const { room, playerId } = await createBotRoom(shown, level, accountId, {
           mode,
           wallet: socket.data.walletAddress,
+          tutorial: payload?.tutorial === true,
         });
         joinSocketToRoom(socket, room.code, playerId);
         seatNames.set(accountId, nickname);

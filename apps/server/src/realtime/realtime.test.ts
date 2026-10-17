@@ -602,6 +602,34 @@ test("room:createBot: a full game against a Lv10 bot always runs to completion w
   });
 });
 
+test("room:createBot tutorial: the coached first match runs without a draft or turn clock, and nothing auto-plays", async () => {
+  await withServer({ botDelayMs: 0, draftTimeoutMs: 50, turnTimeoutMs: 50 }, async ({ connect }) => {
+    const human = await connect();
+    const created = await emit(human, "room:createBot", { nickname: "Newbie", level: 1, tutorial: true });
+    assert.equal(created.ok, true);
+    if (!created.ok) throw new Error("unreachable");
+    const view = created.view as { phase: string; draftDeadline?: number };
+    assert.equal(view.phase, "draft");
+    assert.equal(view.draftDeadline, undefined, "no draft clock in the tutorial");
+
+    const states = eventQueue<{ currentTurnPlayerId?: string; turnDeadline?: number; calledNumbers: number[] }>(
+      human,
+      "match:state",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const still = await emit(human, "draft:submit", { numbers: identityBoard() });
+    assert.equal(still.ok, true, "the board was not auto-locked while the player read the coach");
+
+    let state = await states();
+    while (state.currentTurnPlayerId !== created.playerId) state = await states();
+    assert.equal(state.turnDeadline, undefined, "no turn clock on the player's turn either");
+    const free = [...Array(25).keys()].map((i) => i + 1).find((n) => !state.calledNumbers.includes(n))!;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const call = await emit(human, "match:call", { number: free });
+    assert.equal(call.ok, true, "the turn was still the player's - it never timed out into an auto-call");
+  });
+});
+
 test('room:createBot mode "standard": the bot plays its own skills and the match still runs to completion', async () => {
   let botSkillUses = 0;
   for (let attempt = 0; attempt < 20 && botSkillUses === 0; attempt++) {

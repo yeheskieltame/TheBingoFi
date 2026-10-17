@@ -109,6 +109,7 @@ export interface RoomCreateBotPayload {
   readonly level: number;
   /** "standard" turns skills on: a loadout for you, starter skills for the bot (Lv4+). Defaults to "casual". */
   readonly mode?: "casual" | "standard";
+  readonly tutorial?: boolean;
 }
 
 export interface DraftSubmitPayload {
