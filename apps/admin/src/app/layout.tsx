@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { EnvBadge } from "@thebingofi/ui";
+
 import { AdminGate } from "@/components/AdminGate";
 import { Providers } from "@/components/Providers";
 
@@ -17,6 +19,7 @@ export default function RootLayout({ children }: { readonly children: React.Reac
         <Providers>
           <AdminGate>{children}</AdminGate>
         </Providers>
+        <EnvBadge />
       </body>
     </html>
   );
