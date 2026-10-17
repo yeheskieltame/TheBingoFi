@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { X_URL, XLogo } from "@thebingofi/ui";
 
 export interface NavbarProps {
   readonly labels: {
@@ -18,6 +19,8 @@ export interface NavbarProps {
     playLabel: string;
     playValue: string;
     copyright: string;
+    followLabel: string;
+    followX: string;
     /** Accessible name for the bar's landmark. */
     nav: string;
   };
@@ -243,6 +246,21 @@ export function Navbar({ labels, links, locales, appUrl }: NavbarProps) {
                 {labels.playLabel}
               </p>
               <p className="text-xs font-light leading-relaxed text-white/50">{labels.playValue}</p>
+            </div>
+            <div>
+              <p className="microlabel mb-1.5 text-[10px] uppercase tracking-[0.25em] text-white/30">
+                {labels.followLabel}
+              </p>
+              <a
+                href={X_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={labels.followX}
+                title={labels.followX}
+                className="inline-flex text-white/50 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              >
+                <XLogo className="size-4" />
+              </a>
             </div>
             <p className="microlabel hidden text-[10px] uppercase tracking-[0.2em] text-white/20 sm:block">
               {labels.copyright}

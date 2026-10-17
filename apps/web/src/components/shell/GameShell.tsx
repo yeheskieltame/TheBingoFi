@@ -7,7 +7,7 @@ import { LuGamepad2, LuGraduationCap, LuHouse, LuLanguages, LuScrollText, LuStor
 
 import { setLocale } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
-import { Logo } from "@thebingofi/ui";
+import { Logo, X_URL, XLogo } from "@thebingofi/ui";
 
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
@@ -242,7 +242,17 @@ export default function GameShell({ children }: { readonly children: React.React
           aria-hidden
           className="mx-auto mb-4 mt-auto hidden h-px w-9 bg-[linear-gradient(90deg,transparent,rgb(198_160_84/0.4),transparent)] lg:block"
         />
-        <div className="hidden justify-center pb-4 lg:flex">
+        <div className="hidden flex-col items-center gap-1 pb-4 lg:flex">
+          <a
+            href={X_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t.shell.followX}
+            title={t.shell.followX}
+            className="grid size-11 place-items-center rounded-xl text-gold/70 transition-colors hover:bg-card hover:text-gold"
+          >
+            <XLogo className="size-[18px]" />
+          </a>
           <button
             type="button"
             onClick={toggleLocale}

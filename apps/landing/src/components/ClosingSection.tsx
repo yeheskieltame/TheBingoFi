@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { Locale } from "@thebingofi/i18n/locale";
+import { X_URL } from "@thebingofi/ui";
 
 import scene from "@/assets/footer.webp";
 import { getDictionary } from "@/i18n";
@@ -35,6 +36,7 @@ export function ClosingSection({ locale }: ClosingSectionProps) {
     // The explorer's ROOT, never an /address/ page: the four contract links in
     // the On-chain section are the page's only ones of those.
     { href: EXPLORER_URL, label: t.footer.explorer },
+    { href: X_URL, label: t.menu.followX },
   ];
 
   return (
