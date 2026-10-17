@@ -165,7 +165,7 @@ export const en = {
     questsEmpty: "Nothing left to chase right now",
     skills: "Your skills",
     skillsEmpty: "No skills yet - the Market has them",
-    linkWalletNudge: "Link a wallet to own skills",
+    linkWalletNudge: "Link a wallet for skills and Bingo Points",
     /**
      * The nickname prompt on Home's banner. Home picks no mode, so it cannot
      * reuse `landing.nicknameRequiredHint` ("...to pick a game mode") - the
@@ -780,7 +780,8 @@ export const en = {
     clubs: {
       tab: "Club",
       battleTitle: "Club Battle - this week",
-      battleHint: "Each club scores its top 10 members' wins against players or Bot Lv5+. Resets every Monday (UTC).",
+      battleHint:
+        "Each club scores its top 10 members' BINGO wins against players or Bot Lv5+. Forfeits and repeat games against the same opponent the same day don't count. Resets every Monday (UTC).",
       empty: "No clubs yet. Found the first one!",
       createTitle: "Found a club",
       createHint: "Up to 30 players. Win together toward a weekly goal and climb the Club Battle.",
@@ -809,7 +810,7 @@ export const en = {
       tabPosts: "Posts",
       emptyTitle: "No activity yet",
       emptyBody:
-        "Wins against players or Bot Lv5+, Daily scores, finished quests, level-ups and streaks show up here. Go make some news!",
+        "Wins against players or Bot Lv5+ (one per player every 10 minutes), Daily scores, weekly and season quests, every fifth level and Daily streak milestones show up here. Go make some news!",
       loadMore: "Load more",
       // The pill live cards wait behind, so none slides in under a stamp about to be tapped.
       newCards: { one: "{count} new card", other: "{count} new cards" },
@@ -829,7 +830,7 @@ export const en = {
         clap: "Nice",
       },
     },
-    subtitle: "Everyone's wins in Activity, your Club and the weekly Club Battle, and a global chat in Posts.",
+    subtitle: "Big wins and milestones in Activity, your Club and the weekly Club Battle, and a global chat in Posts.",
     nicknamePrompt: "Set a nickname first to start chatting in the Clubhouse",
     nicknameLabel: "Nickname",
     nicknameSave: "Save",
@@ -893,7 +894,8 @@ export const en = {
     viewPublicProfile: "View public collection",
     shareNote: "Sharing happens on your public collection page - it shows your wallet address, never your account.",
     /** Shown in place of the collection while no wallet is linked; guest play needs none (CLAUDE.md). */
-    walletGuestNote: "Guest play works fully without a wallet - one is only needed to own Skill NFTs.",
+    walletGuestNote:
+      "Guest play works fully without a wallet. Link one to own Skill NFTs, earn Bingo Points for the season ranking, and count toward referral rewards.",
   },
   tour: {
     next: "Next",

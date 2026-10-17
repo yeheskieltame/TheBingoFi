@@ -36,6 +36,7 @@ export interface ActivityEvent {
   readonly nickname: string;
   /** The player's linked wallet, if any - their /profile/<wallet>. */
   readonly wallet?: string;
+  readonly author?: string;
   readonly at: number;
   readonly data: ActivityData;
   /** Count per stamp; stamps nobody used are absent. */

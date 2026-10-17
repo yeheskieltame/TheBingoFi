@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
   // as the preview when shared.
   const short = truncateAddress(address);
   const title = `${short}'s collection · TheBingoFi`;
-  const description = `${short}'s Skill & Skin NFT collection on TheBingoFi. Strategic bingo — web2 gameplay, web3 ownership.`;
+  const description = `${short}'s Skill NFT collection on TheBingoFi. Strategic bingo — web2 gameplay, web3 ownership.`;
 
   return {
     title,

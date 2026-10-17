@@ -2,8 +2,8 @@
 
 # TheBingoFi
 
-Strategic multiplayer bingo, free-to-play, non-gambling. Gameplay is 100% web2; Skill & Skin NFTs live on GIWA
-(OP Stack L2). Whitepaper: [docs/](docs/) · https://the-bingo-fi-a4951ed8.mintlify.site
+Strategic multiplayer bingo, free-to-play, non-gambling. Gameplay is 100% web2; Skill NFTs live on GIWA
+(OP Stack L2); skins are planned. Whitepaper: [docs/](docs/) · https://the-bingo-fi-a4951ed8.mintlify.site
 
 | Surface | Where |
 | --- | --- |

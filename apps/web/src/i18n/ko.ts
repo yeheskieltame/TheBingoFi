@@ -99,7 +99,7 @@ export const ko: AppDictionary = {
     questsEmpty: "지금 남은 퀘스트가 없습니다",
     skills: "보유 스킬",
     skillsEmpty: "아직 보유한 스킬이 없습니다",
-    linkWalletNudge: "지갑을 연결하고 스킬을 소유하세요",
+    linkWalletNudge: "지갑을 연결하고 스킬과 빙고 포인트를 받으세요",
     nicknameHint: "먼저 닉네임을 정하세요. 모든 대전에 필요합니다",
     leaderboard: "데일리 랭킹",
     cardError: "불러오지 못했습니다",
@@ -663,7 +663,7 @@ export const ko: AppDictionary = {
       tab: "클럽",
       battleTitle: "클럽 배틀 - 이번 주",
       battleHint:
-        "각 클럽은 플레이어 또는 봇 Lv5 이상을 상대로 거둔 상위 10명의 승리 수로 점수를 얻습니다. 매주 월요일(UTC)에 초기화됩니다.",
+        "각 클럽은 플레이어 또는 봇 Lv5 이상을 상대로 BINGO로 거둔 상위 10명의 승리 수로 점수를 얻습니다. 기권승과 같은 날 같은 상대와 반복한 게임은 집계되지 않습니다. 매주 월요일(UTC)에 초기화됩니다.",
       empty: "아직 클럽이 없습니다. 첫 클럽을 만들어 보세요!",
       createTitle: "클럽 만들기",
       createHint: "최대 30명. 함께 승리해 주간 목표를 달성하고 클럽 배틀 순위를 올리세요.",
@@ -692,7 +692,7 @@ export const ko: AppDictionary = {
       tabPosts: "게시글",
       emptyTitle: "아직 활동이 없습니다",
       emptyBody:
-        "플레이어나 봇 Lv5 이상을 상대로 한 승리, 데일리 점수, 완료한 퀘스트, 레벨 업, 연속 기록이 여기에 표시됩니다. 지금 소식을 만들어 보세요!",
+        "플레이어나 봇 Lv5 이상을 상대로 한 승리(플레이어당 10분에 한 번), 데일리 점수, 주간·시즌 퀘스트 완료, 5레벨마다의 레벨 업, 데일리 연속 기록 달성이 여기에 표시됩니다. 지금 소식을 만들어 보세요!",
       loadMore: "더 보기",
       newCards: { one: "새 소식 {count}개", other: "새 소식 {count}개" },
       wonVsBot: "{name}님이 {calls}번 만에 봇 Lv{level}에게 이겼습니다",
@@ -711,7 +711,7 @@ export const ko: AppDictionary = {
         clap: "멋져요",
       },
     },
-    subtitle: "활동 탭의 승리 소식, 내 클럽과 주간 클럽 배틀, 그리고 게시글 탭의 글로벌 채팅이 있습니다.",
+    subtitle: "활동 탭의 주요 승리와 기록, 내 클럽과 주간 클럽 배틀, 그리고 게시글 탭의 글로벌 채팅이 있습니다.",
     nicknamePrompt: "클럽하우스에서 대화하려면 먼저 닉네임을 설정하세요",
     nicknameLabel: "닉네임",
     nicknameSave: "저장",
@@ -756,7 +756,8 @@ export const ko: AppDictionary = {
     walletTitle: "지갑",
     viewPublicProfile: "공개 컬렉션 보기",
     shareNote: "공유는 공개 컬렉션 페이지에서 합니다. 지갑 주소만 표시되며 계정 정보는 노출되지 않습니다.",
-    walletGuestNote: "지갑 없이도 게스트로 모든 플레이가 가능합니다. 지갑은 스킬 NFT를 소유할 때만 필요합니다.",
+    walletGuestNote:
+      "지갑 없이도 게스트로 모든 플레이가 가능합니다. 스킬 NFT 소유, 시즌 랭킹에 반영되는 빙고 포인트 적립, 친구 초대 보상에는 지갑 연결이 필요합니다.",
   },
   tour: {
     next: "다음",

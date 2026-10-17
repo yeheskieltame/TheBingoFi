@@ -71,6 +71,7 @@ import type { Pool } from "pg";
 
 import { pool as defaultPool } from "../db/pool.ts";
 import { serverError } from "../errors.ts";
+import { authorKey } from "../social/authorKey.ts";
 import { cleanText, REPORTS_TO_HIDE } from "../social/moderation.ts";
 import { stripInvisible, validateNickname } from "../social/nickname.ts";
 import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
@@ -398,6 +399,7 @@ interface PlazaMessageRow {
   readonly attachment: PlazaAttachment | null;
   /** The author's current wallet, joined from players (null for guests). */
   readonly wallet: string | null;
+  readonly player_id: string | null;
 }
 
 function rowToMessage(row: PlazaMessageRow): PlazaMessage {
@@ -410,12 +412,13 @@ function rowToMessage(row: PlazaMessageRow): PlazaMessage {
     at: row.created_at.getTime(),
     attachment: row.attachment ?? undefined,
     wallet: row.wallet ?? undefined,
+    ...(row.player_id ? { author: authorKey(row.player_id) } : {}),
   });
 }
 
 /** Messages still shown: not hidden, and not a reply to a hidden post. */
 const SELECT_VISIBLE = `
-  SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet
+  SELECT m.id, m.nickname, m.text, m.skill_id, m.reply_to, m.attachment, m.created_at, p.wallet, m.player_id
   FROM plaza_messages m
   LEFT JOIN players p ON p.id = m.player_id
   LEFT JOIN plaza_messages parent ON parent.id = m.reply_to
@@ -546,6 +549,7 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
           attachment,
           at: now,
           ...(wallet ? { wallet } : {}),
+          ...(accountId ? { author: authorKey(accountId) } : {}),
         };
         await backend.insert(message, accountId);
         // Normalized on the way out (this file's doc) - the ack AND the
