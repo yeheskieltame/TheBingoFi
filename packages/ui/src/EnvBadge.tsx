@@ -1,12 +1,13 @@
 /**
- * "STAGING" pinned to the top of every non-production Vercel deployment (staging and PR previews, which all talk to
- * the staging API), so nobody takes test data for the live game. Vercel sets NEXT_PUBLIC_VERCEL_ENV; unset locally.
+ * The environment's name (NEXT_PUBLIC_ENV_LABEL, "STAGING" on every Vercel preview: staging and PR previews, which
+ * all talk to the staging API) pinned to the top, so nobody takes test data for the live game. Unset in production.
  */
 // Next inlines NEXT_PUBLIC_* at build time; this package has no Node types.
 declare const process: { readonly env: Readonly<Record<string, string | undefined>> };
 
 export function EnvBadge() {
-  if (process.env.NEXT_PUBLIC_VERCEL_ENV !== "preview") return null;
+  const label = process.env.NEXT_PUBLIC_ENV_LABEL;
+  if (!label) return null;
   return (
     <div
       style={{
@@ -24,7 +25,7 @@ export function EnvBadge() {
         letterSpacing: "0.12em",
       }}
     >
-      STAGING
+      {label}
     </div>
   );
 }
