@@ -62,6 +62,7 @@ export const ko: AppDictionary = {
     langFlag: "🇰🇷",
     langSwitch: "Switch to English (영어로 전환)",
     language: "언어",
+    followX: "X에서 TheBingoFi 보기",
     leaderboard: "오늘의 순위",
     clubhouseLatest: "최근 글",
     viewAll: "전체 보기",
@@ -410,6 +411,9 @@ export const ko: AppDictionary = {
     rewardsBody:
       "XP와 레벨, 퀘스트, 그리고 시즌 랭킹의 빙고 포인트(지갑 연결 시)를 얻습니다. 베팅은 절대 없습니다. 내가 이겨도 누구도 잃지 않습니다.",
     cta: "지금 플레이",
+    communityTitle: "커뮤니티에 참여하세요",
+    communityBody: "X에서 TheBingoFi를 팔로우하고 업데이트, 이벤트, 데일리 하이라이트를 받아 보세요.",
+    communityCta: "X에서 팔로우",
   },
   quests: {
     title: "퀘스트",

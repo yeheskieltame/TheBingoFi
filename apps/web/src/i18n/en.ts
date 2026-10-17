@@ -109,6 +109,7 @@ export const en = {
     langSwitch: "한국어로 전환 (Switch to Korean)",
     /** Names the icon-only locale button at the bottom of the desktop rail; `langSwitch` is its tooltip. */
     language: "Language",
+    followX: "TheBingoFi on X",
     // Right rail modules (components/shell/RightRail.tsx). `leaderboard`
     // deliberately reads shorter than `home.leaderboard` ("Daily
     // leaderboard"): the rail's micro-labels sit in a 18rem column.
@@ -516,6 +517,9 @@ export const en = {
     rewardsBody:
       "XP and levels, quests, and season Bingo Points on the leaderboard (with a linked wallet). No betting, ever: nobody loses anything when you win.",
     cta: "Play now",
+    communityTitle: "Join the community",
+    communityBody: "Follow TheBingoFi on X for updates, events and Daily highlights.",
+    communityCta: "Follow on X",
   },
   quests: {
     title: "Quests",

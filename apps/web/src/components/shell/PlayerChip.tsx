@@ -7,6 +7,7 @@ import { LuChevronDown, LuLanguages, LuLogIn, LuLogOut, LuTriangleAlert, LuUser,
 
 import { setLocale } from "@thebingofi/i18n";
 import { useLocale } from "@thebingofi/i18n/react";
+import { X_URL, XLogo } from "@thebingofi/ui";
 
 import GiltFrame from "@/components/ornament/GiltFrame";
 import GiltRing from "@/components/ornament/GiltRing";
@@ -253,6 +254,17 @@ export default function PlayerChip({ compact = false }: PlayerChipProps) {
             <span aria-hidden>{t.langFlag}</span>
             <span className="font-display font-bold">{t.langToggle}</span>
           </button>
+          <a
+            role="menuitem"
+            href={X_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t.followX}
+            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm text-cream-muted transition-colors hover:bg-card-raised hover:text-cream"
+          >
+            <XLogo className="size-4" />
+            {t.followX}
+          </a>
         </div>
       )}
     </div>

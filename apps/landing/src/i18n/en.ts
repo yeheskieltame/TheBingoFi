@@ -55,6 +55,8 @@ export const en = {
     playLabel: "Play",
     playValue: "app.thebingofi.xyz",
     copyright: "© THEBINGOFI MMXXVI",
+    followLabel: "Follow",
+    followX: "TheBingoFi on X",
   },
   hero: {
     /** The wordmark IS the page's one `<h1>` - the e2e suite asserts on it. */

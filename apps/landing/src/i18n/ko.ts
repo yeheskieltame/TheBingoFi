@@ -52,6 +52,8 @@ export const ko: LandingDictionary = {
     playLabel: "플레이",
     playValue: "app.thebingofi.xyz",
     copyright: "© THEBINGOFI MMXXVI",
+    followLabel: "팔로우",
+    followX: "X에서 TheBingoFi 보기",
   },
   hero: {
     headline: "THEBINGOFI",
