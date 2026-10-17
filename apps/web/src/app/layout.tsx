@@ -4,6 +4,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 import { LOCALE_STORAGE_KEY, LOCALES } from "@thebingofi/i18n";
+import { EnvBadge } from "@thebingofi/ui";
 
 import GameShell from "@/components/shell/GameShell";
 import Providers from "@/components/Providers";
@@ -103,6 +104,7 @@ export default function RootLayout({
               including rendering nothing but `children` inside a live match. */}
           <GameShell>{children}</GameShell>
         </Providers>
+        <EnvBadge />
       </body>
     </html>
   );

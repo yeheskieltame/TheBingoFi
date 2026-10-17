@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import { isLocale, LOCALES } from "@thebingofi/i18n/locale";
+import { EnvBadge } from "@thebingofi/ui";
 
 import "../globals.css";
 import { SiteBar } from "@/components/SiteBar";
@@ -72,6 +73,7 @@ export default async function LocaleLayout({ children, params }: LocaleParams & 
       <body className="min-h-full overflow-x-hidden bg-[#DADADA] font-sans text-white" style={{ margin: 0 }}>
         <SiteBar locale={locale} />
         {children}
+        <EnvBadge />
       </body>
     </html>
   );
