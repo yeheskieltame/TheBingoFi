@@ -25,7 +25,7 @@
         "MARKETPLACE_ADDRESS"
       ]
     },
-    // NEXT_PUBLIC_VERCEL_ENV is listed by hand: turbo's Next.js inference skips NEXT_PUBLIC_VERCEL_*, so strict mode hid it (EnvBadge).
+    // NEXT_PUBLIC_ENV_LABEL (EnvBadge) is "STAGING" in Vercel's Preview env and unset in production.
     // build waits for typecheck: both write .next (next typegen / next build), and turbo only serializes via dependsOn.
     "@thebingofi/web#build": {
       "dependsOn": ["^build", "typecheck"],
@@ -38,18 +38,18 @@
         "NEXT_PUBLIC_COLLECTION_ADDRESS",
         "NEXT_PUBLIC_MARKETPLACE_ADDRESS",
         "NEXT_PUBLIC_LANDING_URL",
-        "NEXT_PUBLIC_VERCEL_ENV"
+        "NEXT_PUBLIC_ENV_LABEL"
       ]
     },
     "@thebingofi/landing#build": {
       "dependsOn": ["^build", "typecheck"],
       "outputs": [".next/**", "!.next/cache/**"],
-      "env": ["NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_VERCEL_ENV"]
+      "env": ["NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_ENV_LABEL"]
     },
     "@thebingofi/admin#build": {
       "dependsOn": ["^build", "typecheck"],
       "outputs": [".next/**", "!.next/cache/**"],
-      "env": ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_RPC_URL", "NEXT_PUBLIC_VERCEL_ENV"]
+      "env": ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_RPC_URL", "NEXT_PUBLIC_ENV_LABEL"]
     },
     "@thebingofi/server#test": {
       "env": ["RUN_CHAIN_TESTS", "RUN_DB_TESTS", "DATABASE_URL"]
