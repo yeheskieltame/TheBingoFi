@@ -459,7 +459,7 @@ export const en = {
       "Two players, two hidden boards. On each turn one player calls a number, and it is marked on every board. Each player calls what builds their own lines. Who finishes five first?",
     you: "You",
     rival: "Rival",
-    calls: "{name} calls {n}",
+    calls: "{name} called {n}",
     ready: "Ready. You call first.",
     youWin: "BINGO! You finished 5 lines first.",
     rivalWin: "BINGO! Your rival finished 5 lines first.",

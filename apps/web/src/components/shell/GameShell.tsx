@@ -259,7 +259,7 @@ export default function GameShell({ children }: { readonly children: React.React
         </div>
       </nav>
 
-      <div data-tour="player-chip" className="fixed right-3 top-3 z-40 xl:hidden">
+      <div data-tour="player-chip" className="absolute right-3 top-3 z-40 xl:hidden">
         <PlayerChip compact />
       </div>
 

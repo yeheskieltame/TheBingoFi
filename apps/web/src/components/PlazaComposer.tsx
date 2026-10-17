@@ -179,7 +179,7 @@ export default function PlazaComposer({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           maxLength={MAX_LENGTH}
-          rows={compact ? 1 : 2}
+          rows={compact ? 1 : 3}
           // Ref-based focus (not the `autoFocus` attribute) - same pattern as
           // Dialog.tsx's panel focus, and avoids jsx-a11y/no-autofocus.
           ref={(node) => {
