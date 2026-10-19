@@ -23,11 +23,11 @@
     "@thebingofi/protocol": "workspace:*",
     "pg": "^8.23.1",
     "socket.io": "^4.8.4",
-    "viem": "^2.57.2"
+    "viem": "^2.57.7"
   },
   "devDependencies": {
     "@thebingofi/config": "workspace:*",
-    "@types/node": "^24.19.1",
+    "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
     "eslint": "^9.39.5",
     "socket.io-client": "^4.8.4",
