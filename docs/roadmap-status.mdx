@@ -44,7 +44,7 @@ Beyond the original roadmap's scope, the project also shipped: the Clubhouse (an
     The Daily Challenge leaderboard, the season Bingo Points leaderboard and the weekly Club Battle exist. Global match-win, friends-only and weekly player leaderboards described in the original design are not implemented.
   </Accordion>
   <Accordion title="Peer-to-peer marketplace">
-    Only the platform's primary sale (`Marketplace.buy()`) exists. User-to-user secondary listings/escrow are not built; secondary trades today would rely on a third-party NFT marketplace, subject to the same 5% EIP-2981 royalty.
+    The only sale is the platform's primary sale (`Marketplace.buy()`). There is no user-to-user marketplace.
   </Accordion>
   <Accordion title="GIWA ecosystem integrations">
     GIWA ID (on-chain username) and Dojang (KYC attestation for verified/ranked play) are identified in the design as ecosystem integrations worth pursuing, but neither is wired into the live product.
@@ -57,9 +57,10 @@ Beyond the original roadmap's scope, the project also shipped: the Clubhouse (an
 |---|---|
 | Contracts (`forge test`) | 133/133 passing |
 | Contracts (`forge coverage`) | 100% lines, statements, branches, and functions for every contract in `src/` |
-| Server (`node --test`) | 523 total: 517 passing, 6 skipped by default (opt-in integration tests that need a live chain node or a scratch Postgres database) |
+| Server (`node --test`) | 525 total: 519 passing, 6 skipped by default (opt-in integration tests that need a live chain node or a scratch Postgres database) |
 | `@thebingofi/engine` (`node --test`) | 170/170 passing |
 | `@thebingofi/chain` (`node --test`) | 5/5 passing |
 | `@thebingofi/i18n` (`node --test`) | 17/17 passing |
 | Web app (`node --test`) | 369/369 passing |
 | Landing (`node --test`) | 37/37 passing |
+| Back office (`node --test`) | 67/67 passing |

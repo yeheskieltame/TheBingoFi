@@ -49,7 +49,7 @@ Each turn has a **25-second clock**. When it runs out, the server calls a random
 A player who drops their connection keeps their seat for **60 seconds** and can come back into the same match. Leaving mid-match, or staying away past those 60 seconds, is a **forfeit**: that player takes a loss, and the match carries on for everyone else. When only one player is left, they win by forfeit. The one exception is the Quick Match queue: while you are still waiting for players, a dropped connection gives up your place, so nobody gets matched with an empty seat; you simply queue again.
 
 <Frame caption="A live match: your own board, the call history, and the opponents' progress, with no visibility into their board layout.">
-  <img src="/images/match.png" alt="TheBingoFi match screen during turn-based calling" />
+  <img src="/images/v2/match.webp" alt="TheBingoFi match screen during turn-based calling" />
 </Frame>
 
 ## Winning: 5 lines, B-I-N-G-O
@@ -81,7 +81,7 @@ TheBingoFi offers four ways to start playing, all designed so a player is never 
 
 <AccordionGroup>
   <Accordion title="Quick Match (VS Player)">
-    Pick a target player count (2-5) and the server either joins you to a matching public quick-match room or creates a new one. Quick Match is Casual by default; with **Skills On** you join the Standard queue instead, matched only with players who also turned skills on, and you can link a wallet during the draft to bring your loadout. Either way the room **auto-starts** the draft phase the instant it fills, with no host action required.
+    Pick a target player count (2-5) and the server either joins you to a matching public quick-match room or creates a new one. Quick Match is Casual by default; with **Skills On** you join the Standard queue instead, matched only with players who also turned skills on, and you can link a wallet during the draft to bring your loadout. Either way the room **auto-starts** the draft phase the instant it fills, with no host action required. If the room is still filling after 30 seconds, you can keep waiting, jump into a VS Bot match instead, or (when you queued for more than 2 players) switch to a 2-player match.
   </Accordion>
   <Accordion title="Room Browser">
     Browse a list of open public rooms (host nickname, players filled/target, mode), refreshed every 10 seconds, and join with one click. Private rooms never appear here, nor do rooms that have already moved past the lobby phase.
