@@ -1,61 +1,68 @@
 ---
-title: "Introduction"
-description: "What TheBingoFi is, and why it exists"
+title: "Welcome to TheBingoFi"
+sidebarTitle: "What is TheBingoFi?"
+description: "Bingo where your choices decide the winner. Free to play in your browser."
+icon: "sparkles"
 ---
 
 <Frame>
-  <img src="/logo/logo.svg" alt="TheBingoFi logo" style={{ maxWidth: "180px", margin: "0 auto" }} />
+  <img src="/images/v2/hero.webp" alt="The masked angel, guardian of the BINGO hall" />
 </Frame>
 
-**TheBingoFi** is a free-to-play, multiplayer strategic bingo game where gameplay is 100% off-chain (web2) and cosmetic/ability ownership is on-chain (web3): players draft their own 5×5 board and take turns calling numbers to be the first to complete 5 lines, while an optional layer of **Skill NFTs** (active ability cards similar to chess pieces) adds strategy on top of the classic game. The platform's only revenue is the sale of these Skill NFTs (cosmetic Skin NFTs are planned) on **GIWA**, an OP Stack Ethereum L2; there is no betting, no stake, no pot, and no token of any kind.
+**TheBingoFi** is bingo where your choices decide the winner. You place your own numbers, you and your rivals take turns calling them, and the first player to complete five lines wins.
 
-<Frame caption="The TheBingoFi landing page at thebingofi.xyz.">
-  <img src="/images/v2/landing.webp" alt="TheBingoFi landing page with the masked angel" />
-</Frame>
-
-## Positioning: "web2 gameplay, web3 ownership"
-
-This is the project's core thesis, and it shapes every design decision documented in this site:
-
-- **Web2 gameplay**: a match runs entirely on the game server. No wallet connection, no transaction, and no gas fee is ever required to play a match, from the draft phase through calling numbers to the win screen. A player can start a guest game within seconds of opening the app.
-- **Web3 ownership**: the only place blockchain shows up is buying and holding Skill NFTs. A wallet is needed for that, for using a purchased skill's loadout in matches with skills on, and to collect Bingo Points: the season ranking and referral progress both count only linked wallets. Playing a match never needs one.
-
-## Status: live today
+It's free to play in your browser, on desktop or phone, in English or Korean. You don't need a wallet or an account: pick a nickname and start.
 
 <CardGroup cols={2}>
-  <Card title="Smart contracts" icon="file-contract">
-    4 contracts (`SkillRegistry`, `SkillFactory`, `SkillCollection`, `Marketplace`) deployed and **verified** on **GIWA Sepolia** (chain ID `91342`) on Blockscout. See [Smart Contracts](/smart-contracts) for addresses.
+  <Card title="Play now" icon="play" href="https://app.thebingofi.xyz">
+    Open the game in your browser.
   </Card>
-  <Card title="Web client" icon="browser" href="https://app.thebingofi.xyz">
-    Next.js client live at [app.thebingofi.xyz](https://app.thebingofi.xyz), deployed on Vercel.
-  </Card>
-  <Card title="Game server" icon="server">
-    Node.js realtime + HTTP API run in Docker on a VPS, backing all guest/room/daily-challenge/quest/Clubhouse traffic.
-  </Card>
-  <Card title="Tested" icon="flask">
-    Foundry contract tests with 100% line/statement/branch/function coverage, plus unit and integration tests for the engine, server and apps. Current counts are in [Roadmap & Status](/roadmap-status#test-status-verified-against-source-not-just-documentation).
+  <Card title="Learn in two minutes" icon="graduation-cap" href="https://app.thebingofi.xyz/learn">
+    Watch a demo match and the rules on the Learn page.
   </Card>
 </CardGroup>
 
-<Note>
-  GIWA Sepolia is a **testnet**. GIWA mainnet does not exist yet (still in development), so every deployment referenced in this documentation targets Sepolia.
-</Note>
+## What is bingo?
 
-## What this documentation covers
+Classic bingo is a game of luck. Every player gets a card with numbers on a 5×5 grid. A caller draws numbers at random, and you mark each one on your card when it comes up. Complete a line (a row, a column or a diagonal) and you shout "BINGO!".
 
-This site is TheBingoFi's whitepaper: game design, the skill system, the on-chain economy, the architecture that separates gameplay from ownership, the deployed smart contracts, and an honest accounting of what is live versus what is still planned. Every number in it (prices, supply, chain IDs, contract addresses, test counts) is pulled directly from the project's source of truth documents and code. Nothing here is a projection or an estimate.
+## What makes TheBingoFi different
+
+TheBingoFi keeps the fun of bingo and adds real decisions.
+
+<CardGroup cols={3}>
+  <Card title="Your board, your layout" icon="grid-3x3">
+    You place the numbers 1 to 25 wherever you like. Nobody else sees your board.
+  </Card>
+  <Card title="Players call the numbers" icon="megaphone">
+    There is no random caller. On your turn you choose a number, and it's marked on every board.
+  </Card>
+  <Card title="Five lines to win" icon="trophy">
+    Each line lights one letter of B-I-N-G-O. Finish five lines first and you win.
+  </Card>
+</CardGroup>
+
+Every number you call helps your rivals too. Picking the call that helps you most and them least is the whole game.
+
+## Free, and never gambling
+
+- Playing is always free.
+- There is nothing to bet and nothing to lose. When you win, nobody else loses anything.
+- You play for XP, levels, quests and a spot on the season leaderboard.
+
+## Where to next
 
 <CardGroup cols={2}>
-  <Card title="Problem" icon="triangle-exclamation" href="/problem">
-    Why classic bingo and typical GameFi both fall short.
+  <Card title="How to play" icon="book-open" href="/how-to-play">
+    The rules, step by step.
   </Card>
-  <Card title="Solution" icon="lightbulb" href="/solution">
-    How strategic bingo + Skill NFTs + off-chain gameplay solve it.
+  <Card title="Game modes" icon="gamepad-2" href="/game-modes">
+    VS Bot, Quick Match, rooms with friends and the Daily Challenge.
   </Card>
-  <Card title="Gameplay" icon="dice" href="/gameplay">
-    Board, draft phase, turn-based calling, winning, match modes.
+  <Card title="Skills" icon="wand-sparkles" href="/skills">
+    Optional cards that add a twist to a match.
   </Card>
-  <Card title="Smart Contracts" icon="link" href="/smart-contracts">
-    The 4 deployed contracts, addresses, and dynamic pricing.
+  <Card title="Web3 on TheBingoFi" icon="wallet" href="/web3">
+    Where the blockchain fits in, and why.
   </Card>
 </CardGroup>

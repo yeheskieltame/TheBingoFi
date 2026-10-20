@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "TheBingoFi",
-  "description": "TheBingoFi whitepaper and documentation. A free-to-play, non-gambling strategic bingo game with web2 gameplay and web3 (NFT) ownership on GIWA.",
+  "description": "The player guide to TheBingoFi: free strategy bingo where you place your own numbers and call them in turns.",
   "colors": {
     "primary": "#8a5a12",
     "light": "#f0b84a",
@@ -16,42 +16,51 @@
       "dark": "#0a0e2a"
     }
   },
+  "fonts": {
+    "heading": {
+      "family": "Lilita One",
+      "weight": 400
+    },
+    "body": {
+      "family": "Nunito"
+    }
+  },
+  "icons": {
+    "library": "lucide"
+  },
   "favicon": "/favicon.ico",
   "logo": {
-    "light": "/logo/logo.svg",
-    "dark": "/logo/logo.svg",
+    "light": "/logo/logo-light.png",
+    "dark": "/logo/logo-dark.png",
     "href": "/introduction"
   },
   "navigation": {
-    "pages": [
+    "groups": [
       {
-        "group": "Overview",
+        "group": "Start here",
         "pages": [
           "introduction",
-          "problem",
-          "solution"
+          "how-to-play"
         ]
       },
       {
-        "group": "Product",
+        "group": "The game",
         "pages": [
-          "gameplay",
-          "skill-system",
-          "economy",
-          "social-growth"
+          "game-modes",
+          "skills",
+          "community",
+          "progress"
         ]
       },
       {
-        "group": "Technical",
+        "group": "Web3",
         "pages": [
-          "architecture",
-          "smart-contracts"
+          "web3"
         ]
       },
       {
-        "group": "Project",
+        "group": "Help",
         "pages": [
-          "roadmap-status",
           "faq"
         ]
       }
@@ -70,8 +79,52 @@
     ],
     "primary": {
       "type": "button",
-      "label": "Launch App",
+      "label": "Play now",
       "href": "https://app.thebingofi.xyz"
     }
-  }
+  },
+  "footer": {
+    "socials": {
+      "x": "https://x.com/TheBingoFi",
+      "website": "https://thebingofi.xyz"
+    }
+  },
+  "redirects": [
+    {
+      "source": "/problem",
+      "destination": "/introduction"
+    },
+    {
+      "source": "/solution",
+      "destination": "/introduction"
+    },
+    {
+      "source": "/gameplay",
+      "destination": "/how-to-play"
+    },
+    {
+      "source": "/skill-system",
+      "destination": "/skills"
+    },
+    {
+      "source": "/economy",
+      "destination": "/web3"
+    },
+    {
+      "source": "/social-growth",
+      "destination": "/community"
+    },
+    {
+      "source": "/architecture",
+      "destination": "/web3"
+    },
+    {
+      "source": "/smart-contracts",
+      "destination": "/web3"
+    },
+    {
+      "source": "/roadmap-status",
+      "destination": "/introduction"
+    }
+  ]
 }

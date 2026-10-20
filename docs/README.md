@@ -1,12 +1,12 @@
 # TheBingoFi docs
 
-Whitepaper / documentation site for TheBingoFi, built with [Mintlify](https://mintlify.com). Content lives in the `.mdx` files in this folder; site config is `docs.json`.
+Player guide for TheBingoFi, built with [Mintlify](https://mintlify.com). Content lives in the `.mdx` files in this folder; site config is `docs.json`.
 
-This folder is self-contained: it does not import or depend on `contracts/`, `apps/server/`, or `apps/web/`. all facts (contract addresses, prices, test counts, API shapes) are written directly into the `.mdx` pages, sourced from `README.md`, `contracts/README.md`, and `apps/server/API.md` at the repo root.
+This folder is self-contained: it does not import or depend on `contracts/`, `apps/server/`, or `apps/web/`. Facts (rules, timers, contract addresses) are written directly into the `.mdx` pages; check them against the app (`apps/web/src/i18n/en.ts`, the Learn page) when the game changes.
 
 ## Preview locally
 
-Mintlify's CLI requires an LTS Node version (Node 25 is not supported as of this writing, so use Node 22 or 20, e.g. via `nvm use 22`).
+Mintlify's CLI requires an LTS Node version (it refuses Node 25), so use Node 24 or 22, e.g. via `nvm use 24`.
 
 ```bash
 cd docs
@@ -38,22 +38,22 @@ npx mint@latest deploy
 
 ## Structure
 
+The site is a player guide for the public: simple English, no roadmap, nothing about tokens.
+
 ```
 docs/
-  docs.json          # site config: nav, theme, colors, logo, navbar links
-  introduction.mdx
-  problem.mdx
-  solution.mdx
-  gameplay.mdx
-  skill-system.mdx
-  economy.mdx
-  social-growth.mdx
-  architecture.mdx
-  smart-contracts.mdx
-  roadmap-status.mdx
+  docs.json          # site config: theme, colors, fonts, nav, navbar, redirects for the old whitepaper pages
+  introduction.mdx   # what TheBingoFi is, what bingo is, what's different
+  how-to-play.mdx    # the rules, with Learn page screenshots
+  game-modes.mdx     # VS Bot, Quick Match, rooms, Casual/Standard, Daily Challenge
+  skills.mdx         # the five skills, linked to their app pages
+  community.mdx      # Clubhouse, profiles, invites
+  progress.mdx       # XP, quests, Bingo Points, leaderboards
+  web3.mdx           # where web3 fits, wallet setup, faucet, contracts
   faq.mdx
-  logo/
-    logo.svg          # copied from packages/ui/assets/logo.svg
-    logo.png          # copied from assets/logo.png
-  favicon.ico          # copied from apps/web/src/app/favicon.ico
+  images/v2/         # app screenshots, taken on staging with the STAGING tag hidden
+  images/skills/     # skill card art
+  images/modes/      # mode card art
+  logo/              # gold wordmark (logo-dark.png, logo-light.png)
+  favicon.ico
 ```
