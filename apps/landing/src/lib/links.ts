@@ -3,7 +3,7 @@ import type { Locale } from "@thebingofi/i18n/locale";
 
 import { APP_URL } from "./env.ts";
 
-export const WHITEPAPER_URL = "https://the-bingo-fi-a4951ed8.mintlify.site";
+export const WHITEPAPER_URL = "https://docs.thebingofi.xyz";
 export const EXPLORER_URL = giwaSepolia.blockExplorers.default.url;
 
 /** Deep link into the game app; the query string travels with the path. */
