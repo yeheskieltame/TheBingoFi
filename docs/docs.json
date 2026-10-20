@@ -4,9 +4,17 @@
   "name": "TheBingoFi",
   "description": "TheBingoFi whitepaper and documentation. A free-to-play, non-gambling strategic bingo game with web2 gameplay and web3 (NFT) ownership on GIWA.",
   "colors": {
-    "primary": "#3a7cb8",
-    "light": "#cbdff2",
-    "dark": "#1d4d7d"
+    "primary": "#8a5a12",
+    "light": "#f0b84a",
+    "dark": "#8a5a12"
+  },
+  "appearance": {
+    "default": "dark"
+  },
+  "background": {
+    "color": {
+      "dark": "#0a0e2a"
+    }
   },
   "favicon": "/favicon.ico",
   "logo": {
@@ -52,18 +60,18 @@
   "navbar": {
     "links": [
       {
-        "label": "GitHub",
-        "href": "https://github.com/yeheskieltame/TheBingoFi"
+        "label": "X",
+        "href": "https://x.com/TheBingoFi"
       },
       {
-        "label": "Play",
-        "href": "https://thebingofi.vercel.app"
+        "label": "Website",
+        "href": "https://thebingofi.xyz"
       }
     ],
     "primary": {
       "type": "button",
       "label": "Launch App",
-      "href": "https://thebingofi.vercel.app"
+      "href": "https://app.thebingofi.xyz"
     }
   }
 }

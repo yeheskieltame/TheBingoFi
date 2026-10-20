@@ -92,7 +92,7 @@ Token metadata (`SkillCollection.uri`) points at the game server's `GET /metadat
 
 ## Vouchers
 
-The game server holds a `VOUCHER_SIGNER_ROLE` key. For an item earned or bought with off-chain credits it signs `Voucher { to, id, amount, nonce, deadline }` (EIP-712); anyone can submit `redeem(voucher, signature)`, so the player pays no gas. Each nonce works once, the deadline is enforced, and the collection cap and the skill's `active` flag still apply.
+`Marketplace` also supports signed vouchers: an address with `VOUCHER_SIGNER_ROLE` signs `Voucher { to, id, amount, nonce, deadline }` (EIP-712), and anyone can submit `redeem(voucher, signature)`, so the player pays no gas. Each nonce works once, the deadline is enforced, and the collection cap and the skill's `active` flag still apply. The live game does not issue vouchers yet.
 
 ## Events
 

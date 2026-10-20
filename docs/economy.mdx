@@ -11,13 +11,13 @@ TheBingoFi's entire business model is the sale of Skill NFTs (cosmetic Skin NFTs
   <Card title="Primary sale" icon="cart-shopping">
     Players buy skills directly from the platform through `Marketplace.buy()`, which mints the NFT straight to the buyer. Price is set by the on-chain dynamic pricing model below, not a fixed number.
   </Card>
-  <Card title="Secondary royalty" icon="rotate">
-    Any resale on a third-party NFT marketplace pays a **5% royalty** (500 basis points) back to the platform, via the `SkillCollection` contract's EIP-2981 default royalty.
+  <Card title="Royalty standard" icon="file-signature">
+    `SkillCollection` implements EIP-2981 with a 5% default royalty (500 basis points). TheBingoFi runs no resale market of its own: the primary sale is the only sale it operates.
   </Card>
 </CardGroup>
 
 <Frame caption="The in-app marketplace, quoting live priceOf() for each skill.">
-  <img src="/images/market.png" alt="TheBingoFi marketplace screen" />
+  <img src="/images/v2/market.webp" alt="TheBingoFi marketplace with the five skill cards" />
 </Frame>
 
 ## Dynamic pricing: scarcity ramp + demand decay
