@@ -215,7 +215,8 @@ export function createAdminApi(options: AdminApiOptions) {
     /** Not in the contract yet: DELETE mirrors the announcement's POST/DELETE pair. */
     unbanPlayer: (id: string) => post(`/admin/players/${seg(id)}/unban`),
     adjustPoints: (id: string, body: AdminPointsAdjustRequest) => post(`/admin/players/${seg(id)}/points`, body),
-    renamePlayer: (id: string, nickname: string) => post(`/admin/players/${seg(id)}/rename`, { nickname }),
+    /** `null` unpins a back office name: the player's own name takes over from their next match. */
+    renamePlayer: (id: string, nickname: string | null) => post(`/admin/players/${seg(id)}/rename`, { nickname }),
     resolveFlag: (id: string, status: AdminFlagResolveRequest["status"]) =>
       post(`/admin/flags/${seg(id)}`, { status } satisfies AdminFlagResolveRequest),
     deletePlazaMessage: (id: string) => del(`/admin/plaza/${seg(id)}`),

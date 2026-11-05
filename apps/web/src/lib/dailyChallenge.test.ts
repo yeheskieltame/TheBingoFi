@@ -43,20 +43,31 @@ describe("daily challenge links", () => {
       ["no 5 complete lines", { m: String(maskOf(marked.map((on, i) => on && i !== 6))) }],
       ["more marked cells than calls", { s: "800", c: "18" }],
       ["a Daily that hasn't come yet", { d: "77" }],
-      ["only hidden characters", { vs: "‮​" }],
+      ["only hidden characters", { vs: "\u202E\u200B" }],
     ] as const) {
       assert.equal(parseChallenge(query(over), NOW), undefined, why);
     }
     assert.equal(parseChallenge(query({ d: "76" }), NOW)?.number, 76, "a viewer a day behind still sees it");
   });
 
-  it("clean the name: no control or bidi characters, whitespace collapsed, 24 characters at most", () => {
-    assert.equal(parseChallenge(query({ vs: "Leo\n\u0000Zoe" }), NOW)?.nickname, "LeoZoe");
-    assert.equal(parseChallenge(query({ vs: "abc‮evil" }), NOW)?.nickname, "abcevil");
+  it("take only a name the server would take as a nickname, tidied the same way", () => {
     assert.equal(parseChallenge(query({ vs: "  Big   Kim  " }), NOW)?.nickname, "Big Kim");
-    assert.equal(parseChallenge(query({ vs: "W".repeat(40) }), NOW)?.nickname, "W".repeat(24));
-    // A cut never splits an emoji into a lone surrogate.
-    assert.equal(parseChallenge(query({ vs: "🎲".repeat(30) }), NOW)?.nickname, "🎲".repeat(24));
+    assert.equal(parseChallenge(query({ vs: "🎲".repeat(24) }), NOW)?.nickname, "🎲".repeat(24));
+    assert.equal(parseChallenge(query({ vs: "김민준" }), NOW)?.nickname, "김민준");
+    for (const [why, vs] of [
+      ["control characters", "Leo\n\u0000Zoe"],
+      ["a bidi override", "abc\u202Eevil"],
+      ["a zero-width space", "Ki\u200Bel"],
+      ["a Hangul filler", "\u3164"],
+      ["a blank musical symbol", "\u{1D159}"],
+      ["over 24 characters", "W".repeat(25)],
+      ["a blocked word", "fuck_you"],
+      ["a staff name", "BingoFi Admin"],
+      ["a bot seat name", "Bot Lv5"],
+      ["Cyrillic posing as Latin", "Ki\u0435l"],
+    ] as const) {
+      assert.equal(parseChallenge(query({ vs }), NOW), undefined, why);
+    }
   });
 
   it("score decides, calls break a tie", () => {

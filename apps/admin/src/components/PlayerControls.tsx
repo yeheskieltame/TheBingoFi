@@ -211,12 +211,15 @@ export function PointsControl({ name, balance, pending, error, onAdjust, onReset
 
 interface RenameControlProps {
   readonly current: string | null;
+  /** A back office rename pinned the name (the game shows it, not the player's own). */
+  readonly pinned: boolean;
   readonly pending: boolean;
   readonly error: unknown;
   readonly onRename: (nickname: string) => Promise<unknown>;
+  readonly onUnpin: () => Promise<unknown>;
 }
 
-export function RenameControl({ current, pending, error, onRename }: RenameControlProps) {
+export function RenameControl({ current, pinned, pending, error, onRename, onUnpin }: RenameControlProps) {
   const id = useId();
   const [nickname, setNickname] = useState(current ?? "");
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -248,6 +251,20 @@ export function RenameControl({ current, pending, error, onRename }: RenameContr
         <button type="submit" className="btn" disabled={pending}>
           {pending ? "Renaming…" : "Rename"}
         </button>
+        {pinned ? (
+          <button
+            type="button"
+            className="btn"
+            disabled={pending}
+            title="The player's own name takes over again from their next match"
+            onClick={async () => {
+              setDone(false);
+              await attempt(onUnpin);
+            }}
+          >
+            Unpin name
+          </button>
+        ) : null}
         {done ? <span role="status">Renamed.</span> : null}
       </div>
     </form>

@@ -23,7 +23,7 @@ export default function PlayerPage() {
   const ban = useAdminMutation((reason: string) => adminApi.banPlayer(id, reason));
   const unban = useAdminMutation(() => adminApi.unbanPlayer(id));
   const points = useAdminMutation((body: { delta: number; reason: string }) => adminApi.adjustPoints(id, body));
-  const rename = useAdminMutation((nickname: string) => adminApi.renamePlayer(id, nickname));
+  const rename = useAdminMutation((nickname: string | null) => adminApi.renamePlayer(id, nickname));
   const resolve = useAdminMutation((v: { id: string; status: AdminFlagResolveRequest["status"] }) =>
     adminApi.resolveFlag(v.id, v.status),
   );
@@ -74,6 +74,7 @@ export default function PlayerPage() {
               ["Last seen", <Time key="seen" at={player.lastSeenAt} />],
               ["Matches", `${formatNumber(player.matchesPlayed)} played, ${formatNumber(player.wins)} won`],
               ["Season BP", formatNumber(player.seasonBalance)],
+              ["Name", player.nicknamePinned ? "Pinned by the back office" : "The player's own"],
               ["Ban", player.banned ? (player.banReason ?? "Banned") : "—"],
             ]}
           />
@@ -123,9 +124,11 @@ export default function PlayerPage() {
                 <RenameControl
                   key={player.nickname ?? ""}
                   current={player.nickname}
+                  pinned={player.nicknamePinned}
                   pending={rename.isPending}
                   error={rename.error}
                   onRename={(nickname) => rename.mutateAsync(nickname)}
+                  onUnpin={() => rename.mutateAsync(null)}
                 />
               ) : null}
             </div>

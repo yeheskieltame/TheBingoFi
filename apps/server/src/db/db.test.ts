@@ -30,7 +30,7 @@ import { createIdentityStore } from "../identity/identity.ts";
 import { createQuestStore } from "../api/questStore.ts";
 import { createCosmeticStore } from "../api/cosmeticStore.ts";
 import { createLeaderboardStore } from "../api/dailyLeaderboard.ts";
-import { createPlazaStore } from "../plaza/plaza.ts";
+import { createPlazaStore, PLAZA_HISTORY_LIMIT } from "../plaza/plaza.ts";
 import { createActivityStore } from "../social/activityStore.ts";
 import { createClubStore } from "../social/clubStore.ts";
 import { createPointsStore, type MatchRecord } from "../points/pointsStore.ts";
@@ -604,9 +604,7 @@ test("db.test.ts setup", { skip }, async (t) => {
       ]);
       assert.equal(row.rows[0]!.reply_to, parent.id);
 
-      // A fresh store instance (same pool) must resolve the SAME parent by id
-      // - findById isn't limited to the PLAZA_HISTORY_LIMIT window like
-      // getHistory() is.
+      // A fresh store instance (same pool) must resolve the SAME parent by id.
       const freshStore = createPlazaStore(pool);
       await assert.rejects(
         () =>
@@ -628,6 +626,21 @@ test("db.test.ts setup", { skip }, async (t) => {
       );
     },
   );
+
+  await t.test("plaza: a post pushed out of the history window takes no new replies", async () => {
+    const store = createPlazaStore(pool);
+    const parent = await store.addMessage("socket-old", { nickname: "Alice", text: "old post" }, 60_000);
+    await pool!.query(
+      `INSERT INTO plaza_messages (id, nickname, text, created_at)
+       SELECT gen_random_uuid(), 'Filler', 'filler', to_timestamp(61 + n) FROM generate_series(1, $1) AS n`,
+      [PLAZA_HISTORY_LIMIT],
+    );
+    await assert.rejects(
+      () => store.addMessage("socket-late", { nickname: "Bob", text: "too late", replyTo: parent.id }, 999_000),
+      (err: unknown) => (err as { code?: string }).code === "REPLY_TARGET_TOO_OLD",
+    );
+    await pool!.query(`DELETE FROM plaza_messages WHERE nickname = 'Filler'`);
+  });
 
   await t.test("plaza: a structured attachment (jsonb) round-trips through Postgres for every kind", async () => {
     const store = createPlazaStore(pool);

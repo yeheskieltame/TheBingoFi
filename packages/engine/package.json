@@ -6,14 +6,15 @@
   "engines": {
     "node": ">=24.9"
   },
-  "description": "Pure TheBingoFi game rules: board, lines, turn-based match, skills, bot AI, daily challenge, quest engine, Bingo Points rules. No I/O; one deviation from dependency-free below (@thebingofi/i18n, for the LocalizedText type - equally pure).",
+  "description": "Pure TheBingoFi game rules: board, lines, turn-based match, skills, bot AI, daily challenge, quest engine, Bingo Points rules, display-name and word-filter rules. No I/O; one deviation from dependency-free below (@thebingofi/i18n, for the LocalizedText type - equally pure).",
   "exports": {
     ".": "./src/index.ts",
     "./bot": "./src/bot/bot.ts",
     "./daily": "./src/daily/index.ts",
     "./quest": "./src/quest/index.ts",
     "./progression": "./src/progression/progression.ts",
-    "./points": "./src/points/points.ts"
+    "./points": "./src/points/points.ts",
+    "./names": "./src/names/index.ts"
   },
   "scripts": {
     "test": "node --test",

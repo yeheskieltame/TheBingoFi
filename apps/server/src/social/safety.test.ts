@@ -137,12 +137,17 @@ test("only a card of the sender's own last match completes the share quest", asy
     guest.on("quest:completed", ({ questId }: { questId: string }) => completed.push(`guest:${questId}`));
     await playPvp(host, guest);
 
-    const fake = { kind: "result", won: true, lines: 12, calls: 1, opponent: "Bot Lv10" };
-    assert.ok((await emit(host, "plaza:send", { nickname: "Host", text: "ez", attachment: fake })).ok);
+    // No board completes 12 lines in one call: refused outright.
+    const impossible = { kind: "result", won: true, lines: 12, calls: 1, opponent: "Bot Lv10" };
+    const refused = await emit(host, "plaza:send", { nickname: "Host", text: "ez", attachment: impossible });
+    assert.equal(codeOf(refused), "INVALID_ATTACHMENT");
+    // The real won and calls, but not the real line count: posted, yet no quest.
+    const inflated = { kind: "result", won: true, lines: 1, calls: 21, opponent: "Guest" };
+    assert.ok((await emit(host, "plaza:send", { nickname: "Host", text: "ez", attachment: inflated })).ok);
     const shared = new Promise<void>((resolve) =>
       guest.on("quest:completed", ({ questId }: { questId: string }) => questId === "daily_share_result" && resolve()),
     );
-    const real = { kind: "result", won: false, lines: 3, calls: 21, opponent: "Host" };
+    const real = { kind: "result", won: false, lines: 6, calls: 21, opponent: "Host" }; // BINGO too, lost on turn order
     assert.ok((await emit(guest, "plaza:send", { nickname: "Guest", text: "gg", attachment: real })).ok);
     await shared;
     assert.ok(!completed.includes("host:daily_share_result"), completed.join());

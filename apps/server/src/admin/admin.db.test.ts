@@ -649,6 +649,17 @@ test("admin.db.test.ts", { skip }, async (t) => {
   });
 
   await t.test("rename: the game's nickname rule, audited with from/to", async () => {
+    // An earlier post and feed card under the old name take the new one.
+    const post = randomUUID();
+    const card = randomUUID();
+    await pool.query(
+      `INSERT INTO plaza_messages (id, player_id, nickname, text, created_at) VALUES ($1, $2, 'Foxtrot', 'hi', $3)`,
+      [post, ids.f, NOW],
+    );
+    await pool.query(
+      `INSERT INTO activity_events (id, account_id, nickname, data, created_at) VALUES ($1, $2, 'Foxtrot', $3, $4)`,
+      [card, ids.f, { kind: "level_up", level: 2 }, NOW],
+    );
     const renamed = await audited("player.rename", ids.f!, adminWallet, () =>
       data<AdminPlayerRow>("POST", `/admin/players/${ids.f}/rename`, {
         token: adminToken,
@@ -656,7 +667,23 @@ test("admin.db.test.ts", { skip }, async (t) => {
       }),
     );
     assert.equal(renamed.nickname, "Fox");
+    assert.equal(renamed.nicknamePinned, true);
     assert.deepEqual((await lastAudit()).detail, { from: "Foxtrot", to: "Fox" });
+    const shown = await pool.query(
+      `SELECT (SELECT nickname FROM plaza_messages WHERE id = $1) AS post, (SELECT nickname FROM activity_events WHERE id = $2) AS card`,
+      [post, card],
+    );
+    assert.deepEqual(shown.rows[0], { post: "Fox", card: "Fox" });
+    await pool.query(`DELETE FROM plaza_messages WHERE id = $1`, [post]);
+    await pool.query(`DELETE FROM activity_events WHERE id = $1`, [card]);
+
+    // nickname: null unpins: the stored name stays until the player's next match replaces it.
+    const unpinned = await audited("player.unpin", ids.f!, adminWallet, () =>
+      data<AdminPlayerRow>("POST", `/admin/players/${ids.f}/rename`, { token: adminToken, body: { nickname: null } }),
+    );
+    assert.equal(unpinned.nickname, "Fox");
+    assert.equal(unpinned.nicknamePinned, false);
+    assert.deepEqual((await lastAudit()).detail, { nickname: "Fox" });
     await noAudit(() =>
       expectError(
         call("POST", `/admin/players/${ids.f}/rename`, { token: adminToken, body: { nickname: "a\u202Eb" } }),

@@ -216,7 +216,7 @@ test("a quest finished outside a match call (a shared result) posts the same car
   await withServer({}, async (connect) => {
     const [sharer, guest] = [await connect(), await connect()];
     const accountId = await hello(sharer);
-    // Only a card of the sharer's own last match counts as a share: play one (a win on the 21st call).
+    // Only a card of the sharer's own last match counts as a share: play one (a win on the 21st call, 6 lines).
     await playPvp(sharer, guest);
     await emit(sharer, "feed:history", {}); // the match's own cards have arrived
     // 590 XP is level 4; the share quest's 30 XP crosses into level 5.
@@ -229,7 +229,7 @@ test("a quest finished outside a match call (a shared result) posts the same car
     const sent = await emit(sharer, "plaza:send", {
       nickname: "Sharer",
       text: "gg",
-      attachment: { kind: "result", won: true, lines: 1, calls: 21 },
+      attachment: { kind: "result", won: true, lines: 6, calls: 21 },
     });
     assert.equal(sent.ok, true);
     assert.equal((await pushed).questId, "daily_share_result");
