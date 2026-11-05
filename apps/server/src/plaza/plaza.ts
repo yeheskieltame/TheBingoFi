@@ -32,8 +32,9 @@
  * the client, not something this module does. Max depth is 1: a message
  * that already has a `replyTo` cannot itself be replied to (rejected, see
  * addMessage) - deep/branching threads aren't supported. A reply's parent
- * must exist in the store AT SEND TIME, but is allowed to later fall out of
- * it (in-memory ring buffer eviction, see PLAZA_HISTORY_LIMIT) without
+ * must be in the history window AT SEND TIME (REPLY_TARGET_TOO_OLD once
+ * PLAZA_HISTORY_LIMIT newer messages pushed it out), but is allowed to later
+ * fall out of it (in-memory ring buffer eviction, see PLAZA_HISTORY_LIMIT) without
  * incident - the reply simply keeps a `replyTo` pointing at an id that may
  * no longer resolve; the client is expected to render such an orphan as a
  * standalone post rather than the server ever crashing or backfilling.
@@ -74,7 +75,7 @@ import { serverError } from "../errors.ts";
 import { authorKey } from "../social/authorKey.ts";
 import { cleanText, REPORTS_TO_HIDE } from "../social/moderation.ts";
 import { stripInvisible, validateNickname } from "../social/nickname.ts";
-import { BOARD_SIZE, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
+import { BOARD_SIZE, LINES, MAX_NUMBER, MIN_NUMBER, validateBoard } from "@thebingofi/engine";
 import type { PlazaAttachment, PlazaMessage } from "@thebingofi/protocol";
 
 export type { PlazaAttachment, PlazaMessage };
@@ -100,6 +101,21 @@ const MIN_ATTACHMENT_LINES = 0;
 const MAX_ATTACHMENT_LINES = 12;
 const MIN_ATTACHMENT_CALLS = 1;
 const MAX_ATTACHMENT_CALLS = 25;
+/**
+ * Cells a board can mark without a call: a Wild Daub or Nullify card marks its
+ * own number, and a loadout holds at most 2 cards (chain/reader.ts MAX_LOADOUT_SIZE).
+ */
+const MARKS_WITHOUT_A_CALL = 2;
+/** The fewest marked cells that complete `k` lines, by k (0..12): every subset of the 12 lines, smallest union. */
+const MIN_CELLS_FOR_LINES = (() => {
+  const min = Array<number>(LINES.length + 1).fill(BOARD_SIZE);
+  for (let subset = 0; subset < 2 ** LINES.length; subset++) {
+    const picked = LINES.filter((_, i) => subset & (2 ** i));
+    const k = picked.length;
+    min[k] = Math.min(min[k]!, new Set(picked.flat()).size);
+  }
+  return min;
+})();
 
 export interface PlazaStore {
   /**
@@ -123,8 +139,9 @@ export interface PlazaStore {
    * The returned message carries the stored values: tidied text (see
    * tidyText), the canonical lower-case `replyTo`.
    *
-   * If `input.replyTo` is set, it's resolved against the store: missing ->
-   * rejected ("Parent message not found"); resolves to a message that is
+   * If `input.replyTo` is set, it's resolved against the history window:
+   * missing -> rejected ("Parent message not found"); stored but older than
+   * the window -> rejected (REPLY_TARGET_TOO_OLD); resolves to a message that is
    * ITSELF a reply (has its own `replyTo`) -> rejected (max depth 1). See
    * this file's top doc for the reasoning.
    *
@@ -231,6 +248,12 @@ function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment
   if (typeof raw.won !== "boolean") throw serverError("INVALID_ATTACHMENT", "attachment.won must be a boolean");
   const lines = validateIntegerInRange(raw.lines, "attachment.lines", MIN_ATTACHMENT_LINES, MAX_ATTACHMENT_LINES);
   const calls = validateIntegerInRange(raw.calls, "attachment.calls", MIN_ATTACHMENT_CALLS, MAX_ATTACHMENT_CALLS);
+  // A won card may show under 5 lines (everyone else left), a lost one 5+ (a tie on turn order), but no
+  // board completes more lines than its marked cells allow. // ponytail: shape only; realtime/server.ts's
+  // sharesLastMatch decides whether the card is the sender's real last match (the share quest).
+  if (MIN_CELLS_FOR_LINES[lines]! > calls + MARKS_WITHOUT_A_CALL) {
+    throw serverError("INVALID_ATTACHMENT", `${lines} lines can't be complete after ${calls} calls`);
+  }
 
   let opponent: string | undefined;
   if (raw.opponent !== undefined) {
@@ -525,8 +548,15 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
       try {
         let parentId: string | undefined;
         if (replyTo !== undefined) {
-          const parent = await backend.findById(replyTo);
-          if (!parent) throw serverError("REPLY_TARGET_NOT_FOUND", "Parent message not found");
+          // Only a post still in the history window (what players can see) takes replies; an older one
+          // would collect replies nobody can read in context. // ponytail: reads the window per reply.
+          const parent = (await backend.getHistory()).find((m) => m.id === replyTo);
+          if (!parent) {
+            if (await backend.findById(replyTo)) {
+              throw serverError("REPLY_TARGET_TOO_OLD", "That post is too old to reply to");
+            }
+            throw serverError("REPLY_TARGET_NOT_FOUND", "Parent message not found");
+          }
           if (parent.replyTo !== undefined) {
             throw serverError("REPLY_DEPTH_EXCEEDED", "Cannot reply to a reply - max thread depth is 1");
           }

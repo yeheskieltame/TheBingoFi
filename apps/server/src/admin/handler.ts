@@ -290,7 +290,8 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
       }
       case "players.rename": {
         const id = requireUuid(params[0]!, "player id");
-        return db.rename(admin, id, validateNickname(requireObject(await readJsonBody(req)).nickname));
+        const { nickname } = requireObject(await readJsonBody(req));
+        return db.rename(admin, id, nickname === null ? null : validateNickname(nickname));
       }
       case "matches.list": {
         const account = query("account");

@@ -811,8 +811,9 @@ type PlazaAttachment =
   - `attachment` (optional — see "Structured attachments" below for the
     full rules per `kind`).
   - `replyTo` (optional, see "Replies" below): the id of a message that
-    still EXISTS in the store at that moment, and that message must not
-    itself be a reply (max depth 1 level).
+    is still in the history window (the newest 300 messages) at that
+    moment, and that message must not itself be a reply (max depth 1
+    level). An older post that is still stored is `REPLY_TARGET_TOO_OLD`.
   - **Rate limit**: at least 2000ms between messages from the same socket
     AND from the same account on any socket (extra tabs or a reconnect
     don't reset it) — it applies EQUALLY to posts and replies, including
@@ -860,7 +861,7 @@ half-valid) when a single field does not pass:
 | `kind` | Field | Validation rule |
 |---|---|---|
 | `"skill"` | `skillId: number` | An integer 1..2147483647 that the sender's linked wallet owns (same as the legacy `skillId` above). |
-| `"result"` | `won: boolean`<br>`lines: number`<br>`calls: number`<br>`opponent?: string` | `won` boolean, required. `lines` an integer 0-12 (the maximum number of lines that can be completed at once on a 5×5 board — 5 rows + 5 columns + 2 diagonals). `calls` an integer 1-25. `opponent` optional, tidied (control/invisible characters dropped) and word-filtered, 24 characters at most. |
+| `"result"` | `won: boolean`<br>`lines: number`<br>`calls: number`<br>`opponent?: string` | `won` boolean, required. `lines` an integer 0-12 (the maximum number of lines that can be completed at once on a 5×5 board — 5 rows + 5 columns + 2 diagonals). `calls` an integer 1-25. A card whose `lines` need more marked cells than `calls` plus 2 (a Wild Daub or Nullify card marks one without a call) can't happen and is refused. `opponent` optional, tidied (control/invisible characters dropped) and word-filtered, 24 characters at most. |
 | `"board"` | `numbers: number[]`<br>`marked?: number[]` | `numbers` MUST be a valid board — checked with the SAME `validateBoard` function used by `draft:submit` (25 unique numbers 1-25, row-major). `marked` optional: an array of integers 1-25, unique, **25 elements at most** (a longer array is rejected on its length alone, before its contents are ever validated — so a giant payload is never processed). |
 
 A `kind` outside these three values (or an `attachment` that is not an
@@ -1010,8 +1011,10 @@ Every event that takes a `nickname` (`room:create`, `room:join`, `room:quick`,
 
 The back office rename (`POST /admin/players/:id/rename`) applies the same rule
 minus the reserved names and blocked words. Club names are NFKC-folded first
-(a full-width copy of a name is that name, so it's taken) and refuse the same
-invisible, look-alike and blocked characters and reserved names (`INVALID_CLUB_NAME`). Plaza
+(a full-width copy of a name is that name, so it's taken; Hangul only gets NFC,
+so compatibility jamo like ㅋ stay intact) and refuse the same invisible,
+look-alike and blocked characters and reserved names, plus a Cyrillic or Greek
+name whose every letter has a Latin twin (`INVALID_CLUB_NAME`). Plaza
 posts and club rosters use the name the account last took a seat under, when
 the server knows it.
 
@@ -1831,6 +1834,7 @@ wire with exactly the code the engine threw.
 | `CLUB_NAME_TAKEN` | A club with that name (any case) exists. |
 | `CLUB_TAG_TAKEN` | A club with that tag exists. |
 | `REPLY_DEPTH_EXCEEDED` | Can't reply to a reply — max thread depth is 1. |
+| `REPLY_TARGET_TOO_OLD` | `replyTo` points at a post older than the newest 300 messages (the history window). |
 
 ### Infrastructure
 
@@ -1916,7 +1920,7 @@ NOT_FOUND`.
 | `POST /admin/players/:id/ban` | admin | `{ reason }` | `AdminPlayerRow` |
 | `POST /admin/players/:id/unban` | admin | | `AdminPlayerRow` |
 | `POST /admin/players/:id/points` | admin | `{ delta, reason }` | `AdminPlayerRow` |
-| `POST /admin/players/:id/rename` | admin | `{ nickname }` | `AdminPlayerRow` |
+| `POST /admin/players/:id/rename` | admin | `{ nickname }` pins the name; `{ nickname: null }` unpins it (audited as `player.unpin`) | `AdminPlayerRow`; the account's earlier Plaza posts and feed cards take a pinned name |
 | `GET /admin/matches` | viewer | `?account=&cursor=` | `AdminMatchListResponse` |
 | `GET /admin/flags` | viewer | `?status=&cursor=` | `AdminFlagListResponse` |
 | `POST /admin/flags/:id` | admin | `{ status: "dismissed" \| "actioned" }` | `AdminFlagRow` |

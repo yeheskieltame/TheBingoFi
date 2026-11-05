@@ -56,6 +56,7 @@ test("zero-width, bidi and blank-looking names are refused", () => {
     "\u{1160}", // Hangul jungseong filler
     "\u{FFA0}", // half-width Hangul filler
     "\u{2800}\u{2800}", // Braille blank
+    "\u{1D159}\u{1D159}", // musical symbol null notehead (renders blank)
     "Mapo Night Owls\u{3164}",
   ];
   for (const name of invisible) rejects(name, /control or invisible/);

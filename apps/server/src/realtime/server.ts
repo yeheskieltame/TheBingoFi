@@ -924,6 +924,8 @@ function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt:
 interface LastMatch {
   readonly won: boolean;
   readonly calls: number;
+  /** Their completed lines, as the match view's lineCount showed them. */
+  readonly lines: number;
   readonly board: readonly number[];
 }
 // ponytail: process-wide map like lastWinCardAt; after a restart a share counts again once the account finishes a match.
@@ -931,10 +933,22 @@ const lastMatches = new Map<string, LastMatch>();
 
 function rememberLastMatch(room: Room): void {
   const match = room.match!;
+  const called = new Set(match.calledNumbers);
   for (const player of match.players) {
     const accountId = room.players.find((p) => p.playerId === player.id)?.accountId;
     if (!accountId) continue;
-    lastMatches.set(accountId, { won: match.winnerId === player.id, calls: callCount(match), board: player.board });
+    const lines = countCompletedLinesForPlayer(
+      player.board,
+      called,
+      new Set(player.ghostNumbers ?? []),
+      player.daubedCells ?? [],
+    );
+    lastMatches.set(accountId, {
+      won: match.winnerId === player.id,
+      calls: callCount(match),
+      lines,
+      board: player.board,
+    });
   }
 }
 
@@ -942,7 +956,7 @@ function rememberLastMatch(room: Room): void {
 function sharesLastMatch(accountId: string, card: PlazaAttachment): boolean {
   const last = lastMatches.get(accountId);
   if (!last) return false;
-  if (card.kind === "result") return card.won === last.won && card.calls === last.calls;
+  if (card.kind === "result") return card.won === last.won && card.calls === last.calls && card.lines === last.lines;
   if (card.kind === "board") {
     return card.numbers.length === last.board.length && card.numbers.every((n, i) => n === last.board[i]);
   }
