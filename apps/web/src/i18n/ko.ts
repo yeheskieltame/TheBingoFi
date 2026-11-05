@@ -951,6 +951,7 @@ export const ko: AppDictionary = {
     INVALID_CLUB_NAME:
       "클럽 이름은 3~24자의 글자, 숫자, 공백, _ 또는 -이고 금지어나 게임 또는 운영진을 사칭하는 이름은 쓸 수 없습니다. 태그는 2~4자의 영문(A-Z)이나 숫자입니다.",
     REPLY_DEPTH_EXCEEDED: "답글에는 답글을 달 수 없습니다.",
+    REPLY_TARGET_TOO_OLD: "오래된 글이라 답글을 달 수 없습니다.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "지금은 온체인 데이터를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
     ORIGIN_NOT_ALLOWED: "이 사이트에서는 게임 서버에 연결할 수 없습니다.",

@@ -1106,6 +1106,7 @@ export const en = {
     INVALID_CLUB_NAME:
       "Club names are 3-24 letters, digits, spaces, _ or -, with no blocked words and not posing as the game or its staff. Tags are 2-4 Latin letters (A-Z) or digits.",
     REPLY_DEPTH_EXCEEDED: "You can't reply to a reply.",
+    REPLY_TARGET_TOO_OLD: "That post is too old to reply to.",
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",
     ORIGIN_NOT_ALLOWED: "This site isn't allowed to connect to the game server.",

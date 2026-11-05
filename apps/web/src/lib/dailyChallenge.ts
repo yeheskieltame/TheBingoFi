@@ -10,6 +10,7 @@
 
 import { LINES, LINES_TO_WIN } from "@thebingofi/engine";
 import { challengeNumber, challengeScore } from "@thebingofi/engine/daily";
+import { checkNickname } from "@thebingofi/engine/names";
 
 export interface DailyChallenge {
   readonly nickname: string;
@@ -21,10 +22,6 @@ export interface DailyChallenge {
 }
 
 const FULL_MASK = 2 ** 25 - 1;
-/** Same cap as a server nickname. */
-const MAX_NAME_LENGTH = 24;
-/** The server's hidden-character rule for nicknames (control, bidi, zero-width), plus U+FFFD from a malformed escape. */
-const HIDDEN_CHARS_RE = /[\p{Cc}​‎‏‪-‮⁦-⁩﻿�]/gu;
 
 export function maskOf(marked: readonly boolean[]): number {
   return marked.reduce((mask, on, i) => (on ? mask + 2 ** i : mask), 0);
@@ -51,10 +48,15 @@ const int = (value: string | null, min: number, max: number): number | undefined
   return n >= min && n <= max ? n : undefined;
 };
 
-/** The name as a link may show it: hidden characters gone, whitespace collapsed, at most 24 characters. */
-function cleanName(raw: string | null): string {
-  const name = (raw ?? "").replace(HIDDEN_CHARS_RE, "").replace(/\s+/g, " ").trim();
-  return Array.from(name).slice(0, MAX_NAME_LENGTH).join("").trim();
+/**
+ * The name as a link may show it: only one the server would take as a nickname
+ * (the shared rule in @thebingofi/engine/names: 24 characters at most, nothing
+ * hidden, no look-alikes, blocked words or staff and bot names), tidied the same
+ * way. Anything else is "", so a forged name turns the link into a plain invite.
+ */
+function cleanName(raw: string | null, trusted = false): string {
+  const check = checkNickname(raw ?? "", trusted);
+  return "nickname" in check ? check.nickname : "";
 }
 
 /**
@@ -98,6 +100,6 @@ export function versus(
   if (mine.score !== theirs.score) return mine.score > theirs.score ? "won" : "lost";
   if (mine.callsToBingo !== theirs.calls) return mine.callsToBingo < theirs.calls ? "won" : "lost";
   const sameName =
-    mine.nickname !== undefined && cleanName(mine.nickname).toLowerCase() === theirs.nickname.toLowerCase();
+    mine.nickname !== undefined && cleanName(mine.nickname, true).toLowerCase() === theirs.nickname.toLowerCase();
   return sameName && mine.mask === theirs.mask ? "own" : "tied";
 }

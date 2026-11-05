@@ -28,7 +28,7 @@ import type { ClubDetail, ClubMemberView, ClubSummary } from "@thebingofi/protoc
 
 import { pool as defaultPool } from "../db/pool.ts";
 import { serverError } from "../errors.ts";
-import { containsBlockedWord, containsReservedName } from "./moderation.ts";
+import { containsBlockedWord, containsReservedName, posesAsLatin } from "./moderation.ts";
 import { unprintableReason } from "./nickname.ts";
 
 export const CLUB_MAX_MEMBERS = 30;
@@ -43,13 +43,28 @@ export function weeklyGoal(members: number): number {
 /**
  * 3-24 letters (any script), digits, spaces, `_` or `-`, and nothing the word
  * filter would mask. NFKC first, so a full-width copy of a name is the same
- * name (and taken); blank-looking letters (Hangul fillers) and Latin mixed
- * with Cyrillic/Greek look-alikes are refused (social/nickname.ts), and so is
- * a name that poses as staff or the game, like a nickname.
+ * name (and taken), except on Korean: NFKC turns a compatibility jamo (ㅋ) into
+ * a leading consonant that renders broken on its own, so Hangul only gets NFC.
+ * Blank-looking letters (Hangul fillers), Latin mixed with Cyrillic/Greek
+ * look-alikes (social/nickname.ts) and an all-look-alike Cyrillic/Greek name
+ * that reads as a Latin one ("Сосо" for "Coco", posesAsLatin) are refused, and
+ * so is a name that poses as staff or the game, like a nickname.
  */
 export function validateClubName(value: unknown): string {
-  const name = typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ") : "";
-  if (!/^[\p{L}\p{N} _-]{3,24}$/u.test(name) || unprintableReason(name, "name") || containsBlockedWord(name)) {
+  const name =
+    typeof value === "string"
+      ? value
+          .replace(/[^\p{Script=Hangul}]+/gu, (run) => run.normalize("NFKC"))
+          .normalize("NFC")
+          .trim()
+          .replace(/\s+/g, " ")
+      : "";
+  if (
+    !/^[\p{L}\p{N} _-]{3,24}$/u.test(name) ||
+    unprintableReason(name, "name") ||
+    posesAsLatin(name) ||
+    containsBlockedWord(name)
+  ) {
     throw serverError("INVALID_CLUB_NAME", "Club names are 3-24 letters, digits, spaces, _ or -");
   }
   if (containsReservedName(name)) throw serverError("INVALID_CLUB_NAME", "That club name is reserved");

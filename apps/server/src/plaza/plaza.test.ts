@@ -270,6 +270,41 @@ test("addMessage accepts a 'result' attachment with all fields, opponent trimmed
   assert.deepEqual(msg.attachment, { kind: "result", won: true, lines: 5, calls: 18, opponent: "Bob" });
 });
 
+test("addMessage rejects a 'result' card no board can produce: more lines than its calls can complete", async () => {
+  const plaza = createPlazaStore();
+  let socket = 0;
+  const send = (lines: number, calls: number, won = true) =>
+    plaza.addMessage(
+      `s${++socket}`,
+      { nickname: "Alice", text: "x", attachment: { kind: "result", won, lines, calls } },
+      1000,
+    );
+  // Fewest cells for k lines: 5 for one line, 16 for a BINGO, all 25 for 12. A Wild Daub or Nullify card
+  // marks one more cell without a call, two at most.
+  for (const [lines, calls] of [
+    [1, 2],
+    [5, 13],
+    [12, 22],
+    [12, 1],
+  ] as const) {
+    await assert.rejects(
+      () => send(lines, calls),
+      rejectsWithCode("INVALID_ATTACHMENT"),
+      `${lines} lines/${calls} calls`,
+    );
+  }
+  for (const [lines, calls, won] of [
+    [1, 3, false],
+    [5, 14, true],
+    [12, 23, true],
+    [3, 25, true], // everyone else left: a win under 5 lines
+    [6, 21, false], // a BINGO that lost on turn order
+    [0, 1, false],
+  ] as const) {
+    assert.equal((await send(lines, calls, won)).attachment?.kind, "result", `${lines} lines/${calls} calls`);
+  }
+});
+
 test("addMessage accepts a 'result' attachment without the optional opponent", async () => {
   const plaza = createPlazaStore();
   const msg = await plaza.addMessage(

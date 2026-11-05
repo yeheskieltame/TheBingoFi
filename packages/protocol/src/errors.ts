@@ -79,6 +79,7 @@ export type ErrorCode =
   | "NOT_IN_CLUB"
   | "INVALID_CLUB_NAME"
   | "REPLY_DEPTH_EXCEEDED"
+  | "REPLY_TARGET_TOO_OLD"
   // -- infrastructure -------------------------------------------------
   | "CHAIN_UNAVAILABLE"
   | "ORIGIN_NOT_ALLOWED"
@@ -180,6 +181,7 @@ export const ALL_ERROR_CODES = [
   "NOT_IN_CLUB",
   "INVALID_CLUB_NAME",
   "REPLY_DEPTH_EXCEEDED",
+  "REPLY_TARGET_TOO_OLD",
   // -- infrastructure -------------------------------------------------
   "CHAIN_UNAVAILABLE",
   "ORIGIN_NOT_ALLOWED",

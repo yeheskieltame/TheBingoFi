@@ -67,6 +67,8 @@ export interface AdminOverviewResponse {
 export interface AdminPlayerRow {
   readonly id: string;
   readonly nickname: string | null;
+  /** A back office rename pinned the name; POST .../rename with `nickname: null` unpins it. */
+  readonly nicknamePinned: boolean;
   readonly wallet: string | null;
   /** ISO 8601. */
   readonly createdAt: string;

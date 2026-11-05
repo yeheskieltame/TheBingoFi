@@ -25,6 +25,15 @@ test("names and tags: trimmed, any script, masked words and odd characters refus
   assert.throws(() => validateClubName("ab"), code("INVALID_CLUB_NAME"));
   assert.throws(() => validateClubName("shit squad"), code("INVALID_CLUB_NAME"));
   assert.throws(() => validateClubName("<script>"), code("INVALID_CLUB_NAME"));
+  assert.equal(validateClubName("\u{FF22}ingo Club"), "Bingo Club", "full-width folds to the same name");
+  assert.equal(
+    validateClubName("ㅋㅋㅋ 클럽"),
+    "ㅋㅋㅋ 클럽",
+    "compatibility jamo stay as typed (NFKC would break them)",
+  );
+  assert.throws(() => validateClubName("\u{421}\u{43E}\u{441}\u{43E}"), code("INVALID_CLUB_NAME"), "Cyrillic Coco");
+  assert.throws(() => validateClubName("\u{3A4}\u{391}\u{39A}\u{39F}"), code("INVALID_CLUB_NAME"), "Greek Tako");
+  assert.equal(validateClubName("Бинго Клуб"), "Бинго Клуб", "a real Russian name has letters with no Latin twin");
   assert.equal(validateClubTag("bb7"), "BB7");
   assert.throws(() => validateClubTag("TOOLONG"), code("INVALID_CLUB_NAME"));
 });

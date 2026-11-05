@@ -129,6 +129,7 @@ async function runningSeason(db: Db, lock: "" | " FOR SHARE" | " FOR UPDATE" = "
 interface PlayerSqlRow {
   readonly id: string;
   readonly nickname: string | null;
+  readonly nickname_pinned: boolean;
   readonly wallet: string | null;
   readonly created_at: Date;
   readonly last_seen_at: Date;
@@ -142,7 +143,7 @@ interface PlayerSqlRow {
 
 /** $1 = the running season id (NULL reads a zero balance). */
 const PLAYER_SELECT = `
-  SELECT p.id, p.nickname, p.wallet, p.created_at, p.last_seen_at, p.banned_at, p.ban_reason,
+  SELECT p.id, p.nickname, p.nickname_pinned, p.wallet, p.created_at, p.last_seen_at, p.banned_at, p.ban_reason,
          coalesce(b.balance, 0) AS season_balance,
          coalesce(g.matches_played, 0) AS matches_played,
          coalesce(g.wins, 0) AS wins,
@@ -155,6 +156,7 @@ function toPlayerRow(row: PlayerSqlRow): AdminPlayerRow {
   return {
     id: row.id,
     nickname: row.nickname,
+    nicknamePinned: row.nickname_pinned,
     wallet: row.wallet,
     createdAt: iso(row.created_at),
     lastSeenAt: iso(row.last_seen_at),
@@ -355,8 +357,12 @@ export interface AdminStore {
   ban(admin: string, id: string, reason: string): Promise<AdminPlayerRow>;
   unban(admin: string, id: string): Promise<AdminPlayerRow>;
   adjustPoints(admin: string, id: string, delta: number, reason: string): Promise<AdminPlayerRow>;
-  /** Pins the name: gameplay shows it instead of the client's (identity.ts's nicknameFor). */
-  rename(admin: string, id: string, nickname: string): Promise<AdminPlayerRow>;
+  /**
+   * Pins the name: gameplay shows it instead of the client's (identity.ts's
+   * nicknameFor), and so do the account's earlier Plaza posts and feed cards.
+   * `null` unpins it: the player's next match name takes over again.
+   */
+  rename(admin: string, id: string, nickname: string | null): Promise<AdminPlayerRow>;
   /** Ends the session with this token hash (sign-out). */
   endSession(admin: string, tokenHash: string): Promise<null>;
   listMatches(account: string | null, cursor: TimeCursor | null): Promise<AdminMatchListResponse>;
@@ -683,15 +689,24 @@ export function createAdminStore(pool: Pool, clock: () => Date, onchain: Activit
     },
 
     rename(admin, id, nickname) {
-      return write(admin, "player.rename", id, async (client) => {
+      return write(admin, nickname === null ? "player.unpin" : "player.rename", id, async (client) => {
         const { rows } = await client.query<{ nickname: string | null }>(
           `SELECT nickname FROM players WHERE id = $1 FOR UPDATE`,
           [id],
         );
         if (!rows[0]) throw notFound("Player not found");
-        // Pinned: rooms, the Plaza, clubs and the Daily board show this name from now on.
+        if (nickname === null) {
+          // The stored name stays until the player's next match replaces it (points/postgresPointsStore.ts).
+          await client.query(`UPDATE players SET nickname_pinned = false WHERE id = $1`, [id]);
+          return { result: await playerRow(client, id), detail: { nickname: rows[0].nickname } };
+        }
+        // Pinned: rooms, the Plaza, clubs and the Daily board show this name from now on, and the
+        // account's earlier posts and feed cards take it too (a rename is usually about a bad name).
+        // ponytail: names other players' cards mention in their data (opponents) keep the old one.
         await client.query(`UPDATE players SET nickname = $2, nickname_pinned = true WHERE id = $1`, [id, nickname]);
         await client.query(`UPDATE club_members SET nickname = $2 WHERE account_id = $1`, [id, nickname]);
+        await client.query(`UPDATE plaza_messages SET nickname = $2 WHERE player_id = $1`, [id, nickname]);
+        await client.query(`UPDATE activity_events SET nickname = $2 WHERE account_id = $1`, [id, nickname]);
         return { result: await playerRow(client, id), detail: { from: rows[0].nickname, to: nickname } };
       });
     },
