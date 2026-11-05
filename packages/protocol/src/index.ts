@@ -42,3 +42,4 @@ export type * from "./progression.ts";
 export type * from "./points.ts";
 export type * from "./admin.ts";
 export type * from "./referral.ts";
+export type * from "./faucet.ts";
