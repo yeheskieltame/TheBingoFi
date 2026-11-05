@@ -38,6 +38,7 @@ export type AdminRouteName =
   | "announcement.clear"
   | "quests.list"
   | "quests.save"
+  | "quests.delete"
   | "settings.get"
   | "settings.points"
   | "referrals.list"
@@ -92,6 +93,7 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   { name: "announcement.clear", method: "DELETE", pattern: /^\/announcement$/, role: "admin" },
   { name: "quests.list", method: "GET", pattern: /^\/quests$/, role: "viewer" },
   { name: "quests.save", method: "POST", pattern: /^\/quests$/, role: "admin" },
+  { name: "quests.delete", method: "DELETE", pattern: new RegExp(`^/quests/${SEGMENT}$`), role: "admin" },
   { name: "settings.get", method: "GET", pattern: /^\/settings$/, role: "viewer" },
   { name: "settings.points", method: "POST", pattern: /^\/settings\/points$/, role: "owner" },
   { name: "referrals.list", method: "GET", pattern: /^\/referrals$/, role: "viewer" },

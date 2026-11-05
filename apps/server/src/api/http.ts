@@ -56,7 +56,7 @@ import { listCosmetics } from "./cosmeticStore.ts";
 import { getActiveQuests, getSkillMeta, liveOpsVersion } from "../liveops/liveOps.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
-import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
+import { isAllowedOrigin, loadAdminOrigins, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { validateNickname } from "../social/nickname.ts";
 import type { ActivityStore } from "../social/activityStore.ts";
@@ -788,7 +788,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   };
 
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
-  const admin = createAdminHandler({ resolveSkill, ...opts.admin, allowedOrigins });
+  const admin = createAdminHandler({ resolveSkill, ...opts.admin, allowedOrigins: loadAdminOrigins(allowedOrigins) });
   const points = opts.pointsStore ?? createPointsStore(identityStore);
   const referrals = opts.referralStore ?? createReferralStore();
 
