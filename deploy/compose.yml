@@ -34,6 +34,12 @@ services:
       # Staging's own contracts: with the three above, the back office Metrics page scans these instead.
       FACTORY_ADDRESS: ${FACTORY_ADDRESS:-}
       TREASURY_ADDRESS: ${TREASURY_ADDRESS:-}
+      # In-app test-ETH faucet (apps/server faucet/faucet.ts); unset key = faucet off.
+      FAUCET_PRIVATE_KEY: ${FAUCET_PRIVATE_KEY:-}
+      FAUCET_AMOUNT_ETH: ${FAUCET_AMOUNT_ETH:-0.001}
+      FAUCET_MAX_BALANCE_ETH: ${FAUCET_MAX_BALANCE_ETH:-0.001}
+      FAUCET_COOLDOWN_HOURS: ${FAUCET_COOLDOWN_HOURS:-24}
+      FAUCET_DAILY_LIMIT: ${FAUCET_DAILY_LIMIT:-50}
     tmpfs: [/tmp]
     expose: ["3001"]
     mem_limit: 384m
