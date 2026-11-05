@@ -258,6 +258,13 @@ const FILTER_EVENT_TYPE = {
 function validateFilter(value: unknown, eventType: QuestDef["eventType"]): QuestFilter | undefined {
   if (value === undefined || value === null) return undefined;
   const record = requireObject(value);
+  // An unknown key would be dropped and publish a broader quest than intended.
+  const unknown = Object.keys(record).filter((key) => !Object.hasOwn(FILTER_EVENT_TYPE, key));
+  if (unknown.length > 0) {
+    throw invalid(
+      `Unknown quest filter ${unknown.map((key) => `filter.${key}`).join(", ")} - use ${Object.keys(FILTER_EVENT_TYPE).join(", ")}`,
+    );
+  }
   for (const [key, only] of Object.entries(FILTER_EVENT_TYPE)) {
     if (record[key] !== undefined && eventType !== only) throw invalid(`filter.${key} only applies to ${only} quests`);
   }
@@ -273,6 +280,11 @@ function validateFilter(value: unknown, eventType: QuestDef["eventType"]): Quest
   if (record.minBotLevel !== undefined)
     filter.minBotLevel = requireInt(record.minBotLevel, "filter.minBotLevel", 1, 10);
   return Object.keys(filter).length > 0 ? filter : undefined;
+}
+
+export function requireQuestId(value: string): string {
+  if (!QUEST_ID_RE.test(value)) throw invalid("quest id must be 3-64 characters of a-z, 0-9 and _");
+  return value;
 }
 
 export function validateQuestSave(body: unknown): AdminQuestSaveRequest {

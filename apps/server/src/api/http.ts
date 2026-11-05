@@ -41,6 +41,7 @@ import type {
   DailyStreakResponse,
   DailyTodayResponse,
   ErrorCode,
+  FaucetView,
   PointsLeaderboardResponse,
   PointsSummaryResponse,
   ReferralView,
@@ -56,8 +57,9 @@ import { listCosmetics } from "./cosmeticStore.ts";
 import { getActiveQuests, getSkillMeta, liveOpsVersion } from "../liveops/liveOps.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import { clientNetwork } from "../clientIp.ts";
+import type { Faucet } from "../faucet/faucet.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
-import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
+import { isAllowedOrigin, loadAdminOrigins, loadAllowedOrigins } from "../origins.ts";
 import { createPlazaStore, type PlazaStore } from "../plaza/plaza.ts";
 import { validateNickname } from "../social/nickname.ts";
 import type { ActivityStore } from "../social/activityStore.ts";
@@ -450,6 +452,8 @@ export interface HttpHandlerOptions {
   readonly pointsStore?: PointsStore;
   /** Referrals for GET /referral/me; share the realtime layer's instance (it writes claims). */
   readonly referralStore?: ReferralStore;
+  /** The test-ETH faucet behind /faucet/*; absent means "disabled" (no FAUCET_PRIVATE_KEY). */
+  readonly faucet?: Faucet;
 }
 
 /** Everything the daily routes need, resolved once per handler. */
@@ -523,6 +527,7 @@ async function handleRequest(
   points: PointsStore,
   referrals: ReferralStore,
   activity: ActivityStore | undefined,
+  faucet: Faucet | undefined,
 ): Promise<void> {
   // HEAD is a GET whose body node:http leaves out.
   const method = req.method === "HEAD" ? "GET" : (req.method ?? "GET");
@@ -727,6 +732,24 @@ async function handleRequest(
       return;
     }
 
+    // The test-ETH drip goes only to the account's own linked wallet, never to an address the caller names.
+    if (method === "GET" && pathname === "/faucet/me") {
+      const accountId = await requireAccount(req, identityStore);
+      const view: FaucetView = faucet
+        ? await faucet.view(accountId, await identityStore.walletOf(accountId))
+        : { status: "disabled", amountWei: "0", nextClaimAt: null };
+      ok(res, view, "no-store");
+      return;
+    }
+
+    if (method === "POST" && pathname === "/faucet/claim") {
+      const accountId = await requireAccount(req, identityStore);
+      if (await identityStore.isBanned(accountId)) throw new HttpError(403, "This account is suspended", "BANNED");
+      if (!faucet) throw new HttpError(503, "The faucet is not configured", "FAUCET_UNAVAILABLE");
+      ok(res, await faucet.claim(accountId, await identityStore.walletOf(accountId)), "no-store");
+      return;
+    }
+
     if (method === "GET" && pathname === "/points/leaderboard") {
       ok(res, (await points.leaderboard()) satisfies PointsLeaderboardResponse);
       return;
@@ -846,7 +869,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   };
 
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();
-  const admin = createAdminHandler({ resolveSkill, ...opts.admin, allowedOrigins });
+  const admin = createAdminHandler({ resolveSkill, ...opts.admin, allowedOrigins: loadAdminOrigins(allowedOrigins) });
   const points = opts.pointsStore ?? createPointsStore(identityStore);
   const referrals = opts.referralStore ?? createReferralStore();
 
@@ -864,6 +887,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
       points,
       referrals,
       opts.activityStore,
+      opts.faucet,
     ).catch((err: unknown) => {
       try {
         console.error("[http] unhandled error:", err);

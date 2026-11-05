@@ -17,7 +17,11 @@ export const ADMIN_SIWE_STATEMENT = "Sign in to the TheBingoFi back office.";
 export const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** Open challenges kept at once for wallets without a role; the nonce route is public, so the oldest is evicted past this. */
 const MAX_OPEN_CHALLENGES = 1024;
-/** Open challenges per wallet that holds a role; past this its own oldest goes, never another wallet's. */
+/**
+ * Open challenges per wallet that holds a role and requesting client; past
+ * this that pair's own oldest goes. Keyed by client too, so requests made in a
+ * staff wallet's name from elsewhere can't evict the staff member's own.
+ */
 const MAX_OPEN_PER_STAFF_WALLET = 8;
 
 const ROLE_RANK: Readonly<Record<AdminRole, number>> = { viewer: 0, admin: 1, owner: 2 };
@@ -58,15 +62,18 @@ interface OpenChallenge {
   readonly scheme: string | undefined;
   readonly uri: string;
   readonly expiresAt: number;
+  /** The requesting client's address (staff challenges only). */
+  readonly requester: string;
 }
 
 export interface AdminChallenges {
   /**
    * The message for `address` to sign; `origin` must already be allowlisted.
    * `staff`: the wallet holds a back office role. Its challenges are kept
-   * apart, so a flood of requests for other addresses can't evict them.
+   * apart, so a flood of requests for other addresses can't evict them, and
+   * capped per `requester` (the client's address), so another client can't either.
    */
-  issue(address: string, origin: string, staff?: boolean): string;
+  issue(address: string, origin: string, staff?: boolean, requester?: string): string;
   /** Consumes the challenge `message` carries and checks every field and the signature; resolves to the lowercased wallet. */
   verify(message: string, signature: Hex): Promise<string>;
 }
@@ -94,14 +101,16 @@ export function createAdminChallenges(
   }
 
   return {
-    issue(rawAddress, origin, staff = false) {
+    issue(rawAddress, origin, staff = false, requester = "") {
       const at = now();
       sweep(at);
       const address = getAddress(requireWallet(rawAddress, "address"));
       // Map iteration is insertion order: the first key is the oldest.
       if (!staff && open.size >= MAX_OPEN_CHALLENGES) open.delete(open.keys().next().value!);
       if (staff) {
-        const own = [...staffOpen].filter(([, challenge]) => challenge.address === address);
+        const own = [...staffOpen].filter(
+          ([, challenge]) => challenge.address === address && challenge.requester === requester,
+        );
         if (own.length >= MAX_OPEN_PER_STAFF_WALLET) staffOpen.delete(own[0]![0]);
       }
 
@@ -122,7 +131,7 @@ export function createAdminChallenges(
         issuedAt: new Date(at),
         expirationTime: new Date(at + ttlMs),
       });
-      (staff ? staffOpen : open).set(nonce, { ...challenge, message, expiresAt: at + ttlMs });
+      (staff ? staffOpen : open).set(nonce, { ...challenge, message, expiresAt: at + ttlMs, requester });
       return message;
     },
 

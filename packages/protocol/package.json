@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.9"
   },
   "description": "Wire contract between @thebingofi/server and its clients: Socket.IO event maps, ack shapes, redacted view types, HTTP JSON response types. Types only, with one documented exception: ALL_ERROR_CODES, a runtime enumeration of the ErrorCode union for tests.",
   "exports": {

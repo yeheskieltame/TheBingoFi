@@ -40,6 +40,7 @@ import {
   decodeTimeCursor,
   invalid,
   requireObject,
+  requireQuestId,
   requireSeasonId,
   requireSerialId,
   requireUuid,
@@ -70,7 +71,7 @@ const BEARER_RE = /^Bearer\s+(\S+)$/i;
 const ANNOUNCEMENT_CACHE_CONTROL = "public, max-age=60";
 
 export interface AdminHandlerOptions {
-  /** Browser origins a sign-in message may name (the SIWE domain). */
+  /** Browser origins a sign-in message may name (the SIWE domain): the back office's only (../origins.ts loadAdminOrigins). */
   readonly allowedOrigins: readonly string[];
   /** Default: the process pool (../db/pool.ts). `undefined` = no database. */
   readonly pool?: Pool | undefined;
@@ -249,7 +250,7 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
         limitNonceRequests(req);
         const address = requireWallet(requireObject(await readJsonBody(req)).address, "address");
         const staff = (await roleOf(db, address)) !== null;
-        return { message: challenges.issue(address, origin, staff) } satisfies AdminNonceResponse;
+        return { message: challenges.issue(address, origin, staff, clientAddress(req)) } satisfies AdminNonceResponse;
       }
       case "auth.login": {
         const { message, signature } = validateLogin(await readJsonBody(req));
@@ -353,6 +354,11 @@ export function createAdminHandler(opts: AdminHandlerOptions): AdminHandler {
         const saved = await db.saveQuest(admin, validateQuestSave(await readJsonBody(req)));
         await reloadLiveOps(pool);
         return saved;
+      }
+      case "quests.delete": {
+        await db.deleteQuest(admin, requireQuestId(params[0]!));
+        await reloadLiveOps(pool);
+        return null;
       }
       case "settings.get":
         return db.getSettings();
