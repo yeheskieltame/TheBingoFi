@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Board, BOARD_SIZE } from "../engine/board.ts";
 import { LINES } from "../engine/lines.ts";
+import { forfeitPlayer } from "../engine/forfeit.ts";
 import { callNumber, createMatch, type MatchPlayer, type MatchState } from "../engine/match.ts";
 import { eventsFromCall, type GameEvent } from "./events.ts";
 
@@ -150,6 +151,30 @@ test("eventsFromCall returns an empty array for a call that completes no line an
 
   const next = callNumber(prev, "p1", 1);
   assert.deepEqual(eventsFromCall(prev, next), []);
+});
+
+test("eventsFromCall gives a forfeited seat no line_completed for calls made after it left", () => {
+  // 3 seats: p2 (identity board) leaves before any call; p1 and p3 then call p2's row0.
+  let state = createMatch(
+    [
+      { id: "p1", board: reversedBoard() },
+      { id: "p2", board: identityBoard() },
+      { id: "p3", board: shiftedBoard() },
+    ],
+    { firstTurnIndex: 0 },
+  );
+  state = forfeitPlayer(state, "p2");
+  const events: GameEvent[] = [];
+  for (const n of [1, 2, 3, 4, 5]) {
+    const prev = state;
+    state = callNumber(state, state.players[state.currentTurnIndex]!.id, n);
+    events.push(...eventsFromCall(prev, state));
+  }
+  assert.ok(!events.some((event) => event.playerId === "p2"), JSON.stringify(events));
+  assert.ok(
+    events.some((event) => event.type === "line_completed"),
+    "the seats still playing get their lines",
+  );
 });
 
 test("eventsFromCall counts a line finished by Wild Daub", () => {

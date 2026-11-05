@@ -11,6 +11,8 @@ import { levelForXp } from "@thebingofi/engine/progression";
 import type { QuestDef } from "@thebingofi/engine/quest";
 import type { ActivityData } from "@thebingofi/protocol";
 
+import { setBounded } from "../boundedMap.ts";
+
 /** Only every LEVEL_CARD_STEP-th level is announced. */
 export const LEVEL_CARD_STEP = 5;
 /** At most one level card per player in this window, like a win card. */
@@ -53,7 +55,7 @@ export function createLevelCardGate(gapMs: number = LEVEL_CARD_GAP_MS) {
     if (level === undefined) return undefined;
     const previous = last.get(accountId);
     if (previous && (level <= previous.level || now - previous.at < gapMs)) return undefined;
-    last.set(accountId, { level, at: now });
+    setBounded(last, accountId, { level, at: now });
     return level;
   };
 }

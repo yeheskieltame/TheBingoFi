@@ -3,8 +3,8 @@
  * wallet:login. The server builds the whole message - domain from the
  * allowlisted Origin, GIWA Sepolia chain id, the claimed address, a nonce,
  * an expiry and a statement that differs per purpose - and the client signs
- * it verbatim. A challenge is single-use, expires, and only verifies on the
- * socket and event it was issued for. Signatures are checked through a
+ * it verbatim. A challenge is single-use, expires, and only verifies for the
+ * owner (the socket, or its account) and event it was issued for. Signatures are checked through a
  * public client so ERC-1271/6492 smart-contract wallets work too.
  */
 import type { Address, Hex } from "viem";
@@ -15,7 +15,7 @@ import type { WalletPurpose } from "@thebingofi/protocol";
 import { serverError } from "../errors.ts";
 
 export const SIWE_TTL_MS = 5 * 60 * 1000;
-/** Open challenges one socket may hold; issuing past this evicts its oldest. */
+/** Open challenges one owner may hold; issuing past this evicts its oldest. */
 const MAX_OPEN_PER_OWNER = 4;
 
 export const SIWE_STATEMENTS: Readonly<Record<WalletPurpose, string>> = {
@@ -66,14 +66,19 @@ interface OpenChallenge extends IssuedChallenge {
 }
 
 export interface SiweChallenges {
-  /** Builds and stores a challenge for `owner` (a socket id). `origin` must already be allowlisted. */
+  /** Builds and stores a challenge for `owner` (a socket or account key). `origin` must already be allowlisted. */
   issue(args: { owner: string; purpose: WalletPurpose; address: Address; origin: string }): {
     nonce: string;
     message: string;
   };
-  /** Consumes the challenge `message` carries and verifies its signature; resolves to the lowercased address. */
-  verify(args: { owner: string; purpose: WalletPurpose; message: string; signature: Hex }): Promise<string>;
-  /** Forgets every challenge `owner` still holds (socket gone). */
+  /** Consumes the challenge `message` carries (issued to any of `owner`) and verifies its signature; resolves to the lowercased address. */
+  verify(args: {
+    owner: string | readonly string[];
+    purpose: WalletPurpose;
+    message: string;
+    signature: Hex;
+  }): Promise<string>;
+  /** Forgets every challenge `owner` still holds (its socket is gone). */
   drop(owner: string): void;
 }
 
@@ -126,7 +131,7 @@ export function createSiweChallenges(
     async verify({ owner, purpose, message, signature }) {
       const nonce = parseSiweMessage(message).nonce;
       const challenge = nonce === undefined ? undefined : open.get(nonce);
-      if (!challenge || challenge.owner !== owner) {
+      if (!challenge || ![owner].flat().includes(challenge.owner)) {
         throw serverError("WALLET_NONCE_MISSING", "No open sign-in request for this message - call wallet:nonce first");
       }
       // Single-use from the first attempt on, whatever its outcome.

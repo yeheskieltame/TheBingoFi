@@ -2491,7 +2491,36 @@ test("a forfeit before minCalls calls counts for nothing: no played/won tally, X
   });
 });
 
-test("once every human has dropped, the last seat standing gets no win (it still gets the played match)", async () => {
+test("the last seat standing wins while still inside its own grace, and resumes to the result", async () => {
+  const identity = createIdentityStore(undefined);
+  const { points, records } = recordingPoints(identity);
+  await withServer({ identity, pointsStore: points, reconnectGraceMs: 5_000 }, async ({ connect }) => {
+    const { host, guest, code, hostAccount } = await startedMatch(connect);
+    await playMinCalls(host, guest);
+    host.disconnect(); // inside the grace: the seat is still the host's
+    await sleep(30);
+    assert.equal((await emit(guest, "room:leave", {})).ok, true);
+    await sleep(30);
+
+    assert.equal(records.length, 1);
+    assert.deepEqual(
+      records[0]!.record.participants.map((p) => [p.accountId === hostAccount.accountId, p.won]),
+      [
+        [true, true],
+        [false, false],
+      ],
+    );
+    assert.equal((await getProgression(hostAccount.accountId)).wins, 1);
+
+    const back = await connect();
+    await hello(back, hostAccount.token);
+    const resumed = await emit(back, "room:resume", { code });
+    assert.equal(resumed.ok, true, JSON.stringify(resumed));
+    if (resumed.ok) assert.equal((resumed.view as { phase: string }).phase, "finished");
+  });
+});
+
+test("once every human has dropped, the last seat standing still inside its grace gets the win", async () => {
   const identity = createIdentityStore(undefined);
   const { points, records } = recordingPoints(identity);
   await withServer({ identity, pointsStore: points, reconnectGraceMs: 60 }, async ({ connect }) => {
@@ -2499,17 +2528,44 @@ test("once every human has dropped, the last seat standing gets no win (it still
     await playMinCalls(host, guest);
     guest.disconnect();
     await sleep(15);
-    host.disconnect(); // the guest's grace runs out first, leaving the absent host as last seat standing
+    host.disconnect(); // the guest's grace runs out first, while the host's still runs
     await sleep(200);
 
     assert.equal(records.length, 1);
-    assert.ok(
-      records[0]!.record.participants.every((p) => !p.won),
-      "nobody is recorded as the winner",
-    );
+    assert.equal(records[0]!.record.participants.find((p) => p.accountId === hostAccount.accountId)?.won, true);
     const progression = await getProgression(hostAccount.accountId);
-    assert.equal(progression.wins, 0);
+    assert.equal(progression.wins, 1);
     assert.equal(progression.matchesPlayed, 1);
+  });
+});
+
+test("a socket that loses its seat to another tab is told why (SEAT_MOVED)", async () => {
+  await withServer({ reconnectGraceMs: 5_000 }, async ({ connect }) => {
+    const { host, hostAccount } = await startedMatch(connect);
+    const notice = waitForEvent<{ code: string }>(host, "session:notice");
+    const other = await connect();
+    await hello(other, hostAccount.token);
+    assert.equal((await emit(other, "room:resume", {})).ok, true);
+    assert.deepEqual(await notice, { code: "SEAT_MOVED" });
+  });
+});
+
+test("after a restart a Plaza post still carries the account's own name, not the payload's", async () => {
+  const identity = createIdentityStore(undefined);
+  const token = await withServer({ identity }, async ({ connect }) => {
+    const socket = await connect();
+    const { token } = await hello(socket);
+    assert.equal((await emit(socket, "room:create", { nickname: "Alice" })).ok, true);
+    assert.equal((await emit(socket, "room:leave", {})).ok, true);
+    return token;
+  });
+  // A new server process: its seat names start empty, the identity store persists.
+  await withServer({ identity }, async ({ connect }) => {
+    const socket = await connect();
+    await hello(socket, token);
+    const sent = await emit(socket, "plaza:send", { nickname: "Mallory", text: "hi after the deploy" });
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    if (sent.ok) assert.equal((sent.message as { nickname: string }).nickname, "Alice");
   });
 });
 

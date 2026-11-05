@@ -1044,6 +1044,7 @@ export const en = {
     NOT_ENOUGH_PLAYERS: "You need at least 2 players to start.",
     WRONG_PHASE: "You can't do that at this point in the match.",
     RESULT_PENDING: "The result is still being saved. Try again in a moment.",
+    SEAT_MOVED: "Your seat was opened in another tab or device.",
     // -- payload / form validation ----------------------------------------
     INVALID_NICKNAME:
       "Pick a nickname of 1-24 visible characters, with no blocked words and not posing as the game, its staff or a bot.",
@@ -1066,6 +1067,7 @@ export const en = {
     // -- wallet login (sessions) --------------------------------------------
     WALLET_NO_ACCOUNT: "No account is linked to this wallet yet.",
     WALLET_LOGIN_IN_ROOM: "Leave the room before signing in with a wallet.",
+    SIGNED_IN_ELSEWHERE: "Your account signed in on another device, so this one was signed out.",
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "That loadout isn't valid for this wallet.",
     LOADOUT_NOT_OWNED: "You don't own one of those skills.",
