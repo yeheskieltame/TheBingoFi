@@ -16,7 +16,7 @@ import { recordProgressionEvent } from "../api/progressionStore.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createRealtimeServer, type RealtimeServerOptions } from "../realtime/server.ts";
 import { createReferralStore } from "../referral/referralStore.ts";
-import { createActivityStore } from "./activityStore.ts";
+import { CLUB_FEED_WINDOW_MS, createActivityStore } from "./activityStore.ts";
 
 type Ack = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string; code?: string };
 
@@ -75,8 +75,8 @@ async function playPvp(host: ClientSocket, guest: ClientSocket): Promise<void> {
 
 test("a PvP win posts a card to everyone in the Clubhouse, and stamps toggle and broadcast", async () => {
   await withServer({ plazaMinMatches: 0 }, async (connect) => {
-    const [host, guest, watcher] = [await connect(), await connect(), await connect()];
-    for (const socket of [host, watcher]) assert.ok((await emit(socket, "feed:history", {})).ok);
+    const [host, guest, watcher, viewer] = [await connect(), await connect(), await connect(), await connect()];
+    for (const socket of [watcher, viewer]) assert.ok((await emit(socket, "feed:history", {})).ok);
     const card = new Promise<ActivityEvent>((resolve) =>
       watcher.on("feed:event", (event: ActivityEvent) => event.data.kind === "match_won" && resolve(event)),
     );
@@ -88,7 +88,7 @@ test("a PvP win posts a card to everyone in the Clubhouse, and stamps toggle and
     const history = await emit(watcher, "feed:history", {});
     assert.ok(history.ok && (history.events as { id: string }[]).some((e) => e.id === event.id));
 
-    const broadcast = once<{ eventId: string; reactions: Record<string, number> }>(host, "feed:reaction");
+    const broadcast = once<{ eventId: string; reactions: Record<string, number> }>(viewer, "feed:reaction");
     const stamped = await emit(watcher, "feed:react", { eventId: event.id, stamp: "gg" });
     assert.ok(stamped.ok);
     assert.deepEqual(stamped.reactions, { gg: 1 });
@@ -106,15 +106,14 @@ test("a PvP win posts a card to everyone in the Clubhouse, and stamps toggle and
 
 test("a VS Bot win below Lv5 posts no card", async () => {
   await withServer({ botDelayMs: 0 }, async (connect) => {
-    const human = await connect();
-    assert.ok((await emit(human, "feed:history", {})).ok);
+    const [human, watcher] = [await connect(), await connect()];
+    assert.ok((await emit(watcher, "feed:history", {})).ok);
     let cards = 0;
-    human.on("feed:event", (event: ActivityEvent) => event.data.kind === "match_won" && cards++);
+    watcher.on("feed:event", (event: ActivityEvent) => event.data.kind === "match_won" && cards++);
     const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
     assert.ok(created.ok);
     const ended = once(human, "match:ended");
-    assert.equal((await emit(human, "draft:submit", { numbers: board() })).ok, true);
-    // Call whatever is open on our turn until the match ends.
+    // Call whatever is open on our turn until the match ends (listening before the match starts).
     human.on("match:state", (view: MatchView) => {
       if (view.status !== "in_progress" || view.currentTurnPlayerId !== created.playerId) return;
       const taken = new Set<number>([
@@ -125,7 +124,9 @@ test("a VS Bot win below Lv5 posts no card", async () => {
       const n = board().find((x) => !taken.has(x));
       if (n) void emit(human, "match:call", { number: n });
     });
+    assert.equal((await emit(human, "draft:submit", { numbers: board() })).ok, true);
     await ended;
+    await emit(watcher, "club:list", {}); // a round trip, so a card would have arrived
     assert.equal(cards, 0);
   });
 });
@@ -199,6 +200,34 @@ test("Clubhouse broadcasts reach only sockets that opened the Clubhouse, through
     assert.deepEqual(heard.get(plazaViewer), all, "plaza:history opens it too");
     assert.deepEqual(heard.get(player), [], "a socket that never opened the Clubhouse hears none of it");
   });
+});
+
+test("taking a seat closes the Clubhouse: a socket in a room stops hearing its broadcasts", async () => {
+  await withServer({ plazaMinMatches: 0 }, async (connect) => {
+    const [viewer, poster] = [await connect(), await connect()];
+    assert.ok((await emit(viewer, "plaza:history", {})).ok);
+    assert.ok((await emit(viewer, "room:create", { nickname: "Viewer" })).ok);
+    const heard: string[] = [];
+    viewer.on("plaza:message", () => heard.push("plaza:message"));
+    assert.ok((await emit(poster, "plaza:send", { nickname: "Poster", text: "anyone?" })).ok);
+    await emit(viewer, "club:list", {}); // a round trip, so a broadcast would have arrived
+    assert.deepEqual(heard, []);
+  });
+});
+
+test("a club feed only looks CLUB_FEED_WINDOW_MS back, so a quiet club never scans the whole history", async () => {
+  const activity = createActivityStore(null);
+  const now = Date.now();
+  const day = 24 * 60 * 60_000;
+  const old = now - CLUB_FEED_WINDOW_MS - day;
+  const scope = { tag: "OLD", since: old - day, members: [{ accountId: "acct-quiet", joinedAt: old - day }] };
+  await activity.add({ accountId: "acct-quiet", nickname: "Quiet", data: { kind: "level_up", level: 5 } }, old);
+  await activity.add({ accountId: "acct-quiet", nickname: "Quiet", data: { kind: "level_up", level: 10 } }, now - day);
+  const events = await activity.clubFeed(undefined, scope, now);
+  assert.deepEqual(
+    events.map((e) => e.data),
+    [{ kind: "level_up", level: 10 }],
+  );
 });
 
 test("clubs over sockets: found, join, a PvP win counts for the club, and the club feed shows its members", async () => {

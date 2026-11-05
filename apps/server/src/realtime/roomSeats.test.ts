@@ -34,12 +34,26 @@ let n = 0;
 /** A fresh account id per call, so tests never trip over each other's seats in the shared room map. */
 const acct = (): string => `acct-seats-${++n}`;
 
+test("a Quick Match draft seat whose connection drops is freed at once, and the rest go back to the queue", () => {
+  const [a, b] = [acct(), acct()];
+  const { room, playerId: aSeat } = quickMatch("A", 2, a);
+  quickMatch("B", 2, b);
+  assert.equal(room.phase, "draft");
+
+  const exit = exitRoom(room.code, aSeat, "disconnect");
+  assert.ok(!exit.awaitingReconnect, "no grace: nobody waits out a draft clock for a stranger who left");
+  assert.equal(exit.draftChanged, true);
+  assert.equal(room.phase, "lobby", "the survivor is waiting again, not stuck in a dead draft");
+  assert.equal(findActiveSeat(a), undefined, "a player who only reloaded simply queues again");
+  deleteRoom(room.code);
+});
+
 test("a draft that falls back to its lobby keeps the dropped seat resumable, and grace expiry frees the account", () => {
   const [a, b, c] = [acct(), acct(), acct()];
-  const { room, playerId: aSeat } = quickMatch("A", 3, a);
-  const { playerId: bSeat } = quickMatch("B", 3, b);
-  const { playerId: cSeat } = quickMatch("C", 3, c);
-  assert.equal(room.phase, "draft");
+  const { room, playerId: aSeat } = createRoom("A", a, { visibility: "public" });
+  const { playerId: bSeat } = joinRoom(room.code, "B", b);
+  const { playerId: cSeat } = joinRoom(room.code, "C", c);
+  startDraft(room.code, aSeat);
 
   assert.equal(exitRoom(room.code, aSeat, "disconnect").awaitingReconnect, true);
   exitRoom(room.code, bSeat, "leave");
@@ -48,9 +62,6 @@ test("a draft that falls back to its lobby keeps the dropped seat resumable, and
 
   // Nobody here: not offered to anyone else meanwhile.
   assert.ok(!listJoinableRooms().includes(room));
-  const stranger = quickMatch("S", 3, acct());
-  assert.notEqual(stranger.room.code, room.code);
-  deleteRoom(stranger.room.code);
 
   // Within the grace the player takes the lobby seat back...
   assert.deepEqual(resumeSeat(a), { room, playerId: aSeat });

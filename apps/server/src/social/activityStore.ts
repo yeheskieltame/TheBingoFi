@@ -20,6 +20,11 @@ import { authorKey } from "./authorKey.ts";
 /** Cards per feed:history page. */
 export const FEED_PAGE = 30;
 const FEED_KEEP = 500;
+/**
+ * A club feed only looks this far back, so a quiet club's page never scans
+ * the whole feed history for cards that aren't there.
+ */
+export const CLUB_FEED_WINDOW_MS = 30 * 24 * 60 * 60_000;
 
 export interface ActivityInput {
   readonly accountId: string;
@@ -45,9 +50,9 @@ export interface ActivityStore {
   ): Promise<ActivityEvent[]>;
   /**
    * A club's own feed, newest first, FEED_PAGE at most: its club cards (club_joined/club_goal with its
-   * tag since it was founded) and its current members' other cards since they joined.
+   * tag since it was founded) and its current members' other cards since they joined, within CLUB_FEED_WINDOW_MS.
    */
-  clubFeed(viewerId: string | undefined, scope: ClubFeedScope): Promise<ActivityEvent[]>;
+  clubFeed(viewerId: string | undefined, scope: ClubFeedScope, now?: number): Promise<ActivityEvent[]>;
   /** Toggles `stamp` for `accountId`; undefined when the card doesn't exist. */
   react(eventId: string, accountId: string, stamp: Stamp): Promise<FeedReactAckData | undefined>;
   /** Called with every new card - realtime/server.ts broadcasts it as feed:event. */
@@ -143,9 +148,10 @@ function createInMemoryActivityStore(notify: (event: ActivityEvent) => void): Om
         .reverse()
         .map((e) => view(e, viewerId));
     },
-    async clubFeed(viewerId, scope) {
+    async clubFeed(viewerId, scope, now = Date.now()) {
+      const floor = Math.max(scope.since, now - CLUB_FEED_WINDOW_MS);
       return events
-        .filter((e) => inClubFeed(scope, e.accountId, e.at, e.data))
+        .filter((e) => e.at >= floor && inClubFeed(scope, e.accountId, e.at, e.data))
         .slice(-FEED_PAGE)
         .reverse()
         .map((e) => view(e, viewerId));
@@ -238,11 +244,13 @@ function createPostgresActivityStore(
       );
       return rows.map(rowToEvent);
     },
-    async clubFeed(viewerId, scope) {
+    async clubFeed(viewerId, scope, now = Date.now()) {
+      // $7 bounds the created_at index scan; every card the club shows is newer than its founding anyway.
       const { rows } = await pg.query<EventRow>(
         `${SELECT_EVENTS}
          LEFT JOIN unnest($3::uuid[], $4::timestamptz[]) AS m(account_id, joined_at) ON m.account_id = e.account_id
-         WHERE CASE WHEN e.data->>'kind' IN ('club_joined', 'club_goal')
+         WHERE e.created_at >= $7
+           AND CASE WHEN e.data->>'kind' IN ('club_joined', 'club_goal')
                     THEN e.data->>'tag' = $5 AND e.created_at >= $6
                     ELSE e.created_at >= m.joined_at END
          ORDER BY e.created_at DESC LIMIT $2`,
@@ -253,6 +261,7 @@ function createPostgresActivityStore(
           scope.members.map((m) => new Date(m.joinedAt)),
           scope.tag,
           new Date(scope.since),
+          new Date(Math.max(scope.since, now - CLUB_FEED_WINDOW_MS)),
         ],
       );
       return rows.map(rowToEvent);

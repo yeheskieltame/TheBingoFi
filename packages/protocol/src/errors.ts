@@ -15,7 +15,7 @@
  * `EngineError` becomes `{ ok: false, error, code }`.
  *
  * Every member below has at least one real throw/reject site in
- * apps/server. Anything unexpected (a bug, a dropped DB connection, a
+ * apps/server, or is pushed as a `session:notice` (protocol.ts). Anything unexpected (a bug, a dropped DB connection, a
  * library throwing) never gets a specific member - it collapses to
  * `INTERNAL` with a generic message, so internals can't leak to a client.
  */
@@ -36,6 +36,8 @@ export type ErrorCode =
   | "NOT_ENOUGH_PLAYERS"
   | "WRONG_PHASE"
   | "RESULT_PENDING"
+  /** Pushed (session:notice), not acked: this seat was resumed by another tab or device. */
+  | "SEAT_MOVED"
   // -- payload / form validation --------------------------------------
   | "INVALID_NICKNAME"
   | "INVALID_ROOM_CODE"
@@ -57,6 +59,8 @@ export type ErrorCode =
   // -- wallet login (sessions) ----------------------------------------
   | "WALLET_NO_ACCOUNT"
   | "WALLET_LOGIN_IN_ROOM"
+  /** Pushed (session:notice), not acked: the account signed in with its wallet on another device. */
+  | "SIGNED_IN_ELSEWHERE"
   // -- loadout (on-chain verification outcomes) -----------------------
   | "LOADOUT_INVALID"
   | "LOADOUT_NOT_OWNED"
@@ -134,6 +138,7 @@ export const ALL_ERROR_CODES = [
   "NOT_ENOUGH_PLAYERS",
   "WRONG_PHASE",
   "RESULT_PENDING",
+  "SEAT_MOVED",
   // -- payload / form validation --------------------------------------
   "INVALID_NICKNAME",
   "INVALID_ROOM_CODE",
@@ -155,6 +160,7 @@ export const ALL_ERROR_CODES = [
   // -- wallet login (sessions) ----------------------------------------
   "WALLET_NO_ACCOUNT",
   "WALLET_LOGIN_IN_ROOM",
+  "SIGNED_IN_ELSEWHERE",
   // -- loadout (on-chain verification outcomes) -----------------------
   "LOADOUT_INVALID",
   "LOADOUT_NOT_OWNED",
