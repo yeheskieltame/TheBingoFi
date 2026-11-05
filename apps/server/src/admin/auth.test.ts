@@ -201,3 +201,11 @@ test("challenge: a staff wallet keeps its 8 newest open challenges", async () =>
   const last = messages[8]!;
   assert.equal(await challenges.verify(last, await owner.signMessage({ message: last })), owner.address.toLowerCase());
 });
+
+test("challenge: requests in a staff wallet's name from another client never evict that client's own", async () => {
+  const challenges = createAdminChallenges(() => eoaVerifier, { now: clock().now });
+  const owner = privateKeyToAccount(generatePrivateKey());
+  const message = challenges.issue(owner.address, ORIGIN, true, "203.0.113.7");
+  for (let i = 0; i < 20; i++) challenges.issue(owner.address, ORIGIN, true, "198.51.100.9");
+  assert.equal(await challenges.verify(message, await owner.signMessage({ message })), owner.address.toLowerCase());
+});
