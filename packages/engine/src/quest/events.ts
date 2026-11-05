@@ -69,7 +69,7 @@ function completedLineIndexes(player: MatchPlayer, calledSet: ReadonlySet<number
  * - Emits one "line_completed" per player who newly completed at least one
  *   line on this call (comparing the set of complete lines in prev vs next
  *   for that player's board), listing every newly-completed line index.
- *   A player with no newly-completed line gets no event.
+ *   A player with no newly-completed line, or who forfeited, gets no event.
  * - When the match transitions into "finished" on this call, emits
  *   "match_played" for every player plus "match_won" for next.winnerId.
  */
@@ -80,6 +80,8 @@ export function eventsFromCall(prev: MatchState, next: MatchState): GameEvent[] 
   const nextCalledSet = new Set(next.calledNumbers);
 
   for (const [i, player] of next.players.entries()) {
+    // A seat that left plays no more: calls made after it forfeited are not its lines.
+    if (player.forfeited) continue;
     const before = prev.players[i] ?? player;
     const prevLines = new Set(completedLineIndexes(before, prevCalledSet));
     const newLines = completedLineIndexes(player, nextCalledSet).filter((index) => !prevLines.has(index));

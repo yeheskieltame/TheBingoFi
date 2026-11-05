@@ -320,7 +320,9 @@ export function useRoom() {
         const lobby = lost.lobby;
         const me = lobby?.players.find((player) => player.playerId === lost.playerId);
         dispatch({ type: "reset" });
-        if (lobby?.phase === "lobby" && me) {
+        // A Quick Match draft drops a seat whose connection drops, like its lobby does.
+        const waiting = lobby?.phase === "lobby" || (lobby?.autoStart === true && lobby.phase === "draft");
+        if (lobby && waiting && me) {
           // Still waiting to play: take a place again the same way.
           if (lobby.autoStart) quickMatch(me.nickname, lobby.maxPlayers, lobby.mode);
           else joinRoom(lobby.code, me.nickname);
@@ -337,6 +339,11 @@ export function useRoom() {
     socket.on("match:ended", (payload) => dispatch({ type: "ended", payload }));
     socket.on("quest:completed", (payload) => dispatch({ type: "quest", payload }));
     socket.on("skill:resolved", (payload) => dispatch({ type: "skillResolved", payload }));
+    // The seat (or the whole session) is gone: say why instead of showing a room that no longer answers.
+    socket.on("session:notice", ({ code }) => {
+      dispatch({ type: "reset" });
+      dispatch({ type: "error", message: code, code });
+    });
 
     return () => {
       socket.off("room:state");
@@ -344,6 +351,7 @@ export function useRoom() {
       socket.off("match:ended");
       socket.off("quest:completed");
       socket.off("skill:resolved");
+      socket.off("session:notice");
       socket.off("connect", onReconnect);
       // Leaving the page from a lobby gives the seat up; only a dropped connection keeps it for a reconnect.
       if (stateRef.current.lobby?.phase === "lobby") socket.emit("room:leave", {}, () => undefined);

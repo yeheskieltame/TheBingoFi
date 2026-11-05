@@ -823,9 +823,11 @@ export interface ExitResult {
  * A player is gone, deliberately ("leave") or because their socket dropped
  * ("disconnect"):
  *  - lobby + leave: the seat is removed.
- *  - Quick Match lobby + disconnect: the seat is removed too. An away seat
- *    there would count toward filling the room and start a draft with a
- *    ghost; a player who only reloaded simply queues again.
+ *  - Quick Match lobby or draft + disconnect: the seat is removed too. An
+ *    away seat there would count toward filling the room and start a draft
+ *    with a ghost, or hold a stranger in a dead draft until its clock runs
+ *    out; the others go back to the queue at once, and a player who only
+ *    reloaded simply queues again.
  *  - lobby/draft/playing + disconnect: the seat is kept, marked disconnected,
  *    and can be resumed until the realtime layer's grace timer gives up. A
  *    host keeps host meanwhile, so a reload comes back as host; only when
@@ -853,7 +855,7 @@ export function exitRoom(code: string, playerId: string, kind: ExitKind): ExitRe
     return { room };
   }
 
-  if (kind === "disconnect") {
+  if (kind === "disconnect" && !(room.autoStart && room.phase === "draft")) {
     player.connected = false;
     touch(room);
     return { room, awaitingReconnect: true };
@@ -947,6 +949,8 @@ export function mergeQuickLobby(code: string): { into: Room; moved: string[] } |
 }
 
 const IDLE_LOBBY_TTL_MS = 30 * 60_000;
+/** Well past the reconnect grace: a seat that was away when the match ended can still come back to its result. */
+export const FINISHED_ROOM_TTL_MS = 5 * 60_000;
 
 /**
  * Deletes finished rooms and idle lobbies nobody is present in any more;
@@ -957,8 +961,9 @@ export function sweepRooms(now: number = Date.now()): string[] {
   const deleted: string[] = [];
   for (const [code, room] of rooms) {
     const idle = now - room.updatedAt;
-    const stale =
-      !hasConnectedHuman(room) && (room.phase === "finished" || (room.phase === "lobby" && idle > IDLE_LOBBY_TTL_MS));
+    const ttl =
+      room.phase === "finished" ? FINISHED_ROOM_TTL_MS : room.phase === "lobby" ? IDLE_LOBBY_TTL_MS : Infinity;
+    const stale = !hasConnectedHuman(room) && idle > ttl;
     if (stale) {
       rooms.delete(code);
       deleted.push(code);
