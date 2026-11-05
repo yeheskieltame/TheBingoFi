@@ -136,13 +136,16 @@ test(
     await withServer({ reconnectGraceMs: 300 }, async (connect) => {
       const [a, b, c] = [await connect(), await connect(), await connect()];
       const aAccount = await hello(a);
+      // A code room: a Quick Match draft drops a disconnected seat at once instead.
+      const created = await emit(a, "room:create", { nickname: "A" });
+      if (!created.ok) throw new Error(created.error);
       for (const [socket, name] of [
-        [a, "A"],
         [b, "B"],
         [c, "C"],
       ] as const) {
-        assert.equal((await emit(socket, "room:quick", { nickname: name, size: 3 })).ok, true);
+        assert.equal((await emit(socket, "room:join", { code: created.code, nickname: name })).ok, true);
       }
+      assert.equal((await emit(a, "draft:start", {})).ok, true);
       a.disconnect();
       await sleep(20);
       await emit(b, "room:leave", {});
@@ -340,25 +343,46 @@ test("closing the tab during a VS Bot draft closes the room: no match, no loss",
 });
 
 test(
-  "a friend who drops during the draft is dropped when the clock runs out: back to the lobby, no match",
+  "a friend who drops just before the draft clock keeps the grace: they get a board and resume into the match",
   { timeout: 15_000 },
   async () => {
     await withServer({ draftTimeoutMs: 80, reconnectGraceMs: 2_000 }, async (connect) => {
       const host = await connect();
       const guest = await connect();
+      await hello(host);
+      const guestAccount = await hello(guest);
       const created = await emit(host, "room:create", { nickname: "Host" });
       if (!created.ok) throw new Error(created.error);
       await emit(guest, "room:join", { code: created.code, nickname: "Guest" });
       await emit(host, "draft:start", {});
       await emit(host, "draft:submit", { numbers: identityBoard() });
-      const lobby = waitFor<{ phase: string; players: unknown[] }>(
-        host,
-        "room:state",
-        (view) => view.phase === "lobby",
-      );
+      const started = waitFor<{ status: string }>(host, "match:state");
       guest.disconnect();
-      const view = await lobby;
-      assert.equal(view.players.length, 1);
+      assert.equal((await started).status, "in_progress");
+
+      const back = await connect();
+      await hello(back, guestAccount.token);
+      const state = waitFor<{ status: string; board?: number[] }>(back, "match:state");
+      const resumed = await emit(back, "room:resume", {});
+      assert.equal(resumed.ok, true, JSON.stringify(resumed));
+      assert.equal((await state).board?.length, 25, "the clock arranged a board for the away seat");
+    });
+  },
+);
+
+test(
+  "a stranger who drops in a Quick Match draft frees the survivor at once: back to the queue, no match",
+  { timeout: 15_000 },
+  async () => {
+    await withServer({ draftTimeoutMs: 60_000, reconnectGraceMs: 60_000 }, async (connect) => {
+      const [a, b] = [await connect(), await connect()];
+      assert.equal((await emit(a, "room:quick", { nickname: "A", size: 2 })).ok, true);
+      const filled = await emit(b, "room:quick", { nickname: "B", size: 2 });
+      assert.ok(filled.ok && (filled.view as { phase: string }).phase === "draft");
+      await emit(b, "draft:submit", { numbers: identityBoard() });
+      const lobby = waitFor<{ phase: string; players: unknown[] }>(b, "room:state", (view) => view.phase === "lobby");
+      a.disconnect();
+      assert.equal((await lobby).players.length, 1, "no 60 s wait on the draft clock");
     });
   },
 );

@@ -376,6 +376,11 @@ export interface MatchEndedPayload {
   readonly tiedWith?: readonly string[];
 }
 
+/** Why this socket lost its seat or its session; the client shows it like a failed ack's code. */
+export interface SessionNoticePayload {
+  readonly code: ErrorCode;
+}
+
 export interface QuestCompletedPayload {
   readonly questId: string;
   readonly title: LocalizedText;
@@ -416,6 +421,8 @@ export interface ServerToClientEvents {
   "quest:completed": (payload: QuestCompletedPayload) => void;
   "skill:pending": (payload: SkillPendingPayload) => void;
   "skill:resolved": (payload: SkillResolvedPayload) => void;
+  /** Sent just before this socket loses its seat (SEAT_MOVED, BANNED) or is disconnected (SIGNED_IN_ELSEWHERE). */
+  "session:notice": (payload: SessionNoticePayload) => void;
   /** Broadcast to every socket with the Clubhouse open (it sent plaza:history or feed:history; not room-scoped, see CLUBHOUSE_CHANNEL in realtime/server.ts) whenever any Plaza message is sent. */
   "plaza:message": (message: PlazaMessage) => void;
   /** A Plaza message was hidden by reports - drop it from the feed. Broadcast to every socket with the Clubhouse open. */

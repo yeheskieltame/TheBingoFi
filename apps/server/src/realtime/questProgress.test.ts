@@ -136,15 +136,17 @@ async function playBot(human: ClientSocket, level: number): Promise<{ won: boole
 
 test("a winning call posts cards for weekly quests and the milestone level only, and grants the quest's cosmetic", async () => {
   await withServer({}, async (connect) => {
-    const [host, guest] = [await connect(), await connect()];
+    const [host, guest, watcher] = [await connect(), await connect(), await connect()];
     const hostId = await hello(host);
     await hello(guest);
     // 9 of 10 weekly wins and 2 of 3 daily matches already: this win completes both.
     for (let i = 0; i < 9; i++) await recordEvent({ type: "match_won", playerId: hostId }, today(), "S1");
     for (let i = 0; i < 2; i++) await recordEvent({ type: "match_played", playerId: hostId }, today(), "S1");
-    const cards = await collectCards(host);
+    // A seated socket leaves the Clubhouse, so another one watches the feed.
+    const cards = await collectCards(watcher);
 
     await playPvp(host, guest);
+    await emit(watcher, "club:list", {}); // a round trip, so every card has arrived
 
     // 20 + 60 (match) + 50 (Play 3) + 500 (Win 10) + 30 (diagonal) + 80 (the private room's invite) = 740 XP: level 5.
     assert.deepEqual(

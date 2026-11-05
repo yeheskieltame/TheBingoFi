@@ -111,6 +111,12 @@ export interface IdentityStore {
    * never finished a match.
    */
   nicknameFor(playerId: string, requested: string, remember?: boolean): Promise<string>;
+  /**
+   * The name stored for the account (players.nickname: the last one it
+   * finished a match under, a pinned one, or the first it took a seat with),
+   * or null. Outlives a restart, unlike the realtime layer's seat names.
+   */
+  storedNickname(playerId: string): Promise<string | null>;
 }
 
 /** How long a Postgres ban lookup is reused; ban and unban in this process skip it (forgetBan). */
@@ -142,6 +148,8 @@ interface PlayerRecord {
   wallet?: string;
   readonly createdAt: number;
   lastSeenAt: number;
+  /** The first name nicknameFor remembered, like players.nickname. */
+  nickname?: string;
 }
 
 function createInMemoryIdentityStore(): IdentityStore {
@@ -234,9 +242,15 @@ function createInMemoryIdentityStore(): IdentityStore {
       return false;
     },
 
-    // So are renames.
-    async nicknameFor(_playerId, requested) {
+    // So are renames; a first name is remembered, like Postgres does.
+    async nicknameFor(playerId, requested, remember = true) {
+      const record = byId.get(playerId);
+      if (remember && record && record.nickname === undefined) record.nickname = requested;
       return requested;
+    },
+
+    async storedNickname(playerId) {
+      return byId.get(playerId)?.nickname ?? null;
     },
   };
 }
@@ -363,6 +377,13 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
           .catch((err: unknown) => console.error("[identity] storing a first nickname failed:", err));
       }
       return requested;
+    },
+
+    async storedNickname(playerId) {
+      const { rows } = await pg.query<{ nickname: string | null }>(`SELECT nickname FROM players WHERE id = $1`, [
+        playerId,
+      ]);
+      return rows[0]?.nickname ?? null;
     },
   };
 }

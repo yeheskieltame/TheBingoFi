@@ -127,8 +127,9 @@ The Clubhouse feed and club events (`feed:history`, `feed:react`, `plaza:report`
 | `quest:completed` | `{ questId: string, title: { en: string, ko: string } }` | Sent to **that player's own socket only** (not a room broadcast) whenever one of that player's quests has just completed — including quests of type `skill_used` and bot ladder quests (`minBotLevel`, see "Quest bot ladder" below). Targeted through the stable `accountId` (see "Identity" above) — transparent for the FE (the same socket still receives it), but it does mean progress is now consistent across matches/reconnects instead of resetting every match as it used to. `title` is a `LocalizedText` (`@thebingofi/i18n`, Phase 2 i18n) — an `{ en, ko }` object, NOT a single string; the client picks the language with `pickText(title, locale)`, the server never decides the language. |
 | `skill:pending` | `{ playerId: string, effectType: string, awaiting: string[] }` | Broadcast to the room when a skill use opens a Nullify window (once, when the window opens — see "Skill in-match" below). |
 | `skill:resolved` | `{ playerId: string, effectType: string, nullified: boolean, nullifiedBy?: string }` | Broadcast to the room when a pending skill finishes — either cancelled (`nullified: true`, `nullifiedBy` filled in) or successful (`nullified: false`), including when the 15-second window expires with no answer. |
-| `plaza:message` | `PlazaMessage` | Broadcast to **every socket with the Clubhouse open** (not just one room) on every successful `plaza:send` — including back to the sender when it has the Clubhouse open. A socket opens the Clubhouse with its first `plaza:history` or `feed:history`; a reconnected socket is a new socket and asks again. Always exactly ONE message (post or reply, same shape — check `replyTo` to tell them apart), the client assembles the rest. See "Plaza chat" below. |
+| `plaza:message` | `PlazaMessage` | Broadcast to **every socket with the Clubhouse open** (not just one room) on every successful `plaza:send` — including back to the sender when it has the Clubhouse open. A socket opens the Clubhouse with its first `plaza:history` or `feed:history` and closes it by taking a seat; a reconnected socket is a new socket and asks again. Always exactly ONE message (post or reply, same shape — check `replyTo` to tell them apart), the client assembles the rest. See "Plaza chat" below. |
 | `plaza:hidden`, `feed:event`, `feed:reaction` | see "Clubhouse feed and moderation" | Broadcast to every socket with the Clubhouse open, like `plaza:message`. |
+| `session:notice` | `{ code: ErrorCode }` | To one socket, just before it loses its seat or session: `SEAT_MOVED` (another tab or device took the seat with `room:resume`), `BANNED` (dropped from a draft), `SIGNED_IN_ELSEWHERE` (the account's wallet signed in on another device; the socket is disconnected next). The client shows it like a failed ack's `code`. |
 
 ### `LobbyView`
 
@@ -331,19 +332,22 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   still there; `room:leave` hands it on at once). The client calls `room:resume` after `identity:hello` on the new socket to
   take it back (acks like `room:join`, then `room:state` and `match:state` follow); `room:resume({ code })` also
   reaches the player's seat in that room once its match has finished, to show the result. Grace expiry drops a
-  lobby/draft seat or forfeits a playing one, and a seat still away when the draft clock runs out (while someone else
-  is still there) is dropped rather than auto-arranged. A room whose only seats are away is not listed or matched. A
-  waiting Quick Match lobby is the exception: a dropped seat there is freed at once (it would otherwise fill the room
-  and start a draft with someone who is gone), and a player who comes back simply queues again. While seated,
+  lobby/draft seat or forfeits a playing one; a seat still away when the draft clock runs out (while someone else is
+  still there) keeps its grace and gets an auto-arranged board like the others. A room whose only seats are away is
+  not listed or matched. A Quick Match lobby or draft is the exception: a dropped seat there is freed at once (it
+  would otherwise fill the room with someone who is gone, or hold a stranger in a dead draft), the others go back to
+  the queue, and a player who comes back simply queues again. While seated,
   `identity:hello` cannot switch the socket to another account (`ALREADY_IN_ROOM`).
-- **Room lifetime.** A finished room, or a lobby idle for 30 min, is deleted once nobody in it is connected.
+- **Room lifetime.** A finished room is deleted once nobody in it is connected, or 5 min later while a seat that was
+  away at the end may still come back to its result; a lobby idle for 30 min once nobody in it is connected.
 - **Forfeit.** `room:leave` mid-match, an expired grace, or a third timed-out turn in a row take the seat out
   (`MatchPlayerPublicView.forfeited`). The forfeiter gets a played loss; once one player is left they win and
   `match:ended` carries `reason: "forfeit"`. A match never ends without a result anymore.
 - **Matches that don't count.** A match that ends with fewer calls than the points config's `minCalls` (default 8;
   Ghost Calls count) is recorded but credits nothing: no XP, `wins`/`matchesPlayed`, quest progress (so it can't
-  pass `PLAY_FIRST`), referral qualification, club win or feed card. Once every human has dropped, nobody is
-  credited the win. The draft clock starts no match while no human is connected.
+  pass `PLAY_FIRST`), referral qualification, club win or feed card. The last seat standing is credited the win
+  even while it is away inside its grace. A forfeited seat gets no quest progress from calls made after it left. The
+  draft clock starts no match while no human is connected.
 - **Wins over throwaway accounts.** A win against humans counts (match won BP, `match_won` quests and XP, the win
   card, Club Battle) only when at least one other human at the table was *established* when the match started: an
   account at least 24h old, with 3+ counted matches, or with a linked wallet (`identity/established.ts`). Otherwise
@@ -567,7 +571,8 @@ the two differ only in what happens AFTER the signature checks out:
    - **rotates the account token**: a fresh 32-byte token is generated and
      its hash REPLACES `players.token_hash`,
    - **disconnects every other socket still bound to that account** (they
-     hold the token just rotated away — another device, or a thief),
+     hold the token just rotated away — another device, or a thief), each
+     told `session:notice { code: "SIGNED_IN_ELSEWHERE" }` first,
    - attaches the account to this socket exactly like `identity:hello`
      does (the socket's previous, guest account is dropped),
    - acks `{ playerId, token, wallet }` — `playerId` is the stable
@@ -1646,7 +1651,7 @@ behaviour identical to before this task — every old test passes without
 | Bingo Points, match records, review flags, activity days | Yes | `points_ledger`, `points_balances`, `match_results`, `match_participants`, `account_flags`, `activity_days` (migration 003) |
 | Rooms & matches in progress | **NO** | in-memory only, see below |
 | Plaza rate limit (per socket) | **NO** | in-memory only, deliberately (see `plaza/plaza.ts`) |
-| Wallet challenge (`wallet:nonce`) | **NO** | in-memory, bound to its socket, it only lives ~5 minutes |
+| Wallet challenge (`wallet:nonce`) | **NO** | in-memory, bound to its socket or account, it only lives ~5 minutes |
 
 **Rooms/matches stay in memory, deliberately** (see the `// ponytail:`
 comment in `apps/server/src/realtime/rooms.ts`): one match lasts minutes and

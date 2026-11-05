@@ -592,6 +592,7 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.equal(await identity.nicknameFor(playerId, "Later"), "Later", "the client's name until pinned");
     const stored = await pool!.query(`SELECT nickname FROM players WHERE id = $1`, [playerId]);
     assert.equal(stored.rows[0].nickname, "Doyun", "the first one is stored, so the back office finds it");
+    assert.equal(await identity.storedNickname(playerId), "Doyun", "and outlives a restart for Plaza and clubs");
     await pool!.query(`UPDATE players SET nickname = 'Pinned', nickname_pinned = true WHERE id = $1`, [playerId]);
     assert.equal(await identity.nicknameFor(playerId, "Troll"), "Pinned");
   });

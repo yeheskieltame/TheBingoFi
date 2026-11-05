@@ -106,6 +106,7 @@ import {
 import { matchCounts } from "@thebingofi/engine/points";
 import { getPointsConfig } from "../liveops/liveOps.ts";
 import { createChainClient, loadChainConfig } from "../chain/config.ts";
+import { setBounded } from "../boundedMap.ts";
 import { serverError } from "../errors.ts";
 import { clientNetwork } from "../clientIp.ts";
 import { isEstablished } from "../identity/established.ts";
@@ -527,9 +528,10 @@ function accountChannel(accountId: string): string {
 
 /**
  * Sockets with the Clubhouse open. A socket joins on its first feed:history
- * or plaza:history, and feed:event, feed:reaction, plaza:message and
- * plaza:hidden go only here, so a match or lobby socket never pays for
- * Clubhouse traffic. Still global: every Clubhouse viewer, never one room.
+ * or plaza:history and leaves when it takes a seat, and feed:event,
+ * feed:reaction, plaza:message and plaza:hidden go only here, so a match or
+ * lobby socket never pays for Clubhouse traffic. Still global: every
+ * Clubhouse viewer, never one room.
  */
 export const CLUBHOUSE_CHANNEL = "clubhouse";
 
@@ -559,6 +561,21 @@ async function ensureAccountId(socket: RealtimeSocket, identity: IdentityStore):
   return playerId;
 }
 
+/**
+ * Who a sign-in challenge belongs to: the socket's account when it has one, so
+ * a challenge survives the reconnect a phone makes while its wallet app has
+ * the signature prompt open (the new socket says hello as the same account).
+ * ponytail: a socket with no account yet keys by socket id, and that challenge dies with it.
+ */
+function challengeOwner(socket: RealtimeSocket): string {
+  return socket.data.accountId ? `account:${socket.data.accountId}` : socket.id;
+}
+
+/** Every owner a challenge this socket redeems may have been issued to (before or after its hello). */
+function challengeOwners(socket: RealtimeSocket): string[] {
+  return [socket.id, challengeOwner(socket)];
+}
+
 /** Per server: throws RATE_LIMITED when the socket's network minted too many guest accounts. */
 const mintGuardsByServer = new WeakMap<RealtimeServer, (socket: RealtimeSocket) => void>();
 
@@ -572,6 +589,9 @@ function joinSocketToRoom(socket: RealtimeSocket, code: string, playerId: string
   socket.data.playerId = playerId;
   socket.join(roomChannel(code));
   socket.join(playerChannel(playerId));
+  // A seated socket is on a room screen, not the Clubhouse: stop its Clubhouse broadcasts.
+  // The Clubhouse re-subscribes with feed:history/plaza:history when it opens again.
+  socket.leave(CLUBHOUSE_CHANNEL);
 }
 
 function clearSocketRoom(socket: RealtimeSocket): void {
@@ -804,9 +824,14 @@ async function winCounts(io: RealtimeServer, room: Room, winnerSeatId: string): 
   return [...(await establishedAtStart(io, room))].some((id) => id !== winner);
 }
 
-/** Whose win is credited: nobody's in a match that doesn't count, nor once every human has dropped (no win for an absent player), nor over no established opponent (winCounts). */
+/**
+ * Whose win is credited: nobody's in a match that doesn't count, nor over no
+ * established opponent (winCounts). A winner who is away is still inside their
+ * reconnect grace (an expired grace forfeits the seat, and a forfeited seat
+ * never wins), so the last seat standing is credited.
+ */
 async function creditedWinnerId(io: RealtimeServer, room: Room, match: MatchState): Promise<string | undefined> {
-  if (!matchCountsFor(match) || !hasConnectedHuman(room) || !match.winnerId) return undefined;
+  if (!matchCountsFor(match) || !match.winnerId) return undefined;
   return (await winCounts(io, room, match.winnerId)) ? match.winnerId : undefined;
 }
 
@@ -907,7 +932,7 @@ async function postWinCard(
   const match = room.match!;
   const now = Date.now();
   if (now - (lastWinCardAt.get(seat.accountId) ?? 0) < WIN_CARD_GAP_MS) return;
-  lastWinCardAt.set(seat.accountId, now);
+  setBounded(lastWinCardAt, seat.accountId, now);
   const card: ActivityInput = {
     accountId: seat.accountId,
     nickname: seat.nickname,
@@ -947,9 +972,8 @@ const referralQualifiersByServer = new WeakMap<RealtimeServer, (accountId: strin
 
 /**
  * What the points store records for a finished match; bot seats have no
- * account and are left out. Once every human has dropped, nobody is recorded
- * as the winner. `winCounted` false marks a win over no established opponent
- * (winCounts): history, but no match_won BP.
+ * account and are left out. `winCounted` false marks a win over no
+ * established opponent (winCounts): history, but no match_won BP.
  */
 function matchRecordFor(
   room: Room,
@@ -963,7 +987,7 @@ function matchRecordFor(
   for (const player of match.players) {
     const seat = room.players.find((p) => p.playerId === player.id);
     if (!seat?.accountId || participants.some((p) => p.accountId === seat.accountId)) continue;
-    const won = match.winnerId === player.id && hasConnectedHuman(room);
+    const won = match.winnerId === player.id;
     participants.push({
       accountId: seat.accountId,
       nickname: seat.nickname,
@@ -999,7 +1023,11 @@ function rememberLastMatch(room: Room): void {
   for (const player of match.players) {
     const accountId = room.players.find((p) => p.playerId === player.id)?.accountId;
     if (!accountId) continue;
-    lastMatches.set(accountId, { won: match.winnerId === player.id, calls: callCount(match), board: player.board });
+    setBounded(lastMatches, accountId, {
+      won: match.winnerId === player.id,
+      calls: callCount(match),
+      board: player.board,
+    });
   }
 }
 
@@ -1446,12 +1474,22 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
    * The name each account last took a seat under. Plaza posts and club
    * rosters use it instead of the payload's nickname, so one account can't
    * post as another player (identity.nicknameFor still puts a pinned back
-   * office name first).
-   * // ponytail: per process; after a restart the (still validated) payload name is used until the account sits down again.
+   * office name first). Per process: after a restart (or once the map forgot
+   * the account) the account's stored name stands in until it sits down again.
    */
   const seatNames = new Map<string, string>();
-  const nameOf = (accountId: string | undefined, nickname: unknown): string =>
-    (accountId && seatNames.get(accountId)) || validateNickname(nickname);
+  /** The account's own name (seat name, else stored name), else the payload's; validated either way. */
+  async function nameOf(accountId: string | undefined, nickname: unknown): Promise<string> {
+    const known = accountId && (seatNames.get(accountId) ?? (await identity.storedNickname(accountId)));
+    if (known) {
+      try {
+        return validateNickname(known);
+      } catch {
+        // A name stored before today's rules: fall back to the payload's.
+      }
+    }
+    return validateNickname(nickname);
+  }
 
   /** Only a linked wallet that owns a skill (catalog + a fresh ownership read) may show its card in the Plaza. */
   async function ownsSkill(wallet: string | undefined, skillId: number): Promise<boolean> {
@@ -1611,8 +1649,10 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     if (nextMatch) await processQuestEvents(io, room, prevMatch, nextMatch);
     if (nextMatch?.status === "finished" && prevMatch.status !== "finished") {
       await finishMatch(io, room, nextMatch, reason);
+      // A seat still inside its grace may come back to the result (sweepRooms deletes the room later).
+      const awaited = room.players.some((p) => graceTimers.has(`${room.code}:${p.playerId}`));
       clearRoomClocks(room.code);
-      if (!hasConnectedHuman(room)) deleteRoom(room.code);
+      if (!hasConnectedHuman(room) && !awaited) deleteRoom(room.code);
       return;
     }
     maybeScheduleBotTurn(io, room, botDelayMs);
@@ -1624,11 +1664,9 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     if (!room || room.phase !== "draft") return;
     // Nobody left at the table: no ghost match. Grace expiry drops the seats; a resume re-arms the clock.
     if (!hasConnectedHuman(room)) return;
-    // A seat that is away (or banned) when the clock runs out is dropped, not
-    // auto-played into a match it could only forfeit.
-    const banned = await bannedSeats(room);
-    const away = room.players.filter((p) => !p.connected && !isBotSeat(room, p.playerId)).map((p) => p.playerId);
-    for (const playerId of new Set([...banned, ...away])) await evictSeat(code, playerId);
+    // A banned seat is dropped. A seat that is away keeps its reconnect grace:
+    // it gets a board like everyone else, and forfeits only if the grace runs out.
+    for (const playerId of await bannedSeats(room)) await evictSeat(code, playerId);
     if (getRoom(code) !== room || room.phase !== "draft") return;
     autoArrangeMissingBoards(room, rng);
     const started = await maybeStartMatch(room, startOpts);
@@ -1732,17 +1770,19 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     if (seated) await handleExit(roomCode, playerId, "leave");
   }
 
-  /** Every socket on this seat (but `keep`) stops following its room. */
-  function detachSeat(playerId: string, keep?: RealtimeSocket): void {
+  /** Every socket on this seat (but `keep`) stops following its room, told why when `notice` is given. */
+  function detachSeat(playerId: string, keep?: RealtimeSocket, notice?: ErrorCode): void {
     for (const id of io.sockets.adapter.rooms.get(playerChannel(playerId)) ?? []) {
       const other = io.sockets.sockets.get(id);
-      if (other && other !== keep) clearSocketRoom(other);
+      if (!other || other === keep) continue;
+      if (notice) other.emit("session:notice", { code: notice });
+      clearSocketRoom(other);
     }
   }
 
-  /** Takes a seat out of a room before its match (away when the draft clock ran out, or banned). */
+  /** Takes a banned seat out of a room before its match. */
   async function evictSeat(code: string, playerId: string): Promise<void> {
-    detachSeat(playerId);
+    detachSeat(playerId, undefined, "BANNED");
     clearGrace(code, playerId);
     await handleExit(code, playerId, "leave");
   }
@@ -1877,7 +1917,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           wallet: socket.data.walletAddress,
         });
         joinSocketToRoom(socket, room.code, playerId);
-        seatNames.set(accountId, nickname);
+        setBounded(seatNames, accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
       }),
@@ -1894,7 +1934,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const shown = await identity.nicknameFor(accountId, nickname);
         const { room, playerId } = joinRoom(code, shown, accountId, { wallet: socket.data.walletAddress });
         joinSocketToRoom(socket, room.code, playerId);
-        seatNames.set(accountId, nickname);
+        setBounded(seatNames, accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
@@ -1912,7 +1952,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const { playerId } = seat;
         if (socket.data.roomCode && socket.data.roomCode !== seat.room.code) await releaseFinishedRoom(socket);
         // Another socket (an old tab, a not-yet-timed-out connection) loses the seat.
-        detachSeat(playerId, socket);
+        detachSeat(playerId, socket, "SEAT_MOVED");
         clearGrace(seat.room.code, playerId);
         joinSocketToRoom(socket, seat.room.code, playerId);
         // A Quick Match player back in a waiting room pairs up with anyone queued meanwhile.
@@ -1949,7 +1989,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           mode,
         });
         joinSocketToRoom(socket, room.code, playerId);
-        seatNames.set(accountId, nickname);
+        setBounded(seatNames, accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         // Only broadcast when this call actually JOINED an existing room
@@ -1976,7 +2016,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           tutorial: payload?.tutorial === true,
         });
         joinSocketToRoom(socket, room.code, playerId);
-        seatNames.set(accountId, nickname);
+        setBounded(seatNames, accountId, nickname);
         syncClocks(io, room); // so the ack already carries a fresh draft deadline
         ack({ ok: true, code: room.code, playerId, view: lobbyView(room) });
         broadcastLobby(io, room);
@@ -1996,7 +2036,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         if (!isAllowedOrigin(origin, allowedOrigins)) {
           throw serverError("ORIGIN_NOT_ALLOWED", "Wallet sign-in needs an allowlisted Origin");
         }
-        ack({ ok: true, ...challenges.issue({ owner: socket.id, purpose, address, origin }) });
+        ack({ ok: true, ...challenges.issue({ owner: challengeOwner(socket), purpose, address, origin }) });
       }),
     );
 
@@ -2005,7 +2045,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<WalletLinkPayload, WalletLinkAckData>(async (payload, ack) => {
         const message = validateSignedMessage(payload?.message);
         const signature = validateSignature(payload?.signature);
-        const linkedAddress = await challenges.verify({ owner: socket.id, purpose: "link", message, signature });
+        const owner = challengeOwners(socket);
+        const linkedAddress = await challenges.verify({ owner, purpose: "link", message, signature });
 
         // Persist the link to the stable account (../identity/identity.ts):
         // throws WALLET_ALREADY_LINKED (wallet on another account) or
@@ -2046,7 +2087,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
           }
         };
         refuseInRoom();
-        const address = await challenges.verify({ owner: socket.id, purpose: "login", message, signature });
+        const owner = challengeOwners(socket);
+        const address = await challenges.verify({ owner, purpose: "login", message, signature });
         refuseInRoom();
         // A finished room's seat stays with the account that played it.
         await releaseFinishedRoom(socket);
@@ -2058,8 +2100,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const wallet = result.wallet!;
 
         // Sockets still bound to this account hold the token just rotated
-        // away (another device, or whoever stole it) - they go too.
-        io.in(accountChannel(result.playerId)).except(socket.id).disconnectSockets(true);
+        // away (another device, or whoever stole it) - they go too, told why
+        // first (the notice is flushed before the close).
+        const kicked = io.in(accountChannel(result.playerId)).except(socket.id);
+        kicked.emit("session:notice", { code: "SIGNED_IN_ELSEWHERE" });
+        kicked.disconnectSockets(true);
 
         // Drop the previous account's channel: this socket is no longer that
         // account and must not keep receiving its quest:completed events.
@@ -2087,6 +2132,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       }),
     );
 
+    // A challenge held by the account outlives this socket (it expires on its own).
     socket.on("disconnect", () => challenges.drop(socket.id));
 
     socket.on(
@@ -2336,9 +2382,11 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const accountId = socket.data.accountId;
         if (accountId) await assertNotBanned(accountId);
         await assertPlayed(accountId);
-        // The name the account plays under (seatNames), unless a back office rename pinned
-        // another one (plaza.ts still validates whichever is sent).
-        const requested = (accountId && seatNames.get(accountId)) || payload?.nickname;
+        // The name the account plays under (nameOf), unless a back office rename pinned
+        // another one (plaza.ts still validates whichever is sent, and words a bad payload name).
+        const requested = accountId
+          ? await nameOf(accountId, payload?.nickname).catch(() => payload?.nickname)
+          : payload?.nickname;
         const nickname =
           accountId && typeof requested === "string"
             ? await identity.nicknameFor(accountId, requested, false)
@@ -2425,7 +2473,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
         await assertPlayed(accountId);
-        const nickname = await identity.nicknameFor(accountId, nameOf(accountId, payload?.nickname));
+        const nickname = await identity.nicknameFor(accountId, await nameOf(accountId, payload?.nickname));
         const member = { accountId, nickname, wallet: socket.data.walletAddress };
         const name = validateClubName(payload?.name);
         const tag = validateClubTag(payload?.tag);
@@ -2444,7 +2492,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         await assertNotBanned(accountId);
         await assertPlayed(accountId);
         if (typeof payload?.clubId !== "string") throw serverError("INVALID_PAYLOAD", "clubId is required");
-        const nickname = await identity.nicknameFor(accountId, nameOf(accountId, payload?.nickname));
+        const nickname = await identity.nicknameFor(accountId, await nameOf(accountId, payload?.nickname));
         const member = { accountId, nickname, wallet: socket.data.walletAddress };
         const clubId = await clubs.join(member, payload.clubId);
         const view = await clubView(clubId, accountId);

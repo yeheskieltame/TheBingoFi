@@ -341,15 +341,45 @@ test("wallet:login disconnects other sockets still bound to the account's old to
       new Promise<string>((resolve) => socket.once("disconnect", (reason) => resolve(reason)));
     const ownerKicked = kicked(owner);
     const stolenKicked = kicked(stolen);
+    const told: string[] = [];
+    owner.on("session:notice", ({ code }: { code: string }) => told.push(code));
 
     const fresh = await connect();
     expectOk(await login(fresh, account), "login");
     assert.equal(await ownerKicked, "io server disconnect");
     assert.equal(await stolenKicked, "io server disconnect");
+    assert.deepEqual(told, ["SIGNED_IN_ELSEWHERE"], "the kicked device is told why before it goes");
 
     assert.ok(fresh.connected, "the signing socket stays");
     assert.ok(bystander.connected, "other accounts are untouched");
     expectOk(await emit(bystander, "room:list", {}), "bystander still served");
+  });
+});
+
+test("a sign-in challenge survives the reconnect a phone makes while its wallet app signs", async () => {
+  await withServer({}, async ({ connect }) => {
+    const first = await connect();
+    const account = privateKeyToAccount(generatePrivateKey());
+    const token = expectOk(await emit(first, "identity:hello", {}), "hello").token as string;
+    const message = await challenge(first, account.address, "link");
+    first.disconnect();
+
+    const back = await connect();
+    expectOk(await emit(back, "identity:hello", { token }), "hello again");
+    const signature = await account.signMessage({ message });
+    expectOk(await emit(back, "wallet:link", { message, signature }), "link on the new socket");
+
+    // Another account's socket still can't redeem one.
+    const other = await connect();
+    expectOk(await emit(other, "identity:hello", {}), "other hello");
+    const foreign = await challenge(back, account.address, "link");
+    expectCode(
+      await emit(other, "wallet:link", {
+        message: foreign,
+        signature: await account.signMessage({ message: foreign }),
+      }),
+      "WALLET_NONCE_MISSING",
+    );
   });
 });
 

@@ -906,6 +906,7 @@ export const ko: AppDictionary = {
     NOT_ENOUGH_PLAYERS: "시작하려면 최소 2명이 필요합니다.",
     WRONG_PHASE: "지금 단계에서는 할 수 없습니다.",
     RESULT_PENDING: "결과를 저장하고 있습니다. 잠시 후 다시 시도해 주세요.",
+    SEAT_MOVED: "다른 탭 또는 기기에서 이 자리에 다시 입장했습니다.",
     // -- payload / form validation ----------------------------------------
     INVALID_NICKNAME:
       "닉네임은 보이는 문자 1~24자로 입력하세요. 게임, 운영진 또는 봇을 사칭하는 이름과 금칙어는 사용할 수 없습니다.",
@@ -930,6 +931,7 @@ export const ko: AppDictionary = {
     // -- wallet login (sessions) --------------------------------------------
     WALLET_NO_ACCOUNT: "이 지갑에 연결된 계정이 아직 없습니다.",
     WALLET_LOGIN_IN_ROOM: "지갑으로 로그인하려면 먼저 방에서 나가세요.",
+    SIGNED_IN_ELSEWHERE: "다른 기기에서 이 계정으로 로그인하여 이 기기에서는 로그아웃되었습니다.",
     // -- loadout ------------------------------------------------------------
     LOADOUT_INVALID: "이 지갑에서는 사용할 수 없는 로드아웃입니다.",
     LOADOUT_NOT_OWNED: "보유하지 않은 스킬이 포함되어 있습니다.",
