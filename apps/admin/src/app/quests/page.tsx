@@ -3,6 +3,7 @@
 import type { AdminQuestRow, AdminQuestSaveRequest } from "@thebingofi/protocol";
 import { useState } from "react";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EVENT_LABELS, QuestEditor } from "@/components/QuestEditor";
 import { Badge, ErrorNotice, Loading, PageHeader, Section, TableWrap } from "@/components/ui";
 import { useAdminMutation, useQuests } from "@/hooks/queries";
@@ -15,6 +16,8 @@ export default function QuestsPage() {
   const save = useAdminMutation((body: AdminQuestSaveRequest) => adminApi.saveQuest(body));
   /** undefined: no editor open; null: a new quest. */
   const [editing, setEditing] = useState<AdminQuestRow | null | undefined>(undefined);
+  const [deleting, setDeleting] = useState<AdminQuestRow | null>(null);
+  const remove = useAdminMutation((id: string) => adminApi.deleteQuest(id));
   const canEdit = allowed("quest.edit");
   const rows = quests.data?.quests ?? [];
   const nextSort = rows.reduce((max, row) => Math.max(max, row.sort + 1), 0);
@@ -104,6 +107,9 @@ export default function QuestsPage() {
                         onClick={() => save.mutate({ quest: row.quest, active: !row.active, sort: row.sort })}
                       >
                         {row.active ? "Turn off" : "Turn on"}
+                      </button>{" "}
+                      <button type="button" className="btn" onClick={() => setDeleting(row)}>
+                        Delete
                       </button>
                     </td>
                   ) : null}
@@ -113,6 +119,27 @@ export default function QuestsPage() {
           </table>
         </TableWrap>
       </Section>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={deleting ? `Delete ${deleting.quest.id}?` : "Delete quest"}
+        confirmLabel="Delete quest"
+        destructive
+        pending={remove.isPending}
+        error={remove.error}
+        onCancel={() => {
+          setDeleting(null);
+          remove.reset();
+        }}
+        onConfirm={() => {
+          if (deleting) remove.mutate(deleting.quest.id, { onSuccess: () => setDeleting(null) });
+        }}
+      >
+        <p className="text-ink-2">
+          It leaves the game and this catalog. Progress players already made stays on record, so a quest re-created with
+          the same ID can&apos;t pay out twice this period. To hide it for now, turn it off instead.
+        </p>
+      </ConfirmDialog>
     </>
   );
 }

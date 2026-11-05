@@ -13,6 +13,7 @@ import { createServer } from "node:http";
 import { createHttpHandler, shouldUpgrade } from "./api/http.ts";
 import { createDefaultSkillService } from "./chain/defaultVerifier.ts";
 import { migrate } from "./db/migrate.ts";
+import { createDefaultFaucet } from "./faucet/faucet.ts";
 import { pool } from "./db/pool.ts";
 import { reloadLiveOps } from "./liveops/liveOps.ts";
 import { createIdentityStore } from "./identity/identity.ts";
@@ -75,6 +76,7 @@ if (import.meta.main) {
       pointsStore,
       referralStore,
       activityStore,
+      faucet: createDefaultFaucet(),
       admin: {
         // The back office deletes Plaza posts over HTTP; open Clubhouse screens hear it through Socket.IO.
         onPlazaRemoved: (ids) => {

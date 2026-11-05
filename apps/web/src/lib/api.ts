@@ -24,6 +24,8 @@ import type {
   DailyPlayResponse,
   DailyStreakResponse,
   DailyTodayResponse,
+  FaucetClaimResponse,
+  FaucetView,
   LeaderboardEntry,
   PlazaRecentItem,
   PointsLeaderboardResponse,
@@ -195,6 +197,21 @@ export function getPointsMe(token: string): Promise<ApiResult<PointsSummaryRespo
 /** GET /referral/me: the session's invite code and how many friends it brought. */
 export function getReferralMe(token: string): Promise<ApiResult<ReferralView>> {
   return request<ReferralView>("/referral/me", { headers: { Authorization: `Bearer ${token}` } });
+}
+
+// -- test-ETH faucet --------------------------------------------------------
+
+/** GET /faucet/me: whether the session's account can claim test ETH, and if not, why. */
+export function getFaucetMe(token: string): Promise<ApiResult<FaucetView>> {
+  return request<FaucetView>("/faucet/me", { headers: { Authorization: `Bearer ${token}` } });
+}
+
+/** POST /faucet/claim: sends the drip to the account's own linked wallet. */
+export function postFaucetClaim(token: string): Promise<ApiResult<FaucetClaimResponse>> {
+  return request<FaucetClaimResponse>("/faucet/claim", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 /** GET /points/leaderboard: the running season's top balances. */

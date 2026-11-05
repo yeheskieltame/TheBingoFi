@@ -564,6 +564,24 @@ export const en = {
     detailsTitle: "Skill details",
     viewOnExplorer: "View contract on explorer",
     connectPrompt: "Connect a wallet to buy. The catalog is viewable without one.",
+    /** The in-app test-ETH faucet card (components/FaucetCard.tsx). `{amount}` is the drip in ETH. */
+    faucet: {
+      title: "Free test ETH",
+      body: "Skills are paid in GIWA Sepolia test ETH, which has no money value. Claim some here for gas and your first skill.",
+      claim: "Claim {amount} ETH",
+      claiming: "Sending...",
+      sent: "Sent {amount} ETH to your wallet. It arrives in a few seconds.",
+      viewTx: "View transaction",
+      status: {
+        disabled: "The in-app faucet is off right now. Use the GIWA faucet instead.",
+        linkWallet: "Link your wallet to your account first. Open the wallet menu at the top.",
+        playFirst: "Finish one match first (VS Bot counts), then claim here.",
+        cooldown: "You already claimed. Next claim: {time}.",
+        empty: "The faucet is resting for today. Use the GIWA faucet instead.",
+        funded: "Your wallet already has enough test ETH.",
+      },
+      external: "GIWA faucet",
+    },
     loading: "Loading catalog...",
     error: "Failed to load marketplace data",
     empty: "No skills listed yet",
@@ -1090,5 +1108,8 @@ export const en = {
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "On-chain data is unavailable right now. Please try again shortly.",
     ORIGIN_NOT_ALLOWED: "This site isn't allowed to connect to the game server.",
+    // -- test-ETH faucet -------------------------------------------------------
+    FAUCET_UNAVAILABLE: "The faucet can't send right now. Try again later or use the GIWA faucet.",
+    FAUCET_NOT_READY: "You can't claim test ETH yet.",
   },
 } as const;

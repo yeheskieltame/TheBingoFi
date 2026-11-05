@@ -80,7 +80,10 @@ export type ErrorCode =
   | "REPLY_DEPTH_EXCEEDED"
   // -- infrastructure -------------------------------------------------
   | "CHAIN_UNAVAILABLE"
-  | "ORIGIN_NOT_ALLOWED";
+  | "ORIGIN_NOT_ALLOWED"
+  // -- test-ETH faucet --------------------------------------------------
+  | "FAUCET_UNAVAILABLE"
+  | "FAUCET_NOT_READY";
 
 /**
  * The two codes an on-chain loadout verification can fail with, named so the
@@ -178,6 +181,9 @@ export const ALL_ERROR_CODES = [
   // -- infrastructure -------------------------------------------------
   "CHAIN_UNAVAILABLE",
   "ORIGIN_NOT_ALLOWED",
+  // -- test-ETH faucet --------------------------------------------------
+  "FAUCET_UNAVAILABLE",
+  "FAUCET_NOT_READY",
 ] as const satisfies readonly ErrorCode[];
 
 /** Any union member ALL_ERROR_CODES forgot. Empty (`never`) when the list is complete. */

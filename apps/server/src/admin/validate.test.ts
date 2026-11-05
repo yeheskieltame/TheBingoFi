@@ -150,6 +150,13 @@ test("quest save: a filter that can never match the quest's event type is refuse
   assert.deepEqual(save("line_completed", { anyLineIndexIn: [10, 11] }).quest.filter, { anyLineIndexIn: [10, 11] });
 });
 
+test("quest save: an unknown filter key is refused by name, not dropped", () => {
+  const save = (filter: unknown) =>
+    validateQuestSave({ quest: { ...exampleQuests[0], eventType: "match_won", filter }, active: true, sort: 0 });
+  assert.throws(() => save({ minBotLevel: 3, botLevel: 5 }), /filter\.botLevel/);
+  assert.throws(() => save({ mode: "ranked" }), /filter\.mode/);
+});
+
 test("points settings: POINTS_CONFIG round-trips; winVsBot needs 10 values; divisor at least 1", () => {
   assert.deepEqual(validatePointsConfig(POINTS_CONFIG), POINTS_CONFIG);
   throwsCode(() => validatePointsConfig({ ...POINTS_CONFIG, winVsBot: [1, 2] }), "INVALID_PAYLOAD");
