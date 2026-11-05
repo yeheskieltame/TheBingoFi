@@ -955,6 +955,23 @@ test("admin.db.test.ts", { skip }, async (t) => {
     const publicQuests = (await (await fetch(`${baseUrl}/quests`)).json()) as Envelope<QuestDef[]>;
     assert.ok(publicQuests.ok && !publicQuests.data.some((q) => q.id === "daily_invite_2"));
 
+    await expectError(
+      call("POST", "/admin/quests", {
+        token: adminToken,
+        body: { quest: { ...quest, filter: { botLevel: 3 } }, active: true, sort: 99 },
+      }),
+      400,
+      "INVALID_PAYLOAD",
+    );
+    await audited("quests.delete", "daily_invite_2", adminWallet, () =>
+      data("DELETE", "/admin/quests/daily_invite_2", { token: adminToken }),
+    );
+    const afterDelete = await data<AdminQuestListResponse>("GET", "/admin/quests", { token: adminToken });
+    assert.ok(!afterDelete.quests.some((row) => row.quest.id === "daily_invite_2"), "deleted quests leave the catalog");
+    await noAudit(() =>
+      expectError(call("DELETE", "/admin/quests/daily_invite_2", { token: adminToken }), 404, "NOT_FOUND"),
+    );
+
     const points = { ...POINTS_CONFIG, matchPlayed: 3 };
     await expectError(call("POST", "/admin/settings/points", { token: adminToken, body: points }), 403, "FORBIDDEN");
     await audited("settings.points", "points", ownerWallet, () =>

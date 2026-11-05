@@ -290,7 +290,10 @@ export interface AdminQuestListResponse {
   readonly quests: AdminQuestRow[];
 }
 
-/** POST /admin/quests: create or replace the quest with `quest.id`. */
+/**
+ * POST /admin/quests: create or replace the quest with `quest.id`; an unknown
+ * filter key is refused. DELETE /admin/quests/:id removes one → null.
+ */
 export interface AdminQuestSaveRequest {
   readonly quest: QuestDef;
   readonly active: boolean;

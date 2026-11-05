@@ -8,6 +8,7 @@ import { formatEther } from "viem";
 import { LuExternalLink } from "react-icons/lu";
 
 import Dialog from "@/components/Dialog";
+import FaucetCard from "@/components/FaucetCard";
 import GiltButton from "@/components/ornament/GiltButton";
 import GiltFrame from "@/components/ornament/GiltFrame";
 import SkillDetail from "@/components/SkillDetail";
@@ -285,6 +286,8 @@ export default function MarketPage() {
             </button>
           </div>
         )}
+        {/* Test ETH for gas and a first skill, sent to the account's linked wallet. */}
+        {wallet.isConnected && <FaucetCard />}
 
         {/* Card-shaped skeleton: grid height doesn't jump once the on-chain
             data lands, and the count approximates the existing catalog. */}

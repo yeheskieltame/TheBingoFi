@@ -226,6 +226,7 @@ export function createAdminApi(options: AdminApiOptions) {
     setAnnouncement: (body: AdminAnnouncementRequest) => post("/admin/announcement", body),
     clearAnnouncement: () => del("/admin/announcement"),
     saveQuest: (body: AdminQuestSaveRequest) => post("/admin/quests", body),
+    deleteQuest: (id: string) => del(`/admin/quests/${seg(id)}`),
     saveSkillMeta: (skillId: number, body: AdminSkillMetaSaveRequest) => post(`/admin/skills/${skillId}/meta`, body),
     addExclusions: (body: AdminExclusionAddRequest) =>
       request<AdminExclusionAddResponse>("POST", "/admin/metrics/exclusions", { body }),

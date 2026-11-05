@@ -456,6 +456,23 @@ export const ko: AppDictionary = {
     detailsTitle: "스킬 상세",
     viewOnExplorer: "익스플로러에서 컨트랙트 보기",
     connectPrompt: "구매하려면 지갑을 연결하세요. 카탈로그는 지갑 없이도 볼 수 있습니다.",
+    faucet: {
+      title: "무료 테스트 ETH",
+      body: "스킬은 GIWA Sepolia 테스트 ETH로 구매하며, 테스트 ETH에는 금전적 가치가 없습니다. 가스비와 첫 스킬 구매에 쓸 만큼 여기서 받아 가세요.",
+      claim: "{amount} ETH 받기",
+      claiming: "보내는 중...",
+      sent: "지갑으로 {amount} ETH를 보냈습니다. 몇 초 안에 도착합니다.",
+      viewTx: "트랜잭션 보기",
+      status: {
+        disabled: "지금은 인앱 faucet을 사용할 수 없습니다. GIWA faucet을 이용해 주세요.",
+        linkWallet: "먼저 지갑을 계정에 연결해 주세요. 상단의 지갑 메뉴를 여세요.",
+        playFirst: "먼저 매치를 한 번 끝내 주세요(VS Bot도 포함). 그다음 여기서 받을 수 있습니다.",
+        cooldown: "이미 받았습니다. 다음 수령 가능 시간: {time}.",
+        empty: "오늘은 faucet이 쉬는 중입니다. GIWA faucet을 이용해 주세요.",
+        funded: "지갑에 테스트 ETH가 이미 충분합니다.",
+      },
+      external: "GIWA faucet 바로가기",
+    },
     loading: "카탈로그를 불러오는 중...",
     error: "마켓플레이스 데이터를 불러오지 못했습니다",
     empty: "아직 등록된 스킬이 없습니다",
@@ -934,6 +951,9 @@ export const ko: AppDictionary = {
     // -- infrastructure --------------------------------------------------------
     CHAIN_UNAVAILABLE: "지금은 온체인 데이터를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
     ORIGIN_NOT_ALLOWED: "이 사이트에서는 게임 서버에 연결할 수 없습니다.",
+    // -- test-ETH faucet -------------------------------------------------------
+    FAUCET_UNAVAILABLE: "지금은 faucet에서 보낼 수 없습니다. 나중에 다시 시도하거나 GIWA faucet을 이용해 주세요.",
+    FAUCET_NOT_READY: "아직 테스트 ETH를 받을 수 없습니다.",
   },
 };
 

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.9"
   },
   "description": "GIWA chain definition, generated typed ABIs, and deployment addresses for the TheBingoFi contracts.",
   "exports": {

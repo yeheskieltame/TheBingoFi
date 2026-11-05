@@ -393,6 +393,8 @@ export interface AdminStore {
   activeAnnouncement(): Promise<AnnouncementView | null>;
   listQuests(): Promise<AdminQuestListResponse>;
   saveQuest(admin: string, input: AdminQuestSaveRequest): Promise<AdminQuestRow>;
+  /** Removes it from the catalog; players' progress rows stay, so re-creating the id can't pay out twice. */
+  deleteQuest(admin: string, id: string): Promise<null>;
   getSettings(): Promise<AdminSettingsResponse>;
   setPointsConfig(admin: string, config: PointsConfig): Promise<AdminSettingsResponse>;
   listReferrals(): Promise<AdminReferralsResponse>;
@@ -1215,6 +1217,18 @@ export function createAdminStore(pool: Pool, clock: () => Date, onchain: Activit
           ],
         );
         return { result: questFromRow(rows[0]!), detail: { quest, active, sort } };
+      });
+    },
+
+    deleteQuest(admin, id) {
+      return write(admin, "quests.delete", id, async (client) => {
+        const { rows } = await client.query<QuestSqlRow>(
+          `DELETE FROM quests WHERE id = $1 RETURNING ${QUEST_COLUMNS}`,
+          [id],
+        );
+        if (!rows[0]) throw notFound("Quest not found");
+        const { quest, active, sort } = questFromRow(rows[0]);
+        return { result: null, detail: { quest, active, sort } };
       });
     },
 
