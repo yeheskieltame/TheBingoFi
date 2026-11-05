@@ -27,11 +27,12 @@ import {
   WILD_DAUB,
   type SkillInstance,
 } from "@thebingofi/engine";
-import { exampleQuests } from "@thebingofi/engine/quest";
+import { exampleQuests, periodKeyFor } from "@thebingofi/engine/quest";
 import { EMPTY_PROGRESSION, MATCH_PLAYED_XP, MATCH_WON_XP } from "@thebingofi/engine/progression";
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
 import { createSkillService } from "../chain/skillService.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { createClubStore } from "../social/clubStore.ts";
 import {
   createPointsStore,
   type MatchRecord,
@@ -127,8 +128,16 @@ let httpServer: NodeHttpServer;
 let port: number;
 let sockets: ClientSocket[];
 
-/** Host calls first, no rate limit, and Plaza posting open without a finished match, so scripted games stay deterministic. */
-const TEST_DEFAULTS: RealtimeServerOptions = { rng: () => 0, rateLimit: false, plazaMinMatches: 0 };
+/**
+ * Host calls first, no rate limit, Plaza posting open without a finished match, and every
+ * opponent established (fresh test accounts' wins count), so scripted games stay deterministic.
+ */
+const TEST_DEFAULTS: RealtimeServerOptions = {
+  rng: () => 0,
+  rateLimit: false,
+  plazaMinMatches: 0,
+  isEstablished: async () => true,
+};
 
 beforeEach(async () => {
   httpServer = createServer();
@@ -2837,6 +2846,92 @@ test("Bingo Points: a PvP win pays the wallet-linked winner; the guest opponent 
     const guestSummary = await points.summary(guestAccount.accountId);
     assert.equal(guestSummary.balance, 0);
     assert.equal(guestSummary.eligible, false);
+  });
+});
+
+/** A started code-room match between two identified sockets: host on identityBoard calls first, guest on shiftedBoard. */
+async function startMatchBetween(host: ClientSocket, guest: ClientSocket): Promise<void> {
+  const created = await emit(host, "room:create", { nickname: "Host" });
+  if (!created.ok) throw new Error(created.error);
+  assert.equal((await emit(guest, "room:join", { code: created.code, nickname: "Guest" })).ok, true);
+  assert.equal((await emit(host, "draft:start", {})).ok, true);
+  assert.equal((await emit(host, "draft:submit", { numbers: identityBoard() })).ok, true);
+  const started = waitForEvent(guest, "match:state");
+  assert.equal((await emit(guest, "draft:submit", { numbers: shiftedBoard() })).ok, true);
+  await started;
+}
+
+test("BIN-68: a win over no established opponent credits no win BP, win quest or club win; the played match counts", async () => {
+  const base = createIdentityStore(undefined);
+  /** Accounts made to look a day old. */
+  const aged = new Set<string>();
+  const identity: IdentityStore = {
+    ...base,
+    createdAt: async (id) => (aged.has(id) ? new Date(0) : base.createdAt(id)),
+  };
+  const { points, records } = recordingPoints(identity);
+  const clubs = createClubStore(null);
+  // The real rule, not TEST_DEFAULTS' "everyone is established".
+  await withServer(
+    { identity, pointsStore: points, clubStore: clubs, isEstablished: undefined },
+    async ({ connect }) => {
+      const host = await connect();
+      const hostAccount = await hello(host);
+      assert.equal((await linkWallet(host, privateKeyToAccount(generatePrivateKey()))).ok, true);
+      const club = await clubs.create({ accountId: hostAccount.accountId, nickname: "Host" }, "Hosts", "HST");
+      const wins: string[] = [];
+      host.on("quest:completed", (payload: QuestCompletedPayload) => wins.push(payload.questId));
+
+      /** One BINGO for the host on call 21 against a new guest account. */
+      async function winAgainst(established: boolean) {
+        const guest = await connect();
+        const { accountId } = await hello(guest);
+        if (established) aged.add(accountId);
+        await emit(host, "room:leave", {});
+        await startMatchBetween(host, guest);
+        const ended = waitForEvent(host, "match:ended");
+        for (let n = 1; n <= 21; n++) {
+          assert.equal((await emit(n % 2 === 1 ? host : guest, "match:call", { number: n })).ok, true);
+        }
+        assert.notEqual(((await ended) as { winnerId: string | null }).winnerId, null, "the match still has a winner");
+        await sleep(30); // the club win lands after match:ended
+        return records.at(-1)!;
+      }
+      const week = periodKeyFor("weekly", new Date().toISOString().slice(0, 10));
+      const clubWins = async () => (await clubs.detail(club, week, undefined))!.goal.progress;
+
+      const farmed = await winAgainst(false);
+      assert.equal(farmed.record.participants[0]!.winCounted, false);
+      assert.deepEqual(
+        farmed.result.awards.map((a) => a.kind),
+        ["match_played"],
+        "played BP only",
+      );
+      const progression = await getProgression(hostAccount.accountId);
+      assert.deepEqual([progression.wins, progression.matchesPlayed], [0, 1]);
+      assert.ok(!wins.includes("daily_win_1_match"), "no win quest");
+      assert.equal(await clubWins(), 0, "no Club Battle win");
+
+      const fair = await winAgainst(true);
+      assert.equal(fair.record.participants[0]!.winCounted, undefined);
+      assert.deepEqual(
+        fair.result.awards.map((a) => a.kind),
+        ["match_played", "match_won"],
+      );
+      assert.equal((await getProgression(hostAccount.accountId)).wins, 1);
+      assert.ok(wins.includes("daily_win_1_match"));
+      assert.equal(await clubWins(), 1);
+    },
+  );
+});
+
+test("BIN-68: stamps need a finished match, like posting", async () => {
+  await withServer({ plazaMinMatches: 1 }, async ({ connect }) => {
+    const fresh = await connect();
+    await hello(fresh);
+    const stamp = await emit(fresh, "feed:react", { eventId: "00000000-0000-4000-8000-000000000000", stamp: "gg" });
+    assert.equal(stamp.ok, false);
+    if (!stamp.ok) assert.equal(stamp.code, "PLAY_FIRST");
   });
 });
 

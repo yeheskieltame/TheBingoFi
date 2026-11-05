@@ -56,6 +56,7 @@ import { getProgression } from "./progressionStore.ts";
 import { listCosmetics } from "./cosmeticStore.ts";
 import { getActiveQuests, getSkillMeta, liveOpsVersion } from "../liveops/liveOps.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
+import { clientNetwork } from "../clientIp.ts";
 import type { Faucet } from "../faucet/faucet.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { isAllowedOrigin, loadAdminOrigins, loadAllowedOrigins } from "../origins.ts";
@@ -437,6 +438,8 @@ export interface HttpHandlerOptions {
   readonly now?: () => Date;
   /** Default: the process-wide store (./dailyLeaderboard.ts); tests inject a fresh one. */
   readonly leaderboardStore?: LeaderboardStore;
+  /** Guest Daily plays per network and UTC day; default DAILY_GUEST_PLAYS_PER_NETWORK, 0 disables the cap. */
+  readonly dailyGuestPlaysPerNetwork?: number;
   /** Browser origins served (see applyCors). Defaults to ALLOWED_ORIGINS - see ../origins.ts. */
   readonly allowedOrigins?: readonly string[];
   /** Back office overrides (../admin/handler.ts): pool, signature verifier, owner wallets, clock. */
@@ -460,6 +463,47 @@ interface DailyDeps {
   readonly today: () => string;
   readonly store: LeaderboardStore;
   readonly feedMinMatches: number;
+  /**
+   * Holds one of the caller's network's guest plays for `date` (throws 429
+   * DAILY_GUEST_LIMIT past the cap). Returns the release for a play that
+   * wasn't recorded, or undefined when nothing was held.
+   */
+  readonly reserveGuestPlay: (
+    req: IncomingMessage,
+    accountId: string,
+    date: string,
+  ) => Promise<(() => void) | undefined>;
+}
+
+/** Guest Daily plays per network (an IPv4 address or IPv6 /64) and UTC day; wallet-linked accounts are never capped. */
+export const DAILY_GUEST_PLAYS_PER_NETWORK = 3;
+
+/**
+ * BIN-68: a network's free guests are free Daily probes (callsToBingo shows
+ * how good a board was). A play is held before it is recorded, so a burst of
+ * parallel requests can't slip past the cap; a repeat play (it only reads
+ * back the stored result) is never refused. Loopback is never capped.
+ * // ponytail: per process and in memory; a restart resets the day's counts.
+ */
+function createGuestPlayCap(limit: number, store: LeaderboardStore): DailyDeps["reserveGuestPlay"] {
+  let day = "";
+  const plays = new Map<string, number>();
+  return async (req, accountId, date) => {
+    const network = clientNetwork(req.headers["x-forwarded-for"], req.socket.remoteAddress);
+    if (limit <= 0 || network === undefined) return undefined;
+    if ((plays.get(network) ?? 0) >= limit && day === date) {
+      if ((await store.getPlayedDates(accountId)).includes(date)) return undefined;
+      throw new HttpError(429, "Too many guest Daily plays from this network today", "DAILY_GUEST_LIMIT");
+    }
+    if (day !== date) {
+      day = date;
+      plays.clear();
+    }
+    plays.set(network, (plays.get(network) ?? 0) + 1);
+    return () => {
+      if (day === date) plays.set(network, Math.max(0, (plays.get(network) ?? 0) - 1));
+    };
+  };
 }
 
 // -- router ---------------------------------------------------------
@@ -552,13 +596,24 @@ async function handleRequest(
         throw new HttpError(400, err instanceof Error ? err.message : "Invalid board", code);
       }
 
-      const { inserted, play } = await daily.store.submitScore(date, {
-        accountId,
-        nickname,
-        score: result.score,
-        callsToBingo: result.callsToBingo,
-        board,
-      });
+      const wallet = (await identityStore.walletOf(accountId)) ?? undefined;
+      const release = wallet ? undefined : await daily.reserveGuestPlay(req, accountId, date);
+      let submitted;
+      try {
+        submitted = await daily.store.submitScore(date, {
+          accountId,
+          nickname,
+          score: result.score,
+          callsToBingo: result.callsToBingo,
+          board,
+          ...(wallet ? { wallet } : {}),
+        });
+      } catch (err) {
+        release?.();
+        throw err;
+      }
+      const { inserted, play } = submitted;
+      if (!inserted) release?.();
       // The first play of the day is final: a repeat gets that play's result back.
       const counted = inserted ? result : storedResult(play, date, sequence);
       if (inserted) {
@@ -577,9 +632,10 @@ async function handleRequest(
       // holds only the complete lines' cells (engine daily/challenge.ts).
       // ponytail: callsToBingo itself still leaks. N throwaway guests are N tries at today's
       // board and the real account replays the best one (sim: ~19 calls after 10-30 probes vs
-      // ~21-22 for one honest play; the line cells add about one call more). Upgrade path if the
-      // board gets farmed: the per-IP guest-minting throttle, ranking only accounts past
-      // PLAY_FIRST or wallet-linked ones, or holding scores back until the UTC day ends.
+      // ~21-22 for one honest play; the line cells add about one call more). Bounded since
+      // BIN-68: only wallet-linked plays are ranked and earn BP, and a network gets
+      // DAILY_GUEST_PLAYS_PER_NETWORK guest plays a day. Next step if it is still farmed: hold
+      // scores back until the UTC day ends.
       const response: DailyPlayResponse = {
         number: counted.number,
         score: counted.score,
@@ -802,12 +858,14 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   const identityStore = opts.identityStore ?? createIdentityStore();
   // Resolved at construction, so index.ts's boot fails fast on a missing production salt.
   const now = opts.now ?? (() => new Date());
+  const store = opts.leaderboardStore ?? sharedLeaderboardStore;
   const daily: DailyDeps = {
     salt: opts.dailySalt ?? resolveDailySalt(),
     now,
     today: () => now().toISOString().slice(0, 10),
-    store: opts.leaderboardStore ?? sharedLeaderboardStore,
+    store,
     feedMinMatches: opts.plazaMinMatches ?? 1,
+    reserveGuestPlay: createGuestPlayCap(opts.dailyGuestPlaysPerNetwork ?? DAILY_GUEST_PLAYS_PER_NETWORK, store),
   };
 
   const allowedOrigins = opts.allowedOrigins ?? loadAllowedOrigins();

@@ -62,7 +62,8 @@
  * Moderation: nicknames follow social/nickname.ts's rule, text is tidied
  * (tidyText) and word-filtered (social/moderation.ts), and REPORTS_TO_HIDE
  * distinct reporters hide a post together with its replies (realtime/server.ts
- * gates reporting like posting: a finished match first).
+ * gates reporting like posting: a finished match first; and a report from an
+ * account that isn't established is stored but doesn't count).
  *
  * // ponytail: the in-memory backend's ring buffer resets on restart; only Postgres persists.
  */
@@ -172,6 +173,8 @@ export interface PlazaStore {
   report(
     messageId: string,
     reporterId: string,
+    /** False for a reporter that isn't established (identity/established.ts): stored for review, never hides. Default true. */
+    counts?: boolean,
   ): Promise<{ readonly hidden: boolean; readonly messageId: string } | undefined>;
 }
 
@@ -364,8 +367,8 @@ function withNormalizedAttachment(message: PlazaMessage): PlazaMessage {
 interface PlazaBackend {
   insert(message: PlazaMessage, accountId: string | undefined): Promise<void>;
   getHistory(): Promise<PlazaMessage[]>;
-  /** Records the report; true when this very report hid the message (REPORTS_TO_HIDE distinct reporters). */
-  report(messageId: string, reporterId: string): Promise<boolean>;
+  /** Records the report; true when this very report hid the message (REPORTS_TO_HIDE distinct counted reporters). */
+  report(messageId: string, reporterId: string, counts: boolean): Promise<boolean>;
   /**
    * Looks up a single message by id, regardless of whether it's still
    * within the PLAZA_HISTORY_LIMIT window returned by getHistory() -
@@ -378,8 +381,10 @@ interface PlazaBackend {
 
 function createInMemoryBackend(): PlazaBackend {
   const history: PlazaMessage[] = [];
-  const reports = new Map<string, Set<string>>();
-  const isHidden = (id: string) => (reports.get(id)?.size ?? 0) >= REPORTS_TO_HIDE;
+  /** Per message: reporter -> whether that report counts. */
+  const reports = new Map<string, Map<string, boolean>>();
+  const isHidden = (id: string) =>
+    [...(reports.get(id)?.values() ?? [])].filter((counts) => counts).length >= REPORTS_TO_HIDE;
   // A hidden post takes its replies with it.
   const hidden = (m: PlazaMessage) => isHidden(m.id) || (m.replyTo !== undefined && isHidden(m.replyTo));
 
@@ -401,10 +406,10 @@ function createInMemoryBackend(): PlazaBackend {
       return history.find((m) => m.id === id && !hidden(m));
     },
 
-    async report(messageId, reporterId) {
+    async report(messageId, reporterId, counts) {
       const wasHidden = isHidden(messageId);
-      const who = reports.get(messageId) ?? new Set<string>();
-      who.add(reporterId);
+      const who = reports.get(messageId) ?? new Map<string, boolean>();
+      if (!who.has(reporterId)) who.set(reporterId, counts);
       reports.set(messageId, who);
       return !wasHidden && isHidden(messageId);
     },
@@ -495,16 +500,16 @@ function createPostgresBackend(pg: Pool): PlazaBackend {
       }
     },
 
-    async report(messageId, reporterId) {
-      await pg.query(`INSERT INTO plaza_reports (message_id, reporter_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
-        messageId,
-        reporterId,
-      ]);
+    async report(messageId, reporterId, counts) {
+      await pg.query(
+        `INSERT INTO plaza_reports (message_id, reporter_id, counted) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [messageId, reporterId, counts],
+      );
       // One statement: of several concurrent reports past the threshold, only one gets the row.
       const hidden = await pg.query(
         `UPDATE plaza_messages SET hidden_at = now()
          WHERE id = $1 AND hidden_at IS NULL
-           AND (SELECT count(*) FROM plaza_reports WHERE message_id = $1) >= $2`,
+           AND (SELECT count(*) FROM plaza_reports WHERE message_id = $1 AND counted) >= $2`,
         [messageId, REPORTS_TO_HIDE],
       );
       return hidden.rowCount === 1;
@@ -601,11 +606,11 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
       return backend.getHistory();
     },
 
-    async report(messageId, reporterId) {
+    async report(messageId, reporterId, counts = true) {
       // findById already skips hidden messages (and replies of hidden posts) and malformed ids.
       const message = typeof messageId === "string" ? await backend.findById(messageId.toLowerCase()) : undefined;
       if (!message) return undefined;
-      return { hidden: await backend.report(message.id, reporterId), messageId: message.id };
+      return { hidden: await backend.report(message.id, reporterId, counts), messageId: message.id };
     },
   };
 }

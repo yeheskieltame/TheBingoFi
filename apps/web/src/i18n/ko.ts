@@ -919,6 +919,8 @@ export const ko: AppDictionary = {
     BANNED: "이 계정은 이용이 정지되었습니다.",
     NOT_FOUND: "찾을 수 없습니다.",
     CREDIT_CLOSED: "크레딧은 아직 이용할 수 없습니다.",
+    DAILY_GUEST_LIMIT:
+      "이 네트워크에서 오늘 게스트로 플레이할 수 있는 Daily 횟수를 모두 사용했습니다. 지갑을 연결해 플레이하거나 내일 다시 방문해 주세요.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "먼저 지갑을 연결하세요.",
     WALLET_NONCE_MISSING: "진행 중인 서명 요청이 없습니다. 지갑 연결을 다시 시작하세요.",
@@ -940,7 +942,7 @@ export const ko: AppDictionary = {
     INVALID_ATTACHMENT: "첨부가 올바르지 않습니다.",
     REPLY_TARGET_NOT_FOUND: "답글을 달려는 메시지가 사라졌습니다.",
     PLAY_FIRST:
-      "먼저 매치를 한 번 끝내 주세요. 그러면 클럽하우스에 글을 쓰고 클럽을 만들거나 가입할 수 있습니다. 스탬프는 바로 사용할 수 있습니다.",
+      "먼저 매치를 한 번 끝내 주세요. 그러면 클럽하우스에 글을 쓰고 스탬프를 남기며 클럽을 만들거나 가입할 수 있습니다.",
     CLUB_NAME_TAKEN: "이미 사용 중인 클럽 이름입니다.",
     CLUB_TAG_TAKEN: "이미 사용 중인 클럽 태그입니다.",
     CLUB_FULL: "클럽 정원(30명)이 가득 찼습니다.",

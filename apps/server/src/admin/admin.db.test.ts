@@ -1069,7 +1069,8 @@ test("admin.db.test.ts", { skip }, async (t) => {
     "rename pins the name for rooms, Plaza and clubs; the Daily board shows it; bans apply at once",
     async () => {
       const identity = createIdentityStore(pool);
-      const player = await insertPlayer({ nickname: "Soojin", createdAt: NOW });
+      // Wallet-linked: only those are listed on the Daily board.
+      const player = await insertPlayer({ nickname: "Soojin", wallet: `0x${"5".repeat(40)}`, createdAt: NOW });
       assert.equal(await identity.nicknameFor(player, "Soojin_ad"), "Soojin_ad", "the client's name before a rename");
       const daily = createLeaderboardStore(pool);
       await daily.submitScore("2026-10-06", {

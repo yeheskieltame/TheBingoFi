@@ -259,7 +259,7 @@ test("db.test.ts setup", { skip }, async (t) => {
 
   await t.test("dailyLeaderboard: submit + leaderboard round-trip via Postgres, board stored", async () => {
     const store = createLeaderboardStore(pool);
-    const accountId = (await createIdentityStore(pool).hello()).playerId;
+    const accountId = await linkedAccount();
 
     const result = await store.submitScore("2026-02-01", {
       nickname: "Alice",
@@ -269,7 +269,14 @@ test("db.test.ts setup", { skip }, async (t) => {
       board,
     });
     assert.equal(result.inserted, true);
-    assert.deepEqual(await store.getLeaderboard("2026-02-01"), [{ nickname: "Alice", score: 500, callsToBingo: 21 }]);
+    assert.deepEqual(
+      (await store.getLeaderboard("2026-02-01")).map((e) => ({
+        nickname: e.nickname,
+        score: e.score,
+        callsToBingo: e.callsToBingo,
+      })),
+      [{ nickname: "Alice", score: 500, callsToBingo: 21 }],
+    );
     const row = await pool!.query<{ board: number[] }>(`SELECT board FROM daily_scores WHERE player_id = $1`, [
       accountId,
     ]);
@@ -278,7 +285,7 @@ test("db.test.ts setup", { skip }, async (t) => {
 
   await t.test("dailyLeaderboard: the first play of the day is final (ON CONFLICT DO NOTHING)", async () => {
     const store = createLeaderboardStore(pool);
-    const accountId = (await createIdentityStore(pool).hello()).playerId;
+    const accountId = await linkedAccount();
 
     await store.submitScore("2026-02-02", { nickname: "Bob", score: 300, callsToBingo: 23, accountId, board });
     const repeat = await store.submitScore("2026-02-02", {
@@ -291,14 +298,21 @@ test("db.test.ts setup", { skip }, async (t) => {
 
     assert.equal(repeat.inserted, false);
     assert.deepEqual(repeat.play, { nickname: "Bob", score: 300, callsToBingo: 23, board });
-    assert.deepEqual(await store.getLeaderboard("2026-02-02"), [{ nickname: "Bob", score: 300, callsToBingo: 23 }]);
+    assert.deepEqual(
+      (await store.getLeaderboard("2026-02-02")).map((e) => ({
+        nickname: e.nickname,
+        score: e.score,
+        callsToBingo: e.callsToBingo,
+      })),
+      [{ nickname: "Bob", score: 300, callsToBingo: 23 }],
+    );
     assert.deepEqual(await store.getPlayedDates(accountId), ["2026-02-02"]);
   });
 
   await t.test("dailyLeaderboard: equal scores rank by submitted_at, earliest first", async () => {
     const store = createLeaderboardStore(pool);
     for (const nickname of ["Zed", "Amy", "Kim"]) {
-      const accountId = (await createIdentityStore(pool).hello()).playerId;
+      const accountId = await linkedAccount();
       await store.submitScore("2026-02-03", { nickname, score: 700, callsToBingo: 19, accountId, board });
     }
     const names = (await store.getLeaderboard("2026-02-03")).map((e) => e.nickname);
@@ -307,10 +321,7 @@ test("db.test.ts setup", { skip }, async (t) => {
 
   await t.test("dailyLeaderboard: only the viewer's row carries `me`, whatever its nickname", async () => {
     const store = createLeaderboardStore(pool);
-    const [a, b] = [
-      (await createIdentityStore(pool).hello()).playerId,
-      (await createIdentityStore(pool).hello()).playerId,
-    ];
+    const [a, b] = [await linkedAccount(), await linkedAccount()];
     await store.submitScore("2026-02-04", { nickname: "Ella", score: 700, callsToBingo: 19, accountId: a, board });
     await store.submitScore("2026-02-04", { nickname: "Ella", score: 600, callsToBingo: 20, accountId: b, board });
     assert.deepEqual(
@@ -927,6 +938,77 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.equal(raised, 1);
     await pool!.query(`UPDATE account_flags SET status = 'dismissed' WHERE account_id = $1`, [accountId]);
     assert.equal((await store.recordMatch(vsBot(accountId, 1))).flags.length, 1);
+  });
+
+  await t.test(
+    "BIN-68 points: uncounted wins pay played only, persist win_counted, and raise farmed_wins",
+    async () => {
+      const host = await linkedAccount();
+      const store = points();
+      const raised = [];
+      for (let i = 0; i < 5; i++) {
+        const record = pvp(host, await linkedAccount());
+        const [win, loss] = record.participants;
+        const result = await store.recordMatch({ ...record, participants: [{ ...win!, winCounted: false }, loss!] });
+        assert.deepEqual(
+          result.awards.filter((a) => a.accountId === host).map((a) => a.kind),
+          ["match_played"],
+        );
+        raised.push(...result.flags.filter((f) => f.kind === "farmed_wins"));
+      }
+      assert.deepEqual(
+        raised.map((f) => [f.accountId, f.detail.uncounted, f.detail.counted]),
+        [[host, 5, 0]],
+      );
+      const { rows } = await pool!.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM match_participants WHERE account_id = $1 AND won AND NOT win_counted`,
+        [host],
+      );
+      assert.equal(rows[0]!.n, 5);
+    },
+  );
+
+  await t.test("BIN-68 clubs: VS Bot wins count 3 per account and UTC day", async () => {
+    const accountId = await linkedAccount();
+    const clubs = createClubStore(pool);
+    const club = await clubs.create(
+      { accountId, nickname: "Botter" },
+      `Bots ${randomBytes(3).toString("hex")}`,
+      tagOf(),
+    );
+    const week = "2026-W42";
+    for (let i = 0; i < 3; i++) assert.ok(await clubs.recordWin(accountId, week, "2026-10-14"));
+    assert.equal(await clubs.recordWin(accountId, week, "2026-10-14"), undefined);
+    assert.ok(await clubs.recordWin(accountId, week), "a human win is not capped");
+    assert.equal((await clubs.detail(club, week, undefined))!.goal.progress, 4);
+  });
+
+  await t.test("BIN-68 plaza: reports that don't count are stored but never hide", async () => {
+    const plaza = createPlazaStore(pool);
+    const message = await plaza.addMessage("socket-b68", { nickname: "Ann", text: "fine post" }, 12_000);
+    for (let i = 0; i < 4; i++) {
+      assert.equal((await plaza.report(message.id, await linkedAccount(), false))?.hidden, false);
+    }
+    const { rows } = await pool!.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM plaza_reports WHERE message_id = $1 AND NOT counted`,
+      [message.id],
+    );
+    assert.equal(rows[0]!.n, 4);
+    assert.ok((await plaza.getHistory()).some((m) => m.id === message.id));
+  });
+
+  await t.test("BIN-68 dailyLeaderboard: a guest's play is stored but not listed", async () => {
+    const store = createLeaderboardStore(pool);
+    const guest = (await createIdentityStore(pool).hello()).playerId;
+    await store.submitScore("2026-02-19", {
+      nickname: "Probe",
+      score: 1000,
+      callsToBingo: 16,
+      accountId: guest,
+      board,
+    });
+    assert.deepEqual(await store.getLeaderboard("2026-02-19", guest), []);
+    assert.deepEqual(await store.getPlayedDates(guest), ["2026-02-19"]);
   });
 
   await t.test("points: a frozen season pays nothing", async () => {

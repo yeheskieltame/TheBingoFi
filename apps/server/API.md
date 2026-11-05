@@ -348,12 +348,19 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   pass `PLAY_FIRST`), referral qualification, club win or feed card. The last seat standing is credited the win
   even while it is away inside its grace. A forfeited seat gets no quest progress from calls made after it left. The
   draft clock starts no match while no human is connected.
+- **Wins over throwaway accounts.** A win against humans counts (match won BP, `match_won` quests and XP, the win
+  card, Club Battle) only when at least one other human at the table was *established* when the match started: an
+  account at least 24h old, with 3+ counted matches, or with a linked wallet (`identity/established.ts`). Otherwise
+  the match still finishes normally, `match:ended` names the winner and everyone gets the played match (XP, played
+  BP, played quests); only the win credits nothing. VS Bot wins are unaffected.
+- **Clubhouse stamps.** `feed:react` needs one finished match, like posting (`PLAY_FIRST`).
 - **Ties.** When one call or skill gives several players 5 lines, the actor wins, then turn order;
   `match:ended.tiedWith` lists the others. Actions after the end ack `MATCH_FINISHED`.
 - **Who starts.** The first turn is random.
 - **Rate limit.** Every client event spends from a per-socket token bucket (30, refilling 10/s); past it the ack is
   `RATE_LIMITED`. New guest accounts (a token-less or unknown `identity:hello`, or the automatic fallback) spend from
-  a per-network bucket (30, refilling one per 6 s; the last `X-Forwarded-For` hop, loopback exempt).
+  a per-network bucket (30, refilling one per 6 s; the last `X-Forwarded-For` hop, loopback exempt). A network is
+  an IPv4 address or an IPv6 /64, so rotating addresses inside one /64 shares the bucket.
 - Room codes are 8 characters.
 
 ### Quick Match & Room Browser (docs/gameplay.mdx)
@@ -978,8 +985,8 @@ Cards carry the nickname and the linked `wallet` when there is one. They never c
 | Event | Payload | Ack / data | Notes |
 |---|---|---|---|
 | `feed:history` | `{ before?: number, beforeId?: string }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). For the next page send the last card's `at` and `id`: the id breaks ties, so cards from the same millisecond aren't skipped. `INVALID_PAYLOAD` for a `before` outside the Date range or a malformed `beforeId`. `mine` lists the caller's own stamps. Also subscribes the socket to the Clubhouse broadcasts below. |
-| `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`); two quick toggles cancel out. `eventId` comes back (and is broadcast) as stored, lower-case. `NOT_FOUND` for an unknown card. |
-| `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player; needs `identity:hello` and one finished match (`PLAY_FIRST`), like posting. Three distinct reporters hide the message (and its replies) for everyone. `hidden` is true only for the report that hid it. |
+| `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`); two quick toggles cancel out. Needs one finished match (`PLAY_FIRST`). `eventId` comes back (and is broadcast) as stored, lower-case. `NOT_FOUND` for an unknown card. |
+| `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player; needs `identity:hello` and one finished match (`PLAY_FIRST`), like posting. Three distinct established reporters (24h old, 3+ counted matches or a linked wallet) hide the message (and its replies) for everyone; other reports are stored for the back office but hide nothing. `hidden` is true only for the report that hid it. |
 
 Broadcasts go to every socket with the Clubhouse open (its first `feed:history` or `plaza:history` subscribes it; a reconnected socket asks again):
 
@@ -989,7 +996,7 @@ Broadcasts go to every socket with the Clubhouse open (its first `feed:history` 
 
 The server also guards free text:
 
-- `plaza:send` and `plaza:report` need one finished match on the account, or they answer `PLAY_FIRST`. Stamps don't need one.
+- `plaza:send`, `plaza:report` and `feed:react` (stamps) need one finished match on the account, or they answer `PLAY_FIRST`.
 - Blocked words in Plaza text and result-card opponents are replaced with asterisks (`social/moderation.ts`). Matching folds case, full-width and accented letters, look-alike Cyrillic/Greek letters, leetspeak (`1` and `|` read as i or l, `9`/`6` as g), `_ - .` and zero-width characters inside a word, spaced-out letters and glued words; a short allowlist keeps innocent compounds (출시발표, 시발점, Scunthorpe) intact.
 - Nicknames and club names with a blocked word are refused.
 - Muting a player happens in the client only.
@@ -1027,7 +1034,7 @@ the server knows it.
 
 Clubs live in `social/clubStore.ts`. A club holds 30 players at most, and each player can be in one club.
 
-- **Wins:** a newsworthy win counts for the winner's club. That means a BINGO against players or a VS Bot Lv5+, not a forfeit. Like match BP, a win over an opponent the pair already played 3 human matches with in the last 24h (`repeatPairLimit`) doesn't count.
+- **Wins:** a newsworthy win counts for the winner's club. That means a BINGO against players or a VS Bot Lv5+, not a forfeit. Like match BP, a win over an opponent the pair already played 3 human matches with in the last 24h (`repeatPairLimit`), or over no established opponent (see "Wins over throwaway accounts"), doesn't count. At most 3 VS Bot wins per player and UTC day count.
 - **Only current members count:** the score, the goal's progress and the roster sum the same people. A player who leaves takes their wins along; they come back if they rejoin the same week.
 - **Weekly goal:** every member's wins count toward a shared target of 5 per member, between 10 and 100. The first win that meets it seals the week: it posts the one `club_goal` card of the week, `goal.reached` stays `true`, and `goal.target` stays the one it was met at, whoever joins or leaves later. A target that drops below the progress (a member left) is sealed by the next win.
 - **Club Battle:** the weekly score is the sum of the top 10 members' wins. Weeks are ISO weeks in UTC.
@@ -1167,11 +1174,19 @@ Clubhouse `daily_played` card only once the account has finished a match
 (the Plaza's `PLAY_FIRST` gate) - playing itself needs no match. A banned account gets **403
 `BANNED`** and nothing is recorded.
 
+Guests (no linked wallet) play and get their result, but earn no BP and are
+not listed on the leaderboard. One network (the last `X-Forwarded-For` hop:
+an IPv4 address or an IPv6 /64; loopback exempt) gets 3 guest plays per UTC
+day; the next guest's first play answers **429 `DAILY_GUEST_LIMIT`**. A
+repeat play (it only returns the stored result) and wallet-linked accounts
+are never refused.
+
 ### `GET /daily/leaderboard`
 
-Today's top 50, one row per account (two accounts may share a nickname),
-sorted by `score` desc; on a tie the earlier submission ranks first. `wallet`
-is present when the player linked one (their `/profile/:address`). With an
+Today's top 50 wallet-linked accounts, one row per account (two accounts may
+share a nickname), sorted by `score` desc; on a tie the earlier submission
+ranks first. Guest plays are left out (a guest who links a wallet appears with
+the play it already made). `wallet` links the row to `/profile/:address`. With an
 optional `Authorization: Bearer <token>`, the caller's own row carries
 `"me": true` (nicknames are not unique); no token or a dead one is just an
 anonymous read, never a 401. Not cached (`Cache-Control: no-store`). Banned
@@ -1332,9 +1347,12 @@ records and review flags live in `apps/server/src/points/`.
   once per period, and a capped-out quest could never pay again.
 - **Anti-collusion.** No match BP for a match under 8 calls, for a forfeited
   seat, or — between humans — for a pair that already played 3 matches
-  together in the last 24h. Review flags are raised (one open flag per kind
-  per account) for 30+ bot wins, 10+ forfeits, or a pair reaching 10 matches
-  together, each within 24h.
+  together in the last 24h. A win over no established opponent (see "Wins
+  over throwaway accounts") earns the played BP only. Review flags are raised
+  (one open flag per kind per account) for 30+ bot wins, 10+ forfeits, or a
+  pair reaching 10 matches together, each within 24h, and `farmed_wins` when
+  5+ human wins in a UTC day were over no established opponent and outnumber
+  the day's counted human wins. Flags never ban.
 - **Recording.** Every finished match (BINGO or forfeit) is recorded once, in
   one transaction: `match_results`, `match_participants` (human seats only),
   ledger rows (`source_id` `match:<matchId>:<kind>:<accountId>`, so a replay
@@ -1800,6 +1818,7 @@ wire with exactly the code the engine threw.
 | --- | --- |
 | `UNAUTHORIZED` | HTTP call without a valid `Authorization: Bearer <identity token>` (`POST /daily/play`, `GET /points/me`). HTTP 401. |
 | `BANNED` | The account is banned: room actions, `plaza:send` and `POST /daily/play` (HTTP 403). `identity:hello` still succeeds. |
+| `DAILY_GUEST_LIMIT` | `POST /daily/play` from a guest whose network already used its 3 guest plays today (HTTP 429). |
 
 ### Wallet link
 
@@ -1835,7 +1854,7 @@ wire with exactly the code the engine threw.
 | `MESSAGE_TOO_LONG` | `text` is over 280 chars. |
 | `INVALID_ATTACHMENT` | `skillId`/`attachment` failed shape validation for its `kind`. |
 | `REPLY_TARGET_NOT_FOUND` | `replyTo` points at a message that doesn't exist. |
-| `PLAY_FIRST` | Posting in the Clubhouse, or founding/joining a club, needs one finished match on the account (`plazaMinMatches`). |
+| `PLAY_FIRST` | Posting, reporting or stamping in the Clubhouse, or founding/joining a club, needs one finished match on the account (`plazaMinMatches`). |
 | `INVALID_CLUB_NAME` | Club name or tag breaks the naming rules, contains a blocked word, or (a name) is reserved. |
 | `NOT_IN_CLUB` | The caller has no club. |
 | `ALREADY_IN_CLUB` | The caller is in a club; leave it first. |

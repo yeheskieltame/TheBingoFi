@@ -108,6 +108,8 @@ import { getPointsConfig } from "../liveops/liveOps.ts";
 import { createChainClient, loadChainConfig } from "../chain/config.ts";
 import { setBounded } from "../boundedMap.ts";
 import { serverError } from "../errors.ts";
+import { clientNetwork } from "../clientIp.ts";
+import { isEstablished } from "../identity/established.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
 import { createSiweChallenges, type SignatureVerifier } from "../identity/siwe.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
@@ -286,6 +288,13 @@ export interface RealtimeServerOptions {
   readonly plazaMinMatches?: number;
   /** Clubs and the weekly Club Battle (social/clubStore.ts). */
   readonly clubStore?: ClubStore;
+  /**
+   * Whether an account is established (../identity/established.ts): who a
+   * human win must be over to count, and whose Plaza reports count toward
+   * hiding a post. Default: read from `identity` and progression; tests
+   * that don't exercise the rule pass `async () => true`.
+   */
+  readonly isEstablished?: (accountId: string) => Promise<boolean>;
 }
 
 // -- wire types ---------------------------------------------------------
@@ -570,16 +579,9 @@ function challengeOwners(socket: RealtimeSocket): string[] {
 /** Per server: throws RATE_LIMITED when the socket's network minted too many guest accounts. */
 const mintGuardsByServer = new WeakMap<RealtimeServer, (socket: RealtimeSocket) => void>();
 
-/**
- * The client's network for per-network limits: the last X-Forwarded-For hop
- * (set by the reverse proxy in production), else the peer address. Undefined
- * for loopback - local dev and playtests are never limited.
- */
+/** The client's network for per-network limits (an IPv4 address or an IPv6 /64), see ../clientIp.ts. */
 function clientIp(socket: RealtimeSocket): string | undefined {
-  const forwarded = socket.handshake.headers["x-forwarded-for"];
-  const hop = typeof forwarded === "string" ? forwarded.split(",").at(-1)?.trim() : undefined;
-  const ip = hop || socket.handshake.address;
-  return /^(127\.|::1$|::ffff:127\.)/.test(ip) ? undefined : ip;
+  return clientNetwork(socket.handshake.headers["x-forwarded-for"], socket.handshake.address);
 }
 
 function joinSocketToRoom(socket: RealtimeSocket, code: string, playerId: string): void {
@@ -783,19 +785,67 @@ function matchCountsFor(match: MatchState): boolean {
   return matchCounts(callCount(match), getPointsConfig());
 }
 
+/** Per server: whether an account is established (../identity/established.ts); RealtimeServerOptions.isEstablished. */
+const establishedCheckByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<boolean>>();
+/** The human seats' accounts that were established when the room's current match started; read once per match. */
+const establishedByRoom = new WeakMap<
+  Room,
+  { readonly matchId: string | undefined; readonly accounts: Promise<ReadonlySet<string>> }
+>();
+
+/** Primed by onMatchStarted, so the standing is read before this match can change it. A failed read counts as not established. */
+function establishedAtStart(io: RealtimeServer, room: Room): Promise<ReadonlySet<string>> {
+  const cached = establishedByRoom.get(room);
+  if (cached && cached.matchId === room.matchId) return cached.accounts;
+  const check = establishedCheckByServer.get(io);
+  const ids = room.players.flatMap((p) => (p.accountId ? [p.accountId] : []));
+  const accounts = Promise.all(
+    ids.map(async (id) => {
+      const established = await (check ? check(id) : Promise.resolve(true)).catch((err: unknown) => {
+        console.error(`[realtime] established check for ${id} failed:`, err);
+        return false;
+      });
+      return established ? id : undefined;
+    }),
+  ).then((found) => new Set(found.filter((id): id is string => id !== undefined)));
+  establishedByRoom.set(room, { matchId: room.matchId, accounts });
+  return accounts;
+}
+
 /**
- * Whose win is credited: nobody's in a match that doesn't count. A winner who
- * is away is still inside their reconnect grace (an expired grace forfeits the
- * seat, and a forfeited seat never wins), so the last seat standing is credited.
+ * BIN-68: a human-vs-human win counts (match_won BP, win quests and XP, the
+ * win card, Club Battle) only when another human at the table was
+ * established at match start, so a host can't farm throwaway guests. A VS
+ * Bot win has its own caps.
  */
-function creditedWinnerId(match: MatchState): string | undefined {
-  return matchCountsFor(match) ? match.winnerId : undefined;
+async function winCounts(io: RealtimeServer, room: Room, winnerSeatId: string): Promise<boolean> {
+  if (room.bot) return true;
+  const winner = accountIdFor(room, winnerSeatId);
+  return [...(await establishedAtStart(io, room))].some((id) => id !== winner);
+}
+
+/**
+ * Whose win is credited: nobody's in a match that doesn't count, nor over no
+ * established opponent (winCounts). A winner who is away is still inside their
+ * reconnect grace (an expired grace forfeits the seat, and a forfeited seat
+ * never wins), so the last seat standing is credited.
+ */
+async function creditedWinnerId(io: RealtimeServer, room: Room, match: MatchState): Promise<string | undefined> {
+  if (!matchCountsFor(match) || !match.winnerId) return undefined;
+  return (await winCounts(io, room, match.winnerId)) ? match.winnerId : undefined;
 }
 
 /** Drops the match_played/match_won events a finished match doesn't credit; friend_invited follows match_played. */
-function creditedEvents(match: MatchState, events: readonly GameEvent[]): readonly GameEvent[] {
+async function creditedEvents(
+  io: RealtimeServer,
+  room: Room,
+  match: MatchState,
+  events: readonly GameEvent[],
+): Promise<readonly GameEvent[]> {
   const counts = matchCountsFor(match);
-  const winnerId = creditedWinnerId(match);
+  const winnerId = events.some((event) => event.type === "match_won")
+    ? await creditedWinnerId(io, room, match)
+    : undefined;
   return events.filter((event) =>
     event.type === "match_played" ? counts : event.type === "match_won" ? event.playerId === winnerId : true,
   );
@@ -807,7 +857,7 @@ async function processQuestEvents(
   prevMatch: MatchState,
   nextMatch: MatchState,
 ): Promise<void> {
-  const derived = creditedEvents(nextMatch, eventsFromCall(prevMatch, nextMatch));
+  const derived = await creditedEvents(io, room, nextMatch, eventsFromCall(prevMatch, nextMatch));
   const events = withFriendInvites(room, augmentEventsForBot(room, derived));
   if (events.length === 0) return;
 
@@ -860,22 +910,26 @@ const WIN_CARD_GAP_MS = 10 * 60_000;
 const lastWinCardAt = new Map<string, number>();
 
 /** The winner's seat when the win counts socially: a BINGO (not a forfeit) against players or a Bot of FEED_MIN_BOT_LEVEL+. */
-function newsworthyWinner(
+async function newsworthyWinner(
+  io: RealtimeServer,
   room: Room,
   reason: MatchEndReason | undefined,
-): (RoomPlayer & { accountId: string }) | undefined {
+): Promise<(RoomPlayer & { accountId: string }) | undefined> {
   const match = room.match;
-  if (!match?.winnerId || reason === "forfeit" || creditedWinnerId(match) !== match.winnerId) return undefined;
+  if (!match?.winnerId || reason === "forfeit") return undefined;
+  if ((await creditedWinnerId(io, room, match)) !== match.winnerId) return undefined;
   if (room.bot && room.bot.level < FEED_MIN_BOT_LEVEL) return undefined;
   const seat = room.players.find((p) => p.playerId === match.winnerId);
   return seat?.accountId ? (seat as RoomPlayer & { accountId: string }) : undefined;
 }
 
-/** The winner's feed card for a newsworthy win, at most one per WIN_CARD_GAP_MS. */
-async function postWinCard(activity: ActivityStore, room: Room, reason: MatchEndReason | undefined): Promise<void> {
+/** The newsworthy winner's (newsworthyWinner) feed card, at most one per WIN_CARD_GAP_MS. */
+async function postWinCard(
+  activity: ActivityStore,
+  room: Room,
+  seat: RoomPlayer & { accountId: string },
+): Promise<void> {
   const match = room.match!;
-  const seat = newsworthyWinner(room, reason);
-  if (!seat) return;
   const now = Date.now();
   if (now - (lastWinCardAt.get(seat.accountId) ?? 0) < WIN_CARD_GAP_MS) return;
   setBounded(lastWinCardAt, seat.accountId, now);
@@ -916,19 +970,30 @@ const clubsByServer = new WeakMap<RealtimeServer, ClubStore>();
 /** Per server: qualify a finisher's pending referral (needs the server's identity + referral stores). */
 const referralQualifiersByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<void>>();
 
-/** What the points store records for a finished match; bot seats have no account and are left out. */
-function matchRecordFor(room: Room, reason: MatchEndReason | undefined, endedAt: Date): MatchRecord | undefined {
+/**
+ * What the points store records for a finished match; bot seats have no
+ * account and are left out. `winCounted` false marks a win over no
+ * established opponent (winCounts): history, but no match_won BP.
+ */
+function matchRecordFor(
+  room: Room,
+  reason: MatchEndReason | undefined,
+  endedAt: Date,
+  winCounted: boolean,
+): MatchRecord | undefined {
   const match = room.match;
   if (!match || !room.matchId) return undefined;
   const participants: MatchRecord["participants"][number][] = [];
   for (const player of match.players) {
     const seat = room.players.find((p) => p.playerId === player.id);
     if (!seat?.accountId || participants.some((p) => p.accountId === seat.accountId)) continue;
+    const won = match.winnerId === player.id;
     participants.push({
       accountId: seat.accountId,
       nickname: seat.nickname,
-      won: match.winnerId === player.id,
+      won,
       forfeited: player.forfeited === true,
+      ...(won && !winCounted ? { winCounted: false } : {}),
     });
   }
   return {
@@ -1013,7 +1078,8 @@ async function recordMatchEnd(
   reason?: MatchEndReason,
 ): Promise<void> {
   rememberLastMatch(room);
-  const record = matchRecordFor(room, reason, new Date());
+  const winCounted = match.winnerId ? await winCounts(io, room, match.winnerId) : true;
+  const record = matchRecordFor(room, reason, new Date(), winCounted);
   const points = pointsByServer.get(io);
   let repeatPair: readonly string[] = [];
   if (record && points) {
@@ -1039,13 +1105,18 @@ async function recordMatchEnd(
     ...(tiedWith.length > 0 ? { tiedWith } : {}),
   });
   const activity = activityByServer.get(io);
-  if (activity) await postWinCard(activity, room, reason);
+  const winner = await newsworthyWinner(io, room, reason);
+  if (activity && winner) await postWinCard(activity, room, winner);
   const clubs = clubsByServer.get(io);
-  const winner = newsworthyWinner(room, reason);
   // Like match BP, a win over an opponent the pair already played repeatPairLimit times today doesn't count.
   if (clubs && winner && !repeatPair.includes(winner.accountId)) {
     try {
-      const credited = await clubs.recordWin(winner.accountId, periodKeyFor("weekly", today()));
+      // VS Bot wins count for at most CLUB_BOT_WINS_PER_DAY per account and UTC day (social/clubStore.ts).
+      const credited = await clubs.recordWin(
+        winner.accountId,
+        periodKeyFor("weekly", today()),
+        room.bot ? today() : undefined,
+      );
       if (credited?.reachedGoal && activity) {
         await activity.add({
           accountId: winner.accountId,
@@ -1391,7 +1462,18 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   clubsByServer.set(io, clubs);
   const clubCards = createClubCardThrottle();
 
-  /** The spam/abuse gate for free text and clubs: the account must have finished plazaMinMatches matches. */
+  const established =
+    opts.isEstablished ??
+    (async (accountId: string): Promise<boolean> => {
+      // One read at a time, cheapest first: most opponents are wallet-linked or old enough.
+      if ((await identity.walletOf(accountId)) !== null) return true;
+      const facts = { walletLinked: false, createdAt: await identity.createdAt(accountId), matchesPlayed: 0 };
+      if (isEstablished(facts)) return true;
+      return isEstablished({ ...facts, matchesPlayed: (await getProgression(accountId)).matchesPlayed });
+    });
+  establishedCheckByServer.set(io, established);
+
+  /** The spam/abuse gate for free text, stamps and clubs: the account must have finished plazaMinMatches matches. */
   async function assertPlayed(accountId: string | undefined): Promise<void> {
     if (plazaMinMatches <= 0) return;
     const played = accountId ? (await getProgression(accountId)).matchesPlayed : 0;
@@ -1558,6 +1640,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   });
 
   function onMatchStarted(room: Room): void {
+    if (!room.bot) void establishedAtStart(io, room);
     broadcastMatchState(io, room);
     maybeScheduleBotTurn(io, room, botDelayMs);
   }
@@ -2370,7 +2453,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
         if (!accountId) throw serverError("PLAY_FIRST", "Finish a match first");
         await assertNotBanned(accountId);
         await assertPlayed(accountId);
-        const result = await plaza.report(payload?.messageId, accountId);
+        // A report from an account that isn't established is kept for the back office but hides nothing.
+        const result = await plaza.report(payload?.messageId, accountId, await established(accountId));
         if (!result) throw serverError("NOT_FOUND", "No such message");
         ack({ ok: true, hidden: result.hidden });
         if (result.hidden) io.to(CLUBHOUSE_CHANNEL).emit("plaza:hidden", { messageId: result.messageId });
@@ -2452,6 +2536,7 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
       safeHandler<FeedReactPayload, FeedReactAckData>(async (payload, ack) => {
         const accountId = await ensureAccountId(socket, identity);
         await assertNotBanned(accountId);
+        await assertPlayed(accountId);
         if (typeof payload?.eventId !== "string" || !isStamp(payload?.stamp)) {
           throw serverError("INVALID_PAYLOAD", "eventId and a known stamp are required");
         }

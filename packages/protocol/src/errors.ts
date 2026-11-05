@@ -49,6 +49,7 @@ export type ErrorCode =
   | "BANNED"
   | "NOT_FOUND"
   | "CREDIT_CLOSED"
+  | "DAILY_GUEST_LIMIT"
   // -- wallet link ----------------------------------------------------
   | "WALLET_NOT_LINKED"
   | "WALLET_NONCE_MISSING"
@@ -151,6 +152,7 @@ export const ALL_ERROR_CODES = [
   "BANNED",
   "NOT_FOUND",
   "CREDIT_CLOSED",
+  "DAILY_GUEST_LIMIT",
   // -- wallet link ----------------------------------------------------
   "WALLET_NOT_LINKED",
   "WALLET_NONCE_MISSING",

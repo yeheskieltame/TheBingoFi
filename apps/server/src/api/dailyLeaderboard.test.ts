@@ -10,8 +10,11 @@ import { createLeaderboardStore, type DailySubmission } from "./dailyLeaderboard
 
 const BOARD = Array.from({ length: 25 }, (_, i) => i + 1);
 
-function play(accountId: string, nickname: string, score: number): DailySubmission {
-  return { accountId, nickname, score, callsToBingo: 26 - score / 100, board: BOARD };
+const WALLET = `0x${"a".repeat(40)}`;
+
+/** A wallet-linked account's play; `wallet` null for a guest's. */
+function play(accountId: string, nickname: string, score: number, wallet: string | null = WALLET): DailySubmission {
+  return { accountId, nickname, score, callsToBingo: 26 - score / 100, board: BOARD, ...(wallet ? { wallet } : {}) };
 }
 
 describe("dailyLeaderboard (in-memory)", () => {
@@ -30,8 +33,10 @@ describe("dailyLeaderboard (in-memory)", () => {
 
     assert.equal(first.inserted, true);
     assert.equal(repeat.inserted, false);
-    assert.deepEqual(repeat.play, { nickname: "Alice", score: 500, callsToBingo: 21, board: BOARD });
-    assert.deepEqual(await store.getLeaderboard("2026-08-01"), [{ nickname: "Alice", score: 500, callsToBingo: 21 }]);
+    assert.deepEqual(repeat.play, { nickname: "Alice", score: 500, callsToBingo: 21, wallet: WALLET, board: BOARD });
+    assert.deepEqual(await store.getLeaderboard("2026-08-01"), [
+      { nickname: "Alice", score: 500, callsToBingo: 21, wallet: WALLET },
+    ]);
   });
 
   it("records one date per day played, per account", async () => {
@@ -51,8 +56,8 @@ describe("dailyLeaderboard (in-memory)", () => {
     await store.submitScore("2026-08-01", play("acc-2", "Alice", 600));
 
     assert.deepEqual(await store.getLeaderboard("2026-08-01"), [
-      { nickname: "Alice", score: 800, callsToBingo: 18 },
-      { nickname: "Alice", score: 600, callsToBingo: 20 },
+      { nickname: "Alice", score: 800, callsToBingo: 18, wallet: WALLET },
+      { nickname: "Alice", score: 600, callsToBingo: 20, wallet: WALLET },
     ]);
   });
 
@@ -64,5 +69,18 @@ describe("dailyLeaderboard (in-memory)", () => {
 
     const names = (await store.getLeaderboard("2026-08-01")).map((e) => e.nickname);
     assert.deepEqual(names, ["Bea", "Zed", "Amy"]);
+  });
+
+  it("BIN-68: lists wallet-linked plays only; a guest's play still counts for its own streak", async () => {
+    const store = createLeaderboardStore(undefined);
+    const guest = await store.submitScore("2026-08-01", play("guest", "Probe", 1000, null));
+    await store.submitScore("2026-08-01", play("acc-1", "Alice", 500));
+
+    assert.equal(guest.inserted, true);
+    assert.deepEqual(
+      (await store.getLeaderboard("2026-08-01", "guest")).map((e) => e.nickname),
+      ["Alice"],
+    );
+    assert.deepEqual(await store.getPlayedDates("guest"), ["2026-08-01"]);
   });
 });

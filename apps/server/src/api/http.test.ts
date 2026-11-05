@@ -238,7 +238,7 @@ test("POST /daily/play marks only the complete lines' cells, not every called nu
 });
 
 test("POST /daily/play scores against the server's day, ignoring a backdated body date", async () => {
-  const { accountId, token } = await newAccount();
+  const { accountId, token } = await linkedAccount(WALLET_A);
   const { body } = await post(
     "/daily/play",
     { nickname: "Backdater", board: identityBoard(), date: "2026-08-01" },
@@ -253,7 +253,7 @@ test("POST /daily/play scores against the server's day, ignoring a backdated bod
 });
 
 test("POST /daily/play: the first play of the day is final; a repeat gets the stored result back", async () => {
-  const { token } = await newAccount();
+  const { token } = await linkedAccount(WALLET_A);
   const shifted = identityBoard().map((n) => (n % 25) + 1);
   const shiftedResult = playChallenge(shifted, SERVER_DAY, dailyCallSequence(TEST_SALT, SERVER_DAY));
 
@@ -343,8 +343,8 @@ test("POST /daily/play with an oversized body is a 400, not a crash", async () =
 
 test("GET /daily/leaderboard is today's board, keyed by account; ?date= is ignored", async () => {
   // Two accounts may share a nickname - each keeps its own row.
-  for (let i = 0; i < 2; i++) {
-    const { token } = await newAccount();
+  for (const wallet of [WALLET_A, WALLET_B]) {
+    const { token } = await linkedAccount(wallet);
     await post("/daily/play", { nickname: "Alice", board: identityBoard() }, token);
   }
   for (const path of ["/daily/leaderboard", "/daily/leaderboard?date=2026-08-01"]) {
@@ -360,8 +360,8 @@ test("GET /daily/leaderboard is today's board, keyed by account; ?date= is ignor
 });
 
 test("GET /daily/leaderboard tags only the viewer's own row, even when another account shares the name", async () => {
-  const first = await newAccount();
-  const second = await newAccount();
+  const first = await linkedAccount(WALLET_A);
+  const second = await linkedAccount(WALLET_B);
   await post("/daily/play", { nickname: "Ella", board: identityBoard() }, first.token);
   await post("/daily/play", { nickname: "Ella", board: [...identityBoard()].reverse() }, second.token);
 
@@ -410,7 +410,50 @@ test("a Daily play reaches the Clubhouse feed only past the PLAY_FIRST gate; pla
     cards.map((e) => e.nickname),
     ["Veteran"],
   );
-  assert.equal((await leaderboardStore.getLeaderboard(SERVER_DAY)).length, 2);
+  for (const { accountId } of [fresh, veteran]) {
+    assert.deepEqual(await leaderboardStore.getPlayedDates(accountId), [SERVER_DAY]);
+  }
+});
+
+test("BIN-68: a guest's Daily play gets its result but no BP or leaderboard row; one network gets 3 guest plays a day", async () => {
+  const network = { "x-forwarded-for": "203.0.113.5, 198.51.100.7" };
+  const play = (token: string, headers: Record<string, string> = network) =>
+    fetch(`${baseUrl}/daily/play`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...headers },
+      body: JSON.stringify({ nickname: "Probe", board: identityBoard() }),
+    });
+
+  const guests = [];
+  for (let i = 0; i < 3; i++) {
+    const guest = await newAccount();
+    guests.push(guest);
+    const res = await play(guest.token);
+    assert.equal(res.status, 200, `guest ${i + 1}`);
+    assert.equal(((await res.json()) as { ok: boolean }).ok, true);
+  }
+  assert.deepEqual(await get("/daily/leaderboard").then((r) => r.body.ok && r.body.data), []);
+  assert.equal(await pointsStore.seasonBalance(guests[0]!.accountId), 0);
+
+  const fourth = await play((await newAccount()).token);
+  assert.equal(fourth.status, 429);
+  assert.equal(((await fourth.json()) as { code?: string }).code, "DAILY_GUEST_LIMIT");
+  // The same /64 is the same network; a repeat play and a wallet-linked account are never refused.
+  const v6 = (ip: string) => ({ "x-forwarded-for": ip });
+  for (let i = 1; i <= 3; i++)
+    assert.equal((await play((await newAccount()).token, v6(`2001:db8:5:6::${i}`))).status, 200);
+  assert.equal((await play((await newAccount()).token, v6("2001:db8:5:6:ffff::9"))).status, 429);
+  assert.equal((await play(guests[0]!.token)).status, 200, "a repeat only reads back the stored result");
+  const linked = await linkedAccount(WALLET_A);
+  assert.equal((await play(linked.token)).status, 200);
+  assert.deepEqual(
+    await get("/daily/leaderboard").then(
+      (r) => r.body.ok && (r.body.data as { wallet?: string }[]).map((e) => e.wallet),
+    ),
+    [WALLET_A],
+  );
+  // Loopback (local dev, playtests) is never capped.
+  assert.equal((await play((await newAccount()).token, {})).status, 200);
 });
 
 test("GET /daily/leaderboard on a day nobody played yet returns an empty array", async () => {

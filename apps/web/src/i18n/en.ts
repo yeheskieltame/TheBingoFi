@@ -1075,6 +1075,8 @@ export const en = {
     BANNED: "This account has been suspended.",
     NOT_FOUND: "That couldn't be found.",
     CREDIT_CLOSED: "Credit isn't available yet.",
+    DAILY_GUEST_LIMIT:
+      "Today's guest Daily plays from this network are used up. Link a wallet to play, or come back tomorrow.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "Link your wallet first.",
     WALLET_NONCE_MISSING: "No signing request is open. Start the wallet link again.",
@@ -1095,8 +1097,7 @@ export const en = {
     MESSAGE_TOO_LONG: "That message is too long.",
     INVALID_ATTACHMENT: "That attachment isn't valid.",
     REPLY_TARGET_NOT_FOUND: "The message you're replying to is gone.",
-    PLAY_FIRST:
-      "Finish one match first. Then you can post in the Clubhouse and found or join a club. Stamps work right away.",
+    PLAY_FIRST: "Finish one match first. Then you can post and stamp in the Clubhouse and found or join a club.",
     CLUB_NAME_TAKEN: "That club name is already taken.",
     CLUB_TAG_TAKEN: "That club tag is already taken.",
     CLUB_FULL: "That club is full (30 members).",

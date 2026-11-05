@@ -3,7 +3,8 @@
  * goal (every member's wins count) and a Club Battle score (the wins of its
  * CLUB_TOP_N best members, so a big club can't win on headcount alone). A
  * "win" is whatever realtime/server.ts reports through recordWin - BINGOs
- * against players or a VS Bot of Lv5 and up. Weeks are ISO weeks
+ * against players or a VS Bot of Lv5 and up, the bot ones at most
+ * CLUB_BOT_WINS_PER_DAY per account and UTC day. Weeks are ISO weeks
  * ("2026-W42", engine quest's periodKeyFor).
  *
  * Only current members count: the score, the goal's progress and the roster
@@ -115,9 +116,16 @@ export interface ClubStore {
   list(week: string): Promise<ClubSummary[]>;
   detail(clubId: string, week: string, viewerId: string | undefined): Promise<ClubDetail | undefined>;
   feedScope(clubId: string): Promise<ClubFeedScope | undefined>;
-  /** Credits one win to the account's club for `week`; undefined when they're in no club. */
-  recordWin(accountId: string, week: string): Promise<WinResult | undefined>;
+  /**
+   * Credits one win to the account's club for `week`; undefined when they're
+   * in no club. `botDay` ("YYYY-MM-DD", UTC) marks a VS Bot win: past
+   * CLUB_BOT_WINS_PER_DAY of those that day it is not credited (undefined too).
+   */
+  recordWin(accountId: string, week: string, botDay?: string): Promise<WinResult | undefined>;
 }
+
+/** Counted VS Bot wins per account and UTC day (BIN-68: Lv5+ bot wins were an uncapped Club Battle farm). */
+export const CLUB_BOT_WINS_PER_DAY = 3;
 
 /** At most one club_joined card per account in this window... */
 export const CLUB_CARD_GAP_MS = 10 * 60_000;
@@ -195,6 +203,8 @@ function createInMemoryClubStore(): ClubStore {
   const wins = new Map<string, number>();
   /** `${clubId}|${week}` -> the target the goal was sealed at */
   const goals = new Map<string, number>();
+  /** `${accountId}|${day}` -> VS Bot wins credited that day */
+  const botWins = new Map<string, number>();
   let clock = 0; // ponytail: a counter, so join order is strict even within one millisecond
 
   const roster = (clubId: string) => [...members.values()].filter((m) => m.clubId === clubId);
@@ -292,9 +302,15 @@ function createInMemoryClubStore(): ClubStore {
         members: roster(club.id).map((m) => ({ accountId: m.accountId, joinedAt: m.joinedAtMs })),
       };
     },
-    async recordWin(accountId, week) {
+    async recordWin(accountId, week, botDay) {
       const member = members.get(accountId);
       if (!member) return undefined;
+      if (botDay !== undefined) {
+        const botKey = `${accountId}|${botDay}`;
+        const today = botWins.get(botKey) ?? 0;
+        if (today >= CLUB_BOT_WINS_PER_DAY) return undefined;
+        botWins.set(botKey, today + 1);
+      }
       const club = clubs.get(member.clubId)!;
       const key = `${club.id}|${accountId}|${week}`;
       wins.set(key, (wins.get(key) ?? 0) + 1);
@@ -526,7 +542,7 @@ function createPostgresClubStore(pg: Pool): ClubStore {
       };
     },
 
-    async recordWin(accountId, week) {
+    async recordWin(accountId, week, botDay) {
       return inTransaction(async (client) => {
         const { rows } = await client.query<{ club_id: string; name: string; tag: string }>(
           `SELECT c.id AS club_id, c.name, c.tag
@@ -536,6 +552,16 @@ function createPostgresClubStore(pg: Pool): ClubStore {
         );
         const club = rows[0];
         if (!club) return undefined;
+        if (botDay !== undefined) {
+          // The conditional upsert is the check: no row comes back once the day's cap is reached.
+          const counted = await client.query(
+            `INSERT INTO club_bot_wins (account_id, day, wins) VALUES ($1, $2, 1)
+             ON CONFLICT (account_id, day) DO UPDATE SET wins = club_bot_wins.wins + 1
+             WHERE club_bot_wins.wins < $3`,
+            [accountId, botDay, CLUB_BOT_WINS_PER_DAY],
+          );
+          if (counted.rowCount !== 1) return undefined;
+        }
         await client.query(
           `INSERT INTO club_wins (club_id, account_id, week, wins) VALUES ($1, $2, $3, 1)
            ON CONFLICT (club_id, account_id, week) DO UPDATE SET wins = club_wins.wins + 1`,

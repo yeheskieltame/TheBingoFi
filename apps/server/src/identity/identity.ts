@@ -77,6 +77,8 @@ export interface IdentityStore {
   loginByWallet(wallet: string): Promise<IdentityHelloResult>;
   /** The wallet linked to `playerId` (lowercase), or null for a guest or unknown id. Read-only. */
   walletOf(playerId: string): Promise<string | null>;
+  /** When the account was created (players.created_at), or undefined for an unknown id. Read-only. */
+  createdAt(playerId: string): Promise<Date | undefined>;
   /** The account linked to `wallet` (lowercase) and its nickname, for the public profile. Read-only; the id never leaves the server. */
   accountByWallet(wallet: string): Promise<{ readonly playerId: string; readonly nickname: string | null } | undefined>;
   /**
@@ -144,6 +146,7 @@ interface PlayerRecord {
   /** Mutable: loginByWallet rotates it (and re-keys `byTokenHash` with it). */
   tokenHash: string;
   wallet?: string;
+  readonly createdAt: number;
   lastSeenAt: number;
   /** The first name nicknameFor remembered, like players.nickname. */
   nickname?: string;
@@ -165,7 +168,13 @@ function createInMemoryIdentityStore(): IdentityStore {
       }
 
       const newToken = generateToken();
-      const record: PlayerRecord = { id: randomUUID(), tokenHash: hashToken(newToken), lastSeenAt: Date.now() };
+      const now = Date.now();
+      const record: PlayerRecord = {
+        id: randomUUID(),
+        tokenHash: hashToken(newToken),
+        createdAt: now,
+        lastSeenAt: now,
+      };
       byTokenHash.set(record.tokenHash, record);
       byId.set(record.id, record);
       // A brand-new account is always a guest: nothing can be linked to it yet.
@@ -207,6 +216,11 @@ function createInMemoryIdentityStore(): IdentityStore {
 
     async walletOf(playerId) {
       return byId.get(playerId)?.wallet ?? null;
+    },
+
+    async createdAt(playerId) {
+      const record = byId.get(playerId);
+      return record ? new Date(record.createdAt) : undefined;
     },
 
     async accountByWallet(wallet) {
@@ -305,6 +319,11 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
     async walletOf(playerId) {
       const found = await pg.query<{ wallet: string | null }>(`SELECT wallet FROM players WHERE id = $1`, [playerId]);
       return found.rows[0]?.wallet ?? null;
+    },
+
+    async createdAt(playerId) {
+      const found = await pg.query<{ created_at: Date }>(`SELECT created_at FROM players WHERE id = $1`, [playerId]);
+      return found.rows[0]?.created_at;
     },
 
     async accountByWallet(wallet) {

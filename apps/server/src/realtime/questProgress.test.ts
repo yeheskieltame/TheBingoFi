@@ -45,6 +45,7 @@ async function withServer(opts: RealtimeServerOptions, body: (connect: () => Pro
     rateLimit: false,
     plazaMinMatches: 0,
     botDelayMs: 0,
+    isEstablished: async () => true,
     signatureVerifier: {
       verifyMessage: ({ address, message, signature }) => verifyMessage({ address, message, signature }),
     },

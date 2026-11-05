@@ -19,12 +19,14 @@ import {
 } from "@thebingofi/engine/points";
 import type { PointsKind } from "@thebingofi/protocol";
 import {
+  awardedWin,
   awardSeason,
   busiestPair,
   DAY_MS,
   dailySourceId,
   displayName,
   displaySeason,
+  farmedWins,
   flagDetail,
   LEADERBOARD_SIZE,
   matchSourceId,
@@ -33,6 +35,7 @@ import {
   rankEntries,
   type RaisedFlag,
   repeatPairAccounts,
+  type ReviewFlagKind,
   type Season,
   utcDay,
 } from "./model.ts";
@@ -133,6 +136,12 @@ const FORFEITS_24H = `SELECT count(*)::int AS n FROM match_participants mp
   JOIN match_results m ON m.id = mp.match_id
   WHERE mp.account_id = $1 AND m.ended_at > $2 AND mp.forfeited`;
 
+/** $1 account, $2 the UTC day's start: its human wins that day, split by whether they counted (farmedWins). */
+const HUMAN_WINS_TODAY = `SELECT count(*) FILTER (WHERE NOT mp.win_counted)::int AS uncounted,
+    count(*) FILTER (WHERE mp.win_counted)::int AS counted
+  FROM match_participants mp JOIN match_results m ON m.id = mp.match_id
+  WHERE mp.account_id = $1 AND m.ended_at >= $2 AND m.bot_level IS NULL AND mp.won`;
+
 async function count(q: Queryable, sql: string, accountId: string, since: Date): Promise<number> {
   const { rows } = await q.query<{ n: number }>(sql, [accountId, since]);
   return rows[0]?.n ?? 0;
@@ -228,8 +237,9 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
         const day = utcDay(at).day;
         for (const p of record.participants) {
           await client.query(
-            `INSERT INTO match_participants (match_id, account_id, won, forfeited) VALUES ($1, $2, $3, $4)`,
-            [record.matchId, p.accountId, p.won, p.forfeited],
+            `INSERT INTO match_participants (match_id, account_id, won, forfeited, win_counted)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [record.matchId, p.accountId, p.won, p.forfeited, p.winCounted !== false],
           );
           await client.query(`INSERT INTO activity_days (account_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
             p.accountId,
@@ -248,7 +258,7 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
         if (season) {
           const participants = [];
           for (const p of record.participants)
-            participants.push({ ...p, ...(await standing(client, p.accountId, at)) });
+            participants.push({ ...p, won: awardedWin(p), ...(await standing(client, p.accountId, at)) });
           const owed = awardsForMatch(
             { participants, botLevel: record.botLevel, calls: record.calls, pairMatchesLast24h: earlierPairs },
             config(),
@@ -269,8 +279,20 @@ export function createPostgresPointsStore(pg: Pool, config: () => PointsConfig):
             forfeits24h: p.forfeited ? await count(client, FORFEITS_24H, p.accountId, since) : 0,
             maxPairMatches24h: pair.matches,
           };
-          for (const kind of flagsFor(stats, config())) {
-            const detail = flagDetail(kind, record.matchId, stats, pair.opponent);
+          const raised: { kind: ReviewFlagKind; detail: Record<string, unknown> }[] = flagsFor(stats, config()).map(
+            (kind) => ({ kind, detail: flagDetail(kind, record.matchId, stats, pair.opponent) }),
+          );
+          if (p.winCounted === false) {
+            const { rows } = await client.query<{ uncounted: number; counted: number }>(HUMAN_WINS_TODAY, [
+              p.accountId,
+              utcDay(at).start,
+            ]);
+            const { uncounted, counted } = rows[0]!;
+            if (farmedWins(uncounted, counted)) {
+              raised.push({ kind: "farmed_wins", detail: { matchId: record.matchId, uncounted, counted } });
+            }
+          }
+          for (const { kind, detail } of raised) {
             // At most one OPEN flag per kind; the account lock makes the check-then-insert safe. A
             // repeat_opponent flag an admin resolved stays quiet for that pair for the next 24h.
             const raised = await client.query(
