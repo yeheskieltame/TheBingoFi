@@ -18,6 +18,12 @@ export interface MatchParticipantRecord {
   readonly nickname: string;
   readonly won: boolean;
   readonly forfeited: boolean;
+  /**
+   * False for a win over no established opponent (realtime/server.ts's
+   * winCounts): recorded as a win, but no match_won BP, and it feeds the
+   * farmed_wins review flag. Absent means it counts.
+   */
+  readonly winCounted?: boolean;
 }
 
 /** One finished match, as realtime/server.ts's finishMatch reports it. */
@@ -36,10 +42,31 @@ export interface MatchRecord {
   readonly participants: readonly MatchParticipantRecord[];
 }
 
+/** The engine's flags plus farmed_wins (see farmedWins). */
+export type ReviewFlagKind = FlagKind | "farmed_wins";
+
 export interface RaisedFlag {
   readonly accountId: string;
-  readonly kind: FlagKind;
+  readonly kind: ReviewFlagKind;
   readonly detail: Readonly<Record<string, unknown>>;
+}
+
+/** Uncounted human wins (winCounted false) in a UTC day before farmed_wins can be raised. */
+export const FLAG_UNCOUNTED_WINS = 5;
+
+/**
+ * BIN-68 review flag: an account whose human wins today are mostly over
+ * opponents that aren't established - the throwaway-guest farm. Those wins
+ * already paid nothing; the flag puts the account in the back office's
+ * review queue. Never a ban.
+ */
+export function farmedWins(uncountedToday: number, countedToday: number): boolean {
+  return uncountedToday >= FLAG_UNCOUNTED_WINS && uncountedToday > countedToday;
+}
+
+/** The won flag awardsForMatch sees: a win that doesn't count earns the played BP only. */
+export function awardedWin(p: MatchParticipantRecord): boolean {
+  return p.won && p.winCounted !== false;
 }
 
 export interface MatchRecordResult {

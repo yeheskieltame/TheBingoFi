@@ -233,6 +233,41 @@ describe("points store (in-memory): review flags", () => {
       ["b", "repeat_opponent", "a"],
     ]);
   });
+
+  it("BIN-68: a win over no established opponent pays played only; 5 of them in a UTC day raise farmed_wins", async () => {
+    const points = store();
+    const farmed = (guest: string, at: Date) => {
+      const record = pvp("host", guest, { endedAt: at });
+      const [win, loss] = record.participants;
+      return { ...record, participants: [{ ...win!, winCounted: false }, loss!] };
+    };
+    const first = await points.recordMatch(farmed("g0", AT));
+    assert.deepEqual(
+      first.awards.filter((a) => a.accountId === "host").map((a) => a.kind),
+      ["match_played"],
+      "no match_won BP",
+    );
+    const raised = [];
+    for (let i = 1; i < 6; i++) raised.push(...(await points.recordMatch(farmed(`g${i}`, AT))).flags);
+    assert.deepEqual(
+      raised.map((f) => [f.accountId, f.kind, f.detail.uncounted]),
+      [["host", "farmed_wins", 5]],
+      "raised once, at the 5th, and only while open",
+    );
+
+    // Mostly counted wins: a strong player beating a few newcomers is not flagged.
+    const veteran = store();
+    for (let i = 0; i < 6; i++) await veteran.recordMatch(pvp("pro", `rival${i}`));
+    const flags = [];
+    for (let i = 0; i < 5; i++) {
+      const record = pvp("pro", `newbie${i}`);
+      const [win, loss] = record.participants;
+      flags.push(
+        ...(await veteran.recordMatch({ ...record, participants: [{ ...win!, winCounted: false }, loss!] })).flags,
+      );
+    }
+    assert.deepEqual(flags, []);
+  });
 });
 
 describe("points store (in-memory): summary and leaderboard", () => {

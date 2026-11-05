@@ -32,7 +32,14 @@ function once<T>(socket: ClientSocket, event: string): Promise<T> {
 
 async function withServer(opts: RealtimeServerOptions, body: (connect: () => Promise<ClientSocket>) => Promise<void>) {
   const srv = createServer();
-  createRealtimeServer(srv, { allowedOrigins: [ORIGIN], rng: () => 0, rateLimit: false, ...opts });
+  // Fresh test accounts count as established: their wins post cards, their reports hide posts.
+  createRealtimeServer(srv, {
+    allowedOrigins: [ORIGIN],
+    rng: () => 0,
+    rateLimit: false,
+    isEstablished: async () => true,
+    ...opts,
+  });
   await new Promise<void>((resolve) => srv.listen(0, resolve));
   const port = (srv.address() as AddressInfo).port;
   const sockets: ClientSocket[] = [];
@@ -113,8 +120,8 @@ test("a VS Bot win below Lv5 posts no card", async () => {
     const created = await emit(human, "room:createBot", { nickname: "Solo", level: 1 });
     assert.ok(created.ok);
     const ended = once(human, "match:ended");
-    assert.equal((await emit(human, "draft:submit", { numbers: board() })).ok, true);
-    // Call whatever is open on our turn until the match ends.
+    // Call whatever is open on our turn until the match ends. Listening before draft:submit: the
+    // first match:state can arrive with its ack, and a missed first turn waits out the turn clock.
     human.on("match:state", (view: MatchView) => {
       if (view.status !== "in_progress" || view.currentTurnPlayerId !== created.playerId) return;
       const taken = new Set<number>([
@@ -125,6 +132,7 @@ test("a VS Bot win below Lv5 posts no card", async () => {
       const n = board().find((x) => !taken.has(x));
       if (n) void emit(human, "match:call", { number: n });
     });
+    assert.equal((await emit(human, "draft:submit", { numbers: board() })).ok, true);
     await ended;
     assert.equal(cards, 0);
   });

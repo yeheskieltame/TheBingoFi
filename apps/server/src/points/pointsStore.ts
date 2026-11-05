@@ -30,12 +30,14 @@ import {
 } from "@thebingofi/engine/points";
 import type { PointsKind } from "@thebingofi/protocol";
 import {
+  awardedWin,
   awardSeason,
   busiestPair,
   DAY_MS,
   dailySourceId,
   displayName,
   displaySeason,
+  farmedWins,
   flagDetail,
   LEADERBOARD_SIZE,
   type MatchRecord,
@@ -189,6 +191,7 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
           {
             participants: record.participants.map((p) => ({
               ...p,
+              won: awardedWin(p),
               ...facts.get(p.accountId)!,
               earnedToday: earnedToday(p.accountId, at),
               botEarnedToday: earnedToday(p.accountId, at, true),
@@ -216,11 +219,30 @@ function createInMemoryPointsStore(accounts: AccountLookup, opts: PointsStoreOpt
           forfeits24h: p.forfeited ? recent.filter((m) => seatOf(m).forfeited).length : 0,
           maxPairMatches24h: pair.matches,
         };
-        for (const kind of flagsFor(stats, config())) {
-          const key = `${p.accountId}:${kind}`;
+        const raised: RaisedFlag[] = flagsFor(stats, config()).map((kind) => ({
+          accountId: p.accountId,
+          kind,
+          detail: flagDetail(kind, record.matchId, stats, pair.opponent),
+        }));
+        if (p.winCounted === false) {
+          const humanWins = matchesSince(p.accountId, new Date(utcDay(at).start.getTime() - 1)).filter(
+            (m) => m.botLevel === null && seatOf(m).won,
+          );
+          const uncounted = humanWins.filter((m) => seatOf(m).winCounted === false).length;
+          const counted = humanWins.length - uncounted;
+          if (farmedWins(uncounted, counted)) {
+            raised.push({
+              accountId: p.accountId,
+              kind: "farmed_wins",
+              detail: { matchId: record.matchId, uncounted, counted },
+            });
+          }
+        }
+        for (const flag of raised) {
+          const key = `${p.accountId}:${flag.kind}`;
           if (openFlags.has(key)) continue;
           openFlags.add(key);
-          flags.push({ accountId: p.accountId, kind, detail: flagDetail(kind, record.matchId, stats, pair.opponent) });
+          flags.push(flag);
         }
       }
 

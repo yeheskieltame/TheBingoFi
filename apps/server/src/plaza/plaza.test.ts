@@ -673,6 +673,18 @@ test("the returned reply carries the parent's canonical id, whatever case the cl
   assert.equal(reply.replyTo, parent.id);
 });
 
+test("BIN-68: reports from accounts that aren't established are kept but never hide a post", async () => {
+  const plaza = createPlazaStore();
+  const post = await plaza.addMessage("s1", { nickname: "Theo", text: "an honest post" }, 1000);
+  for (const alt of ["alt1", "alt2", "alt3", "alt4", "alt5", "alt6"]) {
+    assert.deepEqual(await plaza.report(post.id, alt, false), { hidden: false, messageId: post.id });
+  }
+  assert.equal((await plaza.report(post.id, "alt1", true))?.hidden, false, "a reporter counts once, as first filed");
+  assert.equal((await plaza.report(post.id, "r1", true))?.hidden, false);
+  assert.equal((await plaza.report(post.id, "r2", true))?.hidden, false);
+  assert.equal((await plaza.report(post.id, "r3", true))?.hidden, true, "the threshold is unchanged");
+});
+
 test("a hidden post takes its replies out of history, and only the report that hid it says so", async () => {
   const plaza = createPlazaStore();
   const post = await plaza.addMessage("s1", { nickname: "Theo", text: "scam link" }, 1000);

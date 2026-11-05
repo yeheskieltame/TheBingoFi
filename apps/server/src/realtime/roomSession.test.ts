@@ -537,3 +537,15 @@ test(
     });
   },
 );
+
+test("BIN-68: the guest-mint bucket counts an IPv6 /64 as one network", { timeout: 15_000 }, async () => {
+  await withServer({ mintLimit: { burst: 2, refillMs: 60_000 } }, async (connect) => {
+    const from = (ip: string) => connect({ "x-forwarded-for": ip });
+    await hello(await from("2001:db8:77:1::1"));
+    await hello(await from("2001:db8:77:1::2"));
+    const neighbour = await emit(await from("2001:db8:77:1:abcd::3"), "identity:hello", {});
+    assert.equal(neighbour.ok, false, "a third address in the same /64 shares the bucket");
+    if (!neighbour.ok) assert.equal(neighbour.code, "RATE_LIMITED");
+    assert.ok((await hello(await from("2001:db8:77:2::1"))).accountId, "the next /64 is another network");
+  });
+});

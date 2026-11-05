@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { EngineError } from "@thebingofi/engine";
 
 import {
+  CLUB_BOT_WINS_PER_DAY,
   CLUB_CARD_GAP_MS,
   CLUB_CARD_REPEAT_MS,
   CLUB_MAX_MEMBERS,
@@ -70,6 +71,17 @@ test("create, join, standings by top members' wins, and the weekly goal", async 
   for (let i = 0; i < 7; i++) last = await clubs.recordWin("c", W);
   assert.equal(last?.reachedGoal, true, "the 10th win reaches the goal");
   assert.equal((await clubs.recordWin("c", W))?.reachedGoal, false, "and only once");
+});
+
+test("BIN-68: at most CLUB_BOT_WINS_PER_DAY VS Bot wins per account and UTC day count; human wins are not capped", async () => {
+  const clubs = createClubStore(null);
+  const id = await clubs.create(member("a"), "Alpha", "AAA");
+  const day = "2026-10-14";
+  for (let i = 0; i < CLUB_BOT_WINS_PER_DAY; i++) assert.ok(await clubs.recordWin("a", W, day), `bot win ${i + 1}`);
+  assert.equal(await clubs.recordWin("a", W, day), undefined, "past the cap");
+  assert.ok(await clubs.recordWin("a", W), "a human win still counts");
+  assert.ok(await clubs.recordWin("a", W, "2026-10-15"), "the next UTC day counts again");
+  assert.equal((await clubs.detail(id, W, "a"))!.goal.progress, CLUB_BOT_WINS_PER_DAY + 2);
 });
 
 test("leaving hands an owner's club to the oldest member, and the last one out closes it", async () => {
