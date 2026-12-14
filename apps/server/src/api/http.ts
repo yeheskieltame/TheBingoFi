@@ -23,7 +23,7 @@ import { EngineError } from "@thebingofi/engine";
 import { sharedLeaderboardStore, type LeaderboardStore } from "./dailyLeaderboard.ts";
 import { resolveDailySalt } from "./dailySequence.ts";
 import type { ErrorCode } from "@thebingofi/protocol";
-import { clientNetwork } from "../clientIp.ts";
+import { IP_HEADER, clientNetwork } from "../clientIp.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import type { Faucet } from "../faucet/faucet.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
@@ -272,7 +272,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   /** Network -> faucet status reads in its current minute. Loopback (local dev) is never limited. */
   const faucetViews = new Map<string, { readonly start: number; count: number }>();
   const limitFaucetView = (req: IncomingMessage): void => {
-    const network = clientNetwork(req.headers["x-forwarded-for"], req.socket.remoteAddress);
+    const network = clientNetwork(req.headers[IP_HEADER], req.socket.remoteAddress);
     if (network === undefined) return;
     const at = now().getTime();
     if (faucetViews.size >= 10_000) {
