@@ -26,8 +26,9 @@ export default function ReferralsPage() {
       <PageHeader title="Referrals" />
       <p className="mb-4 max-w-3xl text-ink-2">
         Players share <span className="font-mono">app.thebingofi.xyz/?ref=CODE</span>. A referral counts once the friend
-        links a wallet and finishes a match; that fires the <span className="font-mono">friend_referred</span> quest
-        event, so the reward is whatever the Quests page sets.
+        is established (a day old, 3 matches against established players or Bot Lv5+) and finishes a match; that fires
+        the <span className="font-mono">friend_referred</span> quest event, so the reward is whatever the Quests page
+        sets.
       </p>
       <ErrorNotice error={referrals.error} />
       {referrals.isPending ? <Loading /> : null}

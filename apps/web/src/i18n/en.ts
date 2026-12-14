@@ -540,7 +540,7 @@ export const en = {
     warning: "Daily quests reset at midnight UTC. Unfinished progress is lost.",
     invite: {
       title: "Invite friends",
-      body: "Share your link. When a friend joins with it, links a wallet and finishes a match, it counts for the Refer a friend quest.",
+      body: "Share your link. When a friend joins with it, plays for at least a day and finishes 3 matches against regular players or Bot Lv5+, it counts for the Refer a friend quest.",
       copy: "Copy link",
       copied: "Link copied",
       share: "Share",
@@ -913,7 +913,7 @@ export const en = {
     shareNote: "Sharing happens on your public collection page - it shows your wallet address, never your account.",
     /** Shown in place of the collection while no wallet is linked; guest play needs none (CLAUDE.md). */
     walletGuestNote:
-      "Guest play works fully without a wallet. Link one to own Skill NFTs, earn Bingo Points for the season ranking, and count toward referral rewards.",
+      "Guest play works fully without a wallet. Link one to own Skill NFTs and earn Bingo Points for the season ranking.",
   },
   tour: {
     next: "Next",
@@ -1076,7 +1076,7 @@ export const en = {
     NOT_FOUND: "That couldn't be found.",
     CREDIT_CLOSED: "Credit isn't available yet.",
     DAILY_GUEST_LIMIT:
-      "Today's guest Daily plays from this network are used up. Link a wallet to play, or come back tomorrow.",
+      "Today's Daily plays for new accounts on this network are used up. Keep playing matches to become a regular player, or come back tomorrow.",
     // -- wallet link -------------------------------------------------------
     WALLET_NOT_LINKED: "Link your wallet first.",
     WALLET_NONCE_MISSING: "No signing request is open. Start the wallet link again.",

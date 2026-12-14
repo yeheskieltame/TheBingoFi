@@ -328,7 +328,7 @@ export interface AdminReferralRow {
   readonly referred: AdminReferralAccount;
   /** ISO 8601. */
   readonly createdAt: string;
-  /** ISO 8601; null while the friend hasn't linked a wallet and finished a match. */
+  /** ISO 8601; null until the friend, once established, finished a match. */
   readonly qualifiedAt: string | null;
 }
 

@@ -79,6 +79,10 @@ export interface IdentityStore {
   walletOf(playerId: string): Promise<string | null>;
   /** When the account was created (players.created_at), or undefined for an unknown id. Read-only. */
   createdAt(playerId: string): Promise<Date | undefined>;
+  /** Qualifying matches toward established status (players.established_matches, ./established.ts); 0 for an unknown id. */
+  establishedMatches(playerId: string): Promise<number>;
+  /** Counts one qualifying match (realtime/matchEnd.ts). */
+  addEstablishedMatch(playerId: string): Promise<void>;
   /** The account linked to `wallet` (lowercase) and its nickname, for the public profile. Read-only; the id never leaves the server. */
   accountByWallet(wallet: string): Promise<{ readonly playerId: string; readonly nickname: string | null } | undefined>;
   /**
@@ -150,6 +154,8 @@ interface PlayerRecord {
   lastSeenAt: number;
   /** The first name nicknameFor remembered, like players.nickname. */
   nickname?: string;
+  /** Like players.established_matches. */
+  establishedMatches?: number;
 }
 
 function createInMemoryIdentityStore(): IdentityStore {
@@ -221,6 +227,15 @@ function createInMemoryIdentityStore(): IdentityStore {
     async createdAt(playerId) {
       const record = byId.get(playerId);
       return record ? new Date(record.createdAt) : undefined;
+    },
+
+    async establishedMatches(playerId) {
+      return byId.get(playerId)?.establishedMatches ?? 0;
+    },
+
+    async addEstablishedMatch(playerId) {
+      const record = byId.get(playerId);
+      if (record) record.establishedMatches = (record.establishedMatches ?? 0) + 1;
     },
 
     async accountByWallet(wallet) {
@@ -324,6 +339,18 @@ function createPostgresIdentityStore(pg: Pool): IdentityStore {
     async createdAt(playerId) {
       const found = await pg.query<{ created_at: Date }>(`SELECT created_at FROM players WHERE id = $1`, [playerId]);
       return found.rows[0]?.created_at;
+    },
+
+    async establishedMatches(playerId) {
+      const found = await pg.query<{ established_matches: number }>(
+        `SELECT established_matches FROM players WHERE id = $1`,
+        [playerId],
+      );
+      return found.rows[0]?.established_matches ?? 0;
+    },
+
+    async addEstablishedMatch(playerId) {
+      await pg.query(`UPDATE players SET established_matches = established_matches + 1 WHERE id = $1`, [playerId]);
     },
 
     async accountByWallet(wallet) {

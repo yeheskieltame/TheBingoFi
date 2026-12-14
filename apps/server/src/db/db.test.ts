@@ -597,6 +597,15 @@ test("db.test.ts setup", { skip }, async (t) => {
     assert.equal(await identity.nicknameFor(playerId, "Troll"), "Pinned");
   });
 
+  await t.test("BIN-96: identity counts qualifying matches toward established status", async () => {
+    const identity = createIdentityStore(pool);
+    const { playerId } = await identity.hello();
+    assert.equal(await identity.establishedMatches(playerId), 0);
+    await identity.addEstablishedMatch(playerId);
+    await identity.addEstablishedMatch(playerId);
+    assert.equal(await identity.establishedMatches(playerId), 2);
+  });
+
   await t.test(
     "plaza: a reply's replyTo round-trips through Postgres (reply_to column, added via idempotent ALTER)",
     async () => {

@@ -132,7 +132,7 @@ export interface RealtimeServerOptions {
   /**
    * Whether an account is established (../identity/established.ts): who a
    * human win must be over to count, and whose Plaza reports count toward
-   * hiding a post. Default: read from `identity` and progression; tests
+   * hiding a post, which friends count for invites and referrals. Default: read from `identity`; tests
    * that don't exercise the rule pass `async () => true`.
    */
   readonly isEstablished?: (accountId: string) => Promise<boolean>;

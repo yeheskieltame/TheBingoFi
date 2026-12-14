@@ -32,6 +32,7 @@ import { EMPTY_PROGRESSION, MATCH_PLAYED_XP, MATCH_WON_XP } from "@thebingofi/en
 import type { QuestCompletedPayload } from "@thebingofi/protocol";
 import { createSkillService } from "../chain/skillService.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
+import { createReferralStore } from "../referral/referralStore.ts";
 import { createClubStore } from "../social/clubStore.ts";
 import {
   createPointsStore,
@@ -2863,11 +2864,12 @@ async function startMatchBetween(host: ClientSocket, guest: ClientSocket): Promi
 
 test("BIN-68: a win over no established opponent credits no win BP, win quest or club win; the played match counts", async () => {
   const base = createIdentityStore(undefined);
-  /** Accounts made to look a day old. */
+  /** Accounts made to look established: a day old, with 3 qualifying matches. */
   const aged = new Set<string>();
   const identity: IdentityStore = {
     ...base,
     createdAt: async (id) => (aged.has(id) ? new Date(0) : base.createdAt(id)),
+    establishedMatches: async (id) => (aged.has(id) ? 3 : base.establishedMatches(id)),
   };
   const { points, records } = recordingPoints(identity);
   const clubs = createClubStore(null);
@@ -2921,6 +2923,75 @@ test("BIN-68: a win over no established opponent credits no win BP, win quest or
       assert.equal((await getProgression(hostAccount.accountId)).wins, 1);
       assert.ok(wins.includes("daily_win_1_match"));
       assert.equal(await clubWins(), 1);
+    },
+  );
+});
+
+test("BIN-96: only counted matches against an established human or Bot Lv5+ move an account toward established", async () => {
+  const base = createIdentityStore(undefined);
+  /** Accounts made to look established. */
+  const veterans = new Set<string>();
+  const identity: IdentityStore = {
+    ...base,
+    createdAt: async (id) => (veterans.has(id) ? new Date(0) : base.createdAt(id)),
+    establishedMatches: async (id) => (veterans.has(id) ? 3 : base.establishedMatches(id)),
+  };
+  await withServer({ identity, isEstablished: undefined, botDelayMs: 0 }, async ({ connect }) => {
+    const farmer = await connect();
+    const { accountId: farmerId } = await hello(farmer);
+    assert.equal((await linkWallet(farmer, privateKeyToAccount(generatePrivateKey()))).ok, true);
+    for (let i = 0; i < 3; i++) await playBotMatch(farmer, 1);
+    assert.equal(await base.establishedMatches(farmerId), 0, "low bot levels don't qualify");
+    await playBotMatch(farmer, 5);
+    assert.equal(await base.establishedMatches(farmerId), 1, "Bot Lv5+ does");
+
+    /** The host wins on call 21 against `guest`. */
+    async function play(host: ClientSocket, guest: ClientSocket) {
+      await startMatchBetween(host, guest);
+      const ended = waitForEvent(host, "match:ended");
+      for (let n = 1; n <= 21; n++) {
+        assert.equal((await emit(n % 2 === 1 ? host : guest, "match:call", { number: n })).ok, true);
+      }
+      await ended;
+      await emit(host, "room:leave", {});
+      await emit(guest, "room:leave", {});
+    }
+    const [a, b] = [await connect(), await connect()];
+    const [{ accountId: aId }, { accountId: bId }] = [await hello(a), await hello(b)];
+    await play(a, b);
+    assert.deepEqual(
+      [await base.establishedMatches(aId), await base.establishedMatches(bId)],
+      [0, 0],
+      "guest vs guest",
+    );
+
+    const veteran = await connect();
+    const { accountId: veteranId } = await hello(veteran);
+    veterans.add(veteranId);
+    await play(veteran, a);
+    assert.equal(await base.establishedMatches(aId), 1, "a match against an established human qualifies");
+    assert.equal(await base.establishedMatches(veteranId), 0, "a match against a new guest doesn't");
+  });
+});
+
+test("BIN-96: a referral qualifies only once the referred account is established; a linked wallet isn't enough", async () => {
+  const referrals = createReferralStore(null);
+  const established = new Set<string>();
+  await withServer(
+    { referralStore: referrals, isEstablished: async (id) => established.has(id), botDelayMs: 0 },
+    async ({ connect }) => {
+      const referrer = await connect();
+      const { accountId: referrerId } = await hello(referrer);
+      const { code } = await referrals.view(referrerId);
+      const friend = await connect();
+      const { accountId: friendId } = await hello(friend);
+      assert.deepEqual(await emit(friend, "referral:claim", { code }), { ok: true, result: "claimed" });
+      assert.equal((await linkWallet(friend, privateKeyToAccount(generatePrivateKey()))).ok, true);
+      await playBotMatch(friend, 1);
+      assert.equal((await referrals.view(referrerId)).qualified, 0, "wallet-linked but not established");
+      established.add(friendId);
+      await playBotMatch(friend, 1);
+      assert.equal((await referrals.view(referrerId)).qualified, 1);
     },
   );
 });
