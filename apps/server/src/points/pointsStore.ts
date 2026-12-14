@@ -2,7 +2,7 @@
  * Bingo Points (BP) ledger, match records, review flags and activity days.
  *
  * Every BP award goes through here: the realtime layer records each finished
- * match once (realtime/server.ts's finishMatch) and reports completed quests;
+ * match once (realtime/matchEnd.ts's finishMatch) and reports completed quests;
  * the HTTP layer reports the day's first daily-challenge play. The rules -
  * who is eligible, how much, the caps - are engine/points's pure functions;
  * a store only reads an account's standing, asks them, and appends the

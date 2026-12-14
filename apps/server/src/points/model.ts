@@ -26,7 +26,7 @@ export interface MatchParticipantRecord {
   readonly winCounted?: boolean;
 }
 
-/** One finished match, as realtime/server.ts's finishMatch reports it. */
+/** One finished match, as realtime/matchEnd.ts's finishMatch reports it. */
 export interface MatchRecord {
   readonly matchId: string;
   readonly roomCode: string;

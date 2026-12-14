@@ -397,7 +397,7 @@ export interface CreateBotRoomOptions {
  * (docs/gameplay.mdx). The bot's own RoomPlayer entry deliberately gets no
  * accountId - it has no persistent identity, and its own match_played/
  * match_won events are dropped rather than recorded (see
- * realtime/server.ts's accountIdFor).
+ * realtime/progress.ts's accountIdFor).
  */
 export async function createBotRoom(
   nickname: string,
@@ -694,7 +694,7 @@ export function setPlayerLoadout(room: Room, playerId: string, skillIds: readonl
  * The engine throws `EngineError` (a stable `code` plus an English
  * message); anything else reaching these catch blocks is a genuine bug, so
  * it collapses to INTERNAL rather than inventing a specific reason - same
- * rule realtime/server.ts's safeHandler applies to uncaught throws.
+ * rule realtime/sockets.ts's safeHandler applies to uncaught throws.
  */
 function engineErrorCode(err: unknown): ErrorCode {
   return err instanceof EngineError ? (err.code as ErrorCode) : "INTERNAL";

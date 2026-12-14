@@ -125,7 +125,7 @@ export interface PlazaStore {
    * same `accountId`, so extra tabs or a reconnect don't reset it). Rejects
    * (never throws synchronously) with a descriptive Error on any violation
    * (bad shape, too short/long, rate limited, bad `replyTo` - see below) -
-   * callers (see realtime/server.ts's safeHandler) turn that into an ack
+   * callers (see realtime/sockets.ts's safeHandler) turn that into an ack
    * error rather than a crash. The slot is taken before the first await (so
    * a burst of concurrent sends gets exactly one through) and handed back
    * when the send is rejected, so a bad payload can't lock a socket out of
