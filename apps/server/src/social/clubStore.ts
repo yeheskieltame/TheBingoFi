@@ -95,7 +95,7 @@ export interface WinResult {
   readonly reachedGoal: boolean;
 }
 
-/** What a club's own feed shows (realtime/server.ts's clubView, social/activityStore.ts's clubFeed). */
+/** What a club's own feed shows (realtime/handlers/social.ts's clubView, social/activityStore.ts's clubFeed). */
 export interface ClubFeedScope {
   readonly tag: string;
   /** When the club was founded (epoch ms): club cards with its tag from then on are about this club. */

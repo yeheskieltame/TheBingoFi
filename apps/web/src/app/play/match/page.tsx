@@ -5,17 +5,12 @@ import type { Address } from "viem";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { LuDoorOpen, LuVolume2, LuVolumeX } from "react-icons/lu";
 
-import DraftBoard from "@/components/DraftBoard";
-import ConnectWalletPrompt from "@/components/ConnectWalletPrompt";
-import Dialog from "@/components/Dialog";
 import Lobby from "@/components/Lobby";
 import LoadoutPicker from "@/components/LoadoutPicker";
 import MatchBoard from "@/components/MatchBoard";
 import MatchResult from "@/components/MatchResult";
 import MatchCoach from "@/components/tour/MatchCoach";
-import PlayerList from "@/components/PlayerList";
 import QuestNotifications from "@/components/QuestNotifications";
 import SkillPanel from "@/components/SkillPanel";
 import { useBoardSkins } from "@/hooks/useBoardSkins";
@@ -29,7 +24,6 @@ import { useSkillCatalog, KIND_SKILL } from "@/hooks/useSkillCatalog";
 import { useSkillOwnership } from "@/hooks/useSkillOwnership";
 import { useWallet } from "@/hooks/useWallet";
 import { strings } from "@/i18n";
-import { errorMessage } from "@/i18n/errors";
 import {
   isCodeRoom,
   matchFlagsAt,
@@ -40,6 +34,11 @@ import {
 import { boardAttachmentFrom } from "@/lib/matchShare";
 import { getSessionNickname } from "@/lib/sessionStore";
 import { setStoredLastBoard } from "@/lib/storage";
+
+import DraftPhase from "./_components/DraftPhase";
+import LeaveMatchDialog from "./_components/LeaveMatchDialog";
+import MatchBanners from "./_components/MatchBanners";
+import MatchHeader from "./_components/MatchHeader";
 
 const MAX_LOADOUT_SIZE = 2;
 
@@ -418,108 +417,31 @@ function PlayScreen() {
 
   return (
     <main className="mx-auto max-w-3xl space-y-5 py-4">
-      <div className="flex items-center justify-center gap-3">
-        <h1 className="text-center font-regal text-2xl font-bold uppercase tracking-[0.08em] text-gilt">{t.title}</h1>
-        {/*
-         * Sound is on by default and only this button turns it off (reduced
-         * motion deliberately does not - motion and audio are separate
-         * choices). `aria-pressed` carries the state, and the preference is
-         * persisted by lib/sfx.ts.
-         *
-         * M5 (Task 2 review round 1): no `aria-label` here on purpose - an
-         * override would replace the accessible name outright, and
-         * `sound.aria` ("Toggle sound") does not contain the visible label
-         * text (WCAG 2.5.3 Label in Name). The two spans below are mutually
-         * exclusive by breakpoint (`sm:inline` / `sm:hidden`), so exactly one
-         * is ever in the accessibility tree and it always matches what's on
-         * screen, visible or not.
-         */}
-        <button
-          type="button"
-          aria-pressed={!juice.muted}
-          onClick={juice.toggleMute}
-          className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-night/50 px-3 py-1.5 font-display text-xs font-semibold text-ice/70 transition-colors hover:bg-white/10 hover:text-frost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frost"
-        >
-          {juice.muted ? <LuVolumeX aria-hidden className="size-4" /> : <LuVolume2 aria-hidden className="size-4" />}
-          <span className="hidden sm:inline">{juice.muted ? strings[locale].sound.off : strings[locale].sound.on}</span>
-          <span className="sr-only sm:hidden">
-            {juice.muted ? strings[locale].sound.off : strings[locale].sound.on}
-          </span>
-        </button>
-        {canLeaveMatch && (
-          // Same label-in-name rule as the sound button above: no aria-label, one visible span per breakpoint.
-          <button
-            type="button"
-            onClick={() => setLeaveDialogOpen(true)}
-            className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-night/50 px-3 py-1.5 font-display text-xs font-semibold text-ice/70 transition-colors hover:border-red-400/50 hover:bg-red-950/40 hover:text-red-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-frost"
-          >
-            <LuDoorOpen aria-hidden className="size-4" />
-            <span className="hidden sm:inline">{t.leaveMatch}</span>
-            <span className="sr-only sm:hidden">{t.leaveMatch}</span>
-          </button>
-        )}
-      </div>
+      <MatchHeader
+        muted={juice.muted}
+        onToggleMute={juice.toggleMute}
+        canLeaveMatch={canLeaveMatch}
+        onLeave={() => setLeaveDialogOpen(true)}
+      />
 
-      {room.state.error && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-2.5 text-sm text-red-200 backdrop-blur-md"
-        >
-          <span>{errorMessage(strings[locale], room.state.error.code, room.state.error.message)}</span>
-          {/* Dismissing a failed entry would only bring back "Connecting..." over nothing. */}
-          <button
-            type="button"
-            onClick={entryFailed ? () => router.push("/play") : room.clearError}
-            className="shrink-0 rounded-full border border-red-400/50 px-3 py-0.5 font-display text-xs font-semibold hover:bg-red-900/60"
-          >
-            {entryFailed ? t.backToPlay : strings[locale].common.dismiss}
-          </button>
-        </div>
-      )}
+      <MatchBanners
+        error={room.state.error}
+        entryFailed={entryFailed}
+        onBackToPlay={() => router.push("/play")}
+        onDismissError={room.clearError}
+        showResumeNotice={showResumeNotice}
+        onDismissResumeNotice={() => setResumeNoticeDismissed(true)}
+      />
 
-      {showResumeNotice && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-night/70 px-4 py-2.5 text-sm text-cream backdrop-blur-md"
-        >
-          <span>{t.resumedNotice}</span>
-          <button
-            type="button"
-            onClick={() => setResumeNoticeDismissed(true)}
-            className="shrink-0 rounded-full border border-gold/50 px-3 py-0.5 font-display text-xs font-semibold hover:bg-gold/15"
-          >
-            {strings[locale].common.dismiss}
-          </button>
-        </div>
-      )}
-
-      {/* An in-app confirm (never window.confirm): leaving a live match forfeits it. */}
-      <Dialog
+      <LeaveMatchDialog
         open={settledFlags.leaveDialogOpen && canLeaveMatch}
-        title={t.leaveConfirm.title}
-        description={room.phase === "playing" ? t.leaveConfirm.forfeit : t.leaveConfirm.draft}
-        onClose={() => setLeaveDialogOpen(false)}
-      >
-        <div className="flex flex-wrap justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => setLeaveDialogOpen(false)}
-            className="rounded-full bg-card-raised px-6 py-2.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep"
-          >
-            {t.leaveConfirm.stay}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLeaveDialogOpen(false);
-              handleLeave();
-            }}
-            className="rounded-full border border-red-400/50 bg-red-950/60 px-6 py-2.5 font-display text-sm font-bold text-red-200 transition-colors hover:bg-red-900/70"
-          >
-            {t.leaveConfirm.leave}
-          </button>
-        </div>
-      </Dialog>
+        forfeits={room.phase === "playing"}
+        onStay={() => setLeaveDialogOpen(false)}
+        onLeave={() => {
+          setLeaveDialogOpen(false);
+          handleLeave();
+        }}
+      />
 
       <QuestNotifications notifications={room.state.questNotifications} />
 
@@ -579,94 +501,21 @@ function PlayScreen() {
           )}
 
           {room.phase === "draft" && room.state.lobby && (
-            <section className="space-y-4 rounded-3xl border border-white/10 bg-night/55 p-4 backdrop-blur-md sm:p-6">
-              {me?.hasSubmittedBoard ? (
-                /*
-                 * THE stamp. It is deliberately on the CONFIRMATION, not on
-                 * the button: the whole draft body is replaced the moment
-                 * draft:submit's ack lands (measured locally at under one
-                 * 12fps video frame), so an animation on the button never
-                 * survives its own click - and stamping the server's answer
-                 * is the honest moment anyway. `animate-stamp` plays once,
-                 * on mount, because this element only ever mounts when the
-                 * board really is locked.
-                 */
-                <p className="animate-stamp mx-auto w-fit rounded-full border border-frost/35 bg-white/8 px-6 py-2 text-center text-sm text-ice/80">
-                  {t.draft.locked}
-                </p>
-              ) : (
-                <>
-                  {/* Draft phase heading: DraftBoard itself only renders the grid. */}
-                  <h2 className="text-center font-display text-xl font-bold text-frost">{t.draft.title}</h2>
-                  {/* VS Bot / Quick Match with skills skip the lobby, so the loadout is picked here. */}
-                  {room.state.lobby.mode === "standard" && (
-                    <div className="space-y-2 rounded-2xl border border-gold/30 bg-night/40 p-3">
-                      <h3 className="font-display text-sm font-bold text-gold">{t.lobby.loadoutTitle}</h3>
-                      {me?.wallet ? (
-                        loadoutPicker
-                      ) : wallet.address ? (
-                        <button
-                          type="button"
-                          onClick={handleLinkWallet}
-                          disabled={room.state.pending}
-                          className="rounded-full bg-glacier-deep px-5 py-2 font-display text-sm font-bold text-frost transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
-                        >
-                          {room.state.pending ? t.lobby.linkWalletPending : t.lobby.linkWallet}
-                        </button>
-                      ) : (
-                        <ConnectWalletPrompt />
-                      )}
-                    </div>
-                  )}
-                  {draftSeconds !== null && (
-                    <p className="text-center text-xs tabular-nums text-ice/60">
-                      {t.draft.autoArrange.replace("{seconds}", String(draftSeconds))}
-                    </p>
-                  )}
-                  {/* As wide as the board, so the tutorial coach can sit beside it rather than over Shuffle and Lock Board. */}
-                  <div data-tour="draft-board" className="mx-auto max-w-[24rem]">
-                    <DraftBoard
-                      numbers={draft.numbers}
-                      selectedIndex={draft.selectedIndex}
-                      onSelectCell={draft.selectCell}
-                      onSwapCells={draft.swapCells}
-                      onShuffle={draft.shuffle}
-                      valid={draft.validation.valid}
-                      validationError={draft.validation.error}
-                      skins={boardSkins}
-                    />
-                  </div>
-                  {/*
-                   * The stamp is on this WRAPPER, not on the button: clicking
-                   * sets `room.state.pending` synchronously, so the button is
-                   * already at `disabled:opacity-30` by the first animated
-                   * frame and swallowed the flash. The wrapper is never
-                   * disabled, so the squash and the ring read at full strength
-                   * while the request is in flight.
-                   */}
-                  <span
-                    data-tour="lock-board"
-                    className={`mx-auto block w-fit rounded-full ${lockStamped ? "animate-stamp" : ""}`}
-                    onAnimationEnd={() => setLockStamped(false)}
-                  >
-                    <button
-                      type="button"
-                      onClick={handleLockBoard}
-                      disabled={room.state.pending || !draft.validation.valid}
-                      className="block rounded-full bg-glacier-deep px-10 py-2.5 font-display text-base font-bold text-frost shadow-lg shadow-glacier-deep/40 transition-colors hover:bg-glacier disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      {t.draft.lockBoard}
-                    </button>
-                  </span>
-                </>
-              )}
-              <PlayerList
-                players={room.state.lobby.players}
-                hostId={room.state.lobby.hostId}
-                mode={room.state.lobby.mode}
-                skillEffects={skillEffects}
-              />
-            </section>
+            <DraftPhase
+              lobby={room.state.lobby}
+              me={me}
+              draft={draft}
+              draftSeconds={draftSeconds}
+              loadoutPicker={loadoutPicker}
+              connectedWalletAddress={wallet.address}
+              pending={room.state.pending}
+              onLinkWallet={handleLinkWallet}
+              skins={boardSkins}
+              lockStamped={lockStamped}
+              onLockBoard={handleLockBoard}
+              onLockStampEnd={() => setLockStamped(false)}
+              skillEffects={skillEffects}
+            />
           )}
 
           {room.phase === "playing" && room.state.match && (
