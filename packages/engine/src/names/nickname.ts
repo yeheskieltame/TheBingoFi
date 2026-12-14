@@ -54,6 +54,10 @@ export type NicknameCheck = { readonly nickname: string } | { readonly error: st
  */
 export function checkNickname(value: unknown, trusted = false): NicknameCheck {
   if (typeof value !== "string") return { error: "nickname must be a string" };
+  // Raw bound first, so an oversized value never reaches normalisation or the word filter.
+  if (value.length > 4 * MAX_NICKNAME_LENGTH) {
+    return { error: `nickname must be at most ${MAX_NICKNAME_LENGTH} characters` };
+  }
   const nickname = value
     .trim()
     .replace(/\p{Zs}+/gu, " ")
