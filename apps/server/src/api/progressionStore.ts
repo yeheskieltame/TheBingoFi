@@ -11,7 +11,7 @@
  * depend on the current state, so the event is folded against
  * EMPTY_PROGRESSION into a delta and added in ONE atomic upsert.
  *
- * Written from ../realtime/server.ts's emitQuestEvent (the single call site
+ * Written from ../realtime/progress.ts's emitQuestEvent (the single call site
  * that already folds a match event into quest progress) and read by
  * ./http.ts's GET /progression/:playerId, so realtime and HTTP can never
  * disagree about a player's level.
