@@ -177,12 +177,16 @@ test("addMessage rejects replying to a message that is itself a reply (max depth
   );
 });
 
-test("a rejected reply (bad replyTo) does not consume the rate-limit slot", async () => {
+test("BIN-95: a rejected reply (bad replyTo) still takes the rate-limit slot", async () => {
   const plaza = createPlazaStore();
   await assert.rejects(() =>
     plaza.addMessage("s1", { nickname: "Alice", text: "bad reply", replyTo: "no-such-id" }, 1000),
   );
-  const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000);
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000),
+    rejectsWithCode("RATE_LIMITED"),
+  );
+  const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000 + PLAZA_RATE_LIMIT_MS);
   assert.equal(ok.text, "now valid");
 });
 
@@ -490,12 +494,16 @@ test("addMessage rejects a 'board' attachment whose marked has more than 25 entr
   );
 });
 
-test("a rejected attachment does not consume the rate-limit slot", async () => {
+test("BIN-95: a rejected attachment still takes the rate-limit slot", async () => {
   const plaza = createPlazaStore();
   await assert.rejects(() =>
     plaza.addMessage("s1", { nickname: "Alice", text: "bad", attachment: { kind: "skill", skillId: -1 } }, 1000),
   );
-  const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000);
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000),
+    rejectsWithCode("RATE_LIMITED"),
+  );
+  const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000 + PLAZA_RATE_LIMIT_MS);
   assert.equal(ok.text, "now valid");
 });
 
@@ -554,10 +562,14 @@ test("rate limit is per socket, not global", async () => {
   assert.equal(fromOther.text, "hi");
 });
 
-test("a rejected (invalid) message does not consume the rate-limit slot", async () => {
+test("BIN-95: a rejected (invalid) message still takes the rate-limit slot", async () => {
   const plaza = createPlazaStore();
   await assert.rejects(() => plaza.addMessage("s1", { nickname: "Alice", text: "" }, 1000));
-  const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000);
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000),
+    rejectsWithCode("RATE_LIMITED"),
+  );
+  const ok = await plaza.addMessage("s1", { nickname: "Alice", text: "now valid" }, 1000 + PLAZA_RATE_LIMIT_MS);
   assert.equal(ok.text, "now valid");
 });
 
@@ -630,7 +642,7 @@ test("the rate limit follows the account across sockets", async () => {
   await plaza.addMessage("tab-3", { nickname: "Bob", text: "other account" }, 1500, "account-b");
 });
 
-test("a send rejected after the slot was taken (skill not owned) hands the slot back", async () => {
+test("BIN-95: a send rejected after the slot was taken (skill not owned) keeps the slot", async () => {
   const plaza = createPlazaStore();
   const notOwned = async () => false;
   await assert.rejects(
@@ -638,7 +650,18 @@ test("a send rejected after the slot was taken (skill not owned) hands the slot 
     rejectsWithCode("INVALID_ATTACHMENT"),
   );
   const owned = async (id: number) => id === 3;
-  const msg = await plaza.addMessage("s1", { nickname: "Alice", text: "mine", skillId: 3 }, 1000, "a", "0xw", owned);
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Alice", text: "mine", skillId: 3 }, 1000, "a", "0xw", owned),
+    rejectsWithCode("RATE_LIMITED"),
+  );
+  const msg = await plaza.addMessage(
+    "s1",
+    { nickname: "Alice", text: "mine", skillId: 3 },
+    1000 + PLAZA_RATE_LIMIT_MS,
+    "a",
+    "0xw",
+    owned,
+  );
   assert.equal(msg.attachment?.kind, "skill");
 });
 
@@ -730,5 +753,70 @@ test("a hidden post takes its replies out of history, and only the report that h
   assert.deepEqual(
     (await plaza.getHistory()).map((m) => m.id),
     [other.id],
+  );
+});
+
+// -- BIN-95: bounded work per send ------------------------------------------
+
+/** Runs `send` and asserts it settles (either way) in under 50 ms. */
+async function settlesFast(label: string, send: () => Promise<unknown>): Promise<void> {
+  const start = performance.now();
+  await send().catch(() => undefined);
+  const ms = performance.now() - start;
+  assert.ok(ms < 50, `${label} took ${ms.toFixed(1)} ms`);
+}
+
+test("BIN-95: oversized or pathological text and attachment fields are refused or filtered in under 50 ms", async () => {
+  const plaza = createPlazaStore();
+  const longRuns = ["f".repeat(1e6), "k" + "1".repeat(1e6), " ".repeat(1e6), "k".repeat(1e6)];
+  let at = 0;
+  const send = (input: Record<string, unknown>) => plaza.addMessage(`s${at}`, input, (at += 1) * 10_000);
+  for (const [i, run] of longRuns.entries()) {
+    await settlesFast(`text ${i}`, () => send({ nickname: "Alice", text: run }));
+    await settlesFast(`opponent ${i}`, () =>
+      send({
+        nickname: "Alice",
+        text: "gg",
+        attachment: { kind: "result", won: true, lines: 5, calls: 20, opponent: run },
+      }),
+    );
+    await settlesFast(`nickname ${i}`, () => send({ nickname: run, text: "gg" }));
+    await settlesFast(`replyTo ${i}`, () => send({ nickname: "Alice", text: "gg", replyTo: run }));
+  }
+  // Within the 280 limit, a fold that multiplies letters (one Roman numeral folds to three) stays fast.
+  await settlesFast("folded text", () => send({ nickname: "Alice", text: "k".repeat(70) + "\u{2172}".repeat(210) }));
+  await assert.rejects(() => send({ nickname: "Alice", text: "x".repeat(2000) }), rejectsWithCode("MESSAGE_TOO_LONG"));
+  await assert.rejects(
+    () =>
+      send({
+        nickname: "Alice",
+        text: "gg",
+        attachment: { kind: "result", won: true, lines: 5, calls: 20, opponent: "x".repeat(2000) },
+      }),
+    rejectsWithCode("INVALID_ATTACHMENT"),
+  );
+});
+
+test("BIN-95: normal text comes out exactly as before", async () => {
+  const plaza = createPlazaStore();
+  const cases: readonly (readonly [string, string])[] = [
+    ["gg, shit happens  \nnext round", "gg, **** happens\nnext round"],
+    ["fuuuuuuuuck", "***********"],
+    ["what a game\t \n\n\n\nrematch?", "what a game\n\nrematch?"],
+    ["Niger and Nigeria are countries", "Niger and Nigeria are countries"],
+    ["skill yourself up", "skill yourself up"],
+  ];
+  for (const [i, [text, stored]] of cases.entries()) {
+    const message = await plaza.addMessage(`s${i}`, { nickname: "Alice", text }, 1000);
+    assert.equal(message.text, stored, text);
+  }
+});
+
+test("a result card no board can reach (12 lines after 1 call) is refused outright", async () => {
+  const plaza = createPlazaStore();
+  const impossible = { kind: "result", won: true, lines: 12, calls: 1, opponent: "Bot Lv10" };
+  await assert.rejects(
+    () => plaza.addMessage("s1", { nickname: "Host", text: "ez", attachment: impossible }, 1000),
+    rejectsWithCode("INVALID_ATTACHMENT"),
   );
 });

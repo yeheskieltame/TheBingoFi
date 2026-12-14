@@ -1197,6 +1197,11 @@ test("admin.db.test.ts", { skip }, async (t) => {
       for (let i = 0; i < 25; i++)
         statuses.push((await nonce(privateKeyToAccount(generatePrivateKey()).address, "203.0.113.7")).status);
       assert.equal(statuses.filter((s) => s === 429).length, 5, "20 a minute per client");
+      // BIN-95: IPv6 counts by /64, so rotating addresses inside one is the same client.
+      const v6: number[] = [];
+      for (let i = 1; i <= 25; i++)
+        v6.push((await nonce(privateKeyToAccount(generatePrivateKey()).address, `2001:db8:7:8::${i}`)).status);
+      assert.equal(v6.filter((s) => s === 429).length, 5, "20 a minute per IPv6 /64");
       const signature = await owner.signMessage({ message: pending.message });
       const session = await data<AdminSessionResponse>("POST", "/admin/auth/login", {
         body: { message: pending.message, signature },

@@ -149,6 +149,8 @@ const SPACE_RE = /[\s\u{2800}]/u;
 const HANGUL_RE = /\p{Script=Hangul}/u;
 const DIGIT_RE = /\p{N}/u;
 const WORD_CHAR_RE = /[\p{L}\p{N}*]/u;
+/** Longest run of one folded letter that fold keeps (and the most repeats a pattern letter takes). */
+const MAX_RUN = 3;
 
 interface Unit {
   /** One folded character (astral characters become "#", so string index = unit index). */
@@ -194,7 +196,18 @@ function fold(text: string): Unit[] {
     for (let k = at; units[k] && units[k]!.ch !== " "; k += step) n++;
     return n;
   };
-  return units.filter((u, k) => u.ch !== " " || tokenLength(k - 1, -1) !== 1 || tokenLength(k + 1, 1) !== 1);
+  const spaced = units.filter((u, k) => u.ch !== " " || tokenLength(k - 1, -1) !== 1 || tokenLength(k + 1, 1) !== 1);
+  // A run of one letter ("fuuuuuck") keeps MAX_RUN units; the rest merge into the last one (see wordSource).
+  const capped: Unit[] = [];
+  for (const u of spaced) {
+    const run = capped.slice(-MAX_RUN);
+    if (run.length === MAX_RUN && !u.afterSeparator && run.every((r) => r.ch === u.ch && r.digit === u.digit)) {
+      capped[capped.length - 1] = { ...capped.at(-1)!, to: u.to };
+    } else {
+      capped.push(u);
+    }
+  }
+  return capped;
 }
 
 /** One letter of an entry as a regex: a vowel may be starred out ("f*ck"), and i and l also match a folded 1 or |. */
@@ -207,11 +220,17 @@ function letterSource(c: string): string {
 /**
  * A regex source for an entry, folded like the text ("lv" looks for "lu"):
  * unless it must be a whole word, each letter may repeat ("fuuuck"); a space
- * is optional.
+ * is optional. Repeats are bounded by MAX_RUN (fold caps a run of one letter
+ * at MAX_RUN), never `+`: neighbouring letters can overlap ("ll" in "kill"
+ * both take a folded 1), and unbounded ones made matching polynomial in the
+ * text length. Bounded, every match attempt is constant work, so a scan is linear.
  */
 function wordSource(word: string, mode: Mode): string {
-  const repeat = mode === "word" ? "" : "+";
-  return [...word].map((c) => (c === " " ? " ?" : letterSource(LOOKALIKES.get(c) ?? c) + repeat)).join("");
+  const folded = [...word].map((c) => LOOKALIKES.get(c) ?? c).join("");
+  if (mode === "word") return [...folded].map((c) => (c === " " ? " ?" : letterSource(c))).join("");
+  return folded.replace(/(.)\1*/gu, (run, c: string) =>
+    c === " " ? " ?" : `${letterSource(c)}{${run.length},${MAX_RUN}}`,
+  );
 }
 
 /** Korean syllables may have junk (digits, Latin, symbols) between them: "병1신". */
