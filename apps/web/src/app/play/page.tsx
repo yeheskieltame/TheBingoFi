@@ -23,10 +23,19 @@ import { useRoom } from "@/hooks/useRoom";
 import { strings } from "@/i18n";
 import { legacyMatchQuery } from "@/lib/playHub";
 
-/** Player-count choices for Quick Match / Create Room segmented buttons - docs/gameplay.mdx's "pick the player count (2–5)". */
-const PLAYER_COUNTS = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i);
-/** Bot difficulty ladder, 1 (near-random) to 10 (always optimal) - server's bot/bot.ts MIN_BOT_LEVEL/MAX_BOT_LEVEL, mirrored here since that module isn't exported to the client. */
-const BOT_LEVELS = Array.from({ length: 10 }, (_, i) => i + 1);
+import BotLevelPicker from "./_components/BotLevelPicker";
+import {
+  CHOICE_ACTIVE_CLASS,
+  CHOICE_IDLE_CLASS,
+  COUNT_BUTTON_CLASS,
+  PLAYER_COUNTS,
+  PRIMARY_BUTTON_CLASS,
+  SkillsToggle,
+} from "./_components/choices";
+import CreateRoomForm from "./_components/CreateRoomForm";
+import JoinByCodeForm from "./_components/JoinByCodeForm";
+import RoomBrowser from "./_components/RoomBrowser";
+
 /** Room Browser auto-refresh interval (manual refresh button always available too). */
 const ROOM_LIST_POLL_MS = 10_000;
 /** Default bot difficulty - the middle of the "beat it, but not on the first try" band. */
@@ -58,55 +67,6 @@ const CARD_ART_CLASS = "object-cover object-center transition-transform duration
 /** The scrim under every mode card's art - short and soft, so the title printed inside the artwork stays readable. */
 const CARD_SCRIM_CLASS =
   "absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-hall-deep via-hall-deep/30 to-transparent";
-
-/**
- * Each dialog's primary action (spec 2026-09-04 §4: "primary actions ->
- * GiltButton"). The plaque owns the shape, the gilt edge, the finials, the
- * `font-regal` caps and the disabled treatment, so all this adds is the full
- * width the dialog's footer button has always had.
- */
-const PRIMARY_BUTTON_CLASS = "w-full";
-
-const COUNT_BUTTON_CLASS = "size-11 rounded-full font-display text-base font-bold transition-all";
-
-/** Segmented/stepper buttons share one resting look: a `hall-deep` well that raises on hover. */
-const CHOICE_IDLE_CLASS = "bg-hall-deep text-cream-muted hover:bg-card-raised hover:text-cream";
-/** ...and one selected look: the arctic pill. */
-const CHOICE_ACTIVE_CLASS = "bg-arctic text-cream shadow-lg shadow-black/30";
-
-/** Skills on/off for Quick Match and VS Bot: "on" opens the room in Standard mode. */
-function SkillsToggle({
-  on,
-  onChange,
-  hint,
-}: {
-  readonly on: boolean;
-  readonly onChange: (on: boolean) => void;
-  readonly hint: string;
-}) {
-  const t = strings[useLocale()].landing.quickMatch;
-  return (
-    <fieldset className="space-y-2">
-      <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-cream-muted">
-        {t.skillsLabel}
-      </legend>
-      <div className="flex justify-center gap-2">
-        {[false, true].map((value) => (
-          <button
-            key={String(value)}
-            type="button"
-            aria-pressed={on === value}
-            onClick={() => onChange(value)}
-            className={`rounded-full px-5 py-2 font-display text-sm font-bold transition-all ${on === value ? CHOICE_ACTIVE_CLASS : CHOICE_IDLE_CLASS}`}
-          >
-            {value ? t.skillsOn : t.skillsOff}
-          </button>
-        ))}
-      </div>
-      {on && <p className="text-center text-xs text-gold">{hint}</p>}
-    </fieldset>
-  );
-}
 
 /**
  * The Play hub: the one screen that picks HOW to get into a match - Quick
@@ -397,41 +357,7 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
         <div className="space-y-5">
           <NicknameField id="nickname-bot" value={nickname} onChange={handleNicknameChange} />
 
-          <fieldset className="space-y-2">
-            <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-cream-muted">
-              {t.vsBot.levelLabel}
-            </legend>
-            {/* Difficulty ladder: the higher the level, the "hotter" its background. */}
-            <div className="grid grid-cols-5 gap-1.5">
-              {BOT_LEVELS.map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  aria-pressed={botLevel === level}
-                  onClick={() => setBotLevel(level)}
-                  className={`relative rounded-xl py-2.5 font-display text-sm font-bold transition-all ${
-                    botLevel === level ? `-translate-y-0.5 ${CHOICE_ACTIVE_CLASS}` : CHOICE_IDLE_CLASS
-                  }`}
-                  style={
-                    botLevel === level
-                      ? undefined
-                      : {
-                          backgroundColor: `rgba(${120 + level * 10}, ${90 - level * 6}, ${60 - level * 4}, ${0.05 + level * 0.03})`,
-                        }
-                  }
-                >
-                  {level}
-                  {[1, 3, 5, 7, 10].includes(level) && (
-                    <span aria-hidden className="absolute right-1 top-0.5 text-[0.6rem] text-gold">
-                      ★
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-            <p className="text-center text-xs text-cream-muted">{t.vsBot.levelHint}</p>
-            <p className="text-center text-xs text-cream-muted">★ {t.vsBot.questHint}</p>
-          </fieldset>
+          <BotLevelPicker botLevel={botLevel} setBotLevel={setBotLevel} />
 
           <SkillsToggle on={botSkills} onChange={setBotSkills} hint={t.vsBot.skillsHint} />
 
@@ -479,161 +405,36 @@ function PlayHub({ invite }: { readonly invite: string | null }) {
           </div>
 
           {friendsTab === "create" && (
-            <form onSubmit={handleCreateRoom} className="space-y-5">
-              <fieldset>
-                <legend className="mb-2 w-full text-center text-xs uppercase tracking-wide text-cream-muted">
-                  {t.createRoom.targetPlayersLabel}
-                </legend>
-                <div className="flex justify-center gap-2">
-                  {PLAYER_COUNTS.map((size) => (
-                    <button
-                      key={size}
-                      type="button"
-                      aria-pressed={createSize === size}
-                      onClick={() => setCreateSize(size)}
-                      className={`${COUNT_BUTTON_CLASS} ${
-                        createSize === size ? CHOICE_ACTIVE_CLASS : CHOICE_IDLE_CLASS
-                      }`}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <fieldset className="space-y-1">
-                  <legend className="text-xs uppercase tracking-wide text-cream-muted">{t.createRoom.modeLabel}</legend>
-                  <label className="flex items-center gap-2 text-sm text-cream">
-                    <input
-                      type="radio"
-                      name="createMode"
-                      checked={createMode === "casual"}
-                      onChange={() => setCreateMode("casual")}
-                      className="accent-arctic"
-                    />
-                    {t.createRoom.modeCasual}
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-cream">
-                    <input
-                      type="radio"
-                      name="createMode"
-                      checked={createMode === "standard"}
-                      onChange={() => setCreateMode("standard")}
-                      className="accent-arctic"
-                    />
-                    {t.createRoom.modeStandard}
-                  </label>
-                  {createMode === "standard" && <p className="text-xs text-gold">{t.createRoom.modeStandardHint}</p>}
-                </fieldset>
-
-                <fieldset className="space-y-1">
-                  <legend className="text-xs uppercase tracking-wide text-cream-muted">
-                    {t.createRoom.visibilityLabel}
-                  </legend>
-                  <label className="flex items-center gap-2 text-sm text-cream">
-                    <input
-                      type="radio"
-                      name="createVisibility"
-                      checked={!createPublic}
-                      onChange={() => setCreatePublic(false)}
-                      className="accent-arctic"
-                    />
-                    {t.createRoom.visibilityPrivate}
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-cream">
-                    <input
-                      type="radio"
-                      name="createVisibility"
-                      checked={createPublic}
-                      onChange={() => setCreatePublic(true)}
-                      className="accent-arctic"
-                    />
-                    {t.createRoom.visibilityPublic}
-                  </label>
-                </fieldset>
-              </div>
-
-              <GiltButton type="submit" disabled={!hasNickname} className={PRIMARY_BUTTON_CLASS}>
-                {t.createRoom.submit}
-              </GiltButton>
-            </form>
+            <CreateRoomForm
+              createSize={createSize}
+              setCreateSize={setCreateSize}
+              createMode={createMode}
+              setCreateMode={setCreateMode}
+              createPublic={createPublic}
+              setCreatePublic={setCreatePublic}
+              hasNickname={hasNickname}
+              handleCreateRoom={handleCreateRoom}
+            />
           )}
 
           {friendsTab === "join" && (
-            <form onSubmit={handleJoinByCode} className="space-y-5">
-              <div className="space-y-2">
-                <label htmlFor="joinCode" className="block text-xs uppercase tracking-wide text-cream-muted">
-                  {t.joinCodeLabel}
-                </label>
-                <input
-                  id="joinCode"
-                  name="joinCode"
-                  value={joinCode}
-                  onChange={(event) => setJoinCode(event.target.value)}
-                  // Room codes are 8 characters (server ROOM_CODE_LENGTH), never 0/1/I/O.
-                  placeholder="ABCD2345"
-                  /* A WELL like NicknameField's input: hall-deep ground, gold focus ring, no hairline (spec 2026-09-04 §1). */
-                  className="w-full rounded-full bg-hall-deep px-4 py-2.5 font-mono text-sm uppercase tracking-widest text-cream placeholder:tracking-normal placeholder:text-cream-muted/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-                />
-              </div>
-
-              <GiltButton type="submit" disabled={!hasNickname || !joinCode.trim()} className={PRIMARY_BUTTON_CLASS}>
-                {t.joinRoom}
-              </GiltButton>
-            </form>
+            <JoinByCodeForm
+              joinCode={joinCode}
+              setJoinCode={setJoinCode}
+              hasNickname={hasNickname}
+              handleJoinByCode={handleJoinByCode}
+            />
           )}
 
           {friendsTab === "browser" && (
-            <div className="space-y-3">
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={handleRefreshRooms}
-                  disabled={roomsLoading}
-                  className="rounded-full bg-card-raised px-4 py-1 font-display text-xs font-semibold text-cream transition-colors hover:bg-arctic-deep disabled:opacity-40"
-                >
-                  {t.roomBrowser.refresh}
-                </button>
-              </div>
-
-              {/* Calm, not alarming (spec 2026-09-04 §2): a list that could
-                  not load is a muted note, not a red line. */}
-              {roomsError && <p className="text-center text-xs text-cream-muted">{t.roomBrowser.error}</p>}
-              {!roomsError && rooms === null && (
-                <p className="text-center text-xs text-cream-muted">{t.roomBrowser.loading}</p>
-              )}
-              {!roomsError && rooms !== null && rooms.length === 0 && (
-                <p className="text-center text-xs text-cream-muted">{t.roomBrowser.empty}</p>
-              )}
-
-              {rooms && rooms.length > 0 && (
-                <ul className="max-h-72 space-y-1.5 overflow-y-auto">
-                  {rooms.map((r) => (
-                    <li
-                      key={r.code}
-                      className="flex items-center justify-between gap-2 rounded-xl bg-hall-deep px-3 py-2 text-sm"
-                    >
-                      <div>
-                        <p className="font-display font-bold text-cream">{r.hostNickname}</p>
-                        <p className="text-xs text-cream-muted">
-                          {r.playerCount}/{r.maxPlayers} ·{" "}
-                          {r.mode === "standard" ? t.roomBrowser.modeStandard : t.roomBrowser.modeCasual}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!hasNickname}
-                        onClick={() => handleJoinRoom(r.code)}
-                        className="shrink-0 rounded-full bg-arctic px-4 py-1.5 font-display text-sm font-bold text-cream transition-colors hover:bg-arctic-deep disabled:cursor-not-allowed disabled:opacity-30"
-                      >
-                        {t.roomBrowser.join}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <RoomBrowser
+              rooms={rooms}
+              roomsError={roomsError}
+              roomsLoading={roomsLoading}
+              hasNickname={hasNickname}
+              handleRefreshRooms={handleRefreshRooms}
+              handleJoinRoom={handleJoinRoom}
+            />
           )}
         </div>
       </Dialog>
