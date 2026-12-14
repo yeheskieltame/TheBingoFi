@@ -23,6 +23,7 @@ import { EngineError } from "@thebingofi/engine";
 import { sharedLeaderboardStore, type LeaderboardStore } from "./dailyLeaderboard.ts";
 import { resolveDailySalt } from "./dailySequence.ts";
 import type { ErrorCode } from "@thebingofi/protocol";
+import { clientNetwork } from "../clientIp.ts";
 import { createAdminHandler, isAdminPath, type AdminHandler, type AdminHandlerOptions } from "../admin/handler.ts";
 import type { Faucet } from "../faucet/faucet.ts";
 import { createIdentityStore, type IdentityStore } from "../identity/identity.ts";
@@ -69,6 +70,8 @@ function applyCors(req: IncomingMessage, res: ServerResponse, allowedOrigins: re
 
 /** How long a browser may reuse a preflight answer (seconds); Chromium caps it at 2 hours. */
 const PREFLIGHT_MAX_AGE_S = 7200;
+/** Faucet status reads one network may make per minute (each reads two balances from the chain). */
+const FAUCET_VIEWS_PER_MINUTE = 30;
 
 /**
  * node:http's shouldUpgradeCallback (index.ts): only Socket.IO's path may
@@ -159,6 +162,7 @@ async function handleRequest(
   referrals: ReferralStore,
   activity: ActivityStore | undefined,
   faucet: Faucet | undefined,
+  limitFaucetView: (req: IncomingMessage) => void,
 ): Promise<void> {
   // HEAD is a GET whose body node:http leaves out.
   const method = req.method === "HEAD" ? "GET" : (req.method ?? "GET");
@@ -206,6 +210,7 @@ async function handleRequest(
       referrals,
       activity,
       faucet,
+      limitFaucetView,
     };
     for (const routes of [dailyRoutes, playerRoutes, metadataRoutes]) {
       if (await routes(ctx)) return;
@@ -264,6 +269,21 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
   const admin = createAdminHandler({ resolveSkill, ...opts.admin, allowedOrigins: loadAdminOrigins(allowedOrigins) });
   const points = opts.pointsStore ?? createPointsStore(identityStore);
   const referrals = opts.referralStore ?? createReferralStore();
+  /** Network -> faucet status reads in its current minute. Loopback (local dev) is never limited. */
+  const faucetViews = new Map<string, { readonly start: number; count: number }>();
+  const limitFaucetView = (req: IncomingMessage): void => {
+    const network = clientNetwork(req.headers["x-forwarded-for"], req.socket.remoteAddress);
+    if (network === undefined) return;
+    const at = now().getTime();
+    if (faucetViews.size >= 10_000) {
+      for (const [key, window] of faucetViews) if (at - window.start >= 60_000) faucetViews.delete(key);
+    }
+    const window = faucetViews.get(network);
+    if (!window || at - window.start >= 60_000) faucetViews.set(network, { start: at, count: 1 });
+    else if (++window.count > FAUCET_VIEWS_PER_MINUTE) {
+      throw new HttpError(429, "Too many faucet checks - wait a minute", "RATE_LIMITED");
+    }
+  };
 
   return (req, res) => {
     if (!applyCors(req, res, allowedOrigins)) return;
@@ -280,6 +300,7 @@ export function createHttpHandler(opts: HttpHandlerOptions = {}): (req: Incoming
       referrals,
       opts.activityStore,
       opts.faucet,
+      limitFaucetView,
     ).catch((err: unknown) => {
       try {
         console.error("[http] unhandled error:", err);

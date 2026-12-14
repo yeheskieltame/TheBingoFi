@@ -197,4 +197,6 @@ export interface RouteContext {
   readonly referrals: ReferralStore;
   readonly activity: ActivityStore | undefined;
   readonly faucet: Faucet | undefined;
+  /** Counts one faucet status read for the caller's network; throws 429 RATE_LIMITED past FAUCET_VIEWS_PER_MINUTE. */
+  readonly limitFaucetView: (req: IncomingMessage) => void;
 }
