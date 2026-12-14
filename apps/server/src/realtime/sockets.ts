@@ -5,7 +5,7 @@
 
 import type { Ack, ErrorCode } from "@thebingofi/protocol";
 import { EngineError } from "@thebingofi/engine";
-import { clientNetwork } from "../clientIp.ts";
+import { IP_HEADER, clientNetwork } from "../clientIp.ts";
 import { serverError } from "../errors.ts";
 import type { IdentityStore } from "../identity/identity.ts";
 import type { RealtimeServer, RealtimeSocket } from "./types.ts";
@@ -117,7 +117,7 @@ export const mintGuardsByServer = new WeakMap<RealtimeServer, (socket: RealtimeS
 
 /** The client's network for per-network limits (an IPv4 address or an IPv6 /64), see ../clientIp.ts. */
 export function clientIp(socket: RealtimeSocket): string | undefined {
-  return clientNetwork(socket.handshake.headers["x-forwarded-for"], socket.handshake.address);
+  return clientNetwork(socket.handshake.headers[IP_HEADER], socket.handshake.address);
 }
 
 export function joinSocketToRoom(socket: RealtimeSocket, code: string, playerId: string): void {

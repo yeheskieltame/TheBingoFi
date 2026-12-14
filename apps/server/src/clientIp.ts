@@ -4,9 +4,18 @@
  */
 
 /**
- * The last X-Forwarded-For hop (the reverse proxy, Caddy, appends the real
- * peer there), else the socket's peer address, grouped by ipGroup. Undefined
- * for loopback: local dev and playtests are never limited.
+ * The request header our own edge proxy writes the client IP into. Default
+ * X-Forwarded-For (Caddy appends the real peer as the last hop); on Railway
+ * set CLIENT_IP_HEADER=x-real-ip, because Railway's edge sets X-Real-IP and
+ * doesn't document adding an X-Forwarded-For hop. Never point this at a header
+ * the proxy doesn't overwrite: the client could then pick its own network.
+ */
+export const IP_HEADER = (process.env.CLIENT_IP_HEADER || "x-forwarded-for").toLowerCase();
+
+/**
+ * The last hop of the IP_HEADER value, else the socket's peer address,
+ * grouped by ipGroup. Undefined for loopback: local dev and playtests are
+ * never limited.
  */
 export function clientNetwork(forwarded: string | string[] | undefined, peer: string | undefined): string | undefined {
   const header = Array.isArray(forwarded) ? forwarded.at(-1) : forwarded;

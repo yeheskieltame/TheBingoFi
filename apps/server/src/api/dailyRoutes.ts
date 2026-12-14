@@ -13,7 +13,7 @@ import type {
   DailyTodayResponse,
   ErrorCode,
 } from "@thebingofi/protocol";
-import { clientNetwork } from "../clientIp.ts";
+import { IP_HEADER, clientNetwork } from "../clientIp.ts";
 import { accountEstablished } from "../identity/established.ts";
 import type { ActivityStore } from "../social/activityStore.ts";
 import { validateNickname } from "../social/nickname.ts";
@@ -45,7 +45,7 @@ export function createGuestPlayCap(limit: number, store: LeaderboardStore): Dail
   let day = "";
   const plays = new Map<string, number>();
   return async (req, accountId, date) => {
-    const network = clientNetwork(req.headers["x-forwarded-for"], req.socket.remoteAddress);
+    const network = clientNetwork(req.headers[IP_HEADER], req.socket.remoteAddress);
     if (limit <= 0 || network === undefined) return undefined;
     if ((plays.get(network) ?? 0) >= limit && day === date) {
       if ((await store.getPlayedDates(accountId)).includes(date)) return undefined;

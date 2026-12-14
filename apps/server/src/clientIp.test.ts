@@ -21,6 +21,7 @@ test("ipGroup: IPv4 stays whole, IPv6 groups by /64 however it is written", () =
 
 test("clientNetwork: the proxy's last X-Forwarded-For hop, else the peer; loopback is never limited", () => {
   assert.equal(clientNetwork("203.0.113.1, 198.51.100.7", "10.0.0.2"), "198.51.100.7");
+  assert.equal(clientNetwork("198.51.100.7", "10.0.0.2"), "198.51.100.7"); // X-Real-IP style
   assert.equal(clientNetwork(undefined, "2001:db8:1:2::9"), "2001:db8:1:2::/64");
   assert.equal(clientNetwork(undefined, "127.0.0.1"), undefined);
   assert.equal(clientNetwork(undefined, "::1"), undefined);

@@ -18,7 +18,7 @@ import type {
 
 import { createDefaultActivityScanner, type ActivityScanner } from "../chain/activity.ts";
 import { createChainClient, loadChainConfig } from "../chain/config.ts";
-import { ipGroup } from "../clientIp.ts";
+import { IP_HEADER, ipGroup } from "../clientIp.ts";
 import { pool as defaultPool } from "../db/pool.ts";
 import { forgetBan } from "../identity/identity.ts";
 import type { SignatureVerifier } from "../identity/siwe.ts";
@@ -169,11 +169,11 @@ const NONCE_REQUESTS_PER_MINUTE = 20;
 const RATE_WINDOW_MS = 60_000;
 
 /**
- * The client's network: the last X-Forwarded-For hop is what our own proxy (Caddy) saw, and an
+ * The client's network: the last IP_HEADER hop is what our own edge proxy saw, and an
  * IPv6 address counts by its /64 (clientIp.ts), so rotating addresses inside one doesn't reset a limit.
  */
 function clientAddress(req: IncomingMessage): string {
-  const forwarded = req.headers["x-forwarded-for"];
+  const forwarded = req.headers[IP_HEADER];
   const last = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded)?.split(",").at(-1)?.trim();
   return ipGroup(last || req.socket.remoteAddress || "unknown");
 }
