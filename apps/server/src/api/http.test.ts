@@ -444,8 +444,15 @@ test("BIN-68: a guest's Daily play gets its result but no BP or leaderboard row;
     assert.equal((await play((await newAccount()).token, v6(`2001:db8:5:6::${i}`))).status, 200);
   assert.equal((await play((await newAccount()).token, v6("2001:db8:5:6:ffff::9"))).status, 429);
   assert.equal((await play(guests[0]!.token)).status, 200, "a repeat only reads back the stored result");
+  // BIN-96: a linked wallet is free to mint, so only an established account skips the cap.
   const linked = await linkedAccount(WALLET_A);
-  assert.equal((await play(linked.token)).status, 200);
+  const capped = await play(linked.token);
+  assert.equal(capped.status, 429, "a wallet-linked account that isn't established");
+  assert.equal(((await capped.json()) as { code?: string }).code, "DAILY_GUEST_LIMIT");
+  identityStore.createdAt = async () => new Date(0); // every account here is now a day old
+  assert.equal((await play(linked.token)).status, 429, "age alone isn't enough");
+  for (let i = 0; i < 3; i++) await identityStore.addEstablishedMatch(linked.accountId);
+  assert.equal((await play(linked.token)).status, 200, "an established account is never refused");
   assert.deepEqual(
     await get("/daily/leaderboard").then(
       (r) => r.body.ok && (r.body.data as { wallet?: string }[]).map((e) => e.wallet),

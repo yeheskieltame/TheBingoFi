@@ -21,7 +21,7 @@ import { Server } from "socket.io";
 import { getProgression } from "../api/progressionStore.ts";
 import { createChainClient, loadChainConfig } from "../chain/config.ts";
 import { serverError } from "../errors.ts";
-import { isEstablished } from "../identity/established.ts";
+import { accountEstablished } from "../identity/established.ts";
 import { createIdentityStore } from "../identity/identity.ts";
 import { createSiweChallenges } from "../identity/siwe.ts";
 import { isAllowedOrigin, loadAllowedOrigins } from "../origins.ts";
@@ -35,7 +35,7 @@ import { matchHandlers } from "./handlers/match.ts";
 import { roomHandlers } from "./handlers/rooms.ts";
 import { socialHandlers } from "./handlers/social.ts";
 import { createRoomLifecycle } from "./lifecycle.ts";
-import { clubsByServer, referralQualifiersByServer } from "./matchEnd.ts";
+import { clubsByServer, establishedMatchCountersByServer, referralQualifiersByServer } from "./matchEnd.ts";
 import { botConfigByServer, DEFAULT_BOT_DELAY_MS, DEFAULT_NULLIFY_TIMEOUT_MS, logTimerError } from "./matchFlow.ts";
 import { activityByServer, emitQuestEventWithCards, establishedCheckByServer, pointsByServer } from "./progress.ts";
 import { sweepRooms } from "./rooms.ts";
@@ -98,16 +98,9 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
   const clubs = opts.clubStore ?? createClubStore();
   clubsByServer.set(io, clubs);
 
-  const established =
-    opts.isEstablished ??
-    (async (accountId: string): Promise<boolean> => {
-      // One read at a time, cheapest first: most opponents are wallet-linked or old enough.
-      if ((await identity.walletOf(accountId)) !== null) return true;
-      const facts = { walletLinked: false, createdAt: await identity.createdAt(accountId), matchesPlayed: 0 };
-      if (isEstablished(facts)) return true;
-      return isEstablished({ ...facts, matchesPlayed: (await getProgression(accountId)).matchesPlayed });
-    });
+  const established = opts.isEstablished ?? ((accountId: string) => accountEstablished(identity, accountId));
   establishedCheckByServer.set(io, established);
+  establishedMatchCountersByServer.set(io, (accountId) => identity.addEstablishedMatch(accountId));
 
   /**
    * The name each account last took a seat under. Plaza posts and club
@@ -122,8 +115,8 @@ export function createRealtimeServer(httpServer: NodeHttpServer, opts: RealtimeS
     return referrals.claim(accountId, code, (await getProgression(accountId)).matchesPlayed > 0);
   }
   referralQualifiersByServer.set(io, async (accountId) => {
-    // Only a wallet-linked finisher counts: guests are free to mint. A banned one doesn't either.
-    if (!(await identity.walletOf(accountId)) || (await identity.isBanned(accountId))) return;
+    // Only an established finisher counts: guests and wallets are free to mint. A banned one doesn't either.
+    if (!(await established(accountId)) || (await identity.isBanned(accountId))) return;
     const referrerId = await referrals.qualify(accountId);
     if (!referrerId) return;
     // The referrer is not in this match: their card carries the name their wallet's profile shows.

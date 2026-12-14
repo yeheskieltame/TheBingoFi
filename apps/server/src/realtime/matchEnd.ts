@@ -2,10 +2,12 @@ import type { MatchEndReason, PlazaAttachment } from "@thebingofi/protocol";
 import { callCount, countCompletedLinesForPlayer, playersWithBingo, type MatchState } from "@thebingofi/engine";
 import { periodKeyFor } from "@thebingofi/engine/quest";
 import { setBounded } from "../boundedMap.ts";
+import { ESTABLISHED_BOT_LEVEL } from "../identity/established.ts";
 import type { MatchRecord } from "../points/pointsStore.ts";
 import type { ClubStore } from "../social/clubStore.ts";
 import {
   activityByServer,
+  establishedAtStart,
   matchCountsFor,
   newsworthyWinner,
   pointsByServer,
@@ -34,6 +36,8 @@ import type { RealtimeServer } from "./types.ts";
 export const clubsByServer = new WeakMap<RealtimeServer, ClubStore>();
 /** Per server: qualify a finisher's pending referral (needs the server's identity + referral stores). */
 export const referralQualifiersByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<void>>();
+/** Per server: count one qualifying match toward an account's established status (identity's addEstablishedMatch). */
+export const establishedMatchCountersByServer = new WeakMap<RealtimeServer, (accountId: string) => Promise<void>>();
 
 /**
  * What the points store records for a finished match; bot seats have no
@@ -161,10 +165,24 @@ async function recordMatchEnd(
     }
   }
   const qualify = referralQualifiersByServer.get(io);
-  for (const participant of qualify && matchCountsFor(match) ? (record?.participants ?? []) : []) {
-    if (participant.forfeited) continue;
-    await qualify!(participant.accountId).catch((err: unknown) =>
-      console.error(`[realtime] referral qualify for ${participant.accountId} failed:`, err),
+  const countEstablishedMatch = establishedMatchCountersByServer.get(io);
+  const counts = matchCountsFor(match);
+  // Only a human room reads its opponents' standing (cached from match start, like winCounts).
+  const established = counts && !room.bot ? await establishedAtStart(io, room) : new Set<string>();
+  for (const { accountId, forfeited } of counts ? (record?.participants ?? []) : []) {
+    if (forfeited) continue;
+    // BIN-96: a counted match against an established human or Bot Lv5+ is a step toward established
+    // (before the referral check, which asks for an established account).
+    const qualifying = room.bot
+      ? room.bot.level >= ESTABLISHED_BOT_LEVEL
+      : [...established].some((id) => id !== accountId);
+    if (qualifying && countEstablishedMatch) {
+      await countEstablishedMatch(accountId).catch((err: unknown) =>
+        console.error(`[realtime] established match for ${accountId} failed:`, err),
+      );
+    }
+    await qualify?.(accountId).catch((err: unknown) =>
+      console.error(`[realtime] referral qualify for ${accountId} failed:`, err),
     );
   }
   // Same-call BINGOs the turn order broke, so the result can say why they lost.

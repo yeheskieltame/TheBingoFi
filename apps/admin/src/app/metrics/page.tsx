@@ -46,7 +46,7 @@ const DEFINITIONS: readonly (readonly [string, string])[] = [
   ["Clubhouse posts", "Plaza messages, replies and report-hidden ones included; guests' posts count too."],
   [
     "Referrals",
-    "Sign-ups through a referral link, on the day they joined; counted on the day the friend linked a wallet and finished a match. The new account decides exclusion.",
+    "Sign-ups through a referral link, on the day they joined; counted on the day the friend, once established, finished a match. The new account decides exclusion.",
   ],
   [
     "On-chain transactions",

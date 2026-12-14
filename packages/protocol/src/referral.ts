@@ -4,7 +4,7 @@ export interface ReferralView {
   readonly code: string;
   /** New accounts that joined through the code. */
   readonly joined: number;
-  /** Of those, the ones that linked a wallet and finished a match. */
+  /** Of those, the ones that finished a match once established (a day old, 3 qualifying matches). */
   readonly qualified: number;
   /** Whether this account itself joined through someone's code. */
   readonly referredBy: boolean;

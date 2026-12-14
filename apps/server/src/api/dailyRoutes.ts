@@ -14,6 +14,7 @@ import type {
   ErrorCode,
 } from "@thebingofi/protocol";
 import { clientNetwork } from "../clientIp.ts";
+import { accountEstablished } from "../identity/established.ts";
 import type { ActivityStore } from "../social/activityStore.ts";
 import { validateNickname } from "../social/nickname.ts";
 import type { DailyPlay, LeaderboardStore } from "./dailyLeaderboard.ts";
@@ -30,7 +31,7 @@ import {
 } from "./httpCommon.ts";
 import { getProgression } from "./progressionStore.ts";
 
-/** Guest Daily plays per network (an IPv4 address or IPv6 /64) and UTC day; wallet-linked accounts are never capped. */
+/** Daily plays per network (an IPv4 address or IPv6 /64) and UTC day by accounts that aren't established; established ones are never capped. */
 export const DAILY_GUEST_PLAYS_PER_NETWORK = 3;
 
 /**
@@ -147,7 +148,10 @@ export async function dailyRoutes(ctx: RouteContext): Promise<boolean> {
     }
 
     const wallet = (await identityStore.walletOf(accountId)) ?? undefined;
-    const release = wallet ? undefined : await daily.reserveGuestPlay(req, accountId, date);
+    // BIN-96: the cap is for accounts anyone can mint, and a linked wallet is free to mint too.
+    const release = (await accountEstablished(identityStore, accountId))
+      ? undefined
+      : await daily.reserveGuestPlay(req, accountId, date);
     let submitted;
     try {
       submitted = await daily.store.submitScore(date, {
@@ -184,7 +188,7 @@ export async function dailyRoutes(ctx: RouteContext): Promise<boolean> {
     // board and the real account replays the best one (sim: ~19 calls after 10-30 probes vs
     // ~21-22 for one honest play; the line cells add about one call more). Bounded since
     // BIN-68: only wallet-linked plays are ranked and earn BP, and a network gets
-    // DAILY_GUEST_PLAYS_PER_NETWORK guest plays a day. Next step if it is still farmed: hold
+    // DAILY_GUEST_PLAYS_PER_NETWORK plays a day from accounts that aren't established (BIN-96). Next step if it is still farmed: hold
     // scores back until the UTC day ends.
     const response: DailyPlayResponse = {
       number: counted.number,

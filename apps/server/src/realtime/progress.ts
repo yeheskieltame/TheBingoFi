@@ -136,13 +136,20 @@ function augmentEventsForBot(room: Room, events: readonly GameEvent[]): readonly
 
 /**
  * A private room's host brought everyone else in (by code or invite link), so
- * a finished match there earns the host one `friend_invited` per other human.
+ * a finished match there earns the host one `friend_invited` per other human
+ * that was established at match start (BIN-96: a throwaway guest isn't a friend).
  * Public rooms and Quick Match strangers don't count, nor does the bot.
  */
-export function withFriendInvites(room: Room, events: readonly GameEvent[]): readonly GameEvent[] {
+export function withFriendInvites(
+  room: Room,
+  events: readonly GameEvent[],
+  established: ReadonlySet<string>,
+): readonly GameEvent[] {
   if (room.bot || room.visibility !== "private") return events;
   if (!events.some((event) => event.type === "match_played")) return events;
-  const friends = room.players.filter((p) => p.playerId !== room.hostId && p.accountId !== undefined);
+  const friends = room.players.filter(
+    (p) => p.playerId !== room.hostId && p.accountId !== undefined && established.has(p.accountId),
+  );
   return [...events, ...friends.map((): GameEvent => ({ type: "friend_invited", playerId: room.hostId }))];
 }
 
@@ -228,7 +235,10 @@ export async function processQuestEvents(
   nextMatch: MatchState,
 ): Promise<void> {
   const derived = await creditedEvents(io, room, nextMatch, eventsFromCall(prevMatch, nextMatch));
-  const events = withFriendInvites(room, augmentEventsForBot(room, derived));
+  // The standing is cached per match; a bot or public room never needs it.
+  const established =
+    room.bot || room.visibility !== "private" ? new Set<string>() : await establishedAtStart(io, room);
+  const events = withFriendInvites(room, augmentEventsForBot(room, derived), established);
   if (events.length === 0) return;
 
   const dateISO = today();

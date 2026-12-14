@@ -364,8 +364,8 @@ export const exampleQuests: readonly QuestDef[] = [
     id: "weekly_refer_friend",
     title: { en: "Refer a friend", ko: "친구 추천" },
     description: {
-      en: "A friend joins with your link, links a wallet and finishes a match.",
-      ko: "친구가 내 링크로 가입해 지갑을 연결하고 매치를 끝내면 완료됩니다.",
+      en: "A friend joins with your link, plays for at least a day and finishes 3 matches against regular players or Bot Lv5+.",
+      ko: "친구가 내 링크로 가입해 하루 이상 플레이하고 기존 플레이어나 Bot Lv5 이상과 매치 3번을 끝내면 완료됩니다.",
     },
     eventType: "friend_referred",
     target: 1,

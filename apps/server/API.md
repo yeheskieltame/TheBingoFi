@@ -350,7 +350,8 @@ socket.emit("room:create", { nickname: "Host" }, (res) => {
   draft clock starts no match while no human is connected.
 - **Wins over throwaway accounts.** A win against humans counts (match won BP, `match_won` quests and XP, the win
   card, Club Battle) only when at least one other human at the table was *established* when the match started: an
-  account at least 24h old, with 3+ counted matches, or with a linked wallet (`identity/established.ts`). Otherwise
+  account at least 24h old AND with 3+ qualifying matches, i.e. counted, not forfeited, and against an established
+  human or VS Bot Lv5+ (`identity/established.ts`, BIN-96; a linked wallet alone is not enough). Otherwise
   the match still finishes normally, `match:ended` names the winner and everyone gets the played match (XP, played
   BP, played quests); only the win credits nothing. VS Bot wins are unaffected.
 - **Clubhouse stamps.** `feed:react` needs one finished match, like posting (`PLAY_FIRST`).
@@ -986,7 +987,7 @@ Cards carry the nickname and the linked `wallet` when there is one. They never c
 |---|---|---|---|
 | `feed:history` | `{ before?: number, beforeId?: string }` | `{ events: ActivityEvent[] }` | Newest first, at most 30, older than `before` (epoch ms). For the next page send the last card's `at` and `id`: the id breaks ties, so cards from the same millisecond aren't skipped. `INVALID_PAYLOAD` for a `before` outside the Date range or a malformed `beforeId`. `mine` lists the caller's own stamps. Also subscribes the socket to the Clubhouse broadcasts below. |
 | `feed:react` | `{ eventId, stamp }` | `{ eventId, reactions, mine }` | Toggles one stamp (`bingo`, `gg`, `fire` or `clap`); two quick toggles cancel out. Needs one finished match (`PLAY_FIRST`). `eventId` comes back (and is broadcast) as stored, lower-case. `NOT_FOUND` for an unknown card. |
-| `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player; needs `identity:hello` and one finished match (`PLAY_FIRST`), like posting. Three distinct established reporters (24h old, 3+ counted matches or a linked wallet) hide the message (and its replies) for everyone; other reports are stored for the back office but hide nothing. `hidden` is true only for the report that hid it. |
+| `plaza:report` | `{ messageId }` | `{ hidden: boolean }` | Once per player; needs `identity:hello` and one finished match (`PLAY_FIRST`), like posting. Three distinct established reporters (24h old and 3+ qualifying matches, see "Wins over throwaway accounts") hide the message (and its replies) for everyone; other reports are stored for the back office but hide nothing. `hidden` is true only for the report that hid it. |
 
 Broadcasts go to every socket with the Clubhouse open (its first `feed:history` or `plaza:history` subscribes it; a reconnected socket asks again):
 
@@ -1176,10 +1177,10 @@ Clubhouse `daily_played` card only once the account has finished a match
 
 Guests (no linked wallet) play and get their result, but earn no BP and are
 not listed on the leaderboard. One network (the last `X-Forwarded-For` hop:
-an IPv4 address or an IPv6 /64; loopback exempt) gets 3 guest plays per UTC
-day; the next guest's first play answers **429 `DAILY_GUEST_LIMIT`**. A
-repeat play (it only returns the stored result) and wallet-linked accounts
-are never refused.
+an IPv4 address or an IPv6 /64; loopback exempt) gets 3 plays per UTC
+day from accounts that aren't established (wallet-linked or not); the next
+such account's first play answers **429 `DAILY_GUEST_LIMIT`**. A repeat play
+(it only returns the stored result) and established accounts are never refused.
 
 ### `GET /daily/leaderboard`
 
@@ -1266,7 +1267,7 @@ season, else the latest), so the ladder restarts with every new season.
 
 ### Socket `referral:claim`
 
-`{ code }` (1-16 characters after trimming) after `identity:hello`. Ack `{ result }`: `claimed`, `unknown_code`, `self` (own code, or a claim that would close a referral ring of any length), `already_referred`, or `too_old` (account older than 7 days, or it already finished a match: only a new account joins through a link). A banned account gets `BANNED`. Claims are serialized, so two accounts claiming each other's code at once can't both succeed. Every result is final. A referral qualifies the first time the referred account finishes a match with a wallet linked and isn't banned; that emits the `friend_referred` quest event for the referrer. When `wallet:login` leaves a guest behind, the guest's pending referral moves to the account signed in to if that account could still claim it, and is dropped otherwise.
+`{ code }` (1-16 characters after trimming) after `identity:hello`. Ack `{ result }`: `claimed`, `unknown_code`, `self` (own code, or a claim that would close a referral ring of any length), `already_referred`, or `too_old` (account older than 7 days, or it already finished a match: only a new account joins through a link). A banned account gets `BANNED`. Claims are serialized, so two accounts claiming each other's code at once can't both succeed. Every result is final. A referral qualifies the first time the referred account finishes a counted match while established (BIN-96) and isn't banned; that emits the `friend_referred` quest event for the referrer. When `wallet:login` leaves a guest behind, the guest's pending referral moves to the account signed in to if that account could still claim it, and is dropped otherwise.
 
 ### `GET /quests/progress/:playerId`
 
@@ -1818,7 +1819,7 @@ wire with exactly the code the engine threw.
 | --- | --- |
 | `UNAUTHORIZED` | HTTP call without a valid `Authorization: Bearer <identity token>` (`POST /daily/play`, `GET /points/me`). HTTP 401. |
 | `BANNED` | The account is banned: room actions, `plaza:send` and `POST /daily/play` (HTTP 403). `identity:hello` still succeeds. |
-| `DAILY_GUEST_LIMIT` | `POST /daily/play` from a guest whose network already used its 3 guest plays today (HTTP 429). |
+| `DAILY_GUEST_LIMIT` | `POST /daily/play` from an account that is not established, whose network already used its 3 such plays today (HTTP 429). |
 
 ### Wallet link
 
