@@ -92,6 +92,14 @@ export const PLAZA_HISTORY_LIMIT = 300;
 export const PLAZA_RATE_LIMIT_MS = 2000;
 
 const MAX_TEXT_LENGTH = 280;
+/**
+ * The most raw characters a text field may carry into tidying and the word
+ * filter: room for invisible and combining characters that tidying drops,
+ * while a megabyte payload is refused before any regex sees it.
+ */
+const RAW_LENGTH_FACTOR = 4;
+/** A reply target is a uuid. */
+const MAX_REPLY_TO_LENGTH = 64;
 /** Longer posts keep their words but lose the extra line breaks, so one post can't push the feed down for everyone. */
 const MAX_TEXT_LINES = 10;
 /** plaza_messages.skill_id is an int4. */
@@ -126,10 +134,10 @@ export interface PlazaStore {
    * (never throws synchronously) with a descriptive Error on any violation
    * (bad shape, too short/long, rate limited, bad `replyTo` - see below) -
    * callers (see realtime/sockets.ts's safeHandler) turn that into an ack
-   * error rather than a crash. The slot is taken before the first await (so
-   * a burst of concurrent sends gets exactly one through) and handed back
-   * when the send is rejected, so a bad payload can't lock a socket out of
-   * its own next (valid) attempt. `now` defaults to Date.now(), overridable for
+   * error rather than a crash. The slot is taken before validation and before
+   * the first await (so a burst of concurrent sends gets exactly one through)
+   * and a rejected send keeps it: a bad payload costs the same wait as a good
+   * one, so it can't be retried in a loop. `now` defaults to Date.now(), overridable for
    * tests. `accountId`, if the caller's socket already has one, is
    * persisted alongside the message (see this module's doc) but never
    * appears in the returned PlazaMessage itself. `wallet` (the socket's
@@ -147,9 +155,8 @@ export interface PlazaStore {
    * this file's top doc for the reasoning.
    *
    * If `input.attachment` is set, it's strictly shape-validated per `kind`
-   * (see validateAttachment) BEFORE the rate-limit clock is touched, same as
-   * `replyTo` above - a rejected attachment never consumes the sender's
-   * rate-limit slot, and is never partially stored. The returned message
+   * (see validateAttachment) before anything is stored - a rejected
+   * attachment is never partially stored. The returned message
    * (and therefore also whatever realtime/server.ts broadcasts as
    * plaza:message) always has `attachment` normalized - see
    * withNormalizedAttachment - so a caller only needs to render one field.
@@ -186,7 +193,10 @@ export interface PlazaStore {
 function tidyText(value: string): string {
   const lines = stripInvisible(value.replace(/\r\n?|[\u{2028}\u{2029}]/gu, "\n").replace(/\t/g, " "), "\n")
     .replace(/(\p{M}{4})\p{M}+/gu, "$1")
-    .replace(/\p{Zs}+\n/gu, "\n")
+    .split("\n")
+    // trimEnd per line, not /\p{Zs}+\n/: that regex retries every start of a long space run.
+    .map((line) => line.trimEnd())
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .split("\n");
   if (lines.length > MAX_TEXT_LINES) {
@@ -197,7 +207,7 @@ function tidyText(value: string): string {
 
 function validateText(value: unknown): string {
   if (typeof value !== "string") throw serverError("INVALID_PAYLOAD", "text must be a string");
-  const trimmed = tidyText(value).trim();
+  const trimmed = value.length > RAW_LENGTH_FACTOR * MAX_TEXT_LENGTH ? value : tidyText(value).trim();
   if (trimmed.length < 1 || trimmed.length > MAX_TEXT_LENGTH) {
     // Same diagnostic either way, two distinct codes: FE shows "say
     // something" vs "that's too long" without parsing English.
@@ -217,8 +227,11 @@ function validateSkillId(value: unknown): number | undefined {
 /** Shape-only check - existence + depth (max 1 level) are checked against the store in addMessage. */
 function validateReplyTo(value: unknown): string | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.trim().length === 0) {
-    throw serverError("INVALID_PAYLOAD", "replyTo must be a non-empty string");
+  if (typeof value !== "string" || value.trim().length === 0 || value.length > MAX_REPLY_TO_LENGTH) {
+    throw serverError(
+      "INVALID_PAYLOAD",
+      `replyTo must be a non-empty string of at most ${MAX_REPLY_TO_LENGTH} characters`,
+    );
   }
   return value.trim().toLowerCase(); // ids are lower-case uuids
 }
@@ -263,8 +276,12 @@ function validateResultAttachment(raw: Record<string, unknown>): PlazaAttachment
     if (typeof raw.opponent !== "string") {
       throw serverError("INVALID_ATTACHMENT", "attachment.opponent must be a string");
     }
-    // Another player's name, typed by this client: same tidying and word filter as post text.
-    opponent = cleanText(stripInvisible(raw.opponent).replace(/\s+/g, " ").trim());
+    // Another player's name, typed by this client: same tidying and word filter as post text,
+    // after a raw length check so an oversized one never reaches them.
+    opponent =
+      raw.opponent.length > RAW_LENGTH_FACTOR * MAX_ATTACHMENT_OPPONENT_LENGTH
+        ? raw.opponent
+        : cleanText(stripInvisible(raw.opponent).replace(/\s+/g, " ").trim());
     if (opponent.length > MAX_ATTACHMENT_OPPONENT_LENGTH) {
       throw serverError(
         "INVALID_ATTACHMENT",
@@ -530,6 +547,8 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
 
   return {
     async addMessage(socketId, input, now = Date.now(), accountId, wallet, ownsSkill) {
+      // Slots older than the limit allow the next send anyway: drop them, so closed sockets don't pile up.
+      for (const [key, at] of lastSentAt) if (now - at >= PLAZA_RATE_LIMIT_MS) lastSentAt.delete(key);
       const keys = accountId ? [socketId, `account:${accountId}`] : [socketId];
       const last = Math.max(...keys.map((key) => lastSentAt.get(key) ?? -Infinity));
       if (now - last < PLAZA_RATE_LIMIT_MS) {
@@ -539,6 +558,10 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
         );
       }
 
+      // Take the slot before validation and the first await: a burst of concurrent sends
+      // can't all pass the check above, and a rejected send still waits like any other.
+      for (const key of keys) lastSentAt.set(key, now);
+
       const raw = (input ?? {}) as Record<string, unknown>;
       const nickname = validateNickname(raw.nickname);
       const text = cleanText(validateText(raw.text));
@@ -546,60 +569,47 @@ export function createPlazaStore(pg: Pool | undefined = defaultPool): PlazaStore
       const replyTo = validateReplyTo(raw.replyTo);
       const attachment = validateAttachment(raw.attachment);
 
-      // Take the slot before the first await, so a burst of concurrent sends
-      // can't all pass the check above; a send rejected below hands it back.
-      const previous = keys.map((key) => lastSentAt.get(key));
-      for (const key of keys) lastSentAt.set(key, now);
-      try {
-        let parentId: string | undefined;
-        if (replyTo !== undefined) {
-          // Only a post still in the history window (what players can see) takes replies; an older one
-          // would collect replies nobody can read in context. // ponytail: reads the window per reply.
-          const parent = (await backend.getHistory()).find((m) => m.id === replyTo);
-          if (!parent) {
-            if (await backend.findById(replyTo)) {
-              throw serverError("REPLY_TARGET_TOO_OLD", "That post is too old to reply to");
-            }
-            throw serverError("REPLY_TARGET_NOT_FOUND", "Parent message not found");
+      let parentId: string | undefined;
+      if (replyTo !== undefined) {
+        // Only a post still in the history window (what players can see) takes replies; an older one
+        // would collect replies nobody can read in context. // ponytail: reads the window per reply.
+        const parent = (await backend.getHistory()).find((m) => m.id === replyTo);
+        if (!parent) {
+          if (await backend.findById(replyTo)) {
+            throw serverError("REPLY_TARGET_TOO_OLD", "That post is too old to reply to");
           }
-          if (parent.replyTo !== undefined) {
-            throw serverError("REPLY_DEPTH_EXCEEDED", "Cannot reply to a reply - max thread depth is 1");
-          }
-          parentId = parent.id;
+          throw serverError("REPLY_TARGET_NOT_FOUND", "Parent message not found");
         }
-
-        const shownSkills = new Set([skillId, attachment?.kind === "skill" ? attachment.skillId : undefined]);
-        for (const id of shownSkills) {
-          if (id !== undefined && ownsSkill && !(await ownsSkill(id))) {
-            throw serverError("INVALID_ATTACHMENT", "You can only show off a skill card you own");
-          }
+        if (parent.replyTo !== undefined) {
+          throw serverError("REPLY_DEPTH_EXCEEDED", "Cannot reply to a reply - max thread depth is 1");
         }
-
-        const message: PlazaMessage = {
-          id: randomUUID(),
-          nickname,
-          text,
-          skillId,
-          replyTo: parentId,
-          attachment,
-          at: now,
-          ...(wallet ? { wallet } : {}),
-          ...(accountId ? { author: authorKey(accountId) } : {}),
-        };
-        await backend.insert(message, accountId);
-        // Normalized on the way out (this file's doc) - the ack AND the
-        // plaza:message broadcast (realtime/server.ts just forwards this
-        // return value) both see `attachment` populated even for a
-        // legacy-shape send (skillId only, no attachment).
-        return withNormalizedAttachment(message);
-      } catch (err) {
-        keys.forEach((key, i) => {
-          if (lastSentAt.get(key) !== now) return;
-          if (previous[i] === undefined) lastSentAt.delete(key);
-          else lastSentAt.set(key, previous[i]);
-        });
-        throw err;
+        parentId = parent.id;
       }
+
+      const shownSkills = new Set([skillId, attachment?.kind === "skill" ? attachment.skillId : undefined]);
+      for (const id of shownSkills) {
+        if (id !== undefined && ownsSkill && !(await ownsSkill(id))) {
+          throw serverError("INVALID_ATTACHMENT", "You can only show off a skill card you own");
+        }
+      }
+
+      const message: PlazaMessage = {
+        id: randomUUID(),
+        nickname,
+        text,
+        skillId,
+        replyTo: parentId,
+        attachment,
+        at: now,
+        ...(wallet ? { wallet } : {}),
+        ...(accountId ? { author: authorKey(accountId) } : {}),
+      };
+      await backend.insert(message, accountId);
+      // Normalized on the way out (this file's doc) - the ack AND the
+      // plaza:message broadcast (realtime/server.ts just forwards this
+      // return value) both see `attachment` populated even for a
+      // legacy-shape send (skillId only, no attachment).
+      return withNormalizedAttachment(message);
     },
 
     getHistory() {

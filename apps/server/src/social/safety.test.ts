@@ -137,10 +137,7 @@ test("only a card of the sender's own last match completes the share quest", asy
     guest.on("quest:completed", ({ questId }: { questId: string }) => completed.push(`guest:${questId}`));
     await playPvp(host, guest);
 
-    // No board completes 12 lines in one call: refused outright.
-    const impossible = { kind: "result", won: true, lines: 12, calls: 1, opponent: "Bot Lv10" };
-    const refused = await emit(host, "plaza:send", { nickname: "Host", text: "ez", attachment: impossible });
-    assert.equal(codeOf(refused), "INVALID_ATTACHMENT");
+    // (An impossible card is refused outright: plaza.test.ts. A refusal takes the rate-limit slot, so not here.)
     // The real won and calls, but not the real line count: posted, yet no quest.
     const inflated = { kind: "result", won: true, lines: 1, calls: 21, opponent: "Guest" };
     assert.ok((await emit(host, "plaza:send", { nickname: "Host", text: "ez", attachment: inflated })).ok);

@@ -25,7 +25,20 @@ import { getProgress } from "./questStore.ts";
 
 /** Per-player and public reads: quests, progression, profile, points, referral, faucet, Plaza preview and wallet probe. Returns false when the request is not one of these routes. */
 export async function playerRoutes(ctx: RouteContext): Promise<boolean> {
-  const { req, res, url, method, pathname, identityStore, daily, points, referrals, plazaStore, faucet } = ctx;
+  const {
+    req,
+    res,
+    url,
+    method,
+    pathname,
+    identityStore,
+    daily,
+    points,
+    referrals,
+    plazaStore,
+    faucet,
+    limitFaucetView,
+  } = ctx;
   if (method === "GET" && pathname === "/quests") {
     ok(res, getActiveQuests());
     return true;
@@ -94,6 +107,7 @@ export async function playerRoutes(ctx: RouteContext): Promise<boolean> {
 
   // The test-ETH drip goes only to the account's own linked wallet, never to an address the caller names.
   if (method === "GET" && pathname === "/faucet/me") {
+    limitFaucetView(req); // each read asks the chain for two balances
     const accountId = await requireAccount(req, identityStore);
     const view: FaucetView = faucet
       ? await faucet.view(accountId, await identityStore.walletOf(accountId))

@@ -1338,3 +1338,14 @@ test("a request offering an upgrade (curl --http2) gets a normal answer next to 
     await io.close();
   }
 });
+
+test("BIN-95: GET /faucet/me is limited per network, an IPv6 /64 counting as one", async () => {
+  const { token } = await newAccount();
+  const view = (ip: string) =>
+    fetch(`${baseUrl}/faucet/me`, { headers: { Authorization: `Bearer ${token}`, "x-forwarded-for": ip } });
+  for (let i = 1; i <= 30; i++) assert.equal((await view(`2001:db8:9:9::${i}`)).status, 200, `read ${i}`);
+  const limited = await view("2001:db8:9:9:ffff::1");
+  assert.equal(limited.status, 429);
+  assert.equal(((await limited.json()) as { code?: string }).code, "RATE_LIMITED");
+  assert.equal((await view("203.0.113.9")).status, 200, "another network is unaffected");
+});
