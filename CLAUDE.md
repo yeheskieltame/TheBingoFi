@@ -30,16 +30,17 @@ events/tournaments, season pass, P2P marketplace.
 ```
 apps/landing  Next.js marketing site, en/ko by URL     → thebingofi.xyz (Vercel)
 apps/web      Next.js game app                          → app.thebingofi.xyz (Vercel)
-apps/server   Node 24, Socket.IO + HTTP JSON, Postgres  → api.thebingofi.xyz (Docker on the VPS, deploy/)
+apps/server   Node 24, Socket.IO + HTTP JSON, Postgres  → api.thebingofi.xyz (Railway)
 packages/     engine (pure rules, zero deps) · protocol (wire types) · chain (GIWA ABIs/addresses)
               · ui (tokens, assets) · i18n (zero deps) · config (tsconfig/eslint/prettier)
 contracts/    Foundry: SkillRegistry, SkillFactory, SkillCollection (ERC-1155), Marketplace (EIP-2981 5%)
 docs/         public Mintlify whitepaper — nothing internal goes here
 ```
 
-Environments (DEPLOYMENT.md): merging to `main` updates staging (`app-staging`, `admin-staging`, `api-staging` with its
-own database and contracts); production is branch `production`, fast-forwarded to a tested `main`. Deploy the server
-with `deploy/deploy.sh staging|production root@<vps>`, never from a working tree.
+Environments (DEPLOYMENT.md): production is branch `production`, fast-forwarded to a tested `main`. The server runs
+on Railway (project `thebingofi`: `Postgres` + `server`, Hobby $5/month budget, no staging); deploy it with
+`railway up --service server` from a clean checkout of `production`, never from a working tree. `deploy/` is the dead
+VPS setup, kept as history.
 
 Dependency rules (ESLint-enforced): apps never import other apps; no relative imports across workspaces;
 packages never import apps; `engine` and `i18n` have zero runtime deps.

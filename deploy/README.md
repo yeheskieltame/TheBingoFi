@@ -1,5 +1,8 @@
 # Deploy — backend on the VPS
 
+> History only: the VPS died in December 2026 and the backend moved to Railway (BIN-85). See
+> [../DEPLOYMENT.md](../DEPLOYMENT.md#server-on-railway).
+
 The server and its Postgres run on the VPS that already runs NYXERON, behind NYXERON's shared Caddy. Frontends
 stay on Vercel ([../DEPLOYMENT.md](../DEPLOYMENT.md)). Two stacks from the same `compose.yml`, never sharing a database:
 

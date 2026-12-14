@@ -1,0 +1,40 @@
+name: DB backup
+
+# Nightly pg_dump of the production database on Railway (Hobby has no volume backups).
+# The repo is public, so the dump is encrypted before it touches disk; it is kept 7 days as an artifact.
+# Restore: gpg -d thebingofi-<date>.dump.gpg | pg_restore --no-owner -d "$DATABASE_URL"
+on:
+  schedule:
+    - cron: "0 18 * * *" # 03:00 KST
+  workflow_dispatch:
+
+concurrency:
+  group: db-backup
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: pg_dump | gpg
+        shell: bash
+        env:
+          # Postgres TCP proxy URL with ?sslmode=require; pg_dump must match the server's major version (18).
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$DATABASE_URL" ] && [ -n "$PASSPHRASE" ] || { echo "BACKUP_DATABASE_URL / BACKUP_PASSPHRASE not set"; exit 1; }
+          f="thebingofi-$(date -u +%Y%m%d).dump.gpg"
+          docker run --rm -e DATABASE_URL postgres:18-alpine sh -c 'pg_dump -Fc -d "$DATABASE_URL"' \
+            | gpg --batch --yes --pinentry-mode loopback --passphrase-file <(printf %s "$PASSPHRASE") \
+                --symmetric --cipher-algo AES256 -o "$f"
+          [ -s "$f" ] && ls -l "$f"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: db-backup
+          path: thebingofi-*.dump.gpg
+          retention-days: 7
+          if-no-files-found: error
